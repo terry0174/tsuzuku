@@ -40,9 +40,11 @@ enum class KeyAction {
     BookmarkManager,
     ToggleBookmarksBar,
 
-    // Preview mode (some also in reading mode). The next and previous page
-    // and folder, whatever the reading direction (docs/milestones/
-    // M7-preview-mode.md, 翻頁的方向).
+    // Preview mode (some also in reading mode).
+    // Out of full screen, or else out of the mode (M26; Esc, fixed before).
+    LeaveMode,
+    // The next and previous page and folder, whatever the reading direction
+    // (docs/milestones/M7-preview-mode.md, 翻頁的方向).
     NextImage,
     PreviousImage,
     FirstImage,

@@ -154,6 +154,9 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         actions_[action] = qaction;
         return qaction;
     };
+    // Esc, PageDown and PageUp were fixed keys before M26, as in the preview
+    // mode.
+    make(KeyAction::LeaveMode, &ReadingPanel::LeaveRequested);
     make(KeyAction::ScrollDown, &ReadingPanel::ScrollDown);
     make(KeyAction::ScrollUp, &ReadingPanel::ScrollUp);
     make(KeyAction::PageDown, &ReadingPanel::ScreenDown);
@@ -739,36 +742,6 @@ void ReadingPanel::contextMenuEvent(QContextMenuEvent* event)
                                   ? viewport()->mapToGlobal(viewport()->rect().center())
                                   : event->globalPos());
     event->accept();
-}
-
-void ReadingPanel::keyPressEvent(QKeyEvent* event)
-{
-    // Ctrl and the keypad's "+" widen the pages, as Ctrl+= does (M23).
-    if (KeyboardShortcutManager::TriggerKeypadPlus(actions_, *event)) {
-        event->accept();
-        return;
-    }
-    // The fixed keys, not in the shortcuts (as in the preview mode); also on
-    // the keypad, with Num Lock off.
-    if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
-        switch (event->key()) {
-            case Qt::Key_Escape:
-                emit LeaveRequested();
-                event->accept();
-                return;
-            case Qt::Key_PageDown:
-                ScreenDown();
-                event->accept();
-                return;
-            case Qt::Key_PageUp:
-                ScreenUp();
-                event->accept();
-                return;
-            default:
-                break;
-        }
-    }
-    QAbstractScrollArea::keyPressEvent(event);
 }
 
 void ReadingPanel::mousePressEvent(QMouseEvent* event)

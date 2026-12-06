@@ -188,6 +188,8 @@ private slots:
     void zoomOut_tenPercentNarrowerDownToTwenty();
     void zoomIn_betweenSteps_toTheStepsAround();
     void zoomKeys_ctrlAndKeypadPlus_widerAsCtrlEquals();
+    void zoomKeys_plusAndMinusAlone_asWithCtrl();
+    void shortcuts_keysFormerlyFixed_canBeRemoved();
     void zoomFit_asWideAsTheView();
     void chooseWidthPercent_asChosenWithinTheLimits();
     void wider_thanTheView_scrolledAcrossFromItsMiddle();
@@ -967,12 +969,15 @@ void TestReadingPanel::previousPage_thisPageThenTheOneBefore()
 
 void TestReadingPanel::pageDownKey_aScreenDownAndPageUpBack()
 {
-    // Not in the shortcuts: always (as the preview mode's).
+    // Fixed before M26; keys of scrolling a screen since.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
     panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
     QTest::keyClick(panel.get(), Qt::Key_PageDown);
     QCOMPARE(panel->GetScroll(), 360);
     QTest::keyClick(panel.get(), Qt::Key_PageUp);
@@ -1365,6 +1370,58 @@ void TestReadingPanel::zoomKeys_ctrlAndKeypadPlus_widerAsCtrlEquals()
     QCOMPARE(panel->GetWidthPercent(), 80);
     QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
     QCOMPARE(panel->GetWidthPercent(), 70);
+}
+
+void TestReadingPanel::zoomKeys_plusAndMinusAlone_asWithCtrl()
+{
+    // M26 (表 1), as in the preview mode: + and - alone, of the keyboard or
+    // the keypad, and Ctrl++.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetWidthPercent(70);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Plus);
+    QCOMPARE(panel->GetWidthPercent(), 80);
+    QTest::keyClick(panel.get(), Qt::Key_Minus);
+    QCOMPARE(panel->GetWidthPercent(), 70);
+    QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::KeypadModifier);
+    QCOMPARE(panel->GetWidthPercent(), 80);
+    QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::KeypadModifier);
+    QCOMPARE(panel->GetWidthPercent(), 70);
+    QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::ControlModifier);
+    QCOMPARE(panel->GetWidthPercent(), 80);
+}
+
+void TestReadingPanel::shortcuts_keysFormerlyFixed_canBeRemoved()
+{
+    // M26: PageDown, PageUp and Esc were fixed before; taken off their
+    // actions, they do nothing, the actions' other keys still work.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::PageDown,
+                                   {QKeySequence(Qt::Key_Space)}));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::PageUp,
+                                   {QKeySequence(Qt::SHIFT | Qt::Key_Space)}));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::LeaveMode, {}));
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
+    QSignalSpy leave(panel.get(), &ReadingPanel::LeaveRequested);
+    QTest::keyClick(panel.get(), Qt::Key_PageDown);
+    QTest::keyClick(panel.get(), Qt::Key_Escape);
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(leave.count(), 0);
+    QTest::keyClick(panel.get(), Qt::Key_Space);
+    QCOMPARE(panel->GetScroll(), 360);
+    QTest::keyClick(panel.get(), Qt::Key_PageUp);
+    QCOMPARE(panel->GetScroll(), 360);
 }
 
 void TestReadingPanel::zoomFit_asWideAsTheView()

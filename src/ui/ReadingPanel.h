@@ -313,7 +313,6 @@ protected:
     // pixels (the size in logical pixels may stay, with no resizeEvent()).
     bool event(QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
-    void keyPressEvent(QKeyEvent* event) override;
     // Dragging the view with the left button scrolls it (a hand): the column
     // follows the mouse, and stops when let go.
     void mousePressEvent(QMouseEvent* event) override;

@@ -844,21 +844,6 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
         OnViewportMouse(static_cast<QMouseEvent*>(event))) {
         return true;
     }
-    if (watched == list_ && event->type() == QEvent::KeyPress) {
-        // Ctrl and the keypad's "+" make the thumbnails larger, as Ctrl+=
-        // does (M23).
-        const auto* key = static_cast<QKeyEvent*>(event);
-        if (KeyboardShortcutManager::TriggerKeypadPlus(actions_, *key)) {
-            return true;
-        }
-        // Enter on the keypad opens as Return does (the shortcut of opening,
-        // which Qt keeps apart from it): a fixed second key.
-        if (key->key() == Qt::Key_Enter &&
-            (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
-            ActivateCurrent();
-            return true;
-        }
-    }
     if (watched == list_->viewport() && event->type() == QEvent::Resize) {
         ScheduleRequests();  // more or fewer items in view
         PlaceSearchBar();    // the scroll bar shown or hidden

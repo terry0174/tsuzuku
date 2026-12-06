@@ -1,7 +1,6 @@
 #include <QAction>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QKeyEvent>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
@@ -19,6 +18,7 @@ private slots:
     void defaults_fileManagement_followExplorer();
     void defaults_newFolder_followsExplorer();
     void defaults_animation_playStepAndSpeed();
+    void defaults_keysFormerlyFixedAndNew_followTableOne();
     void defaults_everyContext_haveNoConflicts();
     void names_toAndFromText_roundTrip();
     void getConflicts_sameContext_isReported();
@@ -56,6 +56,7 @@ private slots:
     void load_arrayOfMoreThanThree_keepsTheFirstThree();
     void load_changeWithSeveralKeys_takesEachDefaultItHas();
     void load_changesSharingOneKey_oneKeepsAllItsDefaults();
+    void load_changeWithOneOfSeveralDefaults_theActionKeepsItsOthers();
     void resetContext_andResetToDefaults_restoreDefaults();
     void saveToSettings_defaults_isEmpty();
     void saveToSettings_changedAndRemoved_keepsOnlyThoseRemovedAsEmpty();
@@ -66,7 +67,6 @@ private slots:
     void load_everyActionAndKindOfKey_writtenBackTheSame();
     void load_settingsOf1_0_readAsBeforeAndWrittenBackTheSame();
     void getDefaultShortcuts_afterAChange_areStillTheDefaults();
-    void triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem();
 };
 
 namespace {
@@ -144,8 +144,8 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
     // the six of the animations; M13-01 the shift after; M13-02 the cover
     // and the wide pages alone; M13-03 autoplay and loop, without a key; M14
-    // the scale typed in, without a key.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{34});
+    // the scale typed in, without a key; M26 leaving the mode.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{35});
     QVERIFY(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::InputZoom).isEmpty());
     QVERIFY(
         manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay).isEmpty());
@@ -184,8 +184,8 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
         manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleAnimationAutoplay).isEmpty());
     QVERIFY(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleAnimationLoop).isEmpty());
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::SwitchDisplayMode), Keys("M"));
-    // 19, and the animation's 8 (M16.5).
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{27});
+    // 19, the animation's 8 (M16.5), leaving the mode (M26).
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{28});
 }
 
 void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
@@ -212,6 +212,40 @@ void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
     QCOMPARE(KeyActionFromName(QStringLiteral("previous_frame")), KeyAction::PreviousFrame);
     QCOMPARE(KeyActionName(KeyAction::ResetAnimationSpeed),
              QStringLiteral("reset_animation_speed"));
+}
+
+void TestKeyboardShortcutManager::defaults_keysFormerlyFixedAndNew_followTableOne()
+{
+    // M26 (docs/milestones/M26-shortcuts-and-mouse.md, 表 1): the keys the
+    // views had fixed, Alt+Enter, Ctrl++ and + and - alone. "Enter" is the
+    // keypad's, Ctrl++ and + also its +, as Qt looks again without the
+    // keypad.
+    const KeyboardShortcutManager manager;
+    const auto keys = [&manager](KeyContext context, KeyAction action) {
+        return Text(manager.GetShortcuts(context, action));
+    };
+    QCOMPARE(keys(KeyContext::Global, KeyAction::ToggleFullscreen),
+             QStringLiteral("F11; Alt+Return"));
+    QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::OpenSelected),
+             QStringLiteral("Return; Enter"));
+    QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::IncreaseSize),
+             QStringLiteral("Ctrl+=; Ctrl++"));
+    QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::DecreaseSize), QStringLiteral("Ctrl+-"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::NextImage), QStringLiteral("Right; PgDown"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::PreviousImage), QStringLiteral("Left; PgUp"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++; +"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::ZoomOut), QStringLiteral("Ctrl+-; -"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::LeaveMode), QStringLiteral("Esc"));
+    QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::PageDown), QStringLiteral("Space; PgDown"));
+    QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::PageUp), QStringLiteral("Shift+Space; PgUp"));
+    QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++; +"));
+    QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::ZoomOut), QStringLiteral("Ctrl+-; -"));
+    QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::LeaveMode), QStringLiteral("Esc"));
+    // Not in the thumbnail mode: typed in the list, they go to the names
+    // starting with them; Esc there is the search bar's and the renaming's.
+    QVERIFY(!manager.GetAction(KeyContext::ThumbnailMode, Keys("+")).has_value());
+    QVERIFY(!manager.GetAction(KeyContext::ThumbnailMode, Keys("-")).has_value());
+    QVERIFY(!manager.GetAllShortcuts(KeyContext::ThumbnailMode).contains(KeyAction::LeaveMode));
 }
 
 void TestKeyboardShortcutManager::defaults_newFolder_followsExplorer()
@@ -852,6 +886,30 @@ void TestKeyboardShortcutManager::load_changeGoneBackAfterTakingADefault_theDefa
     QVERIFY(!saved.contains(QStringLiteral("reading_mode")));
 }
 
+void TestKeyboardShortcutManager::load_changeWithOneOfSeveralDefaults_theActionKeepsItsOthers()
+{
+    // M26 (設計重點 1.3): PgDown given to scrolling a screen, the next page
+    // keeps →; only PgDown is taken from it.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"preview_mode": {"page_down": "PgDown"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::PageDown)),
+             QStringLiteral("PgDown"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
+             QStringLiteral("Right"));
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::DefaultTaken);
+    QCOMPARE(issues[0].action, KeyAction::NextImage);
+    QCOMPARE(issues[0].value, QStringLiteral("PgDown"));
+    QCOMPARE(issues[0].other_action, KeyAction::PageDown);
+
+    // Changed in 1.0 (設計重點 2.7): the keys written, without the new
+    // defaults.
+    QVERIFY(manager.Load(Json(R"({"preview_mode": {"next_image": "N"}})")).isEmpty());
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
+             QStringLiteral("N"));
+}
+
 void TestKeyboardShortcutManager::resetContext_andResetToDefaults_restoreDefaults()
 {
     KeyboardShortcutManager manager;
@@ -1017,31 +1075,6 @@ void TestKeyboardShortcutManager::getDefaultShortcuts_afterAChange_areStillTheDe
     QVERIFY(
         KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global, KeyAction::OpenExternally)
             .isEmpty());
-}
-
-void TestKeyboardShortcutManager::triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem()
-{
-    // M23: Ctrl and the keypad's "+" do what Ctrl+= does (zoom in), as its
-    // "-" does Ctrl+-; Qt looks it up as Ctrl++. Not another key, nor
-    // without an action of "=" with the same modifiers, nor a disabled one.
-    KeyboardShortcutManager manager;
-    QAction* zoom_in = manager.CreateAction(KeyContext::PreviewMode, KeyAction::ZoomIn, &manager);
-    QAction* zoom_out = manager.CreateAction(KeyContext::PreviewMode, KeyAction::ZoomOut, &manager);
-    const std::map<KeyAction, QAction*> actions{{KeyAction::ZoomIn, zoom_in},
-                                                {KeyAction::ZoomOut, zoom_out}};
-    QSignalSpy in(zoom_in, &QAction::triggered);
-    const auto key = [&actions](int key, Qt::KeyboardModifiers modifiers) {
-        const QKeyEvent event(QEvent::KeyPress, key, modifiers);
-        return KeyboardShortcutManager::TriggerKeypadPlus(actions, event);
-    };
-    QVERIFY(key(Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier));
-    QCOMPARE(in.count(), 1);
-    QVERIFY(!key(Qt::Key_Plus, Qt::ControlModifier));  // not on the keypad
-    QVERIFY(!key(Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier));
-    QVERIFY(!key(Qt::Key_Plus, Qt::KeypadModifier));  // "=" alone has no action
-    zoom_in->setEnabled(false);
-    QVERIFY(!key(Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier));
-    QCOMPARE(in.count(), 1);
 }
 
 }  // namespace tsuzuku

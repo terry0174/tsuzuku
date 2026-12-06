@@ -1268,6 +1268,7 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
                                    "Toggle the Original Size",
                                    "Type In the Page Width",
                                    "Show or Hide the Control Bars",
+                                   "Leave Full Screen or the Reading Mode",  // M26
                                    "Play or Pause the Animation",
                                    "Next Frame of the Animation",
                                    "Previous Frame of the Animation",
@@ -1277,15 +1278,17 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
                                    "Autoplay Animations",
                                    "Loop Animations"}));
     QCOMPARE(keys.at(0), Native(QKeySequence(Qt::Key_Down)));
-    QCOMPARE(keys.at(2), Native(QKeySequence(Qt::Key_Space)));
+    QCOMPARE(keys.at(2), QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_Space)),
+                                                      Native(QKeySequence(Qt::Key_PageDown))));
     QCOMPARE(keys.at(6), Native(QKeySequence(Qt::Key_Right)));
     QCOMPARE(keys.at(14), Native(QKeySequence(Qt::CTRL | Qt::Key_0)));
     QCOMPARE(keys.at(15), Native(QKeySequence(Qt::CTRL | Qt::Key_1)));  // M14-01
     QCOMPARE(keys.at(16), Native(QKeySequence(Qt::Key_M)));
     QVERIFY(keys.at(17).isEmpty());  // the width typed in: none unless set
     QCOMPARE(keys.at(18), Native(QKeySequence(Qt::Key_Tab)));
-    QCOMPARE(keys.at(19), Native(QKeySequence(Qt::Key_P)));
-    QVERIFY(keys.at(26).isEmpty());  // looping: none unless set
+    QCOMPARE(keys.at(19), Native(QKeySequence(Qt::Key_Escape)));
+    QCOMPARE(keys.at(20), Native(QKeySequence(Qt::Key_P)));
+    QVERIFY(keys.at(27).isEmpty());  // looping: none unless set
 }
 
 void TestSettingsDialog::lists_windowDestroyedOnceClosed_openChooseAndCloseAgain()
@@ -1349,8 +1352,10 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_1)));  // M14-09: 1, 2, 3 in this order
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Preview Mode"))->text(1),
              Native(QKeySequence(Qt::Key_2)));
+    // M26 (表 1): Alt+Enter beside it.
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen"))->text(1),
-             Native(QKeySequence(Qt::Key_F11)));
+             QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_F11)),
+                                          Native(QKeySequence(Qt::ALT | Qt::Key_Return))));
     // M8: the debug overlay of the preview mode.
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Debug Overlay"))->text(1),
              Native(QKeySequence(Qt::Key_F12)));
@@ -1387,6 +1392,7 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Rotate Right",
                                    "Rotate Left",
                                    "Show or Hide the Control Bars",
+                                   "Leave Full Screen or the Preview Mode",  // M26
                                    "Play or Pause the Animation",
                                    "Next Frame of the Animation",
                                    "Previous Frame of the Animation",
@@ -1396,7 +1402,10 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Autoplay Animations",
                                    "Loop Animations"}));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
-             Native(QKeySequence(Qt::Key_Right)));
+             QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_Right)),
+                                          Native(QKeySequence(Qt::Key_PageDown))));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Leave Full Screen or the Preview Mode"))->text(1),
+             Native(QKeySequence(Qt::Key_Escape)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("First Page"))->text(1),
              Native(QKeySequence(Qt::Key_Home)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rotate Right"))->text(1),

@@ -296,6 +296,8 @@ private slots:
     void setCustomScale_fromTheSettings_shownAtOnceAndNotSaid();
     void zoomKeys_stepAndBackToTheDisplayMode();
     void zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals();
+    void zoomKeys_plusAndMinusAlone_zoomAsWithCtrl();
+    void shortcuts_keysFormerlyFixed_canBeRemoved();
     void ctrlWheel_zoomsAroundTheMouse();
     void drag_largePage_pansItWithAHand();
     void drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse();
@@ -1099,8 +1101,12 @@ void TestPreviewPanel::refresh_noImagesLeft_saysSo()
 
 void TestPreviewPanel::escape_asksToLeave()
 {
+    // A shortcut since M26 (leave_mode), Esc by default.
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(Focus(*panel));
     QSignalSpy leave(panel.get(), &PreviewPanel::LeaveRequested);
     QTest::keyClick(panel.get(), Qt::Key_Escape);
     QCOMPARE(leave.count(), 1);
@@ -1614,9 +1620,13 @@ void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage()
 
 void TestPreviewPanel::pageDownAndUp_turnWhateverTheDirection()
 {
+    // Keys of the next and previous page since M26.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(Focus(*panel));
     for (const ReadingDirection direction :
          {ReadingDirection::RightToLeft, ReadingDirection::LeftToRight}) {
         panel->SetReadingDirection(direction);
@@ -1630,10 +1640,14 @@ void TestPreviewPanel::pageDownAndUp_turnWhateverTheDirection()
 
 void TestPreviewPanel::pageDownAndUp_keypad_turnToo()
 {
-    // With Num Lock off, the keypad's 3 and 9 are PageDown and PageUp.
+    // With Num Lock off, the keypad's 3 and 9 are PageDown and PageUp: Qt
+    // looks for a shortcut again without the keypad (M26).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(Focus(*panel));
     QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
     QTest::keyClick(panel.get(), Qt::Key_PageDown, Qt::KeypadModifier);
     QCOMPARE(panel->GetPageIndex(), 1);
@@ -1793,6 +1807,55 @@ void TestPreviewPanel::zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals()
     QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
     QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
     QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+}
+
+void TestPreviewPanel::zoomKeys_plusAndMinusAlone_zoomAsWithCtrl()
+{
+    // M26 (表 1): + and - alone, of the keyboard or the keypad, and Ctrl++
+    // (Shift and = on a US keyboard, which Windows gives as +).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));  // fits at 50%
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_Plus);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
+    QTest::keyClick(panel.get(), Qt::Key_Minus);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+    QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::KeypadModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
+    QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::KeypadModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+    QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::ControlModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
+}
+
+void TestPreviewPanel::shortcuts_keysFormerlyFixed_canBeRemoved()
+{
+    // M26: PageDown, PageUp and Esc were fixed before; taken off their
+    // actions, they do nothing, the actions' other keys still work.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage,
+                                   {QKeySequence(Qt::Key_Right)}));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::PreviousImage,
+                                   {QKeySequence(Qt::Key_Left)}));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::LeaveMode, {}));
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QSignalSpy leave(panel.get(), &PreviewPanel::LeaveRequested);
+    QTest::keyClick(panel.get(), Qt::Key_PageDown);
+    QTest::keyClick(panel.get(), Qt::Key_PageUp);
+    QTest::keyClick(panel.get(), Qt::Key_Escape);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(leave.count(), 0);
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QCOMPARE(panel->GetPageIndex(), 2);
 }
 
 void TestPreviewPanel::ctrlWheel_zoomsAroundTheMouse()

@@ -4,7 +4,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
-#include <QKeyEvent>
 
 #include <algorithm>
 #include <utility>
@@ -22,10 +21,13 @@ struct DefaultShortcut {
 };
 
 // docs/project_plan.md, 設定項目 (keyboard_shortcuts). Every action listed in a
-// context can be bound there, including those without a default.
+// context can be bound there, including those without a default. The keys the
+// views had fixed are here since M26 (docs/milestones/M26-shortcuts-and-mouse.md,
+// 表 1): Qt looks for a key of the keypad again without the keypad, so that
+// "Enter", "Ctrl++", "+" and "-" are also the keypad's.
 constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::Quit, "Ctrl+Q"},
-    {KeyContext::Global, KeyAction::ToggleFullscreen, "F11"},
+    {KeyContext::Global, KeyAction::ToggleFullscreen, "F11; Alt+Return"},
     {KeyContext::Global, KeyAction::OpenFile, "Ctrl+O"},
     {KeyContext::Global, KeyAction::OpenFolder, "Ctrl+Shift+O"},
     {KeyContext::Global, KeyAction::Settings, "Ctrl+,"},
@@ -55,8 +57,10 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::BookmarkManager, ""},                 // none (M18)
     {KeyContext::Global, KeyAction::ToggleBookmarksBar, "Ctrl+Shift+B"},  // as Chrome (M18)
 
-    {KeyContext::PreviewMode, KeyAction::NextImage, "Right"},
-    {KeyContext::PreviewMode, KeyAction::PreviousImage, "Left"},
+    // Esc: out of full screen first, or else back to the thumbnails.
+    {KeyContext::PreviewMode, KeyAction::LeaveMode, "Esc"},
+    {KeyContext::PreviewMode, KeyAction::NextImage, "Right; PgDown"},
+    {KeyContext::PreviewMode, KeyAction::PreviousImage, "Left; PgUp"},
     {KeyContext::PreviewMode, KeyAction::FirstImage, "Home"},
     {KeyContext::PreviewMode, KeyAction::LastImage, "End"},
     {KeyContext::PreviewMode, KeyAction::GoToPage, "Ctrl+G"},
@@ -69,8 +73,9 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::ScrollUp, "Up"},
     {KeyContext::PreviewMode, KeyAction::RotateClockwise, "R"},
     {KeyContext::PreviewMode, KeyAction::RotateCounterclockwise, "Shift+R"},
-    {KeyContext::PreviewMode, KeyAction::ZoomIn, "Ctrl+="},
-    {KeyContext::PreviewMode, KeyAction::ZoomOut, "Ctrl+-"},
+    // Ctrl++ is Ctrl, Shift and = on a US keyboard, as Windows gives it.
+    {KeyContext::PreviewMode, KeyAction::ZoomIn, "Ctrl+=; Ctrl++; +"},
+    {KeyContext::PreviewMode, KeyAction::ZoomOut, "Ctrl+-; -"},
     {KeyContext::PreviewMode, KeyAction::ZoomFit, "Ctrl+0"},
     {KeyContext::PreviewMode, KeyAction::ZoomOriginal, "Ctrl+1"},
     {KeyContext::PreviewMode, KeyAction::InputZoom, ""},  // M14
@@ -98,9 +103,11 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ThumbnailMode, KeyAction::SelectUp, "Up"},
     {KeyContext::ThumbnailMode, KeyAction::SelectDown, "Down"},
     // Return is the main Enter key; Qt's Enter is the one on the keypad.
-    {KeyContext::ThumbnailMode, KeyAction::OpenSelected, "Return"},
+    {KeyContext::ThumbnailMode, KeyAction::OpenSelected, "Return; Enter"},
     {KeyContext::ThumbnailMode, KeyAction::SelectAll, "Ctrl+A"},
-    {KeyContext::ThumbnailMode, KeyAction::IncreaseSize, "Ctrl+="},
+    // Not + and - alone: typed in the list, they go to the names starting
+    // with them.
+    {KeyContext::ThumbnailMode, KeyAction::IncreaseSize, "Ctrl+=; Ctrl++"},
     {KeyContext::ThumbnailMode, KeyAction::DecreaseSize, "Ctrl+-"},
     // The folders beside, as in the preview mode (M9.5).
     {KeyContext::ThumbnailMode, KeyAction::NextFolder, "Ctrl+Right"},
@@ -110,8 +117,8 @@ constexpr DefaultShortcut kDefaults[] = {
 
     {KeyContext::ReadingMode, KeyAction::ScrollDown, "Down"},
     {KeyContext::ReadingMode, KeyAction::ScrollUp, "Up"},
-    {KeyContext::ReadingMode, KeyAction::PageDown, "Space"},
-    {KeyContext::ReadingMode, KeyAction::PageUp, "Shift+Space"},
+    {KeyContext::ReadingMode, KeyAction::PageDown, "Space; PgDown"},
+    {KeyContext::ReadingMode, KeyAction::PageUp, "Shift+Space; PgUp"},
     {KeyContext::ReadingMode, KeyAction::ScrollToTop, "Home"},
     {KeyContext::ReadingMode, KeyAction::ScrollToBottom, "End"},
     {KeyContext::ReadingMode, KeyAction::GoToPage, "Ctrl+G"},
@@ -122,8 +129,8 @@ constexpr DefaultShortcut kDefaults[] = {
     // control bars, as in the preview mode.
     {KeyContext::ReadingMode, KeyAction::NextImage, "Right"},
     {KeyContext::ReadingMode, KeyAction::PreviousImage, "Left"},
-    {KeyContext::ReadingMode, KeyAction::ZoomIn, "Ctrl+="},
-    {KeyContext::ReadingMode, KeyAction::ZoomOut, "Ctrl+-"},
+    {KeyContext::ReadingMode, KeyAction::ZoomIn, "Ctrl+=; Ctrl++; +"},
+    {KeyContext::ReadingMode, KeyAction::ZoomOut, "Ctrl+-; -"},
     {KeyContext::ReadingMode, KeyAction::ZoomFit, "Ctrl+0"},
     // M14-01: the original size and back to the percent, as in the preview
     // mode.
@@ -131,6 +138,7 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ReadingMode, KeyAction::SwitchDisplayMode, "M"},
     {KeyContext::ReadingMode, KeyAction::InputZoom, ""},
     {KeyContext::ReadingMode, KeyAction::ToggleControlBars, "Tab"},
+    {KeyContext::ReadingMode, KeyAction::LeaveMode, "Esc"},  // as in the preview mode
     // The animation playing (M16.5), as in the preview mode.
     {KeyContext::ReadingMode, KeyAction::ToggleAnimation, "P"},
     {KeyContext::ReadingMode, KeyAction::NextFrame, "."},
@@ -565,23 +573,6 @@ std::map<KeyAction, QList<QKeySequence>> KeyboardShortcutManager::GetAllShortcut
     const auto context_it = bindings_.find(context);
     return context_it == bindings_.end() ? std::map<KeyAction, QList<QKeySequence>>()
                                          : context_it->second;
-}
-
-bool KeyboardShortcutManager::TriggerKeypadPlus(const std::map<KeyAction, QAction*>& actions,
-                                                const QKeyEvent& event)
-{
-    if (event.key() != Qt::Key_Plus || !event.modifiers().testFlag(Qt::KeypadModifier)) {
-        return false;
-    }
-    const QKeySequence equal(
-        QKeyCombination(event.modifiers() & ~Qt::KeypadModifier, Qt::Key_Equal));
-    for (const auto& [action, qaction] : actions) {
-        if (qaction != nullptr && qaction->isEnabled() && qaction->shortcuts().contains(equal)) {
-            qaction->trigger();
-            return true;
-        }
-    }
-    return false;
 }
 
 QList<ShortcutConflict> KeyboardShortcutManager::FindConflicts(const Bindings& bindings,

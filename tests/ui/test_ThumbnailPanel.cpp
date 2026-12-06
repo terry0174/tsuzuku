@@ -78,10 +78,12 @@ private slots:
     void selectNext_remapped_movesWithTheNewKey();
     void returnKey_withSeveralSelected_activatesTheCurrentItem();
     void enterKeyOfKeypad_onItem_emitsItemActivated();
+    void enterKeyOfKeypad_takenOffOpening_doesNothing();
     void computeLayout_withoutNames_isTheSquareAndPaddingOnly();
     void setShowFilenames_false_makesCellsSquare();
     void sizeShortcuts_ctrlPlusAndMinus_stepThroughTheSizes();
     void sizeShortcuts_ctrlAndKeypadPlus_largerAsCtrlEquals();
+    void sizeShortcuts_ctrlPlusOfTheKeyboard_largerToo();
     void ctrlWheel_steps_changeTheSizeAndStopAtTheEnds();
     void ctrlWheel_smallDeltas_addUpToOneStep();
     void wheel_withoutCtrl_keepsTheSize();
@@ -937,6 +939,16 @@ void TestThumbnailPanel::sizeShortcuts_ctrlAndKeypadPlus_largerAsCtrlEquals()
     QCOMPARE(panel_->GetThumbnailSize(), 200);
 }
 
+void TestThumbnailPanel::sizeShortcuts_ctrlPlusOfTheKeyboard_largerToo()
+{
+    // M26 (表 1): Ctrl++, as Windows gives Ctrl, Shift and = on a US
+    // keyboard.
+    NavigateAndWait(work_);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_Plus, Qt::ControlModifier);
+    QCOMPARE(panel_->GetThumbnailSize(), 256);
+}
+
 void TestThumbnailPanel::ctrlWheel_steps_changeTheSizeAndStopAtTheEnds()
 {
     NavigateAndWait(work_);
@@ -1058,12 +1070,28 @@ void TestThumbnailPanel::contextMenu_fromKeyboard_isForTheSelection()
 
 void TestThumbnailPanel::enterKeyOfKeypad_onItem_emitsItemActivated()
 {
+    // A key of opening since M26 ("Enter"; Qt looks again without the
+    // keypad), fixed before.
     NavigateAndWait(work_);
     QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
     List()->setFocus();
     QTest::keyClick(List(), Qt::Key_Enter, Qt::KeypadModifier);
     QCOMPARE(activated.count(), 1);
     QCOMPARE(activated[0][0].value<VfsNode>().name, QStringLiteral("第1卷"));
+}
+
+void TestThumbnailPanel::enterKeyOfKeypad_takenOffOpening_doesNothing()
+{
+    // M26: it could not be taken off before.
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::OpenSelected,
+                                     {QKeySequence(Qt::Key_Return)}));
+    NavigateAndWait(work_);
+    QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_Enter, Qt::KeypadModifier);
+    QCOMPARE(activated.count(), 0);
+    QTest::keyClick(List(), Qt::Key_Return);
+    QCOMPARE(activated.count(), 1);
 }
 
 void TestThumbnailPanel::setThumbnailSize_smaller_shrinksCells()

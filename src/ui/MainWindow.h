@@ -234,6 +234,10 @@ private:
     std::optional<VfsPath> GetImageToEnter();
     // Back to the thumbnails, with the page just seen selected.
     void LeaveViewer();
+    // Back to Thumbnails of a context menu with the first key of leaving
+    // context, the mode (M26: Esc, fixed before, is a shortcut); none
+    // without one.
+    void ShowKeyOfLeaving(KeyContext context);
     // The preview or the reading mode left for another: what it shows goes
     // (its loading stops), and so does the use of the page slider. The page
     // it was at; empty when none.

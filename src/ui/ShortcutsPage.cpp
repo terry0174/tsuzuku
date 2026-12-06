@@ -89,6 +89,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ShiftPagePairingAfter, KeyAction::SwitchInterpolation,
           KeyAction::RotateClockwise, KeyAction::RotateCounterclockwise,
           KeyAction::ToggleControlBars,
+          KeyAction::LeaveMode,  // M26
           // docs/milestones/M12-animation.md, 介面.
           KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
           KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
@@ -103,6 +104,7 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ListedActions()
           KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
           KeyAction::SwitchDisplayMode,  // M14-01
           KeyAction::InputZoom, KeyAction::ToggleControlBars,
+          KeyAction::LeaveMode,  // M26
           // The animation playing (M16.5), as in the preview mode.
           KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
           KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
@@ -330,6 +332,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
                 return tr("Type In the Page Width");
             case KeyAction::SwitchDisplayMode:
                 return tr("Toggle the Original Size");
+            case KeyAction::LeaveMode:
+                return tr("Leave Full Screen or the Reading Mode");
             default:
                 break;
         }
@@ -441,6 +445,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Switch the Interpolation");
         case KeyAction::ToggleControlBars:
             return tr("Show or Hide the Control Bars");
+        case KeyAction::LeaveMode:
+            return tr("Leave Full Screen or the Preview Mode");
         case KeyAction::ToggleAnimation:
             return tr("Play or Pause the Animation");
         case KeyAction::NextFrame:

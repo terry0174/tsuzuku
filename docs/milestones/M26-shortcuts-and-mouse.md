@@ -209,7 +209,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 
 - [x] 1. 多組按鍵的資料（設計重點 1.1～1.3）：`KeyboardShortcutManager` 每個動作一個清單、`setShortcuts()`，衝突與讀設定的兩個階段以每一組判斷；用到單一按鍵的地方（說明文字中的按鍵等）改用第一組。要加的測試：`test_KeyboardShortcutManager`：兩組、三組都觸發；第四組被拒；衝突以每一組；改過的按鍵拿走沒改的動作的預設時只少那一組；全域與模式的規則以每一組
 - [x] 2. settings.json 與快速鍵檔的格式（1.4～1.6）。要加的測試：`test_KeyboardShortcutManager`、`test_ShortcutFile`：存讀的來回（全部的動作、各種按鍵，沒有、一組、多組）；1.0 的設定與快速鍵檔照常讀；陣列中不是按鍵的值略過、其他組保留；超過三組
-- [ ] 3. 寫死的按鍵收進表中、新的預設（設計重點 2，表 1）：先以小程式在 Windows 實機確認 2.8 的比對。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`、`test_MainWindow`：表 1 的每一組有效（數字鍵盤的按鍵加上 `KeypadModifier` 送）；取消之後沒有作用（原本取消不了）；Esc 先離開全螢幕；預設之間沒有衝突
+- [x] 3. 寫死的按鍵收進表中、新的預設（設計重點 2，表 1）：先以小程式在 Windows 實機確認 2.8 的比對。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`、`test_MainWindow`：表 1 的每一組有效（數字鍵盤的按鍵加上 `KeypadModifier` 送）；取消之後沒有作用（原本取消不了）；Esc 先離開全螢幕；預設之間沒有衝突
 - [ ] 4. 快速鍵頁簽（設計重點 6.3，圖 1）。要加的測試：`test_SettingsDialog`：清單顯示全部的組、搜尋比對每一組、三個錄製框、清除一組、重設、衝突與取代只拿走那一組、匯入匯出多組
 - [ ] 5. 滑鼠的設定（3.6）：`Settings` 的新項目。要加的測試：`test_Settings`：預設、存讀、1.0 的 `preview_click_to_turn`、不認得的動作名稱用預設
 - [ ] 6. 滑鼠的動作（3.1～3.5）：雙擊、中鍵、右鍵、側鍵照設定；右鍵指定動作時，Shift+右鍵開啟右鍵選單。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_MainWindow`：每一項照設定觸發動作；中鍵預設切換全螢幕；右鍵指定動作時不出現右鍵選單、Shift+右鍵出現；點擊翻頁時雙擊照舊翻兩頁；縮圖模式的側鍵照舊
@@ -279,6 +279,12 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 4. **陣列中的值**：不是按鍵的（不是字串、空字串、無法解析）略過，其他組照用；與前面某一組相同或開頭相同的略過（Qt 兩組都不會觸發）；有效的超過三組時用前三組，其餘略過。匯入時分別說明「不是按鍵」「重複」「超過 3 組按鍵」。陣列中沒有一個有效時維持預設，空的陣列是沒有按鍵（同空字串）
 5. **讀設定時被拿走預設的說明**：「%1 用於%2，%3改為沒有快速鍵」改為「%1 用於%2，從%3移除」：那個動作可能還有其他組
 6. **快速鍵頁簽的清單在工作項目 1 就顯示全部的組**（設計重點 6.3 的一部分）：以「、」連接，與預設不同時粗體，搜尋比對每一組；否則設定中的多組只看得到第一組。錄製框到工作項目 4 之前仍是一個：錄的按鍵成為唯一的一組，「清除」移除全部，「重設」用預設的第一組（現在的預設都只有一組）
+7. **2.8 的實機確認**（Windows 10，美式鍵盤配置；以小程式列出 Qt 為每個按鍵找的候選與比對的結果）：Shift+= 符合「+」，Ctrl+Shift+= 符合「Ctrl++」；數字鍵盤的 +、-、Enter 在 Qt 去掉「數字鍵盤」再找時符合「+」「-」「Enter」，加 Ctrl 時符合「Ctrl++」「Ctrl+-」；Shift+- 是「_」，不符合「-」。表 1 照原定
+8. **數字鍵盤的 Enter 寫成 `Enter`**（Qt 的 Return 是主鍵盤的 Enter，Enter 是數字鍵盤的）：不寫成 `Num+Enter`，Qt 去掉「數字鍵盤」再找時就符合，與 +、- 一致
+9. **全螢幕的 Alt+Enter 是主鍵盤的 Enter**（`Alt+Return`）：數字鍵盤的 Alt+Enter 在 Qt 是另一組（`Alt+Enter`），不符合。預設不加（「切換全螢幕」已有兩組），要的話可以自己加成第三組
+10. **「離開」的 Esc 取消之後**：全螢幕時 Esc 照舊離開全螢幕（視窗中固定的 Esc，同縮圖模式，設計重點 2.6），但不再回到縮圖模式；不在全螢幕時沒有作用。全螢幕時總有離開的按鍵
+11. **右鍵選單的「回到縮圖模式」**顯示那個模式「離開」的第一組按鍵（原本固定顯示 Esc）；沒有按鍵時只有名稱
+12. **「離開」在快速鍵清單中的位置**：預覽、閱讀模式都在「顯示或隱藏控制列」之後
 
 ## 工作紀錄
 
@@ -294,4 +300,14 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 改了的既有測試（交付時列出）：`test_KeyboardShortcutManager` 的 `bindShortcut_*`、`unbindShortcut_*`、`getAction_boundSequence_findsAction`、`getDefaultShortcut_afterAChange_isStillTheDefault` 改為多組的版本（`setShortcuts_*`、`getAction_anyOfTheKeys_findsTheAction`、`getDefaultShortcuts_afterAChange_areStillTheDefaults`）；`defaults_everyContext_haveNoConflicts` 改以每一組檢查；`loadFromSettings_wrongTypes_areReported` 的種類改名（`NotAStringOrArray`）；`createAction_*`、`saveToSettings_loadedAgain_*` 加上多組。`test_MainWindow`、`test_PreviewPanel`、`test_ReadingPanel`、`test_SettingsDialog`、`test_ThumbnailPanel` 改用 `SetShortcuts()`（一組或沒有），檢查的內容不變
 - 工作項目 2 完成：快速鍵檔的版本改為 2（讀的時候照舊不檢查版本）。存讀的來回測試：`tests/core/ShortcutKeys.h` 產生各種按鍵，全部的動作依序是沒有、一組、兩組、三組；settings.json（`test_KeyboardShortcutManager`）與快速鍵檔（`test_ShortcutFile`）都驗證兩個方向。1.0 的設定與快速鍵檔照常讀，寫回時相同（快速鍵檔是版本 2）。陣列中不是按鍵的值、超過三組的測試在工作項目 1（實作時的決定 1）
 - 改了的既有測試：`test_ShortcutFile` 的 `writeShortcutFile_shortcuts_withTheFormatAndVersion` 改為版本 2
-- 下一步：工作項目 3（先以小程式在 Windows 實機確認 Shift+=、Ctrl+Shift+= 的比對）
+- project_plan 的 settings.json 範例中 PageDown、PageUp 改為 `PgDown`、`PgUp`（v3.38）：Qt 的文字是這兩個，寫成 PageDown 讀不到
+- 工作項目 3 完成：表 1 的預設；新的動作「離開全螢幕或預覽模式」「離開全螢幕或閱讀模式」（`LeaveMode`，settings.json 的 `leave_mode`）；拿掉面板中的固定鍵（`PreviewPanel`、`ReadingPanel` 的 `keyPressEvent()`，`ThumbnailPanel` 的數字鍵盤 Enter）與 M23 的 `TriggerKeypadPlus()`；右鍵選單的「回到縮圖模式」顯示「離開」的按鍵。2.8 先以小程式在 Windows 實機確認（`build/scratch/keymatch`）。實作時的決定 7～12
+- 新的測試：`test_KeyboardShortcutManager` 的 `defaults_keysFormerlyFixedAndNew_followTableOne`（表 1 的每一組；縮圖模式沒有單獨的 +、-，也沒有「離開」）、`load_changeWithOneOfSeveralDefaults_theActionKeepsItsOthers`（實作時的決定 2）；`test_PreviewPanel`、`test_ReadingPanel` 的單獨的 +、-（主鍵盤與數字鍵盤）、固定過的按鍵取消之後沒有作用；`test_ThumbnailPanel` 的數字鍵盤 Enter 取消之後沒有作用、Ctrl++；`test_MainWindow` 的 Alt+Enter、Esc 取消之後只離開全螢幕、右鍵選單顯示「離開」的按鍵
+- 改了與移除的既有測試（交付時列出）：
+  - `test_KeyboardShortcutManager`：移除 `triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem`，被測的函式依設計重點 2.3 拿掉；Ctrl＋數字鍵盤的 + 照舊由三個面板的測試檢查（現在經由預設的 Ctrl++）。`defaults_noSettings_followProjectPlan` 的預覽、閱讀模式各多一個動作
+  - `test_PreviewPanel` 的 `escape_asksToLeave`、`pageDownAndUp_turnWhateverTheDirection`、`pageDownAndUp_keypad_turnToo`，`test_ReadingPanel` 的 `pageDownKey_aScreenDownAndPageUpBack`：按鍵改由快速鍵觸發，先設定快速鍵、把焦點給面板，檢查的內容不變
+  - `test_MainWindow`：`previewMode_leavingAPageInAnArchive_selectsIt` 先顯示視窗、等它成為作用中、焦點在頁面，再按 Esc。`previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag` 送給另一個視窗的 Esc 改為系統送的方式（先 ShortcutOverride，沒有快速鍵接走時再送自發的按鍵）：`QTest::keyClick()` 以作用中的視窗（主視窗）找快速鍵，Esc 成了預覽模式的快速鍵；另外檢查仍在預覽模式
+  - `test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`、`shortcuts_readingMode_listedWithItsKeys`：清單多了「離開…」，按鍵照表 1
+- 遇到的問題：`QApplication::sendEvent()` 會把事件改為非自發的，`QSpontaneKeyEvent::setSpontaneous()` 之後要以 `notify()` 送（同 `test_SettingsDialog` 的滾輪）。`test_MainWindow` 的 `hideCursorIfIdle_pointerOverAnotherWindowOfTheProgram_staysAndComesBack` 也是先設自發再 `sendEvent()`，實際送的不是自發的；測試通過，是否影響它的檢查未確認，不在這個節點的範圍，記下來
+- 工作項目 4 之前的暫時狀態：快速鍵頁簽的錄製框仍是一個，「重設」只回到預設的第一組（實作時的決定 6）；表 1 的預設有多組之後，在頁簽上重設這些動作只剩第一組。工作項目 4 改為全部
+- 下一步：工作項目 4（快速鍵頁簽的三個錄製框；先確認錄製框錄到的數字鍵盤按鍵）

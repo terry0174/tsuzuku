@@ -813,8 +813,9 @@ void MainWindow::resizeEvent(QResizeEvent* event)
 
 void MainWindow::keyPressEvent(QKeyEvent* event)
 {
-    // Esc that nothing in the window took (the thumbnails): out of full
-    // screen. The preview mode's goes out of it first (LeaveRequested).
+    // Esc that nothing in the window took (the thumbnails; the preview and
+    // reading modes when leaving has another key, M26): out of full screen.
+    // Leaving the mode goes out of it first (LeaveRequested).
     if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier && isFullScreen()) {
         ToggleFullScreen();
         event->accept();
@@ -1150,10 +1151,7 @@ void MainWindow::CreateActions()
     connect(image_info_action_, &QAction::triggered, this, &MainWindow::ShowImageInfo);
     error_list_action_ = make(KeyAction::ShowErrorList, tr("&Error List"));
     connect(error_list_action_, &QAction::triggered, this, &MainWindow::ShowErrorList);
-    back_to_thumbnails_ =
-        new QAction(tr("Back to &Thumbnails") + u'\t' +
-                        QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText),
-                    this);
+    back_to_thumbnails_ = new QAction(tr("Back to &Thumbnails"), this);  // ShowKeyOfLeaving()
     back_to_thumbnails_->setObjectName(QStringLiteral("actionBackToThumbnails"));
     connect(back_to_thumbnails_, &QAction::triggered, this, &MainWindow::LeaveViewer);
 
@@ -3315,6 +3313,7 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
     menu->addSeparator();
     menu->addMenu(display_mode_menu_);
     menu->addAction(full_screen_);
+    ShowKeyOfLeaving(KeyContext::PreviewMode);
     menu->addAction(back_to_thumbnails_);
     if (preview_->IsAnimated()) {
         // docs/milestones/M12-animation.md, 介面 (M7's decision).
@@ -3338,6 +3337,16 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
         }
     }
     return menu;
+}
+
+void MainWindow::ShowKeyOfLeaving(KeyContext context)
+{
+    QString text = tr("Back to &Thumbnails");
+    const QKeySequence key = shortcuts_.GetShortcut(context, KeyAction::LeaveMode);
+    if (!key.isEmpty()) {
+        text += u'\t' + key.toString(QKeySequence::NativeText);
+    }
+    back_to_thumbnails_->setText(text);
 }
 
 QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
@@ -3372,6 +3381,7 @@ QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
                             UpdateModeWidgets();
                         });
     to_preview->setObjectName(QStringLiteral("actionToPreviewMode"));
+    ShowKeyOfLeaving(KeyContext::ReadingMode);
     menu->addAction(back_to_thumbnails_);
     menu->addAction(full_screen_);
     if (reading_->IsAnimated()) {

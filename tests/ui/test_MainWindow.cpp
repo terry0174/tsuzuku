@@ -294,6 +294,7 @@ private slots:
     void viewMenu_modeItems_checkTheModeShown();
     void displayModeMenu_followsAndSetsTheDisplayMode();
     void previewContextMenu_hasTheViewingItems();
+    void contextMenus_backToThumbnails_showsTheKeyOfLeaving();
     void previewContextMenu_animation_hasPlayOrPause();
     void previewContextMenu_closedByALeftPressOnThePage_pressNotGivenAgain();
 
@@ -316,6 +317,8 @@ private slots:
     void animation_controls_autoplayLoopPlayAndSpeedInTheToolBar();
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
+    void fullScreen_altEnter_togglesItAsF11();
+    void fullScreen_escapeTakenOffLeaving_onlyLeavesFullScreen();
     void fullScreen_mouseStill_pointerHidesAfterAWhile();
     void hideCursorIfIdle_whereThePointerIsUsed_itStays();
     void readingMode_doubleClick_togglesFullScreen();
@@ -2370,6 +2373,11 @@ void TestMainWindow::previewMode_leavingAPageInAnArchive_selectsIt()
     QVERIFY(window.IsPreviewMode());
     Preview(window)->NextPage();
     QTRY_COMPARE(Preview(window)->GetPagePath(), (VfsPath{zip, QStringLiteral("003.jpg")}));
+    // Esc is a shortcut since M26: the window shown and active, the focus in
+    // the view.
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    Preview(window)->setFocus();
     QTest::keyClick(Preview(window), Qt::Key_Escape);
     QVERIFY(!window.IsPreviewMode());
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetCurrentNode()->path,
@@ -3818,7 +3826,20 @@ void TestMainWindow::previewMode_otherWindowWhileDraggingTheSlider_endsTheDrag()
 
     QDialog other;
     QSignalSpy rejected(&other, &QDialog::rejected);
-    QTest::keyClick(&other, Qt::Key_Escape);
+    // Its Esc as the system gives it once that window is active: first as
+    // ShortcutOverride, left alone by this window, then, no shortcut of the
+    // active window taking it, as a spontaneous key press. Not
+    // QTest::keyClick(), nor QApplication::sendEvent(), which makes the event
+    // not spontaneous: both try the shortcuts as for the active window, this
+    // one, where Esc leaves the preview mode since M26.
+    QKeyEvent override(QEvent::ShortcutOverride, Qt::Key_Escape, Qt::NoModifier);
+    override.ignore();
+    QApplication::sendEvent(&other, &override);
+    QVERIFY(!override.isAccepted());
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QSpontaneKeyEvent::setSpontaneous(&press);
+    QCoreApplication::instance()->notify(&other, &press);
+    QVERIFY(window.IsPreviewMode());
     QCOMPARE(rejected.count(), 1);
     QVERIFY(slider->isSliderDown());
 
@@ -4070,6 +4091,34 @@ void TestMainWindow::previewContextMenu_hasTheViewingItems()
     QVERIFY(!window.IsPreviewMode());
 }
 
+void TestMainWindow::contextMenus_backToThumbnails_showsTheKeyOfLeaving()
+{
+    // M26: the first key of leaving the mode, as the shortcuts are now (Esc,
+    // fixed before); none without one.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    const auto key_shown = [&window](KeyContext context) {
+        const std::unique_ptr<QMenu> menu(context == KeyContext::PreviewMode
+                                              ? window.CreatePreviewContextMenu()
+                                              : window.CreateReadingContextMenu());
+        const QString text = Action(window, "actionBackToThumbnails")->text();
+        return text.contains(u'\t') ? text.section(u'\t', 1) : QString();
+    };
+    QCOMPARE(key_shown(KeyContext::PreviewMode),
+             QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText));
+    KeyboardShortcutManager& shortcuts = window.GetShortcuts();
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::LeaveMode,
+                                   {QKeySequence(Qt::Key_Q), QKeySequence(Qt::Key_Escape)}));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::LeaveMode,
+                                   {QKeySequence(Qt::Key_X)}));
+    QCOMPARE(key_shown(KeyContext::PreviewMode), QStringLiteral("Q"));
+    QCOMPARE(key_shown(KeyContext::ReadingMode), QStringLiteral("X"));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::LeaveMode, {}));
+    QCOMPARE(key_shown(KeyContext::PreviewMode), QString());
+    QCOMPARE(Action(window, "actionBackToThumbnails")->text(),
+             MainWindow::tr("Back to &Thumbnails"));
+}
+
 void TestMainWindow::previewContextMenu_animation_hasPlayOrPause()
 {
     // docs/milestones/M12-animation.md, 介面: after going back to the
@@ -4273,6 +4322,38 @@ void TestMainWindow::fullScreen_escapeInThePreviewMode_leavesFullScreenFirst()
     QVERIFY(window.IsPreviewMode());
     QTest::keyClick(Preview(window), Qt::Key_Escape);  // then back to the thumbnails
     QVERIFY(!window.IsPreviewMode());
+}
+
+void TestMainWindow::fullScreen_altEnter_togglesItAsF11()
+{
+    // M26 (表 1): Alt+Enter beside F11.
+    MainWindow window(*settings_, paths_);
+    window.showMaximized();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    List(window)->setFocus();
+    QTest::keyClick(List(window), Qt::Key_Return, Qt::AltModifier);
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(List(window), Qt::Key_Return, Qt::AltModifier);
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(window.isMaximized());
+}
+
+void TestMainWindow::fullScreen_escapeTakenOffLeaving_onlyLeavesFullScreen()
+{
+    // M26: Esc taken off leaving the preview mode does not go back to the
+    // thumbnails; in full screen, the window's own Esc still leaves it, as
+    // in the thumbnail mode (docs/milestones/M26-shortcuts-and-mouse.md,
+    // 實作時的決定).
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    QVERIFY(window.GetShortcuts().SetShortcuts(KeyContext::PreviewMode, KeyAction::LeaveMode, {}));
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(window.IsPreviewMode());
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(window.IsPreviewMode());
 }
 
 void TestMainWindow::fullScreen_mouseStill_pointerHidesAfterAWhile()

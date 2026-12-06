@@ -189,6 +189,9 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         actions_[action] = qaction;
         return qaction;
     };
+    // Esc, PageDown and PageUp were fixed keys before M26 (docs/milestones/
+    // M7-preview-mode.md, 快速鍵).
+    make(KeyAction::LeaveMode, &PreviewPanel::LeaveRequested);
     make(KeyAction::NextImage, &PreviewPanel::NextPage);
     make(KeyAction::PreviousImage, &PreviewPanel::PreviousPage);
     make(KeyAction::FirstImage, &PreviewPanel::FirstPage);
@@ -1354,36 +1357,6 @@ bool PreviewPanel::event(QEvent* event)
         UpdateViewport();  // moved to a screen of another scale
     }
     return QAbstractScrollArea::event(event);
-}
-
-void PreviewPanel::keyPressEvent(QKeyEvent* event)
-{
-    // Ctrl and the keypad's "+" zoom in, as Ctrl+= does (M23).
-    if (KeyboardShortcutManager::TriggerKeypadPlus(actions_, *event)) {
-        event->accept();
-        return;
-    }
-    // The fixed keys, not in the shortcuts (docs/milestones/M7-preview-mode.md,
-    // 快速鍵); also on the keypad, with Num Lock off.
-    if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
-        switch (event->key()) {
-            case Qt::Key_Escape:
-                emit LeaveRequested();
-                event->accept();
-                return;
-            case Qt::Key_PageDown:
-                NextPage();
-                event->accept();
-                return;
-            case Qt::Key_PageUp:
-                PreviousPage();
-                event->accept();
-                return;
-            default:
-                break;
-        }
-    }
-    QAbstractScrollArea::keyPressEvent(event);
 }
 
 void PreviewPanel::mousePressEvent(QMouseEvent* event)
