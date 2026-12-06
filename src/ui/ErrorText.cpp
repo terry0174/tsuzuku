@@ -194,6 +194,70 @@ bool IsUnsupported(const VfsError& error)
     return false;
 }
 
+bool IsTooLarge(const LoadError& error)
+{
+    if (error.read_error) {
+        return IsTooLarge(*error.read_error);
+    }
+    switch (error.reason) {
+        case LoadError::Reason::TooLarge:  // the pixel limit of the settings
+            return true;
+        // Errors; memory running out is not a limit of the settings.
+        case LoadError::Reason::ReadFailed:
+        case LoadError::Reason::UnknownFormat:
+        case LoadError::Reason::UnsupportedFormat:
+        case LoadError::Reason::Corrupt:
+        case LoadError::Reason::OutOfMemory:
+        case LoadError::Reason::Other:
+            break;
+    }
+    return false;
+}
+
+bool IsTooLarge(const VfsError& error)
+{
+    switch (error.kind) {
+        case VfsError::Kind::TooLarge:
+            return true;
+        case VfsError::Kind::NotFound:
+        case VfsError::Kind::AccessDenied:
+        case VfsError::Kind::NotAFolder:
+        case VfsError::Kind::NotAFile:
+        case VfsError::Kind::OutOfMemory:
+        case VfsError::Kind::Unsupported:
+        case VfsError::Kind::Corrupt:
+        case VfsError::Kind::DataCorrupt:
+        case VfsError::Kind::Encrypted:
+        case VfsError::Kind::UnsupportedMethod:
+        case VfsError::Kind::Busy:
+        case VfsError::Kind::Other:
+            break;
+    }
+    return false;
+}
+
+QString FailureIconName(const LoadError& error)
+{
+    if (error.read_error) {
+        return FailureIconName(*error.read_error);
+    }
+    if (IsUnsupported(error)) {
+        return QStringLiteral("unsupported");
+    }
+    return IsTooLarge(error) ? QStringLiteral("too-large") : QStringLiteral("image-error");
+}
+
+QString FailureIconName(const VfsError& error)
+{
+    if (error.kind == VfsError::Kind::Busy) {
+        return QStringLiteral("image");  // to be opened once the operation ends
+    }
+    if (IsUnsupported(error)) {
+        return QStringLiteral("unsupported");
+    }
+    return IsTooLarge(error) ? QStringLiteral("too-large") : QStringLiteral("image-error");
+}
+
 QString StageText(LoadError::Stage stage)
 {
     switch (stage) {

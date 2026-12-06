@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tsuzuku icon, drawn for this project: what is larger than a limit (an
+       image of more pixels than the settings allow, an archive larger than
+       is read), a picture with a two-headed arrow across it, corner to
+       corner. Expected, not an error: not the error icon nor its colour, but
+       a blue for information, the same in both themes
+       (docs/milestones/M25-fixes-and-release.md, M25-02). -->
+  <g fill="none" stroke="#3794FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/>
+    <path d="M5.5 10.5l5-5M8.25 5.5h2.25v2.25M5.5 8.25v2.25h2.25"/>
+  </g>
+</svg>

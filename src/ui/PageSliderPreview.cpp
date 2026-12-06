@@ -100,6 +100,7 @@ PageSliderPreview::PageSliderPreview(QWidget* parent)
       loading_icon_(ThemedIcon(QStringLiteral("image"))),
       error_icon_(ThemedIcon(QStringLiteral("image-error"))),
       unsupported_icon_(ThemedIcon(QStringLiteral("unsupported"))),
+      too_large_icon_(ThemedIcon(QStringLiteral("too-large"))),
       cloud_icon_(ThemedIcon(QStringLiteral("cloud")))
 {
     setObjectName(QStringLiteral("pageSliderPreview"));
@@ -524,7 +525,11 @@ const QIcon& PageSliderPreview::IconOf(const Thumbnail* thumbnail) const
     if (thumbnail->only_in_the_cloud) {
         return cloud_icon_;  // not read, and not failed (M25-01)
     }
-    return thumbnail->error && IsUnsupported(*thumbnail->error) ? unsupported_icon_ : error_icon_;
+    // The error icon only for what was not expected (M25-02).
+    if (thumbnail->error && IsUnsupported(*thumbnail->error)) {
+        return unsupported_icon_;
+    }
+    return thumbnail->error && IsTooLarge(*thumbnail->error) ? too_large_icon_ : error_icon_;
 }
 
 int PageSliderPreview::GetNumberTop() const

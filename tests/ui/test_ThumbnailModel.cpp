@@ -41,6 +41,7 @@ private slots:
     void thumbnailState_archiveThatCannotBeOpened_isCannotOpen();
     void thumbnailState_onlyInTheCloud_isOnlyInTheCloudAndSaysSo();
     void unsupported_failedOnWhatIsNotSupported_isTrue();
+    void tooLarge_failedOnALimit_isTrue();
     void toolTip_brokenImage_saysWhyAndWhatFormat();
     void toolTip_folderWithBrokenCover_namesTheCover();
     void toolTip_warnings_areListed();
@@ -102,6 +103,7 @@ public:
         add(QStringLiteral("broken.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
         add(QStringLiteral("cut.webp"), QStringLiteral("broken/webp-truncated.webp"));
         add(QStringLiteral("heic.jpg"), QStringLiteral("other/heic-header.heic"));
+        add(QStringLiteral("大的.png"), QStringLiteral("png/rgb.png"));  // 64 x 48
         add(QStringLiteral("第1卷/001.png"), QStringLiteral("png/rgb.png"));
         add(QStringLiteral("壞的/001.jpg"), QStringLiteral("broken/jpeg-corrupt.jpg"));
         backend_.AddFolder(QStringLiteral("D:/漫畫/第1卷"), {{QStringLiteral("001.png")}});
@@ -115,6 +117,9 @@ public:
                            VfsError::Kind::Corrupt);
         archives_.SetError(VfsPath{QStringLiteral("D:/漫畫/加密.7z"), QString()},
                            VfsError::Kind::Encrypted);
+        // Of more entries than are read, for example.
+        archives_.SetError(VfsPath{QStringLiteral("D:/漫畫/太多.zip"), QString()},
+                           VfsError::Kind::TooLarge);
     }
 
     ~Thumbnails()
@@ -125,6 +130,8 @@ public:
 
     ThumbnailService& GetService() { return *service_; }
     void SetOnlyInTheCloud(const QString& path) { backend_.SetOnlyInTheCloud(path); }
+    // The pixel limit of the images read (the settings').
+    void SetMaxPixels(qint64 max_pixels) { loader_.SetMaxPixels(max_pixels); }
 
     // Makes the thumbnails of the model's nodes and waits until they are done.
     bool Make(ThumbnailModel& model, QSize box)
@@ -476,6 +483,39 @@ void TestThumbnailModel::unsupported_failedOnWhatIsNotSupported_isTrue()
     QVERIFY(!unsupported(3));
     QCOMPARE(StateOf(model, 4), int(ThumbnailModel::ThumbnailState::Ready));
     QVERIFY(!unsupported(4));
+}
+
+void TestThumbnailModel::tooLarge_failedOnALimit_isTrue()
+{
+    // Drawn with an icon of its own, not the error icon (docs/milestones/
+    // M25-fixes-and-release.md, M25-02): an image of more pixels than the
+    // limit, an archive larger than is read; not a damaged archive, one not
+    // supported, nor an image that cannot be read.
+    Thumbnails thumbnails;
+    thumbnails.SetMaxPixels(64 * 48 - 1);
+    ThumbnailModel model;
+    model.SetThumbnailService(&thumbnails.GetService());
+    model.SetThumbnailBox(kBox);
+    model.SetNodes({Node(QStringLiteral("大的.png"), NodeKind::Image),
+                    Node(QStringLiteral("太多.zip"), NodeKind::Archive),
+                    Node(QStringLiteral("壞的.zip"), NodeKind::Archive),
+                    Node(QStringLiteral("加密.7z"), NodeKind::Archive),
+                    Node(QStringLiteral("沒有.jpg"), NodeKind::Image)});
+    const auto too_large = [&model](int row) {
+        return model.data(model.index(row), ThumbnailModel::TooLargeRole).toBool();
+    };
+    QVERIFY(!too_large(0));  // not made yet
+    QVERIFY(thumbnails.Make(model, kBox));
+    QCOMPARE(StateOf(model, 0), int(ThumbnailModel::ThumbnailState::Failed));
+    QVERIFY(too_large(0));
+    QCOMPARE(StateOf(model, 1), int(ThumbnailModel::ThumbnailState::CannotOpen));
+    QVERIFY(too_large(1));
+    QCOMPARE(StateOf(model, 2), int(ThumbnailModel::ThumbnailState::CannotOpen));
+    QVERIFY(!too_large(2));
+    QCOMPARE(StateOf(model, 3), int(ThumbnailModel::ThumbnailState::CannotOpen));
+    QVERIFY(!too_large(3));
+    QCOMPARE(StateOf(model, 4), int(ThumbnailModel::ThumbnailState::Failed));  // not found
+    QVERIFY(!too_large(4));
 }
 
 void TestThumbnailModel::toolTip_brokenImage_saysWhyAndWhatFormat()

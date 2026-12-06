@@ -44,6 +44,11 @@ public:
         // supported (IsUnsupported()), drawn with its own icon, not the error
         // icon (docs/milestones/M17-rar-7z.md, M17-02).
         UnsupportedRole,
+        // bool: the thumbnail failed (Failed, CannotOpen) on a limit
+        // (IsTooLarge()): an image of more pixels than the settings allow,
+        // an archive larger than is read. Drawn with its own icon, not the
+        // error icon (docs/milestones/M25-fixes-and-release.md, M25-02).
+        TooLargeRole,
         // bool: the folder where items dragged would go (SetDropTargetRow(),
         // M18.3), drawn framed.
         DropTargetRole,

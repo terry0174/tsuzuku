@@ -37,6 +37,7 @@ private slots:
     void thumbnailFailed_drawsTheIconOfWhy();
     void thumbnailOnlyInTheCloud_drawsTheCloud();
     void shownAgain_whatIsOnlyInTheCloudIsCheckedAgain();
+    void thumbnailTooLarge_drawsTheIconOfTheLimit();
     void setSpreads_eachPlaceIsASpreadAsWideAsTwoPages();
     void pageRects_eachSlotAsHighAsTheOtherInTheReadingDirection();
     void pageRects_pageAlone_asHighAsThePagesWider();
@@ -392,6 +393,29 @@ void TestPageSliderPreview::shownAgain_whatIsOnlyInTheCloudIsCheckedAgain()
     backend_->SetLocal(pictures_ + QStringLiteral("/02.png"));
     strip_->show();  // the next drag
     QTRY_VERIFY(service_->Find(page, box) != nullptr && !service_->Find(page, box)->image.isNull());
+}
+
+void TestPageSliderPreview::thumbnailTooLarge_drawsTheIconOfTheLimit()
+{
+    // More pixels than the limit of the settings (docs/milestones/
+    // M25-fixes-and-release.md, M25-02, the owner): expected, the limit's
+    // icon (its blue), not the error icon.
+    const QColor too_large(0x37, 0x94, 0xFF);
+    const QColor error(0xF8, 0x51, 0x49);
+    loader_->SetMaxPixels(64 * 48 - 1);  // the pictures are 64 x 48
+    ShowWith(1000, pictures_, 0);
+    const QList<VfsNode> pages = Pages(pictures_);
+    const QList<int> places = strip_->GetPlaces();
+    const QSize box = strip_->GetThumbnailBox();
+    QTRY_VERIFY(std::all_of(places.cbegin(), places.cend(), [this, &pages, box](int page) {
+        return page < 0 || service_->Find(pages.at(page), box) != nullptr;
+    }));
+    const QImage grab = strip_->grab().toImage();
+    const int middle = int(places.size() / 2);  // the target, page 1, then page 2
+    for (const int place : {middle, middle + 1}) {
+        QVERIFY(PlaceHas(grab, place, too_large));
+        QVERIFY(!PlaceHas(grab, place, error));
+    }
 }
 
 void TestPageSliderPreview::setSpreads_eachPlaceIsASpreadAsWideAsTwoPages()

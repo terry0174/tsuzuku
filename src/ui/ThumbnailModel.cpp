@@ -33,7 +33,8 @@ QString CutKey(const QString& path)
 
 // What changes in a row when its thumbnail does.
 const QList<int> kThumbnailRoles{ThumbnailModel::ThumbnailRole, ThumbnailModel::ThumbnailStateRole,
-                                 ThumbnailModel::UnsupportedRole, Qt::ToolTipRole};
+                                 ThumbnailModel::UnsupportedRole, ThumbnailModel::TooLargeRole,
+                                 Qt::ToolTipRole};
 
 }  // namespace
 
@@ -243,6 +244,10 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
         case UnsupportedRole: {
             const Thumbnail* thumbnail = ThumbnailOf(*node);
             return thumbnail != nullptr && thumbnail->error && IsUnsupported(*thumbnail->error);
+        }
+        case TooLargeRole: {
+            const Thumbnail* thumbnail = ThumbnailOf(*node);
+            return thumbnail != nullptr && thumbnail->error && IsTooLarge(*thumbnail->error);
         }
         default:
             return {};

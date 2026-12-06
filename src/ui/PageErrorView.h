@@ -14,8 +14,10 @@ namespace tsuzuku {
 // archive that cannot be opened in the thumbnail view (docs/milestones/
 // M17-rar-7z.md, M17-01): an icon, a title, and why it failed, its name, its
 // path, its format and the library's message in text that can be selected and
-// copied, each on a line of its own. The icon is the error icon, or for what
-// is not supported (IsUnsupported()) an icon of its own (M17-02). Over a
+// copied, each on a line of its own. The icon is the error icon only for what
+// was not expected; what is not supported (M17-02) and what is larger than a
+// limit have icons of their own (FailureIconName(), docs/milestones/
+// M25-fixes-and-release.md, M25-02). Over a
 // panel's viewport it is see-through: what is beside the text (its
 // background, a click, a drag, the wheel) is the panel's; the text takes the
 // clicks, to be selected. Named "errorView", its labels "errorIcon",
@@ -40,8 +42,9 @@ public:
     void SetListingError(const QString& title, const VfsError& error, const QString& detail);
 
 private:
-    // The lines from reason on; empty ones hidden. Draws the icon.
-    void SetLines(bool unsupported, const QString& reason, const VfsPath& path,
+    // The lines from reason on; empty ones hidden. Draws the icon, of
+    // FailureIconName().
+    void SetLines(const QString& icon, const QString& reason, const VfsPath& path,
                   const QString& format, const QString& detail);
 
     LoadError error_;

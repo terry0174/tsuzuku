@@ -1,6 +1,8 @@
 #include <QColor>
+#include <QGuiApplication>
 #include <QImage>
 #include <QLabel>
+#include <QPalette>
 #include <QPixmap>
 #include <QTest>
 
@@ -14,9 +16,11 @@ namespace {
 
 // The colours of the icons (resources/icons): VS Code's error colour, and
 // its warning colour for what is not supported (docs/milestones/
-// M17-rar-7z.md, M17-02).
+// M17-rar-7z.md, M17-02); a blue for what is larger than a limit
+// (docs/milestones/M25-fixes-and-release.md, M25-02).
 const QColor kErrorColour(0xF8, 0x51, 0x49);
 const QColor kUnsupportedColour(0xBF, 0x88, 0x03);
+const QColor kTooLargeColour(0x37, 0x94, 0xFF);
 
 const VfsPath kArchive{QStringLiteral("D:/漫畫/第01卷.cbr"), QString()};
 const VfsPath kPage{QStringLiteral("D:/漫畫/第01卷.cbr"), QStringLiteral("001.jpg")};
@@ -80,6 +84,10 @@ private slots:
     void setListingError_notSupported_drawsTheUnsupportedIcon_data();
     void setListingError_notSupported_drawsTheUnsupportedIcon();
     void setError_afterAListingError_saysItIsAnImage();
+    void setError_overALimit_drawsTheIconOfTheLimit_data();
+    void setError_overALimit_drawsTheIconOfTheLimit();
+    void setListingError_overALimit_drawsTheIconOfTheLimit();
+    void setListingError_heldOff_drawsTheIconOfAnImageBeingLoaded();
 };
 
 void TestPageErrorView::setError_failure_drawsTheIconOfWhy_data()
@@ -183,6 +191,50 @@ void TestPageErrorView::setError_afterAListingError_saysItIsAnImage()
     QVERIFY(TextOf(view, "errorFormat").contains(QLatin1String("JPEG")));
     QCOMPARE(TextOf(view, "errorDetail"), QStringLiteral("message"));
     QCOMPARE(view.GetError().path, kPage);
+}
+
+void TestPageErrorView::setError_overALimit_drawsTheIconOfTheLimit_data()
+{
+    // Expected, not an error (docs/milestones/M25-fixes-and-release.md,
+    // M25-02, the owner): an icon of its own, in a colour of its own.
+    QTest::addColumn<LoadError>("error");
+    QTest::newRow("pixel limit") << DecodeFailure(LoadError::Reason::TooLarge);
+    QTest::newRow("entry too large")
+        << ReadFailure(VfsError::Kind::TooLarge, QStringLiteral("more than 268435456 bytes"));
+}
+
+void TestPageErrorView::setError_overALimit_drawsTheIconOfTheLimit()
+{
+    QFETCH(LoadError, error);
+    PageErrorView view;
+    view.SetError(error);
+    QVERIFY(IconHas(view, kTooLargeColour));
+    QVERIFY(!IconHas(view, kErrorColour));
+    QVERIFY(!IconHas(view, kUnsupportedColour));
+}
+
+void TestPageErrorView::setListingError_overALimit_drawsTheIconOfTheLimit()
+{
+    // Entering an archive of more entries than are read (M25-02).
+    PageErrorView view;
+    view.SetListingError(
+        QStringLiteral("Cannot open this archive"),
+        VfsError{VfsError::Kind::TooLarge, kArchive, QStringLiteral("more than 100000 entries")},
+        QString());
+    QVERIFY(IconHas(view, kTooLargeColour));
+    QVERIFY(!IconHas(view, kErrorColour));
+}
+
+void TestPageErrorView::setListingError_heldOff_drawsTheIconOfAnImageBeingLoaded()
+{
+    // Held off by a file operation (M25), for a moment: not an error
+    // (M25-02), the icon of an image being loaded, in the text colour.
+    PageErrorView view;
+    view.SetListingError(QStringLiteral("Cannot open this archive"),
+                         VfsError{VfsError::Kind::Busy, kArchive, QString()}, QString());
+    QVERIFY(!IconHas(view, kErrorColour));
+    QVERIFY(
+        IconHas(view, QGuiApplication::palette().color(QPalette::Active, QPalette::WindowText)));
 }
 
 }  // namespace tsuzuku

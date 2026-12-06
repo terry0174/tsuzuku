@@ -37,6 +37,26 @@ QString ListingDetail(const VfsError& error);
 bool IsUnsupported(const LoadError& error);
 bool IsUnsupported(const VfsError& error);
 
+// Whether it failed on a limit rather than on an error (docs/milestones/
+// M25-fixes-and-release.md, M25-02): an image of more pixels than the
+// settings allow; a file or an archive's entry larger than is read, an
+// archive with more entries or longer names than are read, or one needing a
+// dictionary larger than the memory allowed (VfsError::Kind::TooLarge).
+// Expected, they are drawn with an icon of their own ("too-large"), not the
+// error icon.
+bool IsTooLarge(const LoadError& error);
+bool IsTooLarge(const VfsError& error);
+
+// The icon of a failure, a name for ThemedIcon() (M25-02, the owner): the
+// error icon ("image-error") only for what was not expected (a damaged
+// file, one that is not an image or cannot be read, memory running out);
+// for what is expected, an icon of its own: "unsupported" (IsUnsupported()),
+// "too-large" (IsTooLarge()), and "image", the icon of an image being
+// loaded, for what a file operation holds off for a moment
+// (VfsError::Kind::Busy).
+QString FailureIconName(const LoadError& error);
+QString FailureIconName(const VfsError& error);
+
 // The stage it failed in, e.g. "Decoding".
 QString StageText(LoadError::Stage stage);
 

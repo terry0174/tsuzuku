@@ -11,6 +11,7 @@ Fixes for 1.0.4. / 1.0.4 的修正。
 ### English
 
 - **Files only in the cloud** (OneDrive's Files On-Demand and the like, Windows): the thumbnail mode no longer downloads them to make thumbnails and covers, and the reading mode and the two pages side by side no longer download every page of a book to learn their sizes. A picture, an archive, or a folder whose cover is in such a file shows its icon with a cloud mark ("Only in the cloud: downloaded when opened"), and such a page shows a cloud among the thumbnails while the page slider is dragged; what you open is downloaded as before, and once back in the thumbnail mode, its thumbnail is made. Before, browsing a folder in the cloud downloaded the archives and pictures in view
+- **Icons of failures**: a picture of more pixels than the limit in the settings, or a file or archive larger than Tsuzuku reads, has an icon of its own (a picture with an arrow across it, in blue), as one not supported does; the error icon is kept for what went wrong, such as a damaged file or one that cannot be read. Before, they had the error icon
 - **Folders with archives**: a folder can be renamed, moved or deleted while a cover is being read from an archive in it. Before, Windows could refuse it ("Access is denied") at that moment
 - **"Access is denied"** (Windows): when a file operation fails so, the message says why it may be: a file in it open in a program, or ransomware protection (of Windows Security, or of an antivirus) blocking Tsuzuku, to be allowed there
 - **Checking the downloads**: each file of the release can be checked to come from Tsuzuku's release workflow on GitHub: `gh attestation verify <file> -R terry0174/tsuzuku --source-ref refs/tags/v1.0.5` (see the User Guide)
@@ -32,6 +33,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 ### 正體中文
 
 - **只在雲端的檔案**（OneDrive 的「檔案隨選」等，Windows）：縮圖模式不再為了縮圖與封面把它們下載回來，閱讀模式與雙頁也不再為了知道頁的尺寸下載整本。圖片、壓縮檔，以及封面在這類檔案中的資料夾，顯示圖示加上雲朵標示（「只在雲端，開啟時才下載」），拖曳頁面滑桿時的縮圖中，這類的頁顯示雲朵；開啟的照常下載，回到縮圖模式時就做出它的縮圖。原本瀏覽雲端的資料夾時，畫面上的壓縮檔與圖片都會被下載
+- **失敗的圖示**：像素超過設定的上限的圖片，以及超過 Tsuzuku 讀取上限的檔案或壓縮檔，與不支援的一樣有自己的圖示（藍色的圖片加上對角的箭頭）；錯誤圖示只用在出了問題的，例如損毀或讀不到的檔案。原本顯示錯誤圖示
 - **有壓縮檔的資料夾**：正在從其中的壓縮檔讀取封面時，資料夾也可以改名、移動或刪除。原本那一刻 Windows 可能拒絕（「存取被拒」）
 - **「存取被拒」**（Windows）：檔案操作因此失敗時，訊息說明可能的原因：有程式開著其中的檔案，或勒索軟體防護（Windows 安全性或防毒軟體的）擋下了 Tsuzuku，可以在那裡允許
 - **確認下載的檔案**：每個檔案都可以確認來自 GitHub 上 Tsuzuku 的發布流程：`gh attestation verify <檔案> -R terry0174/tsuzuku --source-ref refs/tags/v1.0.5`（見使用手冊）

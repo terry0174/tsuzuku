@@ -117,6 +117,7 @@ private:
     QIcon loading_icon_;
     QIcon error_icon_;
     QIcon unsupported_icon_;  // failed on what is not supported (M17-02)
+    QIcon too_large_icon_;    // failed on a limit (M25-02)
     QIcon archive_icon_;      // on an archive's cover
     QIcon cloud_icon_;        // on the icon of an item only in the cloud (M25)
 };

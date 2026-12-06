@@ -189,6 +189,7 @@ private slots:
     void paint_archiveWithCover_drawsTheArchiveMarkInTheCorner();
     void paint_archiveThatCannotBeOpened_drawsTheErrorIcon();
     void paint_failedOnWhatIsNotSupported_drawsTheUnsupportedIcon();
+    void paint_failedOnALimit_drawsTheTooLargeIcon();
     void paint_largeIconWithOnlyASmallImageInTheCorner_drawsTheSmallImageCentred();
     void paint_largeIconFilled_isScaledToTheIconArea();
     void paint_systemIcon_isMadeOncePerIconSizeAndScale();
@@ -531,6 +532,26 @@ void TestThumbnailDelegate::paint_failedOnWhatIsNotSupported_drawsTheUnsupported
         roles.insert(ThumbnailModel::UnsupportedRole, true);
         const QImage image = PaintItem(roles);
         QVERIFY(AnyOf(image, icon, unsupported));
+        QVERIFY(!AnyOf(image, kSquare, error));
+    }
+}
+
+void TestThumbnailDelegate::paint_failedOnALimit_drawsTheTooLargeIcon()
+{
+    // Expected, not the error icon (docs/milestones/M25-fixes-and-release.md,
+    // M25-02, the owner): a picture with an arrow across it in a blue
+    // (#3794FF), for an image of more pixels than the limit and an archive
+    // larger than is read.
+    ApplyTheme(ThemePreference::Dark);
+    const QColor too_large(0x37, 0x94, 0xFF);
+    const QColor error(0xF8, 0x51, 0x49);
+    const QRect icon(30, 30, 16, 16);
+    for (const auto& [kind, state] : {std::pair{NodeKind::Image, State::Failed},
+                                      std::pair{NodeKind::Archive, State::CannotOpen}}) {
+        QMap<int, QVariant> roles = Roles(kind, state);
+        roles.insert(ThumbnailModel::TooLargeRole, true);
+        const QImage image = PaintItem(roles);
+        QVERIFY(AnyOf(image, icon, too_large));
         QVERIFY(!AnyOf(image, kSquare, error));
     }
 }

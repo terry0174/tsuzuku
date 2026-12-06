@@ -101,7 +101,7 @@ void PageErrorView::SetError(const LoadError& error)
 {
     error_ = error;
     title_->setText(tr("This image cannot be shown"));
-    SetLines(IsUnsupported(error), ReasonText(error), error.path, FormatAndDecoder(error),
+    SetLines(FailureIconName(error), ReasonText(error), error.path, FormatAndDecoder(error),
              Detail(error));
 }
 
@@ -110,16 +110,13 @@ void PageErrorView::SetListingError(const QString& title, const VfsError& error,
 {
     error_ = LoadError();
     title_->setText(title);
-    SetLines(IsUnsupported(error), ListingErrorText(error), error.path, QString(), detail);
+    SetLines(FailureIconName(error), ListingErrorText(error), error.path, QString(), detail);
 }
 
-void PageErrorView::SetLines(bool unsupported, const QString& reason, const VfsPath& path,
+void PageErrorView::SetLines(const QString& icon, const QString& reason, const VfsPath& path,
                              const QString& format, const QString& detail)
 {
-    // Not supported: not the error icon (M17-02).
-    icon_->setPixmap(
-        ThemedIcon(unsupported ? QStringLiteral("unsupported") : QStringLiteral("image-error"))
-            .pixmap(QSize(kIconSize, kIconSize), devicePixelRatio()));
+    icon_->setPixmap(ThemedIcon(icon).pixmap(QSize(kIconSize, kIconSize), devicePixelRatio()));
     reason_->setText(reason);
     name_->setText(path.GetName());
     path_->setText(path.ToDisplayString());

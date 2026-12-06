@@ -61,6 +61,12 @@ private slots:
     void isUnsupported_kind_onlyWhatThisVersionCannotRead();
     void isUnsupported_decodeFailure_onlyAFormatWithoutDecoder_data();
     void isUnsupported_decodeFailure_onlyAFormatWithoutDecoder();
+    void isTooLarge_kind_onlyALimit_data();
+    void isTooLarge_kind_onlyALimit();
+    void isTooLarge_decodeFailure_onlyMorePixelsThanTheLimit_data();
+    void isTooLarge_decodeFailure_onlyMorePixelsThanTheLimit();
+    void failureIconName_failure_theErrorIconOnlyForWhatWasNotExpected_data();
+    void failureIconName_failure_theErrorIconOnlyForWhatWasNotExpected();
     void stageText_eachStage_namesIt();
 };
 
@@ -340,6 +346,93 @@ void TestErrorText::isUnsupported_decodeFailure_onlyAFormatWithoutDecoder()
     QFETCH(int, reason);
     QFETCH(bool, expected);
     QCOMPARE(IsUnsupported(Failure(LoadError::Reason(reason))), expected);
+}
+
+void TestErrorText::isTooLarge_kind_onlyALimit_data()
+{
+    // Larger than a limit rather than an error: an icon of its own
+    // (docs/milestones/M25-fixes-and-release.md, M25-02).
+    QTest::addColumn<VfsError::Kind>("kind");
+    QTest::addColumn<bool>("expected");
+    QTest::newRow("too large") << VfsError::Kind::TooLarge << true;
+    QTest::newRow("out of memory") << VfsError::Kind::OutOfMemory << false;
+    QTest::newRow("not found") << VfsError::Kind::NotFound << false;
+    QTest::newRow("access denied") << VfsError::Kind::AccessDenied << false;
+    QTest::newRow("not a folder") << VfsError::Kind::NotAFolder << false;
+    QTest::newRow("not a file") << VfsError::Kind::NotAFile << false;
+    QTest::newRow("encrypted") << VfsError::Kind::Encrypted << false;
+    QTest::newRow("archive format") << VfsError::Kind::Unsupported << false;
+    QTest::newRow("compression method") << VfsError::Kind::UnsupportedMethod << false;
+    QTest::newRow("corrupt archive") << VfsError::Kind::Corrupt << false;
+    QTest::newRow("corrupt data") << VfsError::Kind::DataCorrupt << false;
+    QTest::newRow("busy") << VfsError::Kind::Busy << false;
+    QTest::newRow("other") << VfsError::Kind::Other << false;
+}
+
+void TestErrorText::isTooLarge_kind_onlyALimit()
+{
+    QFETCH(VfsError::Kind, kind);
+    QFETCH(bool, expected);
+    // An archive that cannot be listed, and a page that cannot be read.
+    QCOMPARE(IsTooLarge(ListingFailure(kind, QString())), expected);
+    QCOMPARE(IsTooLarge(ReadFailure(kind)), expected);
+}
+
+void TestErrorText::isTooLarge_decodeFailure_onlyMorePixelsThanTheLimit_data()
+{
+    QTest::addColumn<int>("reason");
+    QTest::addColumn<bool>("expected");
+    QTest::newRow("too large") << int(LoadError::Reason::TooLarge) << true;  // the pixel limit
+    // Memory running out is not a limit of the settings.
+    QTest::newRow("memory") << int(LoadError::Reason::OutOfMemory) << false;
+    QTest::newRow("unsupported format") << int(LoadError::Reason::UnsupportedFormat) << false;
+    QTest::newRow("unknown format") << int(LoadError::Reason::UnknownFormat) << false;
+    QTest::newRow("corrupt") << int(LoadError::Reason::Corrupt) << false;
+    QTest::newRow("other") << int(LoadError::Reason::Other) << false;
+}
+
+void TestErrorText::isTooLarge_decodeFailure_onlyMorePixelsThanTheLimit()
+{
+    QFETCH(int, reason);
+    QFETCH(bool, expected);
+    QCOMPARE(IsTooLarge(Failure(LoadError::Reason(reason))), expected);
+}
+
+void TestErrorText::failureIconName_failure_theErrorIconOnlyForWhatWasNotExpected_data()
+{
+    // The error icon only for what was not expected; for what is, an icon
+    // of its own (M25-02, the owner).
+    QTest::addColumn<LoadError>("error");
+    QTest::addColumn<QString>("icon");
+    const QString error_icon = QStringLiteral("image-error");
+    QTest::newRow("corrupt") << Failure(LoadError::Reason::Corrupt) << error_icon;
+    QTest::newRow("not an image") << Failure(LoadError::Reason::UnknownFormat) << error_icon;
+    QTest::newRow("memory") << Failure(LoadError::Reason::OutOfMemory) << error_icon;
+    QTest::newRow("other") << Failure(LoadError::Reason::Other) << error_icon;
+    QTest::newRow("not found") << ReadFailure(VfsError::Kind::NotFound) << error_icon;
+    QTest::newRow("access denied") << ReadFailure(VfsError::Kind::AccessDenied) << error_icon;
+    QTest::newRow("corrupt data") << ReadFailure(VfsError::Kind::DataCorrupt) << error_icon;
+    QTest::newRow("format without decoder")
+        << Failure(LoadError::Reason::UnsupportedFormat) << QStringLiteral("unsupported");
+    QTest::newRow("encrypted") << ReadFailure(VfsError::Kind::Encrypted, QStringLiteral("RAR"))
+                               << QStringLiteral("unsupported");
+    QTest::newRow("pixel limit") << Failure(LoadError::Reason::TooLarge)
+                                 << QStringLiteral("too-large");
+    QTest::newRow("entry too large")
+        << ReadFailure(VfsError::Kind::TooLarge) << QStringLiteral("too-large");
+    // Held off by a file operation, for a moment.
+    QTest::newRow("busy") << ReadFailure(VfsError::Kind::Busy) << QStringLiteral("image");
+}
+
+void TestErrorText::failureIconName_failure_theErrorIconOnlyForWhatWasNotExpected()
+{
+    QFETCH(LoadError, error);
+    QFETCH(QString, icon);
+    QCOMPARE(FailureIconName(error), icon);
+    if (error.read_error) {
+        // An archive that cannot be listed, as its page that cannot be read.
+        QCOMPARE(FailureIconName(*error.read_error), icon);
+    }
 }
 
 void TestErrorText::stageText_eachStage_namesIt()

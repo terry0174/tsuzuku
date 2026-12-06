@@ -119,8 +119,8 @@ private:
     void OnThumbnailChanged(const VfsPath& path);
     void DrawPlace(QPainter& painter, const QRect& cell, int page) const;
     // The icon of a page without its thumbnail (null: not made yet): the
-    // loading icon, the cloud for a page only in the cloud (M25-01), the
-    // error icon, or what is not supported's (M17-02).
+    // loading icon, the cloud for a page only in the cloud (M25-01), what is
+    // not supported's (M17-02), the limit's (M25-02), or the error icon.
     const QIcon& IconOf(const Thumbnail* thumbnail) const;
     int GetNumberTop() const;
 
@@ -133,6 +133,7 @@ private:
     QIcon loading_icon_;
     QIcon error_icon_;
     QIcon unsupported_icon_;  // failed on what is not supported (M17-02)
+    QIcon too_large_icon_;    // failed on a limit (M25-02)
     QIcon cloud_icon_;        // only in the cloud, not read (M25-01)
 };
 

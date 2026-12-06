@@ -303,6 +303,7 @@ ThumbnailDelegate::ThumbnailDelegate(QObject* parent)
       loading_icon_(ThemedIcon(QStringLiteral("image"))),
       error_icon_(ThemedIcon(QStringLiteral("image-error"))),
       unsupported_icon_(ThemedIcon(QStringLiteral("unsupported"))),
+      too_large_icon_(ThemedIcon(QStringLiteral("too-large"))),
       archive_icon_(ThemedIcon(QStringLiteral("archive"))),
       cloud_icon_(ThemedIcon(QStringLiteral("cloud")))
 {
@@ -372,9 +373,11 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     } else if (kind == NodeKind::Image && state == State::Loading) {
         DrawSmallIcon(painter, square, layout.small_icon, loading_icon_, QIcon::Disabled);
     } else if ((kind == NodeKind::Image && state == State::Failed) || state == State::CannotOpen) {
-        const bool unsupported = index.data(ThumbnailModel::UnsupportedRole).toBool();
-        DrawSmallIcon(painter, square, layout.small_icon,
-                      unsupported ? unsupported_icon_ : error_icon_, QIcon::Normal);
+        // The error icon only for what was not expected (M25-02).
+        const QIcon& icon = index.data(ThumbnailModel::UnsupportedRole).toBool() ? unsupported_icon_
+                            : index.data(ThumbnailModel::TooLargeRole).toBool()  ? too_large_icon_
+                                                                                 : error_icon_;
+        DrawSmallIcon(painter, square, layout.small_icon, icon, QIcon::Normal);
     } else {
         const QRect icon =
             QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, layout.icon, square);
