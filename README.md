@@ -18,7 +18,7 @@ A manga and picture viewer for Windows and Linux, in the spirit of MangaMeeyaCE.
 - **Fast and light**: pages decoded in the background and preloaded, the memory used kept within limits you can set
 - **Says what went wrong**: which file and why, on the page and in a log; crash dumps on Windows
 - **Offline**: it does not connect to the internet and collects no data; its settings, history and logs stay on your computer
-- Bookmarks, reading history, keyboard shortcuts you can change, dark and light themes, English and Traditional Chinese
+- Bookmarks, reading history, keyboard shortcuts and mouse buttons you can change, dark and light themes, English and Traditional Chinese
 - A portable version for Windows
 
 ## Download

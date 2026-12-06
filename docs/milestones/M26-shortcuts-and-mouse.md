@@ -217,7 +217,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 8. 左右滾動（5）。要加的測試：`test_PreviewPanel`：往右下一頁、往左上一頁；頁面比視窗寬時先捲動；觸控板一次滑動只翻一頁；斜著滑、上下的量較大時不翻頁；設成「無」時不翻頁
 - [x] 9. 設定對話框的「滑鼠」頁簽（6.1、6.2，圖 2）。要加的測試：`test_SettingsDialog`：頁簽的順序與內容；每一項存到設定；點擊翻頁時雙擊停用；還原預設值的範圍；預覽模式頁簽沒有滑鼠組；字母不重複。截圖與量測（6.4）
 - [x] 10. 工具列的提示加上快速鍵（8）。要加的測試：`test_MainWindow`：工具列按鈕的提示有第一組按鍵；改了快速鍵、切換模式時跟著更新；沒有按鍵時只有名稱
-- [ ] 11. 文件：project_plan（快速鍵管理系統、滑鼠操作、設定對話框、settings.json）、使用手冊（英文、正體中文）、翻譯
+- [x] 11. 文件：project_plan（快速鍵管理系統、滑鼠操作、設定對話框、settings.json）、使用手冊（英文、正體中文）、翻譯
 - [ ] 12. 發布流程（7，待確認問題 6）
 - [ ] 13. `CHANGELOG.md` 的 1.1.0；交付前的檢查：程式碼審查、clang-check、WSL 的 Debug 與 Release、CI、以發布流程試跑做出 1.1.0
 
@@ -367,3 +367,9 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 新的測試（`test_MainWindow`）：`toolBar_tooltips_theNamesWithTheirFirstKeys`（各按鈕；下拉的按鈕只有名稱）、`toolBar_tooltips_shortcutChanged_sayTheNewFirstKey`（兩組時是第一組、沒有按鍵時只有名稱、全部還原時跟著變）、`toolBar_zoomTooltips_followTheMode`（縮圖、預覽、閱讀模式各自的按鍵與名稱）
 - 改了的既有測試（`test_MainWindow`）：`translation_showsChineseMenus`：返回、前進、放大、全螢幕的提示加上按鍵（全形括號），放大在縮圖模式是「放大縮圖」；另外檢查顯示方式的按鈕只有名稱、星號的提示是全形括號
 - 下一步：工作項目 11（文件）
+- 工作項目 11 完成：
+  - project_plan：快速鍵管理系統、滑鼠操作、設定對話框、settings.json 在 v3.37～v3.40 已更新；v3.41 依實作補上工具列的提示的例子（「返回（Alt+左鍵）」）、「滑鼠」頁簽的字母、目錄樹（`core/MouseInput.h`、`tests/core/ShortcutKeys.h`、設定對話框的頁簽）
+  - 使用手冊（英文、正體中文）：新的一節「滑鼠」（預設與「設定 → 滑鼠」能改的）；預覽模式的翻頁、全螢幕、縮放與閱讀模式的頁面寬度補上新的預設（左右滾動、Alt+Enter、中鍵、Esc、單獨的 +、-）；快速鍵一個動作最多三組、工具列的提示有按鍵；設定加上「滑鼠」頁簽。英文的「左右滾動」照設定頁的 Horizontal scrolling
+  - README（英文、正體中文）：功能加上可以自訂的滑鼠按鍵
+  - 翻譯：各工作項目已補上（`test_Translations` 通過）
+- 下一步：工作項目 12（發布流程）
