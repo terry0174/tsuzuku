@@ -44,6 +44,7 @@ qt_add_library(tsuzuku_core STATIC
     core/MemoryEstimate.h
     core/MemoryWatch.cpp
     core/MemoryWatch.h
+    core/MouseInput.h
     core/NameFilter.cpp
     core/NameFilter.h
     core/PageGeometry.cpp

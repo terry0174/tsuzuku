@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <QByteArray>
 #include <QJsonObject>
 #include <QString>
@@ -10,6 +12,8 @@
 #include "core/DisplayMode.h"
 #include "core/DoublePageAnimation.h"
 #include "core/Interpolation.h"
+#include "core/KeyAction.h"
+#include "core/MouseInput.h"
 #include "core/ReadingDirection.h"
 #include "core/ThemePreference.h"
 #include "core/ViewMode.h"
@@ -251,11 +255,32 @@ public:
     bool GetPreviewWheelZooms() const;
     void SetPreviewWheelZooms(bool zooms);
 
-    // mouse.preview_click_to_turn: a click on the right half of the page
-    // turns to the next page and on the left half to the one before, default
-    // true
+    // mouse.preview_click_to_turn: whether a click on the page turns pages,
+    // default true (since 1.0; the halves are GetPreviewClickLayout()'s)
     bool GetPreviewClickToTurn() const;
     void SetPreviewClickToTurn(bool turn);
+
+    // mouse.preview_click_layout with mouse.preview_click_to_turn (M26): how
+    // a click turns pages in the preview mode, default the right half to the
+    // next page. ClickLayout::None sets 1.0's switch off and keeps the layout
+    // for when it is on again, in 1.0.x too; the others set both.
+    ClickLayout GetPreviewClickLayout() const;
+    void SetPreviewClickLayout(ClickLayout layout);
+
+    // mouse.preview_horizontal_wheel (M26): whether tilting the wheel or
+    // swiping a touchpad to the right or the left turns pages in the preview
+    // mode, "turn_page" (the default) or "none"
+    bool GetPreviewHorizontalWheelTurns() const;
+    void SetPreviewHorizontalWheelTurns(bool turns);
+
+    // mouse.<mode>_<input> (M26), for the preview and the reading mode
+    // (KeyContext::PreviewMode, ReadingMode): the action of a mouse input, one
+    // of the mode or a global one (docs/project_plan.md, 滑鼠操作). nullopt is
+    // none, and for the right button the context menu: it has no none. An
+    // action of another mode is set as the default, as loading would read it;
+    // other contexts have nothing.
+    std::optional<KeyAction> GetMouseAction(KeyContext mode, MouseInput input) const;
+    void SetMouseAction(KeyContext mode, MouseInput input, std::optional<KeyAction> action);
 
     // performance.max_image_megapixels: images with more pixels (in millions)
     // are not decoded; 10-1000, default 100 (about 10,000 x 10,000, 400 MB

@@ -6,6 +6,7 @@
 #include <QJsonValue>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace tsuzuku {
@@ -460,6 +461,14 @@ QList<QKeySequence> KeyboardShortcutManager::GetDefaultShortcuts(KeyContext cont
         }
     }
     return {};
+}
+
+bool KeyboardShortcutManager::HasAction(KeyContext context, KeyAction action)
+{
+    return std::any_of(std::cbegin(kDefaults), std::cend(kDefaults),
+                       [context, action](const DefaultShortcut& shortcut) {
+                           return shortcut.context == context && shortcut.action == action;
+                       });
 }
 
 QAction* KeyboardShortcutManager::CreateAction(KeyContext context, KeyAction action,

@@ -68,6 +68,7 @@ private slots:
     void load_everyActionAndKindOfKey_writtenBackTheSame();
     void load_settingsOf1_0_readAsBeforeAndWrittenBackTheSame();
     void getDefaultShortcuts_afterAChange_areStillTheDefaults();
+    void hasAction_theActionsOfTheContext_withOrWithoutAKey();
 };
 
 namespace {
@@ -1091,6 +1092,37 @@ void TestKeyboardShortcutManager::getDefaultShortcuts_afterAChange_areStillTheDe
     QVERIFY(
         KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global, KeyAction::OpenExternally)
             .isEmpty());
+}
+
+void TestKeyboardShortcutManager::hasAction_theActionsOfTheContext_withOrWithoutAKey()
+{
+    // What a mouse button may do in a mode (M26): an action of the mode or a
+    // global one, as the shortcuts tab lists them.
+    QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::Global, KeyAction::ToggleFullscreen));
+    QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::Global,
+                                               KeyAction::BookmarkManager));  // no key
+    QVERIFY(!KeyboardShortcutManager::HasAction(KeyContext::Global, KeyAction::NextImage));
+    QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::PreviewMode, KeyAction::LeaveMode));
+    QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::PreviewMode,
+                                               KeyAction::InputZoom));  // no key
+    QVERIFY(!KeyboardShortcutManager::HasAction(KeyContext::PreviewMode, KeyAction::ScrollToTop));
+    QVERIFY(
+        !KeyboardShortcutManager::HasAction(KeyContext::PreviewMode, KeyAction::ToggleFullscreen));
+    QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::ReadingMode, KeyAction::ScrollToTop));
+    QVERIFY(
+        !KeyboardShortcutManager::HasAction(KeyContext::ReadingMode, KeyAction::RotateClockwise));
+    QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::ThumbnailMode, KeyAction::SelectAll));
+    QVERIFY(!KeyboardShortcutManager::HasAction(KeyContext::ThumbnailMode, KeyAction::NextImage));
+
+    // The same as the actions a manager has.
+    const KeyboardShortcutManager manager;
+    for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
+                                     KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
+        for (const auto& [action, keys] : manager.GetAllShortcuts(context)) {
+            QVERIFY2(KeyboardShortcutManager::HasAction(context, action),
+                     qPrintable(KeyActionName(action)));
+        }
+    }
 }
 
 }  // namespace tsuzuku

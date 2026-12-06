@@ -211,7 +211,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 2. settings.json 與快速鍵檔的格式（1.4～1.6）。要加的測試：`test_KeyboardShortcutManager`、`test_ShortcutFile`：存讀的來回（全部的動作、各種按鍵，沒有、一組、多組）；1.0 的設定與快速鍵檔照常讀；陣列中不是按鍵的值略過、其他組保留；超過三組
 - [x] 3. 寫死的按鍵收進表中、新的預設（設計重點 2，表 1）：先以小程式在 Windows 實機確認 2.8 的比對。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_ThumbnailPanel`、`test_MainWindow`：表 1 的每一組有效（數字鍵盤的按鍵加上 `KeypadModifier` 送）；取消之後沒有作用（原本取消不了）；Esc 先離開全螢幕；預設之間沒有衝突
 - [x] 4. 快速鍵頁簽（設計重點 6.3，圖 1）。要加的測試：`test_SettingsDialog`：清單顯示全部的組、搜尋比對每一組、三個錄製框、清除一組、重設、衝突與取代只拿走那一組、匯入匯出多組
-- [ ] 5. 滑鼠的設定（3.6）：`Settings` 的新項目。要加的測試：`test_Settings`：預設、存讀、1.0 的 `preview_click_to_turn`、不認得的動作名稱用預設
+- [x] 5. 滑鼠的設定（3.6）：`Settings` 的新項目。要加的測試：`test_Settings`：預設、存讀、1.0 的 `preview_click_to_turn`、不認得的動作名稱用預設
 - [ ] 6. 滑鼠的動作（3.1～3.5）：雙擊、中鍵、右鍵、側鍵照設定；右鍵指定動作時，Shift+右鍵開啟右鍵選單。要加的測試：`test_PreviewPanel`、`test_ReadingPanel`、`test_MainWindow`：每一項照設定觸發動作；中鍵預設切換全螢幕；右鍵指定動作時不出現右鍵選單、Shift+右鍵出現；點擊翻頁時雙擊照舊翻兩頁；縮圖模式的側鍵照舊
 - [ ] 7. 點擊翻頁的版型與接縫（4）。要加的測試：`test_PreviewPanel`：四種版型；雙頁兩頁寬度不同時，點右頁靠接縫的地方是下一頁（修改前是上一頁）；單頁、旋轉 90 度、接縫在畫面外時以正中間為界
 - [ ] 8. 左右滾動（5）。要加的測試：`test_PreviewPanel`：往右下一頁、往左上一頁；頁面比視窗寬時先捲動；觸控板一次滑動只翻一頁；斜著滑、上下的量較大時不翻頁；設成「無」時不翻頁
@@ -291,6 +291,9 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 16. **三個「清除」沒有字母**：同一頁一個字母只用一次（M15），三個按鈕不能共用 C。原本的 Alt+C 沒有了，以 Tab 移到「清除」
 17. **重設時預設的某一組已給了其他動作**：同錄製時的衝突，每一組說明一行（哪個動作），「取代」只從那些動作拿走那幾組；錄製框先顯示預設，取代之後才套用
 18. **等「取代」時按「清除」或錄另一組**：放棄等待的那組（同 1.0）；「清除」照常清除那一框原本的按鍵
+19. **滑鼠的設定在 settings.json 的名稱**（設計重點 3.6）：`mouse.<模式>_<位置>`，模式是 `preview`、`reading`，位置是 `double_click`、`middle_click`、`right_click`、`back_button`、`forward_button`；值是動作的名稱，「無」是 `"none"`，右鍵的「右鍵選單」是 `"context_menu"`（右鍵沒有「無」）。左右滾動 `preview_horizontal_wheel`（`"turn_page"`、`"none"`）。寫進 project_plan 的 settings.json（v3.40）
+20. **點擊翻頁的版型與 1.0 的開關**：版型存在 `preview_click_layout`，只有翻頁的三種；「不翻頁」是 `preview_click_to_turn` 為 false，版型不變。1.0.x 讀到的開關不變，關掉再打開時本版回到原本的版型；不必判斷兩個值矛盾的情況
+21. **滑鼠可以選的動作**：那個模式與全域的，以快速鍵的表判斷（`KeyboardShortcutManager::HasAction()`，同快速鍵頁簽列出的）。其他模式的動作、不認得的名稱用預設並寫入記錄檔（同其他設定）；程式設定其他模式的動作時也存成預設
 
 ## 工作紀錄
 
@@ -322,3 +325,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 新的測試（`test_SettingsDialog`）：三個錄製框依序顯示、沒有按鍵的框不能清除；錄在空的框接在後面；錄在有按鍵的框只取代那一組；錄這個動作已有的按鍵不改；清除一組；重設回到全部的預設；衝突與重設時「取代」只拿走那一組；等「取代」時錄另一組；匯出匯入多組；數字鍵盤的按鍵錄成不帶「數字鍵盤」的；只按修飾鍵時空的框不加按鍵。`test_KeyboardShortcutManager` 的 `overlaps_equalOrTheBeginning_only`
 - 改了的既有測試（`test_SettingsDialog`）：`shortcuts_tab_fromTheTopDown` 的 Tab 順序多了錄製框（沒有按鍵的框的「清除」停用，Tab 跳過）；`shortcuts_searchHidesTheSelected_noneSelected` 檢查三個錄製框；錄製框與「清除」的物件名稱改為 `shortcutEdit1`～`3`、`shortcutClear1`～`3`，`shortcuts_clearAndReset_removeAndRestore`、`shortcuts_onlyAModifierPressed_keepsTheShortcut`、`shortcuts_focusLeftAfterAModifier_keepsTheShortcut`、`shortcuts_chordImported_keptWhenItsFieldIsLeft`、`notes_overlayKeyChangedOnItsTab_sayTheNewKey` 用第一個，檢查的內容不變
 - 下一步：project_plan 的 `ShortcutsPage` 草圖跟著實作更新；滑鼠的部分（工作項目 5 之前）；工作項目 5
+- project_plan v3.39（快速鍵頁簽的草圖照實作）、v3.40（滑鼠的設定、點擊翻頁的版型與左右滾動；settings.json 的名稱，實作時的決定 19、20）
+- 工作項目 5 完成：`Settings` 的滑鼠項目（`core/MouseInput.h` 的 `MouseInput`、`ClickLayout`）：點擊翻頁的版型、左右滾動、預覽與閱讀模式各五個位置的動作。實作時的決定 19～21。`KnownKey` 的檢查改為 `std::function`，滑鼠的十項以同一張表產生
+- 新的測試：`test_Settings`：預設（寫出的名稱同 project_plan）；存讀；四種版型與 1.0 的開關；1.0 的檔案與 1.0.x 改過開關的檔案；其他模式的動作、不認得的名稱、右鍵的 `"none"`、其他位置的 `"context_menu"` 用預設並說明；設定其他模式的動作時存成預設。`test_KeyboardShortcutManager` 的 `hasAction_theActionsOfTheContext_withOrWithoutAKey`
+- 下一步：工作項目 6（滑鼠的動作）。project_plan 的目錄結構加上 `core/MouseInput.h`（工作項目 11）

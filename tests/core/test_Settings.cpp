@@ -1,4 +1,6 @@
 #include <memory>
+#include <optional>
+#include <utility>
 
 #include <QDir>
 #include <QFile>
@@ -9,6 +11,8 @@
 #include <QTest>
 
 #include "core/AnimationSpeed.h"
+#include "core/KeyAction.h"
+#include "core/MouseInput.h"
 #include "core/Settings.h"
 
 namespace tsuzuku {
@@ -99,6 +103,13 @@ private slots:
     void setters_thenSaveAndLoad_keepTheValues();
     void setters_valuesOutOfRange_areClamped();
     void getText_eachKind_asTheFileHasIt();
+    void mouse_defaults_asThePlanHasThem();
+    void mouse_setters_thenSaveAndLoad_keepTheValues();
+    void clickLayout_eachLayout_savedAndLoaded_data();
+    void clickLayout_eachLayout_savedAndLoaded();
+    void clickLayout_switchOf1_0_readAsItIs();
+    void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
+    void setMouseAction_actionOfAnotherMode_setsTheDefault();
 
 private:
     QString SettingsPath() const { return dir_->filePath(QStringLiteral("settings.json")); }
@@ -1615,6 +1626,255 @@ void TestSettings::getText_eachKind_asTheFileHasIt()
     QCOMPARE(settings.GetText(QStringLiteral("keyboard_shortcuts")),
              QStringLiteral("{\"global\":{\"quit\":\"Ctrl+W\"}}"));
     QVERIFY(settings.GetText(QStringLiteral("no.such.setting")).isEmpty());
+}
+
+// What a mouse input does, as settings.json writes it: the name of an action,
+// "none", or for the right button "context_menu".
+static QString MouseText(const Settings& settings, KeyContext mode, MouseInput input)
+{
+    const std::optional<KeyAction> action = settings.GetMouseAction(mode, input);
+    if (action.has_value()) {
+        return KeyActionName(*action);
+    }
+    return input == MouseInput::RightClick ? QStringLiteral("context_menu")
+                                           : QStringLiteral("none");
+}
+
+void TestSettings::mouse_defaults_asThePlanHasThem()
+{
+    // docs/project_plan.md, 滑鼠操作 (M26): as 1.0 did, and the middle button
+    // for full screen; written with the plan's names.
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::RightHalfNext);
+    QVERIFY(settings.GetPreviewClickToTurn());
+    QVERIFY(settings.GetPreviewHorizontalWheelTurns());
+    for (const KeyContext mode : {KeyContext::PreviewMode, KeyContext::ReadingMode}) {
+        QCOMPARE(MouseText(settings, mode, MouseInput::DoubleClick),
+                 QStringLiteral("toggle_fullscreen"));
+        QCOMPARE(MouseText(settings, mode, MouseInput::MiddleClick),
+                 QStringLiteral("toggle_fullscreen"));
+        QCOMPARE(MouseText(settings, mode, MouseInput::RightClick), QStringLiteral("context_menu"));
+        QCOMPARE(MouseText(settings, mode, MouseInput::BackButton), QStringLiteral("go_back"));
+        QCOMPARE(MouseText(settings, mode, MouseInput::ForwardButton), QStringLiteral("none"));
+    }
+
+    QVERIFY(settings.Save());
+    const QJsonObject expected = QJsonDocument::fromJson(R"({
+        "preview_wheel": "turn_page",
+        "preview_horizontal_wheel": "turn_page",
+        "preview_click_to_turn": true,
+        "preview_click_layout": "right_half_next",
+        "preview_double_click": "toggle_fullscreen",
+        "preview_middle_click": "toggle_fullscreen",
+        "preview_right_click": "context_menu",
+        "preview_back_button": "go_back",
+        "preview_forward_button": "none",
+        "reading_double_click": "toggle_fullscreen",
+        "reading_middle_click": "toggle_fullscreen",
+        "reading_right_click": "context_menu",
+        "reading_back_button": "go_back",
+        "reading_forward_button": "none"
+    })")
+                                     .object();
+    QCOMPARE(ReadSettingsFile().value(QStringLiteral("mouse")).toObject(), expected);
+}
+
+void TestSettings::mouse_setters_thenSaveAndLoad_keepTheValues()
+{
+    // Actions of the mode and global ones, none, and an action for the right
+    // button instead of the context menu.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewClickLayout(ClickLayout::LeftHalfNext);
+        settings.SetPreviewHorizontalWheelTurns(false);
+        settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::DoubleClick,
+                                KeyAction::NextImage);
+        settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick, std::nullopt);
+        settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::RightClick,
+                                KeyAction::LeaveMode);
+        settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::BackButton,
+                                KeyAction::PreviousImage);
+        settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::ForwardButton,
+                                KeyAction::NextImage);
+        settings.SetMouseAction(KeyContext::ReadingMode, MouseInput::DoubleClick, std::nullopt);
+        settings.SetMouseAction(KeyContext::ReadingMode, MouseInput::MiddleClick,
+                                KeyAction::ScrollToTop);
+        settings.SetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick, KeyAction::Quit);
+        settings.SetMouseAction(KeyContext::ReadingMode, MouseInput::BackButton, std::nullopt);
+        settings.SetMouseAction(KeyContext::ReadingMode, MouseInput::ForwardButton,
+                                KeyAction::GoForward);
+        QVERIFY(settings.Save());
+    }
+
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::LeftHalfNext);
+    QVERIFY(!settings.GetPreviewHorizontalWheelTurns());
+    QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::DoubleClick),
+             QStringLiteral("next_image"));
+    QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::MiddleClick),
+             QStringLiteral("none"));
+    QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::RightClick),
+             QStringLiteral("leave_mode"));
+    QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::BackButton),
+             QStringLiteral("previous_image"));
+    QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::ForwardButton),
+             QStringLiteral("next_image"));
+    QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::DoubleClick),
+             QStringLiteral("none"));
+    QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::MiddleClick),
+             QStringLiteral("scroll_to_top"));
+    QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::RightClick),
+             QStringLiteral("quit"));
+    QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::BackButton),
+             QStringLiteral("none"));
+    QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::ForwardButton),
+             QStringLiteral("go_forward"));
+}
+
+void TestSettings::clickLayout_eachLayout_savedAndLoaded_data()
+{
+    QTest::addColumn<ClickLayout>("layout");
+    QTest::addColumn<bool>("click_to_turn");
+    QTest::addColumn<QString>("written_layout");
+
+    QTest::newRow("right half next")
+        << ClickLayout::RightHalfNext << true << QStringLiteral("right_half_next");
+    QTest::newRow("left half next")
+        << ClickLayout::LeftHalfNext << true << QStringLiteral("left_half_next");
+    QTest::newRow("anywhere next")
+        << ClickLayout::AnywhereNext << true << QStringLiteral("anywhere_next");
+    // 1.0's switch off; the layout as it was, the one set first.
+    QTest::newRow("none") << ClickLayout::None << false << QStringLiteral("left_half_next");
+}
+
+void TestSettings::clickLayout_eachLayout_savedAndLoaded()
+{
+    QFETCH(ClickLayout, layout);
+    QFETCH(bool, click_to_turn);
+    QFETCH(QString, written_layout);
+
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviewClickLayout(ClickLayout::LeftHalfNext);
+        settings.SetPreviewClickLayout(layout);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject mouse = ReadSettingsFile().value(QStringLiteral("mouse")).toObject();
+    QCOMPARE(mouse.value(QStringLiteral("preview_click_to_turn")), QJsonValue(click_to_turn));
+    QCOMPARE(mouse.value(QStringLiteral("preview_click_layout")).toString(), written_layout);
+
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetPreviewClickLayout(), layout);
+    QCOMPARE(settings.GetPreviewClickToTurn(), click_to_turn);
+}
+
+void TestSettings::clickLayout_switchOf1_0_readAsItIs()
+{
+    // docs/project_plan.md, settings.json (M26): 1.0's switch still says
+    // whether clicks turn pages, so that 1.0.x reads it as before and this
+    // version what 1.0.x changed.
+    // The layout read, and the number of warnings.
+    const auto layout_in = [this](const QByteArray& mouse) {
+        WriteSettingsFile(R"({"mouse": )" + mouse + "}");
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        return std::pair(settings.GetPreviewClickLayout(), result.warnings.size());
+    };
+    const qsizetype none = 0;
+
+    // 1.0's files.
+    QCOMPARE(layout_in(R"({"preview_click_to_turn": true})"),
+             std::pair(ClickLayout::RightHalfNext, none));
+    QCOMPARE(layout_in(R"({"preview_click_to_turn": false})"), std::pair(ClickLayout::None, none));
+    // Another layout chosen, then the switch turned off in 1.0.x: no page
+    // turned; on again: that layout.
+    QCOMPARE(
+        layout_in(R"({"preview_click_to_turn": false, "preview_click_layout": "anywhere_next"})"),
+        std::pair(ClickLayout::None, none));
+    QCOMPARE(
+        layout_in(R"({"preview_click_to_turn": true, "preview_click_layout": "anywhere_next"})"),
+        std::pair(ClickLayout::AnywhereNext, none));
+}
+
+void TestSettings::mouseAction_notOfTheModeOrUnknown_usesTheDefault()
+{
+    // An action of another mode (the top is the reading mode's, rotating the
+    // preview mode's, selecting all and opening the thumbnails'), a name not
+    // known, "none" for the right button (it has the context menu instead),
+    // the context menu for another: each the default, with a warning.
+    WriteSettingsFile(R"({"mouse": {
+        "preview_horizontal_wheel": "zoom",
+        "preview_click_layout": "none",
+        "preview_double_click": "scroll_to_top",
+        "preview_middle_click": "select_all",
+        "preview_right_click": "none",
+        "preview_back_button": "fly",
+        "preview_forward_button": "context_menu",
+        "reading_double_click": "rotate_clockwise",
+        "reading_middle_click": 5,
+        "reading_right_click": "",
+        "reading_back_button": "open_selected",
+        "reading_forward_button": null
+    }})");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+
+    QVERIFY(settings.GetPreviewHorizontalWheelTurns());
+    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::RightHalfNext);
+    for (const KeyContext mode : {KeyContext::PreviewMode, KeyContext::ReadingMode}) {
+        QCOMPARE(MouseText(settings, mode, MouseInput::DoubleClick),
+                 QStringLiteral("toggle_fullscreen"));
+        QCOMPARE(MouseText(settings, mode, MouseInput::MiddleClick),
+                 QStringLiteral("toggle_fullscreen"));
+        QCOMPARE(MouseText(settings, mode, MouseInput::RightClick), QStringLiteral("context_menu"));
+        QCOMPARE(MouseText(settings, mode, MouseInput::BackButton), QStringLiteral("go_back"));
+        QCOMPARE(MouseText(settings, mode, MouseInput::ForwardButton), QStringLiteral("none"));
+    }
+
+    const QString warnings = result.warnings.join(QLatin1Char('\n'));
+    QCOMPARE(result.warnings.size(), 12);
+    for (const char* key :
+         {"mouse.preview_horizontal_wheel", "mouse.preview_click_layout",
+          "mouse.preview_double_click", "mouse.preview_middle_click", "mouse.preview_right_click",
+          "mouse.preview_back_button", "mouse.preview_forward_button", "mouse.reading_double_click",
+          "mouse.reading_middle_click", "mouse.reading_right_click", "mouse.reading_back_button",
+          "mouse.reading_forward_button"}) {
+        QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
+    }
+}
+
+void TestSettings::setMouseAction_actionOfAnotherMode_setsTheDefault()
+{
+    // As loading would read it.
+    Settings settings(SettingsPath());
+    settings.Load();
+    settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick, KeyAction::NextImage);
+    settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick,
+                            KeyAction::ScrollToTop);  // the reading mode's
+    QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::MiddleClick),
+             QStringLiteral("toggle_fullscreen"));
+    settings.SetMouseAction(KeyContext::ReadingMode, MouseInput::ForwardButton,
+                            KeyAction::GoForward);
+    settings.SetMouseAction(KeyContext::ReadingMode, MouseInput::ForwardButton,
+                            KeyAction::SelectAll);  // the thumbnails'
+    QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::ForwardButton),
+             QStringLiteral("none"));
+
+    // The thumbnail mode has no mouse settings: nothing set, nothing written.
+    settings.SetMouseAction(KeyContext::ThumbnailMode, MouseInput::MiddleClick,
+                            KeyAction::SelectAll);
+    QCOMPARE(MouseText(settings, KeyContext::ThumbnailMode, MouseInput::MiddleClick),
+             QStringLiteral("none"));
+    QVERIFY(settings.Save());
+    const QJsonObject mouse = ReadSettingsFile().value(QStringLiteral("mouse")).toObject();
+    QCOMPARE(mouse.size(), 14);
+    QVERIFY(!mouse.contains(QStringLiteral("thumbnail_middle_click")));
 }
 
 }  // namespace tsuzuku

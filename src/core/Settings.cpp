@@ -1,10 +1,13 @@
 #include "core/Settings.h"
 
 #include "core/AnimationSpeed.h"
+#include "core/KeyboardShortcutManager.h"
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <initializer_list>
+#include <iterator>
 #include <utility>
 
 #include <QDateTime>
@@ -71,6 +74,8 @@ const QString kReadingAutoHideBottomBar =
     QStringLiteral("viewer.reading_mode.auto_hide_bottom_bar");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
+const QString kPreviewClickLayout = QStringLiteral("mouse.preview_click_layout");          // M26
+const QString kPreviewHorizontalWheel = QStringLiteral("mouse.preview_horizontal_wheel");  // M26
 
 // The names of the display modes, what follows the last page, the
 // interpolations, the reading directions and what the double page does with
@@ -104,6 +109,39 @@ constexpr std::pair<DoublePageAnimation, const char*> kDoublePageAnimationNames[
     {DoublePageAnimation::PlayBoth, "play_both"},
     {DoublePageAnimation::InOrder, "in_order"},
     {DoublePageAnimation::Single, "single"},
+};
+// The layouts of the clicks that turn pages (M26); none is
+// mouse.preview_click_to_turn false.
+constexpr std::pair<ClickLayout, const char*> kClickLayoutNames[] = {
+    {ClickLayout::RightHalfNext, "right_half_next"},
+    {ClickLayout::LeftHalfNext, "left_half_next"},
+    {ClickLayout::AnywhereNext, "anywhere_next"},
+};
+
+// mouse.<mode>_<input> (M26) and their defaults (docs/project_plan.md,
+// 滑鼠操作): the name of an action, "none", or for the right button
+// "context_menu".
+struct MouseKey {
+    KeyContext mode;
+    MouseInput input;
+    const char* path;
+    const char* default_value;
+};
+constexpr MouseKey kMouseKeys[] = {
+    {KeyContext::PreviewMode, MouseInput::DoubleClick, "mouse.preview_double_click",
+     "toggle_fullscreen"},
+    {KeyContext::PreviewMode, MouseInput::MiddleClick, "mouse.preview_middle_click",
+     "toggle_fullscreen"},
+    {KeyContext::PreviewMode, MouseInput::RightClick, "mouse.preview_right_click", "context_menu"},
+    {KeyContext::PreviewMode, MouseInput::BackButton, "mouse.preview_back_button", "go_back"},
+    {KeyContext::PreviewMode, MouseInput::ForwardButton, "mouse.preview_forward_button", "none"},
+    {KeyContext::ReadingMode, MouseInput::DoubleClick, "mouse.reading_double_click",
+     "toggle_fullscreen"},
+    {KeyContext::ReadingMode, MouseInput::MiddleClick, "mouse.reading_middle_click",
+     "toggle_fullscreen"},
+    {KeyContext::ReadingMode, MouseInput::RightClick, "mouse.reading_right_click", "context_menu"},
+    {KeyContext::ReadingMode, MouseInput::BackButton, "mouse.reading_back_button", "go_back"},
+    {KeyContext::ReadingMode, MouseInput::ForwardButton, "mouse.reading_forward_button", "none"},
 };
 const QString kMaxImageMegapixels = QStringLiteral("performance.max_image_megapixels");
 const QString kThreadCount = QStringLiteral("performance.thread_count");
@@ -339,6 +377,51 @@ bool IsPreviewWheel(const QJsonValue& value)
     return IsOneOf(value, {"turn_page", "zoom"});
 }
 
+bool IsPreviewHorizontalWheel(const QJsonValue& value)
+{
+    return IsOneOf(value, {"turn_page", "none"});
+}
+
+bool IsClickLayout(const QJsonValue& value)
+{
+    return IsOneOf(value, {"right_half_next", "left_half_next", "anywhere_next"});
+}
+
+// The value of a mouse input without an action: for the right button the
+// context menu, it has no none.
+QLatin1String NoActionValue(MouseInput input)
+{
+    return input == MouseInput::RightClick ? QLatin1String("context_menu") : QLatin1String("none");
+}
+
+const MouseKey* FindMouseKey(KeyContext mode, MouseInput input)
+{
+    const auto* found = std::find_if(
+        std::cbegin(kMouseKeys), std::cend(kMouseKeys),
+        [mode, input](const MouseKey& key) { return key.mode == mode && key.input == input; });
+    return found == std::cend(kMouseKeys) ? nullptr : found;
+}
+
+// Whether a mouse input in mode may do action: one of the mode or a global
+// one, as the shortcuts tab lists them.
+bool IsMouseActionOf(KeyContext mode, KeyAction action)
+{
+    return KeyboardShortcutManager::HasAction(mode, action) ||
+           KeyboardShortcutManager::HasAction(KeyContext::Global, action);
+}
+
+bool IsMouseAction(const QJsonValue& value, KeyContext mode, MouseInput input)
+{
+    if (!value.isString()) {
+        return false;
+    }
+    if (value.toString() == NoActionValue(input)) {
+        return true;
+    }
+    const std::optional<KeyAction> action = KeyActionFromName(value.toString());
+    return action.has_value() && IsMouseActionOf(mode, *action);
+}
+
 bool IsFilenameEncoding(const QJsonValue& value)
 {
     return IsOneOf(value, {"cp932", "cp950", "cp936", "cp949"});
@@ -363,12 +446,12 @@ bool IsObject(const QJsonValue& value)
 struct KnownKey {
     QString path;
     QJsonValue default_value;
-    bool (*is_valid)(const QJsonValue&);
+    std::function<bool(const QJsonValue&)> is_valid;
 };
 
-const QList<KnownKey>& KnownKeys()
+QList<KnownKey> MakeKnownKeys()
 {
-    static const QList<KnownKey> keys{
+    QList<KnownKey> keys{
         {kLanguage, QStringLiteral("zh-TW"), IsLanguage},
         {kWindowGeometry, QString(), IsBase64},
         {kLogLevel, QStringLiteral("info"), IsLogLevel},
@@ -412,7 +495,9 @@ const QList<KnownKey>& KnownKeys()
         {kOpenImageMode, QStringLiteral("preview"), IsOpenImageMode},
         {kOpenFolderMode, QStringLiteral("preview"), IsViewMode},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
+        {kPreviewHorizontalWheel, QStringLiteral("turn_page"), IsPreviewHorizontalWheel},
         {kPreviewClickToTurn, true, IsBool},
+        {kPreviewClickLayout, QStringLiteral("right_half_next"), IsClickLayout},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
         {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
@@ -428,6 +513,18 @@ const QList<KnownKey>& KnownKeys()
         {kExternalProgram, QString(), IsString},
         {kKeyboardShortcuts, QJsonObject(), IsObject},
     };
+    for (const MouseKey& mouse : kMouseKeys) {
+        keys.append({QString::fromLatin1(mouse.path), QLatin1String(mouse.default_value),
+                     [mouse](const QJsonValue& value) {
+                         return IsMouseAction(value, mouse.mode, mouse.input);
+                     }});
+    }
+    return keys;
+}
+
+const QList<KnownKey>& KnownKeys()
+{
+    static const QList<KnownKey> keys = MakeKnownKeys();
     return keys;
 }
 
@@ -1161,6 +1258,65 @@ bool Settings::GetPreviewClickToTurn() const
 void Settings::SetPreviewClickToTurn(bool turn)
 {
     SetValueAt(root_, kPreviewClickToTurn, turn);
+}
+
+ClickLayout Settings::GetPreviewClickLayout() const
+{
+    if (!GetPreviewClickToTurn()) {
+        return ClickLayout::None;
+    }
+    const QString name = ValidValue(root_, kPreviewClickLayout).toString();
+    for (const auto& [layout, layout_name] : kClickLayoutNames) {
+        if (name == QLatin1String(layout_name)) {
+            return layout;
+        }
+    }
+    return ClickLayout::RightHalfNext;
+}
+
+void Settings::SetPreviewClickLayout(ClickLayout layout)
+{
+    SetPreviewClickToTurn(layout != ClickLayout::None);
+    for (const auto& [each, name] : kClickLayoutNames) {
+        if (each == layout) {
+            SetValueAt(root_, kPreviewClickLayout, QLatin1String(name));
+        }
+    }
+}
+
+bool Settings::GetPreviewHorizontalWheelTurns() const
+{
+    return ValidValue(root_, kPreviewHorizontalWheel).toString() == QLatin1String("turn_page");
+}
+
+void Settings::SetPreviewHorizontalWheelTurns(bool turns)
+{
+    SetValueAt(root_, kPreviewHorizontalWheel,
+               turns ? QStringLiteral("turn_page") : QStringLiteral("none"));
+}
+
+std::optional<KeyAction> Settings::GetMouseAction(KeyContext mode, MouseInput input) const
+{
+    const MouseKey* key = FindMouseKey(mode, input);
+    if (key == nullptr) {
+        return std::nullopt;
+    }
+    // "none" and "context_menu" name no action.
+    return KeyActionFromName(ValidValue(root_, QString::fromLatin1(key->path)).toString());
+}
+
+void Settings::SetMouseAction(KeyContext mode, MouseInput input, std::optional<KeyAction> action)
+{
+    const MouseKey* key = FindMouseKey(mode, input);
+    if (key == nullptr) {
+        return;
+    }
+    QJsonValue value = NoActionValue(input);
+    if (action.has_value()) {
+        value = IsMouseActionOf(mode, *action) ? QJsonValue(KeyActionName(*action))
+                                               : QJsonValue(QLatin1String(key->default_value));
+    }
+    SetValueAt(root_, QString::fromLatin1(key->path), value);
 }
 
 int Settings::GetMaxImageMegapixels() const

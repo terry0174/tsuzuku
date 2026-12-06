@@ -103,6 +103,9 @@ public:
     // The keys of action in context before any change, in order; none for
     // an action without.
     static QList<QKeySequence> GetDefaultShortcuts(KeyContext context, KeyAction action);
+    // Whether action is one of context, with a default key or without: those
+    // the shortcuts tab lists, and a mouse button may do in a mode (M26).
+    static bool HasAction(KeyContext context, KeyAction action);
 
     // A QAction for action in context, parented to parent, with its keys.
     // Global actions work in the whole window (Qt::WindowShortcut), mode
