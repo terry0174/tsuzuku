@@ -219,7 +219,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - [x] 10. 工具列的提示加上快速鍵（8）。要加的測試：`test_MainWindow`：工具列按鈕的提示有第一組按鍵；改了快速鍵、切換模式時跟著更新；沒有按鍵時只有名稱
 - [x] 11. 文件：project_plan（快速鍵管理系統、滑鼠操作、設定對話框、settings.json）、使用手冊（英文、正體中文）、翻譯
 - [x] 12. 發布流程（7，待確認問題 6）
-- [ ] 13. `CHANGELOG.md` 的 1.1.0；交付前的檢查：程式碼審查、clang-check、WSL 的 Debug 與 Release、CI、以發布流程試跑做出 1.1.0
+- [x] 13. `CHANGELOG.md` 的 1.1.0；交付前的檢查：程式碼審查、clang-check、WSL 的 Debug 與 Release、CI、以發布流程試跑做出 1.1.0
 
 ### 既有的測試
 
@@ -309,6 +309,34 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 34. **工具列的提示的寫法**（設計重點 8）：返回、前進、上一層、重新整理、全螢幕是選單的名稱（去掉字母，同 1.0）；縮放的按鈕在預覽、閱讀模式是那個模式的「放大」「縮小」，縮圖模式是快速鍵頁簽的「放大縮圖」「縮小縮圖」（選單中是「縮圖大小」之下的「放大」「縮小」）。中文的括號是全形，同動畫的按鈕（M12）；網址列的星號原本是半形的「 (Ctrl+D)」，改為同一個寫法。按鍵的寫法同選單，由 Qt 翻譯：中文介面是「Alt+左鍵」（設計重點 8 的「Alt+←」是示意；project_plan 在工作項目 11 改為實際的寫法）。星號的括號交付時說明
 35. **`test-release-*` 的試跑**（設計重點 7.2）：同一個工作（「Draft release」）以步驟的條件分開，說明與 `SHA256SUMS.txt` 的做法兩者相同，只有最後一步不同（`v*` 建立草稿，`test-release-*` 上傳成 artifact `draft-release`）。artifact 只有說明與 `SHA256SUMS.txt`：檔案本來就是那次執行的 artifact，不重複上傳。工作的權限照舊（contents: write），試跑不用到。development_process 的「發布」、BUILD.md、project_plan 跟著改
 
+## 驗收說明
+
+**第一次交付（2026-12-07）**：
+
+- **完成**：工作項目 1～13：
+  - 多組按鍵：每個動作最多三組（快速鍵頁簽的三個錄製框，圖 1）；原本寫死的按鍵（Esc、PageDown、PageUp、數字鍵盤的 Enter、Ctrl＋數字鍵盤的 +）收進快速鍵的表，可以改或移除；新的預設（表 1）；快速鍵檔的版本 2
+  - 滑鼠：新的「滑鼠」頁簽（圖 2）；預覽、閱讀模式的雙擊、中鍵、右鍵、側鍵照設定，中鍵預設切換全螢幕，右鍵指定動作時 Shift+右鍵開啟右鍵選單；點擊翻頁的四種版型，雙頁時以接縫為界；左右滾動翻頁
+  - 工具列的提示有快速鍵
+  - 發布流程：`actions/download-artifact` 8（Dependabot 的 PR #1）；`test-release-*` 的 tag 也做出說明與 `SHA256SUMS.txt`
+  - 文件：project_plan（v3.37～v3.42）、使用手冊與 README（英文、正體中文）、development_process（v1.13）、BUILD.md；`CHANGELOG.md` 的 1.1.0
+  - 測試與檢查（`f43970e`）：Windows 全部 110 個測試通過（每個工作項目與修正各跑一次），建置沒有警告，格式與 clang-check（250 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、109 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/47673366554 ）全部通過（第一次在 macOS 差 1 像素，已修正，見工作紀錄 2026-12-07）；發布流程的試跑（https://github.com/terry0174/tsuzuku/actions/runs/47673373663 ，`test-release-m26-2`）
+- **要驗收的檔案**：發布流程做出的 1.1.0（https://github.com/terry0174/tsuzuku/actions/runs/47673373663 ，`f43970e` 的程式）。在那次執行的頁面下載 `windows` artifact（安裝檔與可攜版）；同一頁的 `draft-release` 是發布時 Release 的說明與 `SHA256SUMS.txt`（供參考）；本機的 `build\dev-release\tsuzuku.exe` 也是這次的程式
+- **測試資料**：第 12 項用 `build\scratch\m26-acceptance\pairs`（6 頁；第一頁單獨，002 與 003、004 與 005 兩組並排，寬度不同，頁上有大的頁碼）
+- **要驗收的**：驗收清單第 1～15 項。第 13 項沒有能左右傾斜的滾輪或觸控板時，可以用 Windows 的 Alt+滾輪試左右滾動（實作時的決定 28）
+- **改了與移除的既有測試**：各工作項目的工作紀錄列出（改成檢查新的寫法，不放寬）；移除的只有 `test_KeyboardShortcutManager` 的 `triggerKeypadPlus_withModifiers_triggersTheActionOfEqualsAsThem`（被測的函式依設計重點 2.3 拿掉，Ctrl＋數字鍵盤的 + 改由三個面板的測試檢查）
+- **程式碼審查**：2 項，都不修改程式：1 項不成立（加上測試確認），1 項同實作時的決定 18；見工作紀錄
+- **請負責人確認**：實作時的決定 1～35，特別是：
+  - 13：自己錄 Ctrl+Shift+= 時，與預設的 Ctrl++ 是同一個鍵，衝突的檢查看不出來，兩個都不觸發；不處理
+  - 23：側鍵快速按兩下執行兩次（縮圖模式也是：返回兩次）
+  - 28：Windows 的 Alt+滾輪會翻頁（1.0 沒有作用）
+  - 29：Alt+M 改為「滑鼠」頁簽，「記憶體」頁簽改為 Alt+Y
+  - 30：英文、32 點時點擊版型的文字結尾被切掉（展開的清單有全部的文字）
+  - 31：縮圖模式的側鍵的說明放在「側鍵（前進）」之下（圖 2 在頁的最下面）
+  - 34：網址列星號的提示改為全形括號
+  - 35 與 development_process v1.13：試跑的做法
+- **建議加入待處理清單**（M26-R1）：`test_MainWindow` 的 `hideCursorIfIdle_pointerOverAnotherWindowOfTheProgram_staysAndComesBack` 先設自發再以 `sendEvent()` 送，實際送的不是自發的事件；測試通過，是否影響它的檢查未確認（工作項目 3 的工作紀錄）。放到哪個節點由負責人決定
+- **通過後**：合併到 main（ff）並 push；tag `v1.1.0` 並 push，發布流程建立 Release 的草稿，由負責人發布；Dependabot 的 PR #1 在 main 更新之後，下一次檢查時自動關閉；版本號改為 1.2.0；roadmap 的 M26 改為通過
+
 ## 工作紀錄
 
 ### 2026-12-06
@@ -388,3 +416,5 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 交付前的檢查（3857666）：Windows 110 個測試通過；WSL 的 Linux（Debug、Release）0 個警告、109 個測試通過；發布流程的試跑（tag `test-release-m26-1`，https://github.com/terry0174/tsuzuku/actions/runs/47667861569 ）做出 windows、linux 與 draft-release（說明 53 行、`SHA256SUMS.txt` 有 5 個檔案），沒有建立草稿，tag 已刪除
 - CI（https://github.com/terry0174/tsuzuku/actions/runs/47667837216 ）：macOS 的 `test_SettingsDialog` 失敗，其他通過。`mouse_tab_afterTheShortcutsWithTheModesSideBySide` 中閱讀模式的清單比預覽模式的窄 1 像素（309、310）。原因：滑鼠頁簽一列的兩半各占一半，扣掉間距是奇數時，`QHBoxLayout` 把多的 1 像素給第一個；Windows、Linux 的寬度剛好是偶數
 - 修正：兩半一樣寬，多的 1 像素留在列尾（`SettingsDialog.cpp` 的 `HalvesLayout`）。新的測試 `mouse_tab_oddOrEvenWidth_listsAsWide`：對話框加寬 1 像素再比一次，在 Windows 也重現（修正前失敗）
+- 修正之後的檢查（`f43970e`）：Windows 110 個測試通過，建置沒有警告，格式與 clang-check（250 個檔案）通過；WSL 的 Linux（Debug、Release）0 個警告、109 個測試通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/47673366554 ）全部通過；發布流程的試跑（`test-release-m26-2`，https://github.com/terry0174/tsuzuku/actions/runs/47673373663 ）同上一次，tag 已刪除；本機的 `build\dev-release` 也建置了這次的程式
+- 停在：交付驗收（驗收說明）
