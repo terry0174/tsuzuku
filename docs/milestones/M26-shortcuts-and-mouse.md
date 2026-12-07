@@ -455,7 +455,7 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 負責人（2026-12-07）：M26-01 選 A1；M26-04 選 C1（另開節點）；M26-05 同意；「向下捲動一頁」「向上捲動一頁」改名（M26-06，名稱與 ↓、↑ 的重複，再請負責人選）；驗收清單第 10 項沒有側鍵的滑鼠，跳過；第 1、3～9、11、12、14、15 項通過；觸控板（M26-03）要先討論是否要求太多功能
 - 觸控板的記錄（負責人執行，`wheel-20261207-125713.csv`：左右各 20 次、上下 11 次）：觸控板每次回報的手指數分出 51 次滑動，以目前的規則重播與幾種改法的模擬見 M26-02。左右滑每次手指接觸約 0.1 秒、放開後慣性 0.4～0.75 秒，約每 0.8 秒滑一次；同一次滑動中事件的間隔最多 47 毫秒。分析的小程式在暫存資料夾，記錄留在 `build\scratch\m26-wheel`
 - 停在：等負責人決定觸控板的做法（M26-02、M26-03）與 M26-06 的名稱；M26-01、M26-05 照決定修正
-- 負責人（2026-12-07）：觸控板照建議（M26-02 的方案一，加上 M26-03 的建議）；M26-06 選前者（Space 的改為「向下捲動一個畫面」「向上捲動一個畫面」，↓、↑ 的不變）
+- 負責人（2026-12-07）：觸控板照建議（M26-02 的方案一，加上 M26-03 的建議）；M26-06 問兩組名稱有什麼差別（不是選擇，見下面的更正）
 - M26-01 修正：兩個 Enter 鍵是同一個鍵（實作時的決定 36）。`test_KeyboardShortcutManager`、`test_ShortcutFile`、`test_SettingsDialog` 全部，`test_MainWindow`、`test_ThumbnailPanel` 相關的測試通過
 - M26-01 的檢查（e58341f）：Windows 110 個測試通過，格式通過
 - M26-05 修正：點擊翻頁依閱讀方向（實作時的決定 37）。截圖與量測（`build/scratch/m2605`，修改前後）：對話框與滑鼠頁的大小不變（系統的字體 788 × 587、英文 972 × 587，32 點 1920 × 1016；滑鼠頁最少的寬度 368、378、1142、1181，由其他的清單決定）；英文 32 點時點擊的清單完整顯示
@@ -465,6 +465,9 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - M26-06 修正：Space 的動作改名為「向下捲動一個畫面」「向上捲動一個畫面」（實作時的決定 39）。截圖（`build/scratch/m2606`，系統的字體、32 點）：快速鍵頁簽的清單與下面的標籤完整顯示，對話框與頁的大小不變
 - 交付前的檢查（`f9e2048`）：Windows 110 個測試通過，clang-check（250 個檔案）通過；WSL 的 Linux（Debug、Release）0 個警告、109 個測試通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/47768892011 ）全部通過；發布流程的試跑（tag `test-release-m26-3`，https://github.com/terry0174/tsuzuku/actions/runs/47768453885 ）做出 windows、linux 與 draft-release，tag 已刪除；本機的 `build\dev-release` 也建置了這次的程式
 - 停在：第二次交付驗收（驗收說明的「第二次交付」，驗收清單第 16～23 項）
+- 更正：M26-06 負責人的回覆是問兩組名稱的差別，被當成選了前者，負責人決定之前就改名並交付（上面的「M26-06 修正」）。向負責人說明：分成一小段與一個畫面兩種捲動是常見的做法，與一般的捲軸相同（方向鍵一小步、PageDown 一個畫面）；預覽模式中 Space 捲到底就翻頁、↓ 不翻頁，頁面只比視窗寬時 Space 往閱讀方向捲動、↓ 不動；閱讀模式中只有距離不同。建議不合併，名稱照交付的
+- 負責人（2026-12-07）：維持交付的名稱，兩種捲動不合併
+- 停在：第二次交付驗收（驗收清單第 16～23 項；第 23 項照交付的名稱）
 
 ## 驗收紀錄
 
@@ -475,4 +478,4 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 | M26-03 | 需求變更 | — | 驗收清單第 13 項：放大後以觸控板上下滑動，捲到底時同一次滑動就翻頁。這是 M23 起的規則（一次滑動翻一頁，捲到底的那次也算）；驗收清單的「上下捲動時不翻頁」指斜著滑時不因左右的量誤翻頁（設計重點 5.3），寫得不清楚 | 建議：觸控板的一次滑動捲到底（左右捲動時到邊）時停住，再滑一次才翻頁；滑鼠滾輪照舊。負責人照建議（2026-12-07）：實作時的決定 38。測試：`test_PreviewPanel` 的 `wheel_touchpadSwipeOverATallPage_scrollsOnButTurnsOnce`（同一次滑動捲到底後翻頁，M23 的規則）因需求改變改為 `wheel_touchpadSwipeOverATallPage_stopsAtItsEndAndTheNextTurns`；新的 `wheel_touchpadSwipeAcrossAWidePage_stopsAtItsEdge`（兩個修正前都失敗） | 已修正 |
 | M26-04 | 需求變更 | — | 三個模式中功能相同的動作合併為共用的一個（例如上一個、下一個資料夾、放大、縮小、動畫播放），按鍵只設一次 | 負責人選 C1（2026-12-07）：M26 不做，另開節點，規劃時先討論合併的規則與畫面；M26 通過時加進 roadmap 的待處理清單 | 延後 |
 | M26-05 | 需求變更 | — | 點擊翻頁的「右半下一頁、左半上一頁」「左半下一頁、右半上一頁」合併為「依閱讀方向」 | 負責人同意（2026-12-07）：三種，依閱讀方向（由右至左時點左半下一頁、右半上一頁，由左至右時相反）、整個畫面下一頁、不翻頁。改變 M7-02 中點擊的部分；預設的閱讀方向由右至左，預設變成點左半下一頁（與 1.0 相反，寫進 `CHANGELOG.md`）；鍵盤的 ←、→ 與左右滾動照舊固定；雙頁照舊以接縫為界。實作時的決定 37；範圍、設計重點 4.1、圖 2、表 2 與實作時的決定 30 加註。project_plan v3.43（翻頁的方向、滑鼠操作、settings.json）；使用手冊；`CHANGELOG.md` 的 1.1.0。測試：因需求改變而改的既有測試，`test_PreviewPanel` 的 `click_halves_rightIsTheNextPage`（改為 `click_halves_theNextPageAsTheReadingGoes`）、`click_eachLayout_turnsAsItSays`、`click_twoPagesOfDifferentWidths_theSpineIsTheBorder`、`click_twoPagesTurnedOrSpineOutOfView_theMiddleIsTheBorder`、`doubleClick_clickToTurn_turnsTwoPages`、`brokenPage_pagesStillTurn`（點在錯誤畫面的右半，由右至左是上一頁），`test_Settings` 的預設與各版型的讀寫，`test_SettingsDialog` 的滑鼠頁簽兩個，`test_MainWindow` 的 `previewMode_goToPage_clickOnThePage_onlyCancels`（點下一頁的那一半，由右至左是左半）；`test_MainWindow` 的 `previewSettings_areAppliedToThePageAndAtOnce` 只換版型的值。修正前（以 stub 編譯）新的規則的測試失敗：`test_Settings` 2 個、`test_PreviewPanel` 6 個資料列、`test_SettingsDialog` 1 個 | 已修正 |
-| M26-06 | 調整 | 輕微 | 負責人提出：預覽、閱讀模式的「向下捲動一頁」「向上捲動一頁」改名為「向下捲動」「向上捲動」（「一頁」其實是一個畫面）。但「向下捲動」「向上捲動」已是 ↓、↑ 的動作（捲動一小段）的名稱 | 待負責人選：Space 的改為「向下捲動一個畫面」「向上捲動一個畫面」，或 Space 的改為「向下捲動」「向上捲動」、↓ ↑ 的改為「向下捲動一點」「向上捲動一點」。負責人選前者（2026-12-07）：↓、↑ 的「向下捲動」「向上捲動」不變；英文照舊（實作時的決定 39）。表 1 加註；project_plan v3.43（讀設定時的衝突的例子）；`CHANGELOG.md` 的 1.1.0（正體中文）。測試：`test_SettingsDialog` 的 `shortcuts_namesInChinese_aScreenAndALittleApart`（修正前失敗） | 已修正 |
+| M26-06 | 調整 | 輕微 | 負責人提出：預覽、閱讀模式的「向下捲動一頁」「向上捲動一頁」改名為「向下捲動」「向上捲動」（「一頁」其實是一個畫面）。但「向下捲動」「向上捲動」已是 ↓、↑ 的動作（捲動一小段）的名稱 | 待負責人選：Space 的改為「向下捲動一個畫面」「向上捲動一個畫面」，或 Space 的改為「向下捲動」「向上捲動」、↓ ↑ 的改為「向下捲動一點」「向上捲動一點」。負責人問兩組名稱的差別，被當成選了前者而先改名（工作紀錄 2026-12-07 的更正）；說明兩種捲動的差別與是否合併之後，負責人決定維持（2026-12-07）：Space 的「向下捲動一個畫面」「向上捲動一個畫面」與 ↓、↑ 的「向下捲動」「向上捲動」，兩種捲動不合併；英文照舊（實作時的決定 39）。表 1 加註；project_plan v3.43（讀設定時的衝突的例子）；`CHANGELOG.md` 的 1.1.0（正體中文）。測試：`test_SettingsDialog` 的 `shortcuts_namesInChinese_aScreenAndALittleApart`（修正前失敗） | 已修正 |
