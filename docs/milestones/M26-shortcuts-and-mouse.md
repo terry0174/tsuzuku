@@ -250,9 +250,14 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 | 18 | 快速鍵頁簽：在「切換全螢幕」空的錄製框按數字鍵盤的 Alt+Enter；在預覽模式「下一頁」空的錄製框按數字鍵盤的 Ctrl+Enter，再在預覽模式按主鍵盤與數字鍵盤的 Ctrl+Enter | 前者顯示 Alt+Return 已用於這個動作（不加）；後者錄成 Ctrl+Return，兩個 Ctrl+Enter 都翻到下一頁（M26-01） | |
 | 19 | 預覽模式（閱讀方向由右至左，預設）：點畫面的左半、右半；閱讀方向改為由左至右，再點；雙頁、寬度不同的一組（測試資料）點接縫的兩邊 | 由右至左時左半下一頁、右半上一頁，由左至右時相反；雙頁以接縫為界（M26-05） | |
 | 20 | 「設定 → 滑鼠」的「點擊」（系統的字體、32 點、英文的介面） | 三項：依閱讀方向（預設）、整個畫面下一頁、不翻頁；文字完整（M26-05） | |
-| 21 | 觸控板，頁面整個在視窗中：照平常的速度左右各滑 20 次、上下 10 次 | 每次滑動翻一頁，不往回翻、不多翻；上一次的慣性還沒停就滑時可能不翻（M26-02） | 未通過（M26-09） |
+| 21 | 觸控板，頁面整個在視窗中：照平常的速度左右各滑 20 次、上下 10 次（M26-08 之後由第 27 項取代） | 每次滑動翻一頁，不往回翻、不多翻；上一次的慣性還沒停就滑時可能不翻（M26-02） | 未通過（M26-09） |
 | 22 | 放大的頁面（比視窗高、寬）：觸控板上下滑動捲到底，再滑一次；左右滑到邊，再滑一次（左右的部分 M26-08 拿掉，不必試）。滑鼠滾輪捲到底，再轉一格 | 觸控板：捲到底（到邊）的那一次停住，再滑一次才翻頁；滾輪：到底之後的下一格翻頁（照舊，M26-03） | |
 | 23 | 快速鍵頁簽（中文、英文的介面）：預覽、閱讀模式中 Space、↓ 的動作 | 中文「向下捲動一個畫面」「向上捲動一個畫面」與「向下捲動」「向上捲動」；英文 Page Down、Page Up 與 Scroll Down、Scroll Up（M26-06） | |
+| 24 | 執行第三次交付的安裝檔（裝在第二次驗收的 1.1.0 上） | 「關於 Tsuzuku」是 1.1.0；設定照舊。settings.json 中之前的交付寫入的 `mouse.preview_horizontal_wheel` 留著，沒有作用（實作時的決定 40） | |
+| 25 | 快速鍵頁簽（中文、英文的介面）：預覽模式、閱讀模式的清單；滑鼠頁簽的下拉選單 | 依類別排列：翻頁、資料夾、捲動、縮放、雙頁（預覽模式）、其他、動畫。例如「下一頁」「上一頁」「第一頁」「最後一頁」相連，「向下捲動」「向上捲動」「向下捲動一個畫面」「向上捲動一個畫面」相連；滑鼠頁簽的下拉選單同樣的順序（M26-07） | |
+| 26 | 預覽模式：觸控板左右滑動，滾輪左右傾斜或 Alt+滾輪；頁面整個在視窗中、放大的頁各試 | 都不翻頁、不捲動，同 1.0（M26-08） | |
+| 27 | 觸控板，頁面整個在視窗中：照平常的速度上下各滑 10 次（取代第 21 項） | 每次滑動翻一頁，不往回翻、不多翻；上一次的慣性還沒停就滑時可能不翻（上下滑動較少發生，M26-02、M26-09） | |
+| 28 | 「設定 → 滑鼠」（系統的字體、32 點、英文的介面） | 沒有「左右滾動」，最後一列是「滾輪」；文字完整（M26-08） | |
 
 ## 待確認問題
 
@@ -370,6 +375,26 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - **請負責人確認**：實作時的決定 36～39
 - **通過後**：同第一次交付；另外 M26-04（三個模式中相同的動作合併）與 M26-R1 加進 roadmap 的待處理清單
 
+**第三次交付（2026-12-07）**：
+
+- **完成**：第二次交付的回饋 M26-07～M26-09（M26-10 與 M26-04 放在同一個節點）：
+  - M26-07：快速鍵頁簽中預覽、閱讀模式的動作依類別排列：翻頁 → 資料夾 → 捲動 → 縮放 → 雙頁 → 其他 → 動畫，類別之內的順序不變；滑鼠頁簽的下拉選單跟著改
+  - M26-08：預覽模式的滾輪只看上下的量，同 1.0：滾輪左右傾斜、觸控板左右滑動（Windows 的 Alt+滾輪也是）不翻頁也不捲動，斜著滑時上下的部分照常；上下照第二次交付的規則（實作時的決定 38）。滑鼠頁簽的「左右滾動」與 settings.json 的 `mouse.preview_horizontal_wheel` 拿掉（實作時的決定 40）；閱讀模式照舊
+  - M26-09：隨 M26-08 解決。上下滑動較慢、慣性短，記錄的 11 次在第二次交付的規則下都正確
+  - 文件：project_plan v3.43、使用手冊（英文、正體中文）、`CHANGELOG.md` 的 1.1.0
+  - 測試與檢查（`175116a`）：Windows 全部 110 個測試通過（每項修正各跑一次），建置沒有警告，格式與 clang-check（250 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、109 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/47835140506 ）全部通過；發布流程的試跑（tag `test-release-m26-4`，https://github.com/terry0174/tsuzuku/actions/runs/47835155074 ）做出 windows、linux 與 draft-release，tag 已刪除
+- **要驗收的檔案**：發布流程做出的 1.1.0（https://github.com/terry0174/tsuzuku/actions/runs/47835155074 ，`175116a` 的程式），同之前：在那次執行的頁面下載 `windows` artifact；本機的 `build\dev-release\tsuzuku.exe` 也是這次的程式
+- **要驗收的**：驗收清單第 24～28 項，與第二次交付還沒有結果的第 16～20、22（只有上下的部分）、23 項；第 21 項由第 27 項取代。已裝過第二次交付的，第 16 項看「設定 → 滑鼠」的點擊即可（之後沒改過時是「依閱讀方向」）。觸控板（第 22、27 項）不如預期時，可以再以 `build\scratch\m26-wheel\wheel_record.cmd` 記錄，視窗中的翻頁次數已改為這次的規則（只看上下）
+- **因需求改變而改的既有測試**（不放寬；各項見驗收紀錄的處理）：
+  - M26-07：`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`、`shortcuts_readingMode_listedWithItsKeys` 改為新的順序（修正前失敗）
+  - M26-08，拿掉左右翻頁的：`test_PreviewPanel` 的 `wheel_acrossRightAndLeft_turnToTheNextAndThePreviousPage`、`wheel_acrossAWidePage_scrollsThenTurns`、`wheel_touchpadSwipeAcross_turnsOnePage`、`wheel_swipedAcrossAndALittleUp_turnsAsAcross`；`wheel_acrossTurnedOff_onlyDownAndUpCount`（設成「無」時左右沒有作用）改為 `wheel_across_neitherTurnsNorScrolls`（左右一律沒有作用，修正前失敗）
+  - M26-08，觸控板規則（M26-02、M26-03）的 5 個改以上下滑動測，規則相同：`wheel_touchpadSwipesATenthOfASecondApart_turnAPageEach`、`wheel_touchpadLiftedTheOtherWay_turnsNoMore`、`wheel_touchpadWholeStepsInASwipe_areNotTheWheels`、`wheel_touchpadSwipesRecorded_turnAPageEach`（記錄的左右滑動當成往下，比上下滑動難）；`wheel_touchpadSwipeAcrossAWidePage_stopsAtItsEdge` 改為 `wheel_touchpadSwipeAlongAWidePage_stopsAtItsEdgeAndTheNextTurns`（頁面只比視窗寬時往下滑，到邊停住）
+  - M26-08，拿掉這個設定的部分：`test_Settings` 4 個（其中不認得的值的警告 12 個改為 11 個，settings.json 的 `mouse` 的項目 14 個改為 13 個）、`test_SettingsDialog` 7 個（其中滑鼠頁簽的下拉選單 13 個改為 12 個，改變的次數少 1）、`test_MainWindow` 1 個
+- **請負責人確認**：
+  - 實作時的決定 40
+  - 驗收紀錄 M26-10 的記錄（在 M26-04 的節點做），特別是 (4)：負責人回覆「按建議」，照討論時的建議記成名稱維持「向左翻頁」「向右翻頁」（快速鍵頁簽在名稱旁邊顯示 ←、→），不改為「往左一頁」「往右一頁」
+- **通過後**：同第一次交付；另外 M26-04、M26-10（同一個節點）與 M26-R1 加進 roadmap 的待處理清單
+
 ## 工作紀錄
 
 ### 2026-12-06
@@ -476,6 +501,9 @@ Ctrl+-、- 也包含數字鍵盤的 -，Ctrl++、+ 也包含數字鍵盤的 +（
 - 停在：M26-07、M26-08 的修正
 - M26-07 修正：預覽模式只移動「向下（上）捲動一個畫面」；閱讀模式的翻頁、資料夾移到捲動之前，「切換內插演算法」移到縮放之後。類別之內的順序不變。project_plan 的文件版本補為 3.43（M26-01 加上 v3.43 的說明時漏改）
 - M26-08 修正：預覽模式的滾輪只看上下的量，同 1.0（實作時的決定 40）；滑鼠頁簽拿掉「左右滾動」，翻譯少兩項。截圖與量測（`build/scratch/m2608`，系統的字體、32 點、英文）：對話框的大小不變（系統的字體 788×587，英文 972×587，32 點是螢幕的大小）；滑鼠頁需要的高度少一列（系統的字體 337 → 290 像素；32 點 947 → 810，照舊要捲動），英文的滑鼠頁最小寬度 378 → 356（最長的標籤是「Horizontal scrolling:」），對話框的寬度由其他頁決定
+- 觸控板的記錄工具（`build\scratch\m26-wheel`）改為這次的規則：只看上下的量，說明改為上下各滑 10 次；自我測試改以上下滑動測，加上左右的滑動不翻頁
+- 交付前的檢查（`175116a`）：Windows 110 個測試通過，clang-check（250 個檔案）通過；WSL 的 Linux（Debug、Release）0 個警告、109 個測試通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/47835140506 ）全部通過；發布流程的試跑（tag `test-release-m26-4`，https://github.com/terry0174/tsuzuku/actions/runs/47835155074 ）做出 windows、linux 與 draft-release（說明 55 行、`SHA256SUMS.txt` 有 5 個檔案），沒有建立草稿，tag 已刪除；本機的 `build\dev-release` 也建置了這次的程式
+- 停在：第三次交付驗收（驗收說明的「第三次交付」，驗收清單第 24～28 項與第 16～20、22、23 項）
 
 ## 驗收紀錄
 
