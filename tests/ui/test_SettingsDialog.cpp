@@ -33,6 +33,7 @@
 #include <QTextLayout>
 #include <QThread>
 #include <QToolButton>
+#include <QTranslator>
 #include <QTreeWidget>
 #include <QWheelEvent>
 #include <QWindow>
@@ -203,6 +204,7 @@ private slots:
     void shortcuts_exportThenImport_severalKeys_theSame();
     void shortcuts_keypadKey_recordedWithoutTheKeypad();
     void shortcuts_keypadEnter_recordedAsTheMainOne();
+    void shortcuts_namesInChinese_aScreenAndALittleApart();
     void shortcuts_onlyAModifierInAnEmptyBox_addsNothing();
     void mouse_tab_afterTheShortcutsWithTheModesSideBySide();
     void mouse_tab_oddOrEvenWidth_listsAsWide();
@@ -2258,6 +2260,29 @@ void TestSettingsDialog::shortcuts_keypadEnter_recordedAsTheMainOne()
     QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("F11"), QStringLiteral("Alt+Return"),
                                            QStringLiteral("Ctrl+Return")}));
     QCOMPARE(changed.count(), 1);
+}
+
+void TestSettingsDialog::shortcuts_namesInChinese_aScreenAndALittleApart()
+{
+    // M26-06 (the owner): Space's actions scroll a screen, not a page ("一
+    // 頁"); ↓'s and ↑'s a little. In English Page Down and Page Up, as the
+    // keys.
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    QStringList names;
+    for (const KeyContext mode : {KeyContext::PreviewMode, KeyContext::ReadingMode}) {
+        for (const KeyAction action :
+             {KeyAction::PageDown, KeyAction::PageUp, KeyAction::ScrollDown, KeyAction::ScrollUp}) {
+            names << ShortcutsPage::ActionText(mode, action);
+        }
+    }
+    QCoreApplication::removeTranslator(&translator);
+    const QStringList each{QStringLiteral("向下捲動一個畫面"), QStringLiteral("向上捲動一個畫面"),
+                           QStringLiteral("向下捲動"), QStringLiteral("向上捲動")};
+    QCOMPARE(names, each + each);
+    QCOMPARE(ShortcutsPage::ActionText(KeyContext::PreviewMode, KeyAction::PageDown),
+             QStringLiteral("Page Down"));
 }
 
 void TestSettingsDialog::shortcuts_onlyAModifierInAnEmptyBox_addsNothing()

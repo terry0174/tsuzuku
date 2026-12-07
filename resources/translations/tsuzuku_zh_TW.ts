@@ -4608,12 +4608,12 @@ Folders: %4</source>
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="542"/>
         <source>Page Down</source>
-        <translation>向下捲動一頁</translation>
+        <translation>向下捲動一個畫面</translation>
     </message>
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="544"/>
         <source>Page Up</source>
-        <translation>向上捲動一頁</translation>
+        <translation>向上捲動一個畫面</translation>
     </message>
     <message>
         <location filename="../../src/ui/ShortcutsPage.cpp" line="546"/>
