@@ -41,8 +41,8 @@ inline QList<QKeySequence> KeysOfEveryKind(qsizetype count)
         // Modifiers
         "Ctrl+Alt+A", "Alt+Shift+B", "Meta+C", "Ctrl+Alt+Shift+D", "Meta+Ctrl+E", "Shift+F",
         // The keypad
-        "Num+Enter", "Num++", "Num+-", "Num+*", "Num+/", "Num+.", "Num+5", "Ctrl+Num++",
-        "Ctrl+Num+-", "Alt+Num+0",
+        "Num+9", "Num++", "Num+-", "Num+*", "Num+/", "Num+.", "Num+5", "Ctrl+Num++", "Ctrl+Num+-",
+        "Alt+Num+0",
         // Punctuation
         ",", ".", "[", "]", "\\", "=", "-", "+", ";", "'", "/", "`", "Ctrl+,", "Ctrl+.", "Alt+[",
         "Alt+]", "Ctrl+\\", "Ctrl+=", "Ctrl+-", "Ctrl++", "Alt++", "Shift+,",

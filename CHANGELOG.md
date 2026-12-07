@@ -10,7 +10,8 @@ Keyboard shortcuts and the mouse. / 快速鍵與滑鼠。
 
 ### English
 
-- **Several keys for an action**: each action can have up to three keys; Settings → Keyboard Shortcuts has a box to record each. The keys that could not be changed before are in the list now, to change or remove: Esc (leave full screen, or else go back to the thumbnails), PageDown and PageUp, the keypad's Enter, and Ctrl with the keypad's +
+- **Several keys for an action**: each action can have up to three keys; Settings → Keyboard Shortcuts has a box to record each. The keys that could not be changed before are in the list now, to change or remove: Esc (leave full screen, or else go back to the thumbnails), PageDown and PageUp, and Ctrl with the keypad's +
+- **The two Enter keys** are one key in the shortcuts: a key with Enter works with the main and the keypad's Enter, and is shown as Return. In the thumbnail mode the keypad's Enter goes with the keys of Open; it always opened before
 - **New keys**: Alt+Enter switches full screen, as F11 does; + and - without Ctrl zoom in the preview mode and change the page width in the reading mode. An action whose keys you changed in 1.0 keeps your keys and gets none of the new ones; add them in Settings → Keyboard Shortcuts if you want them (Next Page changed to N has only N, not PageDown)
 - **The mouse** (a new tab, Settings → Mouse): in the preview and the reading mode, the double-click, the middle and the right button and the side buttons can each do an action of the keyboard shortcuts, or nothing. By default the middle button switches full screen. With an action on the right button, Shift+right-click opens the context menu. The wheel and the click of the preview mode moved here from the Preview Mode tab
 - **Clicking to turn pages** (preview mode): the right half to the next page (as before), the left half to the next page, anywhere to the next page, or not at all. With two pages side by side, the halves meet at the seam between the pages: when they differ in width, a click on the right page is on the right half. Before, the middle of the window divided them
@@ -35,7 +36,8 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 
 ### 正體中文
 
-- **一個動作多組按鍵**：每個動作最多三組按鍵，「設定 → 快速鍵」每一組一個錄製框。原本不能改的按鍵收進清單，可以改、可以取消：Esc（離開全螢幕，不是全螢幕時回到縮圖模式）、PageDown、PageUp、數字鍵盤的 Enter、Ctrl＋數字鍵盤的 +
+- **一個動作多組按鍵**：每個動作最多三組按鍵，「設定 → 快速鍵」每一組一個錄製框。原本不能改的按鍵收進清單，可以改、可以取消：Esc（離開全螢幕，不是全螢幕時回到縮圖模式）、PageDown、PageUp、Ctrl＋數字鍵盤的 +
+- **兩個 Enter 鍵**在快速鍵中是同一個鍵：有 Enter 的按鍵，主鍵盤與數字鍵盤的 Enter 都可以，顯示為 Return。縮圖模式中數字鍵盤的 Enter 跟著「開啟」的按鍵，原本固定是開啟
 - **新的按鍵**：Alt+Enter 切換全螢幕，同 F11；不按 Ctrl 的 +、- 在預覽模式放大、縮小，在閱讀模式改變頁面寬度。1.0 改過按鍵的動作照舊用改過的，不加上新的按鍵，要的話在「設定 → 快速鍵」加上（例如「下一頁」改成 N 的，只有 N，沒有 PageDown）
 - **滑鼠**（新的頁簽「設定 → 滑鼠」）：預覽模式與閱讀模式的雙擊、中鍵、右鍵與側鍵，可以各指定一個快速鍵中的動作，或不做事；預設中鍵切換全螢幕。右鍵指定動作時，按住 Shift 按右鍵開啟右鍵選單。預覽模式的滾輪與點擊從「預覽模式」頁簽移到這裡
 - **點擊翻頁**（預覽模式）：右半下一頁（同之前）、左半下一頁、整個畫面下一頁或不翻頁。雙頁時以兩頁的接縫為界：兩頁寬度不同時，點在右頁就是右半。原本以視窗的正中間為界

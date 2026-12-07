@@ -28,14 +28,18 @@ private slots:
     void getConflicts_chordStartingWithAnother_isReported();
     void getConflicts_everyKeyOfAnAction_isChecked();
     void overlaps_equalOrTheBeginning_only();
+    void overlaps_theTwoEnterKeys_areOneKey();
+    void getAction_keypadEnter_findsTheMainOnes();
     void setShortcuts_conflict_isRefused();
     void setShortcuts_actionNotInContext_isRefused();
     void setShortcuts_freeKeys_updateActionsAndSignal();
     void setShortcuts_moreThanThree_isRefused();
     void setShortcuts_keysConflictingWithEachOther_isRefused();
     void setShortcuts_none_removesTheKeys();
+    void setShortcuts_keypadEnter_isKeptAsTheMainOne();
     void removeShortcut_oneOfTheKeys_keepsTheOthers();
     void createAction_globalAndMode_setsShortcutContextAndName();
+    void createAction_mainEnter_alsoTakesTheKeypads();
     void getAction_anyOfTheKeys_findsTheAction();
     void loadFromSettings_override_isApplied();
     void loadFromSettings_emptyString_removesShortcut();
@@ -58,6 +62,7 @@ private slots:
     void load_changeWithSeveralKeys_takesEachDefaultItHas();
     void load_changesSharingOneKey_oneKeepsAllItsDefaults();
     void load_changeWithOneOfSeveralDefaults_theActionKeepsItsOthers();
+    void load_keypadEnter_readAsTheMainOne();
     void resetContext_andResetToDefaults_restoreDefaults();
     void saveToSettings_defaults_isEmpty();
     void saveToSettings_changedAndRemoved_keepsOnlyThoseRemovedAsEmpty();
@@ -219,17 +224,16 @@ void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
 void TestKeyboardShortcutManager::defaults_keysFormerlyFixedAndNew_followTableOne()
 {
     // M26 (docs/milestones/M26-shortcuts-and-mouse.md, 表 1): the keys the
-    // views had fixed, Alt+Enter, Ctrl++ and + and - alone. "Enter" is the
-    // keypad's, Ctrl++ and + also its +, as Qt looks again without the
-    // keypad.
+    // views had fixed, Alt+Enter, Ctrl++ and + and - alone. Ctrl++ and + are
+    // also the keypad's +, as Qt looks again without the keypad; Return is
+    // both Enter keys (M26-01).
     const KeyboardShortcutManager manager;
     const auto keys = [&manager](KeyContext context, KeyAction action) {
         return Text(manager.GetShortcuts(context, action));
     };
     QCOMPARE(keys(KeyContext::Global, KeyAction::ToggleFullscreen),
              QStringLiteral("F11; Alt+Return"));
-    QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::OpenSelected),
-             QStringLiteral("Return; Enter"));
+    QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::OpenSelected), QStringLiteral("Return"));
     QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::IncreaseSize),
              QStringLiteral("Ctrl+=; Ctrl++"));
     QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::DecreaseSize), QStringLiteral("Ctrl+-"));
@@ -273,6 +277,10 @@ void TestKeyboardShortcutManager::defaults_everyContext_haveNoConflicts()
             }
             QVERIFY2(manager.SetShortcuts(context, action, sequences),
                      qPrintable(KeyActionName(action)));
+            // As the shortcuts have keys: Return for both Enter keys (M26-01).
+            for (const QKeySequence& sequence : sequences) {
+                QCOMPARE(KeyboardShortcutManager::Normalized(sequence), sequence);
+            }
         }
     }
 }
@@ -385,6 +393,37 @@ void TestKeyboardShortcutManager::overlaps_equalOrTheBeginning_only()
     QVERIFY(!KeyboardShortcutManager::Overlaps(Keys("Ctrl+O, Ctrl+E"), Keys("Ctrl+O, Ctrl+F")));
     QVERIFY(!KeyboardShortcutManager::Overlaps(QKeySequence(), o));
     QVERIFY(!KeyboardShortcutManager::Overlaps(QKeySequence(), QKeySequence()));
+}
+
+void TestKeyboardShortcutManager::overlaps_theTwoEnterKeys_areOneKey()
+{
+    // M26-01 (the owner): in the shortcuts the keypad's Enter is the main
+    // one, Return, also with the keypad named ("Num+"). Qt tells them apart.
+    QVERIFY(KeyboardShortcutManager::Overlaps(Keys("Alt+Enter"), Keys("Alt+Return")));
+    QVERIFY(KeyboardShortcutManager::Overlaps(Keys("Num+Enter"), Keys("Return")));
+    QVERIFY(KeyboardShortcutManager::Overlaps(Keys("Ctrl+K, Enter"), Keys("Ctrl+K, Return")));
+    QVERIFY(KeyboardShortcutManager::Overlaps(Keys("Enter"), Keys("Return, Ctrl+E")));
+    QVERIFY(!KeyboardShortcutManager::Overlaps(Keys("Enter"), Keys("Alt+Return")));
+    QCOMPARE(KeyboardShortcutManager::Normalized(Keys("Ctrl+Num+Enter, Enter")),
+             Keys("Ctrl+Return, Return"));
+    // The other keys of the keypad as they are.
+    QCOMPARE(KeyboardShortcutManager::Normalized(Keys("Num++, Ctrl+K")), Keys("Num++, Ctrl+K"));
+    QVERIFY(KeyboardShortcutManager::Normalized(QKeySequence()).isEmpty());
+}
+
+void TestKeyboardShortcutManager::getAction_keypadEnter_findsTheMainOnes()
+{
+    // M26-01: a key with the keypad's Enter is the one with the main Enter.
+    const KeyboardShortcutManager manager;
+    QCOMPARE(manager.GetAction(KeyContext::ThumbnailMode, Keys("Enter")),
+             std::optional(KeyAction::OpenSelected));
+    QCOMPARE(manager.GetAction(KeyContext::Global, Keys("Alt+Num+Enter")),
+             std::optional(KeyAction::ToggleFullscreen));
+    const QList<ShortcutConflict> conflicts =
+        manager.GetConflicts(KeyContext::Global, Keys("Enter"));
+    QCOMPARE(conflicts.size(), 1);
+    QCOMPARE(conflicts[0].context, KeyContext::ThumbnailMode);
+    QCOMPARE(conflicts[0].action, KeyAction::OpenSelected);
 }
 
 void TestKeyboardShortcutManager::getConflicts_everyKeyOfAnAction_isChecked()
@@ -508,6 +547,24 @@ void TestKeyboardShortcutManager::setShortcuts_none_removesTheKeys()
     QVERIFY(manager.GetConflicts(KeyContext::PreviewMode, Keys("F5")).isEmpty());
 }
 
+void TestKeyboardShortcutManager::setShortcuts_keypadEnter_isKeptAsTheMainOne()
+{
+    // M26-01: saved, listed and shown in the menus as Return; with Return,
+    // one key twice. Taken off by either.
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                 KeyList("F5; Ctrl+Num+Enter")));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F5; Ctrl+Return"));
+    QVERIFY(!manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                  KeyList("Ctrl+Return; Ctrl+Enter")));
+    manager.RemoveShortcut(KeyContext::Global, KeyAction::Refresh, Keys("Ctrl+Enter"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F5"));
+    // The thumbnail mode's opening has the main one, so the keypad's too.
+    QVERIFY(!manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("Enter")));
+}
+
 void TestKeyboardShortcutManager::removeShortcut_oneOfTheKeys_keepsTheOthers()
 {
     // What Replace takes from another action (M26, 設計重點 6.3): the key, or
@@ -551,6 +608,26 @@ void TestKeyboardShortcutManager::createAction_globalAndMode_setsShortcutContext
     // An action deleted with its owner is no longer updated.
     delete global;
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Quit, {Keys("Ctrl+W")}));
+}
+
+void TestKeyboardShortcutManager::createAction_mainEnter_alsoTakesTheKeypads()
+{
+    // M26-01: Qt tells the two apart, so the action has the keypad's too,
+    // after its keys (the first is the one menus show); each Return of a
+    // chord either of them. "Enter" is the keypad's, as Qt looks again
+    // without the keypad.
+    KeyboardShortcutManager manager;
+    const QAction* full_screen =
+        manager.CreateAction(KeyContext::Global, KeyAction::ToggleFullscreen, &manager);
+    QCOMPARE(Text(full_screen->shortcuts()), QStringLiteral("F11; Alt+Return; Alt+Enter"));
+    const QAction* refresh = manager.CreateAction(KeyContext::Global, KeyAction::Refresh, &manager);
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh,
+                                 KeyList("Ctrl+K, Return, Return; F5")));
+    QCOMPARE(Text(refresh->shortcuts()),
+             QStringLiteral("Ctrl+K, Return, Return; F5; Ctrl+K, Enter, Return; "
+                            "Ctrl+K, Return, Enter; Ctrl+K, Enter, Enter"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("Ctrl+K, Return, Return; F5"));
 }
 
 void TestKeyboardShortcutManager::getAction_anyOfTheKeys_findsTheAction()
@@ -925,6 +1002,26 @@ void TestKeyboardShortcutManager::load_changeWithOneOfSeveralDefaults_theActionK
     QVERIFY(manager.Load(Json(R"({"preview_mode": {"next_image": "N"}})")).isEmpty());
     QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
              QStringLiteral("N"));
+}
+
+void TestKeyboardShortcutManager::load_keypadEnter_readAsTheMainOne()
+{
+    // M26-01: as 1.0 wrote the keypad's Enter recorded, or as written by
+    // hand; written back as Return. In an array with Return, one key twice.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": {"refresh": ["F5", "Ctrl+Num+Enter", "Ctrl+Return"],)"
+                          R"( "toggle_fullscreen": "Alt+Enter"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
+             QStringLiteral("F5; Ctrl+Return"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen)),
+             QStringLiteral("Alt+Return"));
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Repeated);
+    QCOMPARE(issues[0].name, QStringLiteral("global.refresh"));
+    QCOMPARE(issues[0].value, QStringLiteral("Ctrl+Return"));
+    QCOMPARE(manager.SaveToSettings(), Json(R"({"global": {"refresh": ["F5", "Ctrl+Return"],)"
+                                            R"( "toggle_fullscreen": "Alt+Return"}})"));
 }
 
 void TestKeyboardShortcutManager::resetContext_andResetToDefaults_restoreDefaults()

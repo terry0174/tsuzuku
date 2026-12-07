@@ -295,7 +295,9 @@ void ShortcutsPage::OnEditingFinished(qsizetype box)
     if (!HasSelection()) {
         return;
     }
-    const QKeySequence sequence = boxes_[box].edit->keySequence();
+    // The keypad's Enter as the main one (M26-01).
+    const QKeySequence sequence =
+        KeyboardShortcutManager::Normalized(boxes_[box].edit->keySequence());
     const QList<QKeySequence> keys = shortcuts_.GetShortcuts(SelectedContext(), SelectedAction());
     if (!pressed || sequence.isEmpty()) {
         // As they were: the keys waiting for Replace, or the action's.

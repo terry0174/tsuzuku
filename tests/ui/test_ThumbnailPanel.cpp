@@ -78,7 +78,7 @@ private slots:
     void selectNext_remapped_movesWithTheNewKey();
     void returnKey_withSeveralSelected_activatesTheCurrentItem();
     void enterKeyOfKeypad_onItem_emitsItemActivated();
-    void enterKeyOfKeypad_takenOffOpening_doesNothing();
+    void enterKeys_openingOnCtrlReturn_openOnlyWithCtrl();
     void computeLayout_withoutNames_isTheSquareAndPaddingOnly();
     void setShowFilenames_false_makesCellsSquare();
     void sizeShortcuts_ctrlPlusAndMinus_stepThroughTheSizes();
@@ -1070,8 +1070,9 @@ void TestThumbnailPanel::contextMenu_fromKeyboard_isForTheSelection()
 
 void TestThumbnailPanel::enterKeyOfKeypad_onItem_emitsItemActivated()
 {
-    // A key of opening since M26 ("Enter"; Qt looks again without the
-    // keypad), fixed before.
+    // A key of opening since M26, fixed before; with the main one, Return,
+    // since M26-01 (the action has "Enter" too, which Qt finds again without
+    // the keypad).
     NavigateAndWait(work_);
     QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
     List()->setFocus();
@@ -1080,18 +1081,22 @@ void TestThumbnailPanel::enterKeyOfKeypad_onItem_emitsItemActivated()
     QCOMPARE(activated[0][0].value<VfsNode>().name, QStringLiteral("第1卷"));
 }
 
-void TestThumbnailPanel::enterKeyOfKeypad_takenOffOpening_doesNothing()
+void TestThumbnailPanel::enterKeys_openingOnCtrlReturn_openOnlyWithCtrl()
 {
-    // M26: it could not be taken off before.
+    // M26: the keypad's could not be taken off before. Since M26-01 it goes
+    // with the main one, Return.
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::OpenSelected,
-                                     {QKeySequence(Qt::Key_Return)}));
+                                     {QKeySequence(Qt::CTRL | Qt::Key_Return)}));
     NavigateAndWait(work_);
     QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
     List()->setFocus();
     QTest::keyClick(List(), Qt::Key_Enter, Qt::KeypadModifier);
-    QCOMPARE(activated.count(), 0);
     QTest::keyClick(List(), Qt::Key_Return);
+    QCOMPARE(activated.count(), 0);
+    QTest::keyClick(List(), Qt::Key_Enter, Qt::KeypadModifier | Qt::ControlModifier);
     QCOMPARE(activated.count(), 1);
+    QTest::keyClick(List(), Qt::Key_Return, Qt::ControlModifier);
+    QCOMPARE(activated.count(), 2);
 }
 
 void TestThumbnailPanel::setThumbnailSize_smaller_shrinksCells()

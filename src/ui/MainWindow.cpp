@@ -878,7 +878,9 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         const bool ending_key =
             watched == location_ && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
                                      key->key() == Qt::Key_Escape);
-        const QKeySequence pressed(key->keyCombination());
+        // The keypad's Enter as the keys have it (M26-01).
+        const QKeySequence pressed =
+            KeyboardShortcutManager::Normalized(QKeySequence(key->keyCombination()));
         bool file_operation = false;
         for (const KeyAction action : file_actions_->GetActionKinds()) {
             file_operation = file_operation ||

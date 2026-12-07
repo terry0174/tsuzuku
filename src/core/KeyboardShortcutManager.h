@@ -66,7 +66,8 @@ struct ShortcutLoadIssue {
 // An action has up to kMaxShortcuts keys, in order (M26). The rules, for each
 // key: it is used once per context, and a mode's key may not also be global
 // (both would be active and Qt would trigger neither); different modes may
-// share keys.
+// share keys. The two Enter keys are one (M26-01): the keys have the main
+// one, Return, and the actions are triggered by either.
 class KeyboardShortcutManager : public QObject {
     Q_OBJECT
 
@@ -84,8 +85,8 @@ public:
     // not key sequences, there twice, or after the first kMaxShortcuts, the
     // others used. A change with a default key of an action not changed
     // keeps it, that action losing that key (M9.5-R3); of two changes with
-    // one key, one goes back to its defaults. Says what was left out or
-    // changed, in the order of the object.
+    // one key, one goes back to its defaults. The keys as Normalized() has
+    // them. Says what was left out or changed, in the order of the object.
     QList<ShortcutLoadIssue> Load(const QJsonObject& shortcuts);
     // Load(), with what it left out or changed as warnings (in English, for
     // the log).
@@ -107,17 +108,19 @@ public:
     // the shortcuts tab lists, and a mouse button may do in a mode (M26).
     static bool HasAction(KeyContext context, KeyAction action);
 
-    // A QAction for action in context, parented to parent, with its keys.
-    // Global actions work in the whole window (Qt::WindowShortcut), mode
-    // actions only in their view (Qt::WidgetWithChildrenShortcut): add the
-    // action to the main window or to the view with QWidget::addAction().
+    // A QAction for action in context, parented to parent, with its keys:
+    // its own, then each with the keypad's Enter for Return (M26-01), which
+    // its shortcuts follow. Global actions work in the whole window
+    // (Qt::WindowShortcut), mode actions only in their view
+    // (Qt::WidgetWithChildrenShortcut): add the action to the main window or
+    // to the view with QWidget::addAction().
     QAction* CreateAction(KeyContext context, KeyAction action, QObject* parent);
 
-    // Gives action in context these keys, in this order: the first is the
-    // one menus show; none removes them. False, changing nothing, when the
-    // action is not in this context, for more than kMaxShortcuts keys, an
-    // empty one, two of them conflicting, or one conflicting with another
-    // action's.
+    // Gives action in context these keys, as Normalized() has them, in this
+    // order: the first is the one menus show; none removes them. False,
+    // changing nothing, when the action is not in this context, for more
+    // than kMaxShortcuts keys, an empty one, two of them conflicting, or one
+    // conflicting with another action's.
     bool SetShortcuts(KeyContext context, KeyAction action, const QList<QKeySequence>& sequences);
     // Removes the keys of action in context that conflict with sequence: it,
     // or one starting the same way. Its other keys stay.
@@ -127,13 +130,19 @@ public:
     QList<QKeySequence> GetShortcuts(KeyContext context, KeyAction action) const;
     // The first of them, the one menus show; empty for none.
     QKeySequence GetShortcut(KeyContext context, KeyAction action) const;
-    // The action in context with sequence as one of its keys.
+    // The action in context with sequence (Normalized()) as one of its keys.
     std::optional<KeyAction> GetAction(KeyContext context, const QKeySequence& sequence) const;
 
     // Whether Qt could not tell a and b apart, as keys of one action or of
     // two: equal, or one the beginning of the other ("Ctrl+O" and "Ctrl+O,
-    // Ctrl+E"). Never with an empty one.
+    // Ctrl+E"); the two Enter keys as one (Normalized()). Never with an
+    // empty one.
     static bool Overlaps(const QKeySequence& a, const QKeySequence& b);
+    // sequence as the shortcuts have it: the keypad's Enter as the main one,
+    // Return, without the keypad named (M26-01, the owner: the two Enter keys
+    // are one in the shortcuts). Qt tells them apart; the actions have the
+    // keypad's as well (CreateAction()).
+    static QKeySequence Normalized(const QKeySequence& sequence);
     // The actions with a key that is sequence where it would also work in
     // context, or that starts the same way; exclude is the action being
     // changed, all its keys.

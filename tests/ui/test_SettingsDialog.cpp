@@ -202,6 +202,7 @@ private slots:
     void shortcuts_conflictWaiting_anotherKeyRecorded_dropsIt();
     void shortcuts_exportThenImport_severalKeys_theSame();
     void shortcuts_keypadKey_recordedWithoutTheKeypad();
+    void shortcuts_keypadEnter_recordedAsTheMainOne();
     void shortcuts_onlyAModifierInAnEmptyBox_addsNothing();
     void mouse_tab_afterTheShortcutsWithTheModesSideBySide();
     void mouse_tab_oddOrEvenWidth_listsAsWide();
@@ -2228,6 +2229,35 @@ void TestSettingsDialog::shortcuts_keypadKey_recordedWithoutTheKeypad()
     QTRY_COMPARE(finished.count(), 1);  // at once: one key is all a box takes
     QCOMPARE(shortcuts_->GetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll),
              (QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_A), QKeySequence(Qt::Key_Plus)}));
+}
+
+void TestSettingsDialog::shortcuts_keypadEnter_recordedAsTheMainOne()
+{
+    // M26-01 (the owner): the two Enter keys are one in the shortcuts, so the
+    // keypad's is recorded as the main one, Return; full screen has it.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    SelectShortcut(dialog, QStringLiteral("Toggle Full Screen"));
+    QKeySequenceEdit* box = KeyBox(dialog, 3);
+    QSignalSpy finished(box, &QKeySequenceEdit::editingFinished);
+    QTest::keyClick(box, Qt::Key_Enter, Qt::AltModifier | Qt::KeypadModifier);
+    QTRY_COMPARE(finished.count(), 1);
+    QCOMPARE(BoxKeys(dialog),
+             (QStringList{QStringLiteral("F11"), QStringLiteral("Alt+Return"), QString()}));
+    const QLabel* conflict = Find<QLabel>(dialog, "shortcutConflict");
+    QVERIFY(!conflict->isHidden());
+    QCOMPARE(conflict->text(), QStringLiteral("%1 is already used for this action.")
+                                   .arg(Native(QKeySequence(Qt::ALT | Qt::Key_Return))));
+    QCOMPARE(changed.count(), 0);
+    // Another key with it.
+    QTest::keyClick(box, Qt::Key_Enter, Qt::ControlModifier | Qt::KeypadModifier);
+    QTRY_COMPARE(finished.count(), 2);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F11), QKeySequence(Qt::ALT | Qt::Key_Return),
+                                  QKeySequence(Qt::CTRL | Qt::Key_Return)}));
+    QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("F11"), QStringLiteral("Alt+Return"),
+                                           QStringLiteral("Ctrl+Return")}));
+    QCOMPARE(changed.count(), 1);
 }
 
 void TestSettingsDialog::shortcuts_onlyAModifierInAnEmptyBox_addsNothing()

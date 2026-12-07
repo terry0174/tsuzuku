@@ -199,6 +199,7 @@ private slots:
     void locationField_typing_keysEditTheText();
     // The search (docs/milestones/M16.6-thumbnail-search.md).
     void searchField_typing_keysEditTheText();
+    void searchField_fileOperationOnEnter_eitherEnterIsTheTexts();
     void search_editMenuItem_opensTheSearchBar();
     void statusBar_searching_countsTheItemsFound();
     void statusBar_searchingWithNothingListed_noSearchResults();
@@ -323,6 +324,7 @@ private slots:
     void fullScreen_toggled_comesBackToTheWindowAsItWas();
     void fullScreen_escapeInThePreviewMode_leavesFullScreenFirst();
     void fullScreen_altEnter_togglesItAsF11();
+    void fullScreen_altEnterOfKeypad_togglesItAsTheMainOne();
     void fullScreen_escapeTakenOffLeaving_onlyLeavesFullScreen();
     void fullScreen_mouseStill_pointerHidesAfterAWhile();
     void hideCursorIfIdle_whereThePointerIsUsed_itStays();
@@ -1847,6 +1849,26 @@ void TestMainWindow::searchField_typing_keysEditTheText()
     for (const QKeyCombination keys :
          {QKeyCombination(Qt::Key_Delete), QKeyCombination(Qt::ControlModifier, Qt::Key_C),
           QKeyCombination(Qt::ControlModifier, Qt::Key_V), QKeyCombination(Qt::Key_F2)}) {
+        QKeyEvent override(QEvent::ShortcutOverride, keys.key(), keys.keyboardModifiers());
+        override.ignore();
+        QApplication::sendEvent(field, &override);
+        QVERIFY2(override.isAccepted(), qPrintable(QKeySequence(keys).toString()));
+    }
+}
+
+void TestMainWindow::searchField_fileOperationOnEnter_eitherEnterIsTheTexts()
+{
+    // M26-01: a file operation on Ctrl+Return has the keypad's Ctrl+Enter
+    // too; typing in a field, neither works on the files.
+    settings_->SetKeyboardShortcuts(
+        QJsonObject{{QStringLiteral("global"),
+                     QJsonObject{{QStringLiteral("rename"), QStringLiteral("Ctrl+Return")}}}});
+    MainWindow window(*settings_, paths_);
+    auto* field = window.findChild<QLineEdit*>(QStringLiteral("searchField"));
+    QVERIFY(field != nullptr);
+    for (const QKeyCombination keys :
+         {QKeyCombination(Qt::ControlModifier, Qt::Key_Return),
+          QKeyCombination(Qt::ControlModifier | Qt::KeypadModifier, Qt::Key_Enter)}) {
         QKeyEvent override(QEvent::ShortcutOverride, keys.key(), keys.keyboardModifiers());
         override.ignore();
         QApplication::sendEvent(field, &override);
@@ -4452,6 +4474,20 @@ void TestMainWindow::fullScreen_altEnter_togglesItAsF11()
     QTest::keyClick(List(window), Qt::Key_Return, Qt::AltModifier);
     QTRY_VERIFY(window.isFullScreen());
     QTest::keyClick(List(window), Qt::Key_Return, Qt::AltModifier);
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(window.isMaximized());
+}
+
+void TestMainWindow::fullScreen_altEnterOfKeypad_togglesItAsTheMainOne()
+{
+    // M26-01 (the owner): Alt+Return is both Enter keys.
+    MainWindow window(*settings_, paths_);
+    window.showMaximized();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    List(window)->setFocus();
+    QTest::keyClick(List(window), Qt::Key_Enter, Qt::AltModifier | Qt::KeypadModifier);
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(List(window), Qt::Key_Enter, Qt::AltModifier | Qt::KeypadModifier);
     QTRY_VERIFY(!window.isFullScreen());
     QVERIFY(window.isMaximized());
 }

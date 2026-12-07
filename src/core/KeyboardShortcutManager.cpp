@@ -6,6 +6,7 @@
 #include <QJsonValue>
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <utility>
 
@@ -25,7 +26,8 @@ struct DefaultShortcut {
 // context can be bound there, including those without a default. The keys the
 // views had fixed are here since M26 (docs/milestones/M26-shortcuts-and-mouse.md,
 // 表 1): Qt looks for a key of the keypad again without the keypad, so that
-// "Enter", "Ctrl++", "+" and "-" are also the keypad's.
+// "Ctrl++", "+" and "-" are also the keypad's; Return, the main Enter key, is
+// both (M26-01, CreateAction()).
 constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::Quit, "Ctrl+Q"},
     {KeyContext::Global, KeyAction::ToggleFullscreen, "F11; Alt+Return"},
@@ -103,8 +105,8 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ThumbnailMode, KeyAction::SelectPrevious, "Left"},
     {KeyContext::ThumbnailMode, KeyAction::SelectUp, "Up"},
     {KeyContext::ThumbnailMode, KeyAction::SelectDown, "Down"},
-    // Return is the main Enter key; Qt's Enter is the one on the keypad.
-    {KeyContext::ThumbnailMode, KeyAction::OpenSelected, "Return; Enter"},
+    // Return: both Enter keys (M26-01).
+    {KeyContext::ThumbnailMode, KeyAction::OpenSelected, "Return"},
     {KeyContext::ThumbnailMode, KeyAction::SelectAll, "Ctrl+A"},
     // Not + and - alone: typed in the list, they go to the names starting
     // with them.
@@ -191,6 +193,54 @@ bool IsValid(const QKeySequence& sequence)
     return true;
 }
 
+// The keys of a sequence, as many as QKeySequence has; those after its
+// count none.
+using SequenceKeys = std::array<QKeyCombination, 4>;
+
+SequenceKeys KeysOf(const QKeySequence& sequence)
+{
+    SequenceKeys keys;
+    keys.fill(QKeyCombination::fromCombined(0));
+    for (int i = 0; i < sequence.count(); ++i) {
+        keys[i] = sequence[i];
+    }
+    return keys;
+}
+
+QKeySequence FromKeys(const SequenceKeys& keys)
+{
+    return QKeySequence(keys[0], keys[1], keys[2], keys[3]);
+}
+
+// The keys Qt is to trigger an action by (M26-01): sequences, then each of
+// them with the keypad's Enter for Return, each Return of a chord either
+// key. "Enter" without the keypad named: Qt looks again without it.
+QList<QKeySequence> WithKeypadEnter(const QList<QKeySequence>& sequences)
+{
+    QList<QKeySequence> keys = sequences;
+    for (const QKeySequence& sequence : sequences) {
+        const SequenceKeys main = KeysOf(sequence);
+        QList<int> returns;  // where Return is
+        for (int i = 0; i < sequence.count(); ++i) {
+            if (main[i].key() == Qt::Key_Return) {
+                returns.append(i);
+            }
+        }
+        const int count = static_cast<int>(returns.size());
+        for (int keypad = 1; keypad < (1 << count); ++keypad) {  // which are the keypad's
+            SequenceKeys pressed = main;
+            for (int bit = 0; bit < count; ++bit) {
+                if ((keypad & (1 << bit)) != 0) {
+                    const QKeyCombination key = main[returns[bit]];
+                    pressed[returns[bit]] = QKeyCombination(key.keyboardModifiers(), Qt::Key_Enter);
+                }
+            }
+            keys.append(FromKeys(pressed));
+        }
+    }
+    return keys;
+}
+
 // Whether one of sequences overlaps sequence.
 bool AnyOverlaps(const QList<QKeySequence>& sequences, const QKeySequence& sequence)
 {
@@ -265,7 +315,7 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
             QList<QKeySequence> sequences;
             if (action_it.value().isString()) {
                 const QString text = action_it.value().toString();
-                const QKeySequence sequence = FromText(text);
+                const QKeySequence sequence = Normalized(FromText(text));
                 if (!text.isEmpty() && !IsValid(sequence)) {
                     issue(ShortcutLoadIssue::Kind::NotAKeySequence, name, text);
                     continue;
@@ -280,7 +330,7 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
                 for (const QJsonValue& entry : array) {
                     const QString text = entry.isString() ? entry.toString() : JsonText(entry);
                     const QKeySequence sequence =
-                        entry.isString() ? FromText(text) : QKeySequence();
+                        entry.isString() ? Normalized(FromText(text)) : QKeySequence();
                     if (!IsValid(sequence)) {
                         issue(ShortcutLoadIssue::Kind::NotAKeySequence, name, text);
                     } else if (AnyOverlaps(sequences, sequence) ||
@@ -477,7 +527,7 @@ QAction* KeyboardShortcutManager::CreateAction(KeyContext context, KeyAction act
     auto* qaction = new QAction(parent);
     qaction->setObjectName(
         QStringLiteral("action_%1_%2").arg(KeyContextName(context), KeyActionName(action)));
-    qaction->setShortcuts(GetShortcuts(context, action));
+    qaction->setShortcuts(WithKeypadEnter(GetShortcuts(context, action)));
     qaction->setShortcutContext(context == KeyContext::Global ? Qt::WindowShortcut
                                                               : Qt::WidgetWithChildrenShortcut);
     actions_[{context, action}].append(qaction);
@@ -492,15 +542,19 @@ bool KeyboardShortcutManager::SetShortcuts(KeyContext context, KeyAction action,
         sequences.size() > kMaxShortcuts) {
         return false;
     }
-    for (qsizetype i = 0; i < sequences.size(); ++i) {
+    QList<QKeySequence> keys;
+    for (const QKeySequence& sequence : sequences) {
+        keys.append(Normalized(sequence));
+    }
+    for (qsizetype i = 0; i < keys.size(); ++i) {
         // Empty, or with an earlier one Qt could not tell apart.
-        if (sequences[i].isEmpty() || AnyOverlaps(sequences.first(i), sequences[i]) ||
-            !FindConflicts(bindings_, context, sequences[i], action).isEmpty()) {
+        if (keys[i].isEmpty() || AnyOverlaps(keys.first(i), keys[i]) ||
+            !FindConflicts(bindings_, context, keys[i], action).isEmpty()) {
             return false;
         }
     }
     Bindings bindings = bindings_;
-    bindings[context][action] = sequences;
+    bindings[context][action] = keys;
     Apply(bindings);
     return true;
 }
@@ -541,8 +595,9 @@ std::optional<KeyAction> KeyboardShortcutManager::GetAction(KeyContext context,
     if (context_it == bindings_.end() || sequence.isEmpty()) {
         return std::nullopt;
     }
+    const QKeySequence key = Normalized(sequence);
     for (const auto& [action, sequences] : context_it->second) {
-        if (sequences.contains(sequence)) {
+        if (sequences.contains(key)) {
             return action;
         }
     }
@@ -554,7 +609,23 @@ bool KeyboardShortcutManager::Overlaps(const QKeySequence& a, const QKeySequence
     if (a.isEmpty() || b.isEmpty()) {
         return false;
     }
-    return a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch;
+    const QKeySequence first = Normalized(a);
+    const QKeySequence second = Normalized(b);
+    return first.matches(second) != QKeySequence::NoMatch ||
+           second.matches(first) != QKeySequence::NoMatch;
+}
+
+QKeySequence KeyboardShortcutManager::Normalized(const QKeySequence& sequence)
+{
+    SequenceKeys keys = KeysOf(sequence);
+    for (int i = 0; i < sequence.count(); ++i) {
+        if (keys[i].key() == Qt::Key_Enter || keys[i].key() == Qt::Key_Return) {
+            Qt::KeyboardModifiers modifiers = keys[i].keyboardModifiers();
+            modifiers.setFlag(Qt::KeypadModifier, false);
+            keys[i] = QKeyCombination(modifiers, Qt::Key_Return);
+        }
+    }
+    return FromKeys(keys);
 }
 
 QList<ShortcutConflict> KeyboardShortcutManager::GetConflicts(
@@ -626,7 +697,7 @@ void KeyboardShortcutManager::Apply(const Bindings& bindings)
             auto& live = actions_[{context, action}];
             live.removeAll(nullptr);
             for (const QPointer<QAction>& qaction : live) {
-                qaction->setShortcuts(sequences);
+                qaction->setShortcuts(WithKeypadEnter(sequences));
             }
             emit ShortcutChanged(context, action);
         }
