@@ -1895,20 +1895,8 @@ QWidget* SettingsDialog::CreateMousePage()
     AddRow(form, tr("&Wheel:"), wheel,
            Stack({new Columns(wheel, nullptr),
                   Note(tr("With Ctrl held, the wheel does the other."), page)}));
-    // Tilting the wheel, swiping a touchpad (設計重點 5).
-    QComboBox* across = new_list("horizontalWheelCombo");
-    across->addItem(tr("Turn the Page"), true);
-    across->addItem(tr("None"), false);
-    across->setCurrentIndex(across->findData(settings_.GetPreviewHorizontalWheelTurns()));
-    connect(across, &QComboBox::currentIndexChanged, this, [this, across] {
-        settings_.SetPreviewHorizontalWheelTurns(across->currentData().toBool());
-        Changed("mouse.preview_horizontal_wheel");
-    });
-    AddRow(form, tr("Horizontal &scrolling:"), across,
-           Stack({new Columns(across, nullptr),
-                  Note(tr("Tilting the wheel or swiping a touchpad sideways: to the right is "
-                          "the next page."),
-                       page)}));
+    // Tilting the wheel or swiping a touchpad sideways does nothing, as in
+    // 1.0: no row for it (M26-08; it turned the pages during M26).
 
     const QList<std::tuple<QComboBox*, KeyContext, MouseInput>> lists{
         {preview_double, KeyContext::PreviewMode, MouseInput::DoubleClick},
@@ -1922,20 +1910,18 @@ QWidget* SettingsDialog::CreateMousePage()
         {preview_forward, KeyContext::PreviewMode, MouseInput::ForwardButton},
         {reading_forward, KeyContext::ReadingMode, MouseInput::ForwardButton},
     };
-    connect(
-        AddRestoreButton(page, QStringLiteral("mouseDefaults")), &QPushButton::clicked, this,
-        [click, lists, wheel, across] {
-            const Settings defaults{QString()};  // never loaded: every value is the default
-            click->setCurrentIndex(
-                click->findData(static_cast<int>(defaults.GetPreviewClickLayout())));
-            for (const auto& [list, mode, input] : lists) {
-                const std::optional<KeyAction> action = defaults.GetMouseAction(mode, input);
-                list->setCurrentIndex(
-                    list->findData(action.has_value() ? static_cast<int>(*action) : -1));
-            }
-            wheel->setCurrentIndex(wheel->findData(defaults.GetPreviewWheelZooms()));
-            across->setCurrentIndex(across->findData(defaults.GetPreviewHorizontalWheelTurns()));
-        });
+    connect(AddRestoreButton(page, QStringLiteral("mouseDefaults")), &QPushButton::clicked, this,
+            [click, lists, wheel] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                click->setCurrentIndex(
+                    click->findData(static_cast<int>(defaults.GetPreviewClickLayout())));
+                for (const auto& [list, mode, input] : lists) {
+                    const std::optional<KeyAction> action = defaults.GetMouseAction(mode, input);
+                    list->setCurrentIndex(
+                        list->findData(action.has_value() ? static_cast<int>(*action) : -1));
+                }
+                wheel->setCurrentIndex(wheel->findData(defaults.GetPreviewWheelZooms()));
+            });
     return page;
 }
 

@@ -1645,11 +1645,11 @@ void TestSettings::mouse_defaults_asThePlanHasThem()
     // docs/project_plan.md, 滑鼠操作 (M26): as 1.0 did, but the click by the
     // reading direction (M26-05; the right half to the next page in 1.0) and
     // the middle button for full screen; written with the plan's names.
+    // Nothing for scrolling across, which does nothing, as in 1.0 (M26-08).
     Settings settings(SettingsPath());
     settings.Load();
     QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::ByReadingDirection);
     QVERIFY(settings.GetPreviewClickToTurn());
-    QVERIFY(settings.GetPreviewHorizontalWheelTurns());
     for (const KeyContext mode : {KeyContext::PreviewMode, KeyContext::ReadingMode}) {
         QCOMPARE(MouseText(settings, mode, MouseInput::DoubleClick),
                  QStringLiteral("toggle_fullscreen"));
@@ -1663,7 +1663,6 @@ void TestSettings::mouse_defaults_asThePlanHasThem()
     QVERIFY(settings.Save());
     const QJsonObject expected = QJsonDocument::fromJson(R"({
         "preview_wheel": "turn_page",
-        "preview_horizontal_wheel": "turn_page",
         "preview_click_to_turn": true,
         "preview_click_layout": "by_reading_direction",
         "preview_double_click": "toggle_fullscreen",
@@ -1689,7 +1688,6 @@ void TestSettings::mouse_setters_thenSaveAndLoad_keepTheValues()
         Settings settings(SettingsPath());
         settings.Load();
         settings.SetPreviewClickLayout(ClickLayout::AnywhereNext);
-        settings.SetPreviewHorizontalWheelTurns(false);
         settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::DoubleClick,
                                 KeyAction::NextImage);
         settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick, std::nullopt);
@@ -1713,7 +1711,6 @@ void TestSettings::mouse_setters_thenSaveAndLoad_keepTheValues()
     const Settings::LoadResult result = settings.Load();
     QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
     QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::AnywhereNext);
-    QVERIFY(!settings.GetPreviewHorizontalWheelTurns());
     QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::DoubleClick),
              QStringLiteral("next_image"));
     QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::MiddleClick),
@@ -1808,7 +1805,6 @@ void TestSettings::mouseAction_notOfTheModeOrUnknown_usesTheDefault()
     // known, "none" for the right button (it has the context menu instead),
     // the context menu for another: each the default, with a warning.
     WriteSettingsFile(R"({"mouse": {
-        "preview_horizontal_wheel": "zoom",
         "preview_click_layout": "none",
         "preview_double_click": "scroll_to_top",
         "preview_middle_click": "select_all",
@@ -1824,7 +1820,6 @@ void TestSettings::mouseAction_notOfTheModeOrUnknown_usesTheDefault()
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
 
-    QVERIFY(settings.GetPreviewHorizontalWheelTurns());
     QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::ByReadingDirection);
     for (const KeyContext mode : {KeyContext::PreviewMode, KeyContext::ReadingMode}) {
         QCOMPARE(MouseText(settings, mode, MouseInput::DoubleClick),
@@ -1837,13 +1832,12 @@ void TestSettings::mouseAction_notOfTheModeOrUnknown_usesTheDefault()
     }
 
     const QString warnings = result.warnings.join(QLatin1Char('\n'));
-    QCOMPARE(result.warnings.size(), 12);
+    QCOMPARE(result.warnings.size(), 11);
     for (const char* key :
-         {"mouse.preview_horizontal_wheel", "mouse.preview_click_layout",
-          "mouse.preview_double_click", "mouse.preview_middle_click", "mouse.preview_right_click",
-          "mouse.preview_back_button", "mouse.preview_forward_button", "mouse.reading_double_click",
-          "mouse.reading_middle_click", "mouse.reading_right_click", "mouse.reading_back_button",
-          "mouse.reading_forward_button"}) {
+         {"mouse.preview_click_layout", "mouse.preview_double_click", "mouse.preview_middle_click",
+          "mouse.preview_right_click", "mouse.preview_back_button", "mouse.preview_forward_button",
+          "mouse.reading_double_click", "mouse.reading_middle_click", "mouse.reading_right_click",
+          "mouse.reading_back_button", "mouse.reading_forward_button"}) {
         QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
     }
 }
@@ -1872,7 +1866,7 @@ void TestSettings::setMouseAction_actionOfAnotherMode_setsTheDefault()
              QStringLiteral("none"));
     QVERIFY(settings.Save());
     const QJsonObject mouse = ReadSettingsFile().value(QStringLiteral("mouse")).toObject();
-    QCOMPARE(mouse.size(), 14);
+    QCOMPARE(mouse.size(), 13);  // the wheel, the click (two), five inputs a mode
     QVERIFY(!mouse.contains(QStringLiteral("thumbnail_middle_click")));
 }
 

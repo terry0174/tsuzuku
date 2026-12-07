@@ -15,7 +15,6 @@ Keyboard shortcuts and the mouse. / 快速鍵與滑鼠。
 - **New keys**: Alt+Enter switches full screen, as F11 does; + and - without Ctrl zoom in the preview mode and change the page width in the reading mode. An action whose keys you changed in 1.0 keeps your keys and gets none of the new ones; add them in Settings → Keyboard Shortcuts if you want them (Next Page changed to N has only N, not PageDown)
 - **The mouse** (a new tab, Settings → Mouse): in the preview and the reading mode, the double-click, the middle and the right button and the side buttons can each do an action of the keyboard shortcuts, or nothing. By default the middle button switches full screen. With an action on the right button, Shift+right-click opens the context menu. The wheel and the click of the preview mode moved here from the Preview Mode tab
 - **Clicking to turn pages** (preview mode) follows the reading direction: right to left (the default), the left half of the page turns to the next page and the right half to the previous one; left to right, the other way around. In 1.0 the right half always turned to the next page, so with the default direction a click now turns the other way. Settings → Mouse can also make a click anywhere turn to the next page, or clicks not turn pages. With two pages side by side, the halves meet at the seam between the pages: when they differ in width, a click on the right page is on the right half. Before, the middle of the window divided them
-- **Horizontal scrolling** (preview mode): tilting the wheel or swiping a touchpad sideways turns pages, to the right the next page; Settings → Mouse can turn it off. On Windows, Alt+wheel scrolls sideways, so it turns pages too
 - **Touchpad** (preview mode): a swipe that turned the page turns no more, also as the finger is lifted or the swipe glides on, which turned pages back and forth; the next swipe can come sooner after one. A swipe that scrolls a page larger than the window stops at its end; the next swipe turns the page. The mouse wheel turns as before
 - **The side buttons**, pressed twice quickly, act twice (go back twice), in the thumbnail mode too. Before, the second press did nothing
 - **Toolbar**: the buttons' tooltips show their keys, as "Back (Alt+Left)"; the zoom buttons' are those of the mode shown
@@ -42,7 +41,6 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **新的按鍵**：Alt+Enter 切換全螢幕，同 F11；不按 Ctrl 的 +、- 在預覽模式放大、縮小，在閱讀模式改變頁面寬度。1.0 改過按鍵的動作照舊用改過的，不加上新的按鍵，要的話在「設定 → 快速鍵」加上（例如「下一頁」改成 N 的，只有 N，沒有 PageDown）
 - **滑鼠**（新的頁簽「設定 → 滑鼠」）：預覽模式與閱讀模式的雙擊、中鍵、右鍵與側鍵，可以各指定一個快速鍵中的動作，或不做事；預設中鍵切換全螢幕。右鍵指定動作時，按住 Shift 按右鍵開啟右鍵選單。預覽模式的滾輪與點擊從「預覽模式」頁簽移到這裡
 - **點擊翻頁**（預覽模式）改為依閱讀方向：由右至左（預設）時點左半是下一頁、右半是上一頁，由左至右時相反。1.0 一律是右半下一頁，所以預設的閱讀方向下與 1.0 相反。「設定 → 滑鼠」也可以改為整個畫面下一頁或不翻頁。雙頁時以兩頁的接縫為界：兩頁寬度不同時，點在右頁就是右半。原本以視窗的正中間為界
-- **左右滾動**（預覽模式）：滾輪左右傾斜、觸控板左右滑動翻頁，往右是下一頁；可以在「設定 → 滑鼠」關閉。Windows 的 Alt+滾輪是左右滾動，所以也會翻頁
 - **觸控板**（預覽模式）：翻頁之後，同一次滑動不再翻頁，手指離開、慣性滑動時也是（原本可能往回翻再往前翻）；一次滑動之後可以更快接著滑下一次。頁面比視窗大時，捲動到底的那一次滑動停在底部，再滑一次才翻頁。滑鼠滾輪照舊
 - **側鍵**快速按兩下時執行兩次（返回兩次），縮圖模式也是。原本第二下沒有作用
 - **工具列**：按鈕的提示有它的按鍵，例如「返回（Alt+左鍵）」；縮放的按鈕是目前的模式的

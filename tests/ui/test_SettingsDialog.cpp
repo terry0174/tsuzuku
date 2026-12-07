@@ -2373,7 +2373,7 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     QVERIFY(on("openFolderModeCombo", QStringLiteral("&General")));  // M14-07
     // The mouse's own tab (M26, 圖 2), with the preview mode's wheel and click
     // that were on its tab.
-    for (const char* name : {"clickLayoutCombo", "wheelCombo", "horizontalWheelCombo"}) {
+    for (const char* name : {"clickLayoutCombo", "wheelCombo"}) {
         QVERIFY2(on(name, QStringLiteral("&Mouse")), name);
     }
     for (const MouseList& list : MouseLists()) {
@@ -2436,7 +2436,6 @@ void TestSettingsDialog::controls_showTheSettings()
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
-    settings_->SetPreviewHorizontalWheelTurns(false);
     settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick, std::nullopt);
     settings_->SetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick,
                               KeyAction::NextImage);
@@ -2470,7 +2469,6 @@ void TestSettingsDialog::controls_showTheSettings()
     // 1.0's switch off: no page turned (M26, 實作時的決定 20).
     QCOMPARE(Find<QComboBox>(dialog, "clickLayoutCombo")->currentData(),
              QVariant(static_cast<int>(ClickLayout::None)));
-    QCOMPARE(Find<QComboBox>(dialog, "horizontalWheelCombo")->currentData(), QVariant(false));
     QCOMPARE(Find<QComboBox>(dialog, "previewMiddleClickCombo")->currentText(),
              QStringLiteral("None"));
     QCOMPARE(Find<QComboBox>(dialog, "readingRightClickCombo")->currentText(),
@@ -2872,7 +2870,6 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
          static_cast<int>(DoublePageAnimation::InOrder), "in_order"},
         {"logLevelCombo", "diagnostics.log_level", static_cast<int>(LogLevel::Warning), "warning"},
         // The mouse's (M26, 實作時的決定 19).
-        {"horizontalWheelCombo", "mouse.preview_horizontal_wheel", false, "none"},
         {"previewDoubleClickCombo", "mouse.preview_double_click",
          static_cast<int>(KeyAction::ToggleControlBars), "toggle_control_bars"},
         {"readingDoubleClickCombo", "mouse.reading_double_click", -1, "none"},
@@ -3541,7 +3538,6 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
-    settings_->SetPreviewHorizontalWheelTurns(false);
     for (const MouseList& list : MouseLists()) {
         settings_->SetMouseAction(list.mode, list.input, KeyAction::GoUp);  // no input's default
     }
@@ -3657,8 +3653,6 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewClickLayout(), defaults.GetPreviewClickLayout());
     QCOMPARE(settings_->GetPreviewClickToTurn(), defaults.GetPreviewClickToTurn());
     QCOMPARE(settings_->GetPreviewWheelZooms(), defaults.GetPreviewWheelZooms());
-    QCOMPARE(settings_->GetPreviewHorizontalWheelTurns(),
-             defaults.GetPreviewHorizontalWheelTurns());
     for (const MouseList& list : MouseLists()) {
         QCOMPARE(MouseActionData(*settings_, list.mode, list.input),
                  MouseActionData(defaults, list.mode, list.input));
@@ -4103,9 +4097,10 @@ void TestSettingsDialog::mouse_tab_afterTheShortcutsWithTheModesSideBySide()
 {
     // docs/milestones/M26-shortcuts-and-mouse.md, 圖 2: the preview mode's
     // lists and the reading mode's side by side under their titles, in the
-    // rows of the figure. The reading mode has no click, wheel or horizontal
-    // scrolling of its own: its half of those rows is empty. The wheel and
-    // the click were on the preview mode's tab before.
+    // rows of the figure. The reading mode has no click or wheel of its
+    // own: its half of those rows is empty. The wheel and the click were on
+    // the preview mode's tab before. No horizontal scrolling, which does
+    // nothing, as in 1.0 (M26-08).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     ShowOnTab(dialog, QStringLiteral("&Mouse"));
     const QWidget* page = TabPage(dialog, QStringLiteral("&Mouse"));
@@ -4132,7 +4127,6 @@ void TestSettingsDialog::mouse_tab_afterTheShortcutsWithTheModesSideBySide()
         {QStringLiteral("F&orward button:"), "previewForwardButtonCombo",
          "readingForwardButtonCombo"},
         {QStringLiteral("&Wheel:"), "wheelCombo", nullptr},
-        {QStringLiteral("Horizontal &scrolling:"), "horizontalWheelCombo", nullptr},
     };
     QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
     QTRY_COMPARE(left(click), left(preview_title));
@@ -4157,7 +4151,8 @@ void TestSettingsDialog::mouse_tab_afterTheShortcutsWithTheModesSideBySide()
         QCOMPARE(left(reading), left(reading_title));
         QCOMPARE(reading->width(), click->width());
     }
-    QCOMPARE(page->findChildren<QComboBox*>().size(), 13);  // nothing else in the rows
+    QCOMPARE(page->findChildren<QComboBox*>().size(), 12);  // nothing else in the rows
+    QVERIFY(dialog.findChild<QComboBox*>(QStringLiteral("horizontalWheelCombo")) == nullptr);
     // The thumbnail mode's side buttons go back and forward, as before: said
     // under the side buttons.
     QLabel* thumbnail_note = Find<QLabel>(dialog, "thumbnailSideButtonsNote");
@@ -4180,7 +4175,7 @@ void TestSettingsDialog::mouse_tab_oddOrEvenWidth_listsAsWide()
     QVERIFY(page != nullptr);
     const QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
     const QList<QComboBox*> lists = page->findChildren<QComboBox*>();
-    QCOMPARE(lists.size(), 13);
+    QCOMPARE(lists.size(), 12);
     for (const int wider : {0, 1}) {  // one of them odd
         const int width = page->width();
         dialog.resize(dialog.width() + wider, dialog.height());
@@ -4277,17 +4272,12 @@ void TestSettingsDialog::mouse_changes_areWrittenAndSignalled()
     }
     QCOMPARE(changed.count(), 3 + 30);
 
-    // The wheel, as before; the horizontal scrolling (設計重點 5.4).
+    // The wheel, as before.
     QComboBox* wheel = Find<QComboBox>(dialog, "wheelCombo");
     QCOMPARE(texts(wheel), (QStringList{QStringLiteral("Turn the Page"), QStringLiteral("Zoom")}));
     Choose(wheel, true);
     QVERIFY(settings_->GetPreviewWheelZooms());
-    QComboBox* across = Find<QComboBox>(dialog, "horizontalWheelCombo");
-    QCOMPARE(texts(across), (QStringList{QStringLiteral("Turn the Page"), QStringLiteral("None")}));
-    QCOMPARE(across->currentData(), QVariant(true));
-    Choose(across, false);
-    QVERIFY(!settings_->GetPreviewHorizontalWheelTurns());
-    QCOMPARE(changed.count(), 3 + 30 + 2);
+    QCOMPARE(changed.count(), 3 + 30 + 1);
 }
 
 void TestSettingsDialog::mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote()

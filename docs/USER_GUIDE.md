@@ -105,7 +105,7 @@ Browse as in a file manager: folders and archives show their covers (their first
 
 One page, or two side by side, at a time.
 
-- **Turning pages**: → next page, ← previous page; Space, the mouse wheel, or horizontal scrolling; a click on the half of the page the reading goes to turns forward, on the other half back: right to left, the left half (see [The mouse](#the-mouse)); Home and End go to the first and last page. The keys turn the same way whatever the reading direction
+- **Turning pages**: → next page, ← previous page; Space, the mouse wheel; a click on the half of the page the reading goes to turns forward, on the other half back: right to left, the left half (see [The mouse](#the-mouse)); Home and End go to the first and last page. The keys turn the same way whatever the reading direction
 - **The next volume**: turning past the last page goes on to the next folder or archive beside this one (or back to the first page, or nowhere, as set in the settings); Ctrl+→ and Ctrl+← go there at once
 - **Going to a page**: drag the page slider at the bottom, which shows the pages around; or press Ctrl+G, type the page number and press Enter
 - **Display mode** (M, or View → Display Mode): fit to window, fit to width, fit to height, original size, or a size of your own. Ctrl+= and Ctrl+- (or + and -) zoom, Ctrl+0 fits to the window, Ctrl+1 shows the original size
@@ -167,7 +167,6 @@ In the preview and the reading mode, by default:
 - **Right button**: the context menu
 - **Back button** (on the side): back, from the pages to the thumbnails. In the thumbnail mode the side buttons go back and forward
 - **Wheel**: turns pages in the preview mode (Ctrl+wheel zooms), scrolls in the reading mode. In the preview mode a page larger than the window scrolls first. A touchpad turns a page a swipe; a swipe that scrolled to the end of a page stops there, and the next one turns the page
-- **Horizontal scrolling** (tilting the wheel or swiping a touchpad sideways; preview mode): to the right the next page, to the left the previous one
 
 Settings → Mouse changes them for each mode: the double-click and the middle, right and side buttons can each do an action of the keyboard shortcuts, or nothing; a click can turn to the next page anywhere, or not turn pages; the wheel can zoom instead. With an action on the right button, Shift+right-click opens the context menu.
 

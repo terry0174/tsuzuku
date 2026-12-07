@@ -267,12 +267,6 @@ public:
     ClickLayout GetPreviewClickLayout() const;
     void SetPreviewClickLayout(ClickLayout layout);
 
-    // mouse.preview_horizontal_wheel (M26): whether tilting the wheel or
-    // swiping a touchpad to the right or the left turns pages in the preview
-    // mode, "turn_page" (the default) or "none"
-    bool GetPreviewHorizontalWheelTurns() const;
-    void SetPreviewHorizontalWheelTurns(bool turns);
-
     // mouse.<mode>_<input> (M26), for the preview and the reading mode
     // (KeyContext::PreviewMode, ReadingMode): the action of a mouse input, one
     // of the mode or a global one (docs/project_plan.md, 滑鼠操作). nullopt is

@@ -343,6 +343,7 @@ private slots:
     void wheel_touchpadSwipe_turnsOnePage();
     void wheel_stepsOfTheWheelInARow_turnAPageEach();
     void wheel_touchpadSwipeOverATallPage_stopsAtItsEndAndTheNextTurns();
+    void wheel_touchpadSwipeAlongAWidePage_stopsAtItsEdgeAndTheNextTurns();
     void wheel_touchpadSwipesATenthOfASecondApart_turnAPageEach();
     void wheel_touchpadLiftedTheOtherWay_turnsNoMore();
     void wheel_touchpadWholeStepsInASwipe_areNotTheWheels();
@@ -350,14 +351,8 @@ private slots:
     void wheel_reversedAfterPartOfAStep_turnsBackAtOnce();
     void wheel_pauseAfterPartOfAStep_startsAgain();
     void wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn();
-    void wheel_acrossRightAndLeft_turnToTheNextAndThePreviousPage_data();
-    void wheel_acrossRightAndLeft_turnToTheNextAndThePreviousPage();
-    void wheel_acrossAWidePage_scrollsThenTurns();
-    void wheel_touchpadSwipeAcross_turnsOnePage();
-    void wheel_touchpadSwipeAcrossAWidePage_stopsAtItsEdge();
+    void wheel_across_neitherTurnsNorScrolls();
     void wheel_swipedDownAndALittleAcross_scrollsDownOnly();
-    void wheel_swipedAcrossAndALittleUp_turnsAsAcross();
-    void wheel_acrossTurnedOff_onlyDownAndUpCount();
     void click_halves_theNextPageAsTheReadingGoes_data();
     void click_halves_theNextPageAsTheReadingGoes();
     void click_eachLayout_turnsAsItSays_data();
@@ -2332,6 +2327,27 @@ void TestPreviewPanel::wheel_touchpadSwipeOverATallPage_stopsAtItsEndAndTheNextT
     QCOMPARE(panel->GetPageIndex(), 2);
 }
 
+void TestPreviewPanel::wheel_touchpadSwipeAlongAWidePage_stopsAtItsEdgeAndTheNextTurns()
+{
+    // A page only wider than the view scrolls along in the reading direction
+    // (M7); the swipe of a touchpad that scrolled it stops at its edge, and
+    // the next turns (M26-03). Left to right: from the left; 32 to scroll,
+    // 20 a step.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 48));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    panel->SetDisplayMode(DisplayMode::FitHeight);  // 64×48 in 32×48
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const quint64 time = Swipe(*panel, -40, 12, 1000);     // four steps down
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 32.0);  // the right edge
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QVERIFY(TurnAndWait(*panel, [&panel, time] {
+        Swipe(*panel, -40, 3, time - 10 + 100);  // the next swipe
+    }));
+    QCOMPARE(panel->GetPageIndex(), 2);
+}
+
 void TestPreviewPanel::wheel_touchpadSwipesATenthOfASecondApart_turnAPageEach()
 {
     // M26-02: the next swipe often starts less than 0.25 s after the
@@ -2341,12 +2357,12 @@ void TestPreviewPanel::wheel_touchpadSwipesATenthOfASecondApart_turnAPageEach()
     const auto panel = MakePanel(QSize(320, 240));  // the pages fit
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
-    quint64 time = SwipeBy(*panel, QPoint(-30, 0), 20, 1000);  // right
+    quint64 time = Swipe(*panel, -30, 20, 1000);  // down
     QCOMPARE(panel->GetPageIndex(), 1);
-    // SwipeBy() gives the time 10 ms after its last event.
-    time = SwipeBy(*panel, QPoint(-30, 0), 20, time - 10 + 100);
+    // Swipe() gives the time 10 ms after its last event.
+    time = Swipe(*panel, -30, 20, time - 10 + 100);
     QCOMPARE(panel->GetPageIndex(), 2);
-    SwipeBy(*panel, QPoint(-30, 0), 20, time - 10 + 90);  // less: the same swipe
+    Swipe(*panel, -30, 20, time - 10 + 90);  // less: the same swipe
     QCOMPARE(panel->GetPageIndex(), 2);
 }
 
@@ -2359,13 +2375,13 @@ void TestPreviewPanel::wheel_touchpadLiftedTheOtherWay_turnsNoMore()
     const auto panel = MakePanel(QSize(320, 240));  // the pages fit
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("02.png"))));
-    quint64 time = SwipeBy(*panel, QPoint(-30, 0), 5, 1000);  // right: the next page
+    quint64 time = Swipe(*panel, -30, 5, 1000);  // down: the next page
     QCOMPARE(panel->GetPageIndex(), 2);
-    WheelBy(*panel, QPoint(130, 0), time);  // lifted: more than a step left
+    WheelAt(*panel, 130, time);  // lifted: more than a step up
     QCOMPARE(panel->GetPageIndex(), 2);
-    time = SwipeBy(*panel, QPoint(-30, 0), 20, time + 16);  // the inertia
+    time = Swipe(*panel, -30, 20, time + 16);  // the inertia
     QCOMPARE(panel->GetPageIndex(), 2);
-    SwipeBy(*panel, QPoint(-30, 0), 5, time - 10 + 100);  // the next swipe
+    Swipe(*panel, -30, 5, time - 10 + 100);  // the next swipe
     QCOMPARE(panel->GetPageIndex(), 3);
 }
 
@@ -2378,23 +2394,25 @@ void TestPreviewPanel::wheel_touchpadWholeStepsInASwipe_areNotTheWheels()
     const auto panel = MakePanel(QSize(320, 240));  // the pages fit
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
-    const quint64 time = SwipeBy(*panel, QPoint(-30, 0), 5, 1000);  // the next page
+    const quint64 time = Swipe(*panel, -30, 5, 1000);  // the next page
     QCOMPARE(panel->GetPageIndex(), 1);
-    WheelBy(*panel, QPoint(-240, 0), time);  // two steps at once
+    WheelAt(*panel, -240, time);  // two steps at once
     QCOMPARE(panel->GetPageIndex(), 1);
-    SwipeBy(*panel, QPoint(-30, 0), 10, time + 16);
+    Swipe(*panel, -30, 10, time + 16);
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::wheel_touchpadSwipesRecorded_turnAPageEach()
 {
-    // M26-02: four swipes to the right of a precision touchpad on Windows,
-    // as recorded (the owner): for each, its events up to the next swipe,
-    // with its inertia, {milliseconds from the first, the amount across}.
-    // The first two have an event the other way as the finger is lifted (98,
-    // 89), the first one of whole steps (-240); the last two each start less
-    // than 0.25 s after the inertia of the one before ends. Before, they
-    // turned 3, 2, 0 and 0 pages.
+    // M26-02: four swipes of a precision touchpad on Windows, as recorded
+    // (the owner): for each, its events up to the next swipe, with its
+    // inertia, {milliseconds from the first, the amount}. Swiped sideways,
+    // quicker and with a longer inertia than down and up, here as down:
+    // since across does nothing (M26-08), down and up have the rule. The
+    // first two have an event the other way as the finger is lifted (98,
+    // 89), the first one of whole steps (-240); the last two each start
+    // less than 0.25 s after the inertia of the one before ends. Before
+    // M26-02, they turned 3, 2, 0 and 0 pages.
     static const QList<QList<std::pair<int, int>>> kSwipes{
         {{0, -418},   {15, -117},  {15, -148},  {31, -141},  {31, -132},  {31, -73},   {47, 98},
          {78, -186},  {94, -186},  {109, -240}, {125, -183}, {140, -187}, {156, -159}, {172, -185},
@@ -2430,8 +2448,8 @@ void TestPreviewPanel::wheel_touchpadSwipesRecorded_turnAPageEach()
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
     int pages = 0;
     for (const QList<std::pair<int, int>>& swipe : kSwipes) {
-        for (const auto& [ms, across] : swipe) {
-            WheelBy(*panel, QPoint(across, 0), 1000 + ms);
+        for (const auto& [ms, amount] : swipe) {
+            WheelAt(*panel, amount, 1000 + ms);
         }
         QCOMPARE(panel->GetPageIndex(), ++pages);
     }
@@ -2484,105 +2502,40 @@ void TestPreviewPanel::wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn()
     QCOMPARE(panel->GetPageIndex(), 0);
 }
 
-void TestPreviewPanel::wheel_acrossRightAndLeft_turnToTheNextAndThePreviousPage_data()
+void TestPreviewPanel::wheel_across_neitherTurnsNorScrolls()
 {
-    QTest::addColumn<ReadingDirection>("direction");
-    QTest::addColumn<bool>("wheel_zooms");
-    QTest::addColumn<bool>("ctrl");
-    QTest::newRow("right to left") << ReadingDirection::RightToLeft << false << false;
-    QTest::newRow("left to right") << ReadingDirection::LeftToRight << false << false;
-    // Across, the wheel does not zoom.
-    QTest::newRow("wheel zooms") << ReadingDirection::RightToLeft << true << false;
-    QTest::newRow("ctrl") << ReadingDirection::RightToLeft << false << true;
-}
-
-void TestPreviewPanel::wheel_acrossRightAndLeft_turnToTheNextAndThePreviousPage()
-{
-    // M26 (docs/milestones/M26-shortcuts-and-mouse.md, 設計重點 5.1): right
-    // is the next page, left the one before, as → and ←, whatever the
-    // reading direction.
-    QFETCH(ReadingDirection, direction);
-    QFETCH(bool, wheel_zooms);
-    QFETCH(bool, ctrl);
-    const Qt::KeyboardModifiers modifiers = ctrl ? Qt::ControlModifier : Qt::NoModifier;
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(320, 240));  // the pages fit
-    QVERIFY(panel);
-    QVERIFY(panel->GetHorizontalWheelTurns());  // the default
-    panel->SetReadingDirection(direction);
-    panel->SetWheelZooms(wheel_zooms);
-    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    WheelBy(*panel, QPoint(-120, 0), 1000, modifiers);  // right
-    QCOMPARE(panel->GetPageIndex(), 2);
-    WheelBy(*panel, QPoint(120, 0), 2000, modifiers);  // left
-    QCOMPARE(panel->GetPageIndex(), 1);
-}
-
-void TestPreviewPanel::wheel_acrossAWidePage_scrollsThenTurns()
-{
-    // M26 (設計重點 5.2): across a page wider than the view first; at its
-    // edge, the page turns, as down and up. Left to right: from the left.
+    // As 1.0 (M26-08; across turned the pages during M26): tilting the
+    // wheel or swiping a touchpad sideways (on Windows, Alt+wheel too) does
+    // nothing, not even across a wide page, nor zooms with Ctrl; of an event
+    // both ways, down and up count.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(32, 48));
     QVERIFY(panel);
     panel->SetReadingDirection(ReadingDirection::LeftToRight);
-    panel->SetDisplayMode(DisplayMode::FitHeight);  // 64×48 in 32×48
+    panel->SetDisplayMode(DisplayMode::FitHeight);  // 64×48 in 32×48, from the left
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const double scale = panel->GetGeometry().GetScale();
+    for (int i = 0; i < 3; ++i) {
+        WheelBy(*panel, QPoint(-120, 0), 1000 + 1000 * i);  // right
+    }
+    WheelBy(*panel, QPoint(120, 0), 4000);                           // left
+    const quint64 time = SwipeBy(*panel, QPoint(-30, 0), 20, 5000);  // a touchpad, right
+    SwipeBy(*panel, QPoint(30, 0), 20, time + 300);                  // and left
+    WheelBy(*panel, QPoint(-120, 0), 7000, Qt::ControlModifier);
+    QCOMPARE(panel->GetPageIndex(), 1);
     QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
-    WheelBy(*panel, QPoint(-120, 0), 1000);  // right
+    QCOMPARE(panel->GetGeometry().GetScale(), scale);
+    // Down, the most across: along the wide page in the reading direction.
+    WheelBy(*panel, QPoint(-240, -120), 8000);
     QCOMPARE(panel->GetGeometry().GetScroll().x(), 20.0);
-    WheelBy(*panel, QPoint(-120, 0), 2000);
-    QCOMPARE(panel->GetGeometry().GetScroll().x(), 32.0);  // the right edge
     QCOMPARE(panel->GetPageIndex(), 1);
-    QVERIFY(TurnAndWait(*panel, [&panel] { WheelBy(*panel, QPoint(-120, 0), 3000); }));
-    QCOMPARE(panel->GetPageIndex(), 2);
-    // At the left edge of 003.png: left turns back at once.
-    QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
-    WheelBy(*panel, QPoint(120, 0), 4000);
-    QCOMPARE(panel->GetPageIndex(), 1);
-}
-
-void TestPreviewPanel::wheel_touchpadSwipeAcross_turnsOnePage()
-{
-    // One swipe across turns one page, as one down (M23); after a pause,
-    // the next swipe the next page.
-    QVERIFY(NavigateToLongFolder());
-    const auto panel = MakePanel(QSize(320, 240));  // the pages fit
-    QVERIFY(panel);
-    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
-    quint64 time = SwipeBy(*panel, QPoint(-30, 0), 20, 1000);  // right
-    QCOMPARE(panel->GetPageIndex(), 1);
-    time = SwipeBy(*panel, QPoint(-30, 0), 20, time + 300);
-    QCOMPARE(panel->GetPageIndex(), 2);
-    SwipeBy(*panel, QPoint(30, 0), 20, time + 300);  // left: the page before
-    QCOMPARE(panel->GetPageIndex(), 1);
-}
-
-void TestPreviewPanel::wheel_touchpadSwipeAcrossAWidePage_stopsAtItsEdge()
-{
-    // M26-03: across as down and up, the swipe of a touchpad that scrolled a
-    // page wider than the view stops at its edge, and the next turns. Left
-    // to right: from the left; 32 to scroll, 20 a step.
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(32, 48));
-    QVERIFY(panel);
-    panel->SetReadingDirection(ReadingDirection::LeftToRight);
-    panel->SetDisplayMode(DisplayMode::FitHeight);  // 64×48 in 32×48
-    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    const quint64 time = SwipeBy(*panel, QPoint(-40, 0), 12, 1000);  // four steps right
-    QCOMPARE(panel->GetGeometry().GetScroll().x(), 32.0);            // the right edge
-    QCOMPARE(panel->GetPageIndex(), 1);
-    QVERIFY(TurnAndWait(*panel, [&panel, time] {
-        SwipeBy(*panel, QPoint(-40, 0), 3, time - 10 + 100);  // the next swipe
-    }));
-    QCOMPARE(panel->GetPageIndex(), 2);
 }
 
 void TestPreviewPanel::wheel_swipedDownAndALittleAcross_scrollsDownOnly()
 {
-    // M26 (設計重點 5.3): of an event both ways, only the larger counts. A
-    // touchpad swiped down over a tall page, a little to the right too (in
-    // all more than a step, which would turn the page), scrolls down only.
+    // Of an event both ways, down and up count (as 1.0, M26-08). A touchpad
+    // swiped down over a tall page, a little to the right too (across, in
+    // all more than a step), scrolls down only.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(64, 24));
     QVERIFY(panel);
@@ -2591,43 +2544,6 @@ void TestPreviewPanel::wheel_swipedDownAndALittleAcross_scrollsDownOnly()
     SwipeBy(*panel, QPoint(-20, -30), 8, 1000);    // down 240 (two steps), across 160
     QCOMPARE(panel->GetPageIndex(), 0);
     QCOMPARE(panel->GetGeometry().GetScroll().y(), 24.0);  // the bottom
-}
-
-void TestPreviewPanel::wheel_swipedAcrossAndALittleUp_turnsAsAcross()
-{
-    // Of an event both ways, only the larger counts: to the right and a
-    // little up (in all a step, which would turn back), the next page.
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(320, 240));  // the pages fit
-    QVERIFY(panel);
-    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    SwipeBy(*panel, QPoint(-60, 40), 3, 1000);  // across 180, up 120
-    QCOMPARE(panel->GetPageIndex(), 2);
-}
-
-void TestPreviewPanel::wheel_acrossTurnedOff_onlyDownAndUpCount()
-{
-    // mouse.preview_horizontal_wheel set to none (設計重點 5.4): as 1.0,
-    // only down and up count. Across nothing, not even across a wide page;
-    // of an event both ways, down and up.
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(32, 48));
-    QVERIFY(panel);
-    panel->SetHorizontalWheelTurns(false);
-    QVERIFY(!panel->GetHorizontalWheelTurns());
-    panel->SetReadingDirection(ReadingDirection::LeftToRight);
-    panel->SetDisplayMode(DisplayMode::FitHeight);  // 64×48 in 32×48, from the left
-    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    for (int i = 0; i < 3; ++i) {
-        WheelBy(*panel, QPoint(-120, 0), 1000 + 1000 * i);  // right
-    }
-    WheelBy(*panel, QPoint(120, 0), 4000);  // left
-    QCOMPARE(panel->GetPageIndex(), 1);
-    QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
-    // Down, the most across: along the wide page in the reading direction.
-    WheelBy(*panel, QPoint(-240, -120), 5000);
-    QCOMPARE(panel->GetGeometry().GetScroll().x(), 20.0);
-    QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::click_halves_theNextPageAsTheReadingGoes_data()

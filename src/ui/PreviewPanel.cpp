@@ -1470,15 +1470,12 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
 void PreviewPanel::wheelEvent(QWheelEvent* event)
 {
     event->accept();
-    // Across (M26): only when it is more than down or up, so that a touchpad
-    // swiped down and a little sideways does not turn the page. To the right
-    // is a negative delta, as towards the user: to the next page. While
-    // across does not turn, only down and up count, as in 1.0.
-    const QPoint angle = event->angleDelta();
-    const bool across = horizontal_wheel_turns_ && std::abs(angle.x()) > std::abs(angle.y());
-    const int delta = across ? angle.x() : angle.y();
+    // Down and up only, as in 1.0: tilting the wheel or swiping a touchpad
+    // sideways neither turns nor scrolls (M26-08; it turned the pages during
+    // M26); of an event both ways, down and up count.
+    const int delta = event->angleDelta().y();
     if (delta == 0) {
-        return;
+        return;  // across only
     }
     // A pause ends a swipe of a touchpad (M23): what was left of a step goes,
     // and the next swipe may turn the page. Turning the other way no longer
@@ -1488,7 +1485,6 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     if (!wheel_time_ || time < *wheel_time_ || time - *wheel_time_ >= kWheelPauseMs) {
         wheel_delta_ = 0;
         zoom_wheel_delta_ = 0;
-        across_wheel_delta_ = 0;
         wheel_moved_ = false;
         wheel_whole_ = true;
     }
@@ -1498,16 +1494,12 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     // is the wheel's.
     wheel_whole_ = wheel_whole_ && delta % QWheelEvent::DefaultDeltasPerStep == 0;
     // A step for each step of the wheel; a touchpad's small steps add up to
-    // one, for zooming, turning and across apart: what was left of the others
+    // one, for zooming and for turning apart: what was left of the other
     // goes when one is used (M23). Towards the user (a negative delta) is
-    // down, to the next page. Across never zooms.
-    const bool zoom = !across && event->modifiers().testFlag(Qt::ControlModifier) != wheel_zooms_;
-    int& sum = zoom ? zoom_wheel_delta_ : across ? across_wheel_delta_ : wheel_delta_;
-    for (int* other : {&wheel_delta_, &zoom_wheel_delta_, &across_wheel_delta_}) {
-        if (other != &sum) {
-            *other = 0;
-        }
-    }
+    // down, to the next page.
+    const bool zoom = event->modifiers().testFlag(Qt::ControlModifier) != wheel_zooms_;
+    int& sum = zoom ? zoom_wheel_delta_ : wheel_delta_;
+    (zoom ? wheel_delta_ : zoom_wheel_delta_) = 0;
     if (sum != 0 && (sum < 0) != (delta < 0)) {
         sum = 0;  // the other way: from the start of a step
     }
@@ -1535,9 +1527,7 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     const bool forward = steps < 0;
     const double horizontal_step = std::max(kMinScrollStep, GetViewRect().width() / 10.0);
     for (int i = 0; i < std::abs(steps); ++i) {
-        const bool scrolled = across ? ScrollAcross(forward, horizontal_step)
-                                     : ScrollAlong(forward, GetScrollStep(), horizontal_step);
-        if (scrolled) {
+        if (ScrollAlong(forward, GetScrollStep(), horizontal_step)) {
             wheel_moved_ = true;
             continue;
         }
@@ -2135,23 +2125,6 @@ bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizo
         return false;  // at the end already
     }
     geometry_.SetScroll(target);
-    OnScrolled();
-    return true;
-}
-
-bool PreviewPanel::ScrollAcross(bool rightwards, double step)
-{
-    // The way the wheel went, whatever the reading direction (M26).
-    const double max = geometry_.GetMaxScroll().x();
-    const QPointF scroll = geometry_.GetScroll();
-    if (max <= 0) {
-        return false;  // not wider than the view
-    }
-    const double x = std::clamp(scroll.x() + (rightwards ? step : -step), 0.0, max);
-    if (std::abs(x - scroll.x()) < 0.5) {
-        return false;  // at its edge already
-    }
-    geometry_.SetScroll(QPointF(x, scroll.y()));
     OnScrolled();
     return true;
 }

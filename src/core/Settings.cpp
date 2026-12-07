@@ -74,8 +74,7 @@ const QString kReadingAutoHideBottomBar =
     QStringLiteral("viewer.reading_mode.auto_hide_bottom_bar");
 const QString kPreviewWheel = QStringLiteral("mouse.preview_wheel");
 const QString kPreviewClickToTurn = QStringLiteral("mouse.preview_click_to_turn");
-const QString kPreviewClickLayout = QStringLiteral("mouse.preview_click_layout");          // M26
-const QString kPreviewHorizontalWheel = QStringLiteral("mouse.preview_horizontal_wheel");  // M26
+const QString kPreviewClickLayout = QStringLiteral("mouse.preview_click_layout");  // M26
 
 // The names of the display modes, what follows the last page, the
 // interpolations, the reading directions and what the double page does with
@@ -376,11 +375,6 @@ bool IsPreviewWheel(const QJsonValue& value)
     return IsOneOf(value, {"turn_page", "zoom"});
 }
 
-bool IsPreviewHorizontalWheel(const QJsonValue& value)
-{
-    return IsOneOf(value, {"turn_page", "none"});
-}
-
 bool IsClickLayout(const QJsonValue& value)
 {
     return IsOneOf(value, {"by_reading_direction", "anywhere_next"});
@@ -494,7 +488,6 @@ QList<KnownKey> MakeKnownKeys()
         {kOpenImageMode, QStringLiteral("preview"), IsOpenImageMode},
         {kOpenFolderMode, QStringLiteral("preview"), IsViewMode},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
-        {kPreviewHorizontalWheel, QStringLiteral("turn_page"), IsPreviewHorizontalWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kPreviewClickLayout, QStringLiteral("by_reading_direction"), IsClickLayout},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
@@ -1281,17 +1274,6 @@ void Settings::SetPreviewClickLayout(ClickLayout layout)
             SetValueAt(root_, kPreviewClickLayout, QLatin1String(name));
         }
     }
-}
-
-bool Settings::GetPreviewHorizontalWheelTurns() const
-{
-    return ValidValue(root_, kPreviewHorizontalWheel).toString() == QLatin1String("turn_page");
-}
-
-void Settings::SetPreviewHorizontalWheelTurns(bool turns)
-{
-    SetValueAt(root_, kPreviewHorizontalWheel,
-               turns ? QStringLiteral("turn_page") : QStringLiteral("none"));
 }
 
 std::optional<KeyAction> Settings::GetMouseAction(KeyContext mode, MouseInput input) const

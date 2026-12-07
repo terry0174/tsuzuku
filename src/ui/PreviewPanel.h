@@ -244,24 +244,18 @@ public:
 
     // The mouse (docs/milestones/M7-preview-mode.md, 滑鼠). The wheel turns
     // the pages, scrolling a page larger than the view first, unless it zooms
-    // (mouse.preview_wheel); Ctrl+wheel does the other. A click turns the
-    // pages as the layout says (mouse.preview_click_layout; M26), its halves
-    // by the reading direction (M26-05): they meet at the spine of two pages
-    // side by side while it is in view, otherwise in the middle of the view. A
-    // double-click is a second click then; without turning, it asks for its
-    // action (MouseActionRequested()).
+    // (mouse.preview_wheel); Ctrl+wheel does the other. Only down and up
+    // count: the wheel tilted or a touchpad swiped sideways (on Windows, Qt
+    // makes Alt+wheel across too) does nothing, as in 1.0 (M26-08). A click
+    // turns the pages as the layout says (mouse.preview_click_layout; M26),
+    // its halves by the reading direction (M26-05): they meet at the spine of
+    // two pages side by side while it is in view, otherwise in the middle of
+    // the view. A double-click is a second click then; without turning, it
+    // asks for its action (MouseActionRequested()).
     void SetWheelZooms(bool zooms) { wheel_zooms_ = zooms; }
     bool GetWheelZooms() const { return wheel_zooms_; }
     void SetClickLayout(ClickLayout layout) { click_layout_ = layout; }
     ClickLayout GetClickLayout() const { return click_layout_; }
-    // Scrolling across (the wheel tilted, a touchpad swiped sideways; on
-    // Windows, Qt makes Alt+wheel across too) turns the pages as well,
-    // unless that is off (mouse.preview_horizontal_wheel; M26): to the right
-    // the next page, to the left the one before, whatever the reading
-    // direction, across a page wider than the view first. Of an event both
-    // ways, only the larger counts; off, only down and up, as in 1.0.
-    void SetHorizontalWheelTurns(bool turns) { horizontal_wheel_turns_ = turns; }
-    bool GetHorizontalWheelTurns() const { return horizontal_wheel_turns_; }
     // Whether the right button opens the context menu (the default), or asks
     // for its action when let go (M26): then the menu comes with Shift held,
     // and from the keyboard (the menu key, Shift+F10).
@@ -495,9 +489,6 @@ private:
     // vertical_step, or along one only wider by horizontal_step, in the
     // reading direction. False at its end.
     bool ScrollAlong(bool forward, double vertical_step, double horizontal_step);
-    // Scrolls across a page wider than the view by step, to the right or
-    // the left. False at its edge.
-    bool ScrollAcross(bool rightwards, double step);
     // How far ↓ and ↑ scroll.
     double GetScrollStep() const;
     // Where the page is laid out and drawn, in the viewport's coordinates:
@@ -743,12 +734,10 @@ private:
     // all whole steps, as the wheel's.
     int wheel_delta_ = 0;
     int zoom_wheel_delta_ = 0;
-    int across_wheel_delta_ = 0;
     std::optional<quint64> wheel_time_;
     bool wheel_moved_ = false;
     bool wheel_whole_ = true;
     bool wheel_zooms_ = false;
-    bool horizontal_wheel_turns_ = true;
     ClickLayout click_layout_ = ClickLayout::ByReadingDirection;
     bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
