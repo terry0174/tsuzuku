@@ -76,13 +76,15 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,
           KeyAction::NextFolder, KeyAction::PreviousFolder, KeyAction::IncreaseSize,
           KeyAction::DecreaseSize}},
-        // docs/milestones/M7-preview-mode.md, 快速鍵: turning pages, then
-        // going to folders, scrolling, zooming and turning the page.
+        // By kind (M26-07): turning pages, going to folders, scrolling,
+        // zooming, double pages, the others and the animation; the reading
+        // mode's alike.
         {KeyContext::PreviewMode,
-         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::PageDown, KeyAction::PageUp,
-          KeyAction::FirstImage, KeyAction::LastImage, KeyAction::GoToPage, KeyAction::NextFolder,
-          KeyAction::PreviousFolder, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::ZoomIn,
-          KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::FirstImage,
+          KeyAction::LastImage, KeyAction::GoToPage, KeyAction::NextFolder,
+          KeyAction::PreviousFolder, KeyAction::ScrollDown, KeyAction::ScrollUp,
+          KeyAction::PageDown, KeyAction::PageUp, KeyAction::ZoomIn, KeyAction::ZoomOut,
+          KeyAction::ZoomFit, KeyAction::ZoomOriginal,
           KeyAction::InputZoom,  // M14
           KeyAction::SwitchDisplayMode,
           // docs/milestones/M13-double-page.md, 圖 5.
@@ -96,16 +98,16 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
           KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
           KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
           KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
-        // docs/milestones/M14-reading-mode.md, 快速鍵, in the order of its
-        // table.
+        // docs/milestones/M14-reading-mode.md, 快速鍵, by kind as in the
+        // preview mode (M26-07).
         {KeyContext::ReadingMode,
-         {KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp,
-          KeyAction::ScrollToTop, KeyAction::ScrollToBottom, KeyAction::NextImage,
-          KeyAction::PreviousImage, KeyAction::GoToPage, KeyAction::NextFolder,
-          KeyAction::PreviousFolder, KeyAction::SwitchInterpolation, KeyAction::ZoomIn,
-          KeyAction::ZoomOut, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::GoToPage,
+          KeyAction::NextFolder, KeyAction::PreviousFolder, KeyAction::ScrollDown,
+          KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp, KeyAction::ScrollToTop,
+          KeyAction::ScrollToBottom, KeyAction::ZoomIn, KeyAction::ZoomOut, KeyAction::ZoomFit,
+          KeyAction::ZoomOriginal,
           KeyAction::SwitchDisplayMode,  // M14-01
-          KeyAction::InputZoom, KeyAction::ToggleControlBars,
+          KeyAction::InputZoom, KeyAction::SwitchInterpolation, KeyAction::ToggleControlBars,
           KeyAction::LeaveMode,  // M26
           // The animation playing (M16.5), as in the preview mode.
           KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,

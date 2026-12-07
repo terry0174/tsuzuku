@@ -19,7 +19,7 @@ Keyboard shortcuts and the mouse. / 快速鍵與滑鼠。
 - **Touchpad** (preview mode): a swipe that turned the page turns no more, also as the finger is lifted or the swipe glides on, which turned pages back and forth; the next swipe can come sooner after one. A swipe that scrolls a page larger than the window stops at its end; the next swipe turns the page. The mouse wheel turns as before
 - **The side buttons**, pressed twice quickly, act twice (go back twice), in the thumbnail mode too. Before, the second press did nothing
 - **Toolbar**: the buttons' tooltips show their keys, as "Back (Alt+Left)"; the zoom buttons' are those of the mode shown
-- **Settings**: Alt+M goes to the new Mouse tab; the Memory tab is Alt+Y
+- **Settings**: Alt+M goes to the new Mouse tab; the Memory tab is Alt+Y. On the Keyboard Shortcuts tab, the preview and the reading mode list their actions by kind: turning pages, folders, scrolling, zooming and so on
 - **Shortcut files**: exported files are of version 2, for several keys; 1.1.0 imports those of 1.0. Back in 1.0.x, an action with several keys has its default keys there, and importing a file of 1.1.0 leaves such actions out
 
 **Downloads**:
@@ -46,7 +46,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **觸控板**（預覽模式）：翻頁之後，同一次滑動不再翻頁，手指離開、慣性滑動時也是（原本可能往回翻再往前翻）；一次滑動之後可以更快接著滑下一次。頁面比視窗大時，捲動到底的那一次滑動停在底部，再滑一次才翻頁。滑鼠滾輪照舊
 - **側鍵**快速按兩下時執行兩次（返回兩次），縮圖模式也是。原本第二下沒有作用
 - **工具列**：按鈕的提示有它的按鍵，例如「返回（Alt+左鍵）」；縮放的按鈕是目前的模式的
-- **設定**：Alt+M 是新的「滑鼠」頁簽，「記憶體」頁簽改為 Alt+Y；快速鍵頁簽的「向下捲動一頁」「向上捲動一頁」（Space、Shift+Space）改名為「向下捲動一個畫面」「向上捲動一個畫面」
+- **設定**：Alt+M 是新的「滑鼠」頁簽，「記憶體」頁簽改為 Alt+Y；快速鍵頁簽的「向下捲動一頁」「向上捲動一頁」（Space、Shift+Space）改名為「向下捲動一個畫面」「向上捲動一個畫面」；預覽模式與閱讀模式的動作依類別排列：翻頁、資料夾、捲動、縮放等
 - **快速鍵檔**：匯出的檔是版本 2，可以有多組按鍵；1.1.0 照常匯入 1.0 的。回到 1.0.x 時，有多組按鍵的動作在那裡用預設的按鍵，匯入 1.1.0 的檔時略過這些動作
 
 **下載**：
