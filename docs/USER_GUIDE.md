@@ -166,7 +166,7 @@ In the preview and the reading mode, by default:
 - **Middle button**: full screen
 - **Right button**: the context menu
 - **Back button** (on the side): back, from the pages to the thumbnails. In the thumbnail mode the side buttons go back and forward
-- **Wheel**: turns pages in the preview mode (Ctrl+wheel zooms), scrolls in the reading mode
+- **Wheel**: turns pages in the preview mode (Ctrl+wheel zooms), scrolls in the reading mode. In the preview mode a page larger than the window scrolls first. A touchpad turns a page a swipe; a swipe that scrolled to the end of a page stops there, and the next one turns the page
 - **Horizontal scrolling** (tilting the wheel or swiping a touchpad sideways; preview mode): to the right the next page, to the left the previous one
 
 Settings → Mouse changes them for each mode: the double-click and the middle, right and side buttons can each do an action of the keyboard shortcuts, or nothing; a click can turn to the next page anywhere, or not turn pages; the wheel can zoom instead. With an action on the right button, Shift+right-click opens the context menu.

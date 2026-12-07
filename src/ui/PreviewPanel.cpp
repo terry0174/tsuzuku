@@ -49,8 +49,11 @@ constexpr int kMaxPreloadPages = 10;
 // The page shown is scaled again once the window's size has not changed for
 // this long (M7-R1).
 constexpr int kRescaleDelayMs = 100;
-// The wheel quiet for this long: a swipe of a touchpad ended (M23).
-constexpr quint64 kWheelPauseMs = 250;
+// The wheel quiet for this long: a swipe of a touchpad ended (M23). 0.25 s
+// before M26-02: the next swipe often started sooner after the inertia of one
+// ended; within a swipe, the events come at most 47 ms apart (Windows, a
+// precision touchpad).
+constexpr quint64 kWheelPauseMs = 100;
 
 // The size of a page not known yet beside another (M13): upright, as A4.
 constexpr QSize kAssumedPageSize(1000, 1414);
@@ -1478,19 +1481,22 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
         return;
     }
     // A pause ends a swipe of a touchpad (M23): what was left of a step goes,
-    // and the next swipe may turn the page. So does turning the other way.
+    // and the next swipe may turn the page. Turning the other way no longer
+    // does (M26-02): as the finger is lifted, a touchpad gives an event the
+    // other way, and then the inertia of the swipe.
     const quint64 time = event->timestamp();
     if (!wheel_time_ || time < *wheel_time_ || time - *wheel_time_ >= kWheelPauseMs) {
         wheel_delta_ = 0;
         zoom_wheel_delta_ = 0;
         across_wheel_delta_ = 0;
-        wheel_turned_ = 0;
+        wheel_moved_ = false;
+        wheel_whole_ = true;
     }
     wheel_time_ = time;
-    const int sign = delta < 0 ? -1 : 1;
-    if (wheel_turned_ != sign) {
-        wheel_turned_ = 0;
-    }
+    // Each step of the wheel comes whole; a touchpad gives now and then an
+    // amount of whole steps too (M26-02): only a swipe of whole steps alone
+    // is the wheel's.
+    wheel_whole_ = wheel_whole_ && delta % QWheelEvent::DefaultDeltasPerStep == 0;
     // A step for each step of the wheel; a touchpad's small steps add up to
     // one, for zooming, turning and across apart: what was left of the others
     // goes when one is used (M23). Towards the user (a negative delta) is
@@ -1521,29 +1527,31 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     }
     // A page larger than the view scrolls first; at its end, the page turns.
     // Once it turned, the rest of the steps go: never several pages at once
-    // (M7). A swipe of a touchpad, many small steps, turns one page (M23,
-    // changing M7's 決定 6): once it did, its steps still scroll, but turn
-    // again only after a pause. A step of the wheel, whole at once, turns a
-    // page each.
-    const bool whole = delta % QWheelEvent::DefaultDeltasPerStep == 0;
+    // (M7). A step of the wheel turns a page each. A swipe of a touchpad,
+    // many small steps, turns one page (M23, changing M7's 決定 6), and only
+    // if it has not scrolled: one that scrolled stops at the end, and the
+    // next swipe turns (M26-03). Once a swipe scrolled or turned, its steps
+    // still scroll, whichever way, but do not turn.
     const bool forward = steps < 0;
     const double horizontal_step = std::max(kMinScrollStep, GetViewRect().width() / 10.0);
     for (int i = 0; i < std::abs(steps); ++i) {
         const bool scrolled = across ? ScrollAcross(forward, horizontal_step)
                                      : ScrollAlong(forward, GetScrollStep(), horizontal_step);
-        if (!scrolled) {
-            sum = 0;
-            if (wheel_turned_ != 0 && !whole) {
-                break;  // the same swipe
-            }
-            wheel_turned_ = sign;
-            if (forward) {
-                NextPage();
-            } else {
-                PreviousPage();
-            }
-            break;
+        if (scrolled) {
+            wheel_moved_ = true;
+            continue;
         }
+        sum = 0;
+        if (wheel_moved_ && !wheel_whole_) {
+            break;  // the same swipe
+        }
+        wheel_moved_ = true;
+        if (forward) {
+            NextPage();
+        } else {
+            PreviousPage();
+        }
+        break;
     }
 }
 
