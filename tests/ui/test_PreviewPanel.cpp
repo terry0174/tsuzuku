@@ -353,8 +353,8 @@ private slots:
     void wheel_swipedDownAndALittleAcross_scrollsDownOnly();
     void wheel_swipedAcrossAndALittleUp_turnsAsAcross();
     void wheel_acrossTurnedOff_onlyDownAndUpCount();
-    void click_halves_rightIsTheNextPage_data();
-    void click_halves_rightIsTheNextPage();
+    void click_halves_theNextPageAsTheReadingGoes_data();
+    void click_halves_theNextPageAsTheReadingGoes();
     void click_eachLayout_turnsAsItSays_data();
     void click_eachLayout_turnsAsItSays();
     void click_twoPagesOfDifferentWidths_theSpineIsTheBorder_data();
@@ -2497,53 +2497,63 @@ void TestPreviewPanel::wheel_acrossTurnedOff_onlyDownAndUpCount()
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 
-void TestPreviewPanel::click_halves_rightIsTheNextPage_data()
+void TestPreviewPanel::click_halves_theNextPageAsTheReadingGoes_data()
 {
     QTest::addColumn<bool>("right_to_left");
     QTest::newRow("right to left") << true;
     QTest::newRow("left to right") << false;
 }
 
-void TestPreviewPanel::click_halves_rightIsTheNextPage()
+void TestPreviewPanel::click_halves_theNextPageAsTheReadingGoes()
 {
-    // The right half is the next page, the left half the one before,
-    // whatever the reading direction (M7-02).
+    // By default (M26-05, the owner): right to left, the left half is the
+    // next page and the right half the one before; left to right, the other
+    // way around. The right half whatever the direction before (M7-02).
     QFETCH(bool, right_to_left);
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
+    QCOMPARE(panel->GetClickLayout(), ClickLayout::ByReadingDirection);
     panel->SetReadingDirection(right_to_left ? ReadingDirection::RightToLeft
                                              : ReadingDirection::LeftToRight);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(220, 120));
+    const QPoint next(right_to_left ? 100 : 220, 120);
+    const QPoint before(right_to_left ? 220 : 100, 120);
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, next);
     QCOMPARE(panel->GetPageIndex(), 2);
-    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(100, 120));
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, before);
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::click_eachLayout_turnsAsItSays_data()
 {
     QTest::addColumn<ClickLayout>("layout");
+    QTest::addColumn<ReadingDirection>("direction");
     // The page after a click on the left half of the view, and after one on
     // the right half, each from 002.png (1).
     QTest::addColumn<int>("left");
     QTest::addColumn<int>("right");
-    QTest::newRow("right half next") << ClickLayout::RightHalfNext << 0 << 2;
-    QTest::newRow("left half next") << ClickLayout::LeftHalfNext << 2 << 0;
-    QTest::newRow("anywhere next") << ClickLayout::AnywhereNext << 2 << 2;
-    QTest::newRow("none") << ClickLayout::None << 1 << 1;
+    QTest::newRow("by the direction, right to left")
+        << ClickLayout::ByReadingDirection << ReadingDirection::RightToLeft << 2 << 0;
+    QTest::newRow("by the direction, left to right")
+        << ClickLayout::ByReadingDirection << ReadingDirection::LeftToRight << 0 << 2;
+    QTest::newRow("anywhere next")
+        << ClickLayout::AnywhereNext << ReadingDirection::RightToLeft << 2 << 2;
+    QTest::newRow("none") << ClickLayout::None << ReadingDirection::RightToLeft << 1 << 1;
 }
 
 void TestPreviewPanel::click_eachLayout_turnsAsItSays()
 {
     // The layouts of clicking (M26, docs/milestones/
-    // M26-shortcuts-and-mouse.md, 設計重點 4.1).
+    // M26-shortcuts-and-mouse.md, 設計重點 4.1; M26-05).
     QFETCH(ClickLayout, layout);
+    QFETCH(ReadingDirection, direction);
     QFETCH(int, left);
     QFETCH(int, right);
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
+    panel->SetReadingDirection(direction);
     panel->SetClickLayout(layout);
     QCOMPARE(panel->GetClickLayout(), layout);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
@@ -2568,19 +2578,15 @@ void TestPreviewPanel::click_eachLayout_turnsAsItSays()
 void TestPreviewPanel::click_twoPagesOfDifferentWidths_theSpineIsTheBorder_data()
 {
     QTest::addColumn<ReadingDirection>("direction");
-    QTest::addColumn<ClickLayout>("layout");
     // The page after a click just right of the spine, and after one just
-    // left of it, each from [2 3]: [1] before it, [4 5] after it.
+    // left of it, each from [2 3]: [1] before it, [4 5] after it. The
+    // halves by the reading direction (M26-05).
     QTest::addColumn<int>("right");
     QTest::addColumn<int>("left");
     // 2, wide, on the right: the spine left of the middle of the view.
-    QTest::newRow("right to left")
-        << ReadingDirection::RightToLeft << ClickLayout::RightHalfNext << 3 << 0;
+    QTest::newRow("right to left") << ReadingDirection::RightToLeft << 0 << 3;
     // 3, narrow, on the right: the spine right of the middle.
-    QTest::newRow("left to right")
-        << ReadingDirection::LeftToRight << ClickLayout::RightHalfNext << 3 << 0;
-    QTest::newRow("left half next")
-        << ReadingDirection::RightToLeft << ClickLayout::LeftHalfNext << 0 << 3;
+    QTest::newRow("left to right") << ReadingDirection::LeftToRight << 3 << 0;
 }
 
 void TestPreviewPanel::click_twoPagesOfDifferentWidths_theSpineIsTheBorder()
@@ -2591,7 +2597,6 @@ void TestPreviewPanel::click_twoPagesOfDifferentWidths_theSpineIsTheBorder()
     // [4 5], 2 twice as wide as 3: in 400×300, 225 and 112 wide, the spine
     // more than 50 pixels from the middle.
     QFETCH(ReadingDirection, direction);
-    QFETCH(ClickLayout, layout);
     QFETCH(int, right);
     QFETCH(int, left);
     QVERIFY(NavigateToDoubleFolder(
@@ -2600,7 +2605,6 @@ void TestPreviewPanel::click_twoPagesOfDifferentWidths_theSpineIsTheBorder()
     QVERIFY(panel);
     panel->SetReadingDirection(direction);
     panel->SetDoublePage(true);
-    panel->SetClickLayout(layout);
     const QList<std::pair<int, int>> clicks{{10, right}, {-10, left}};
     for (const auto& click : clicks) {
         QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
@@ -2635,7 +2639,8 @@ void TestPreviewPanel::click_twoPagesTurnedOrSpineOutOfView_theMiddleIsTheBorder
 {
     // M26 (設計重點 4.2): without the spine upright in view, the halves meet
     // in the middle of the view, as before. [1] [2 3] [4 5], 2 twice as wide
-    // as 3; right to left, 2 on the right.
+    // as 3; right to left, 2 on the right, the left half to the next page
+    // (M26-05).
     QFETCH(bool, zoomed);
     QVERIFY(NavigateToDoubleFolder(
         {QSize(100, 140), QSize(100, 140), QSize(50, 140), QSize(100, 140), QSize(100, 140)}));
@@ -2646,8 +2651,8 @@ void TestPreviewPanel::click_twoPagesTurnedOrSpineOutOfView_theMiddleIsTheBorder
         panel->SetCustomScale(800);
         panel->SetDisplayMode(DisplayMode::CustomScale);
     }
-    // Just left of the middle, the spread before; just right, the next.
-    const QList<std::pair<int, int>> clicks{{190, 0}, {210, 3}};
+    // Just left of the middle, the next spread; just right, the one before.
+    const QList<std::pair<int, int>> clicks{{190, 3}, {210, 0}};
     for (const auto& click : clicks) {
         QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
         if (!zoomed) {
@@ -2693,9 +2698,9 @@ void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages_data()
 {
     QTest::addColumn<ClickLayout>("layout");
     QTest::addColumn<int>("x");  // where a click turns to the next page
-    QTest::newRow("right half next") << ClickLayout::RightHalfNext << 220;
-    QTest::newRow("left half next") << ClickLayout::LeftHalfNext << 100;
-    QTest::newRow("anywhere next") << ClickLayout::AnywhereNext << 100;
+    // Right to left, the left half (M26-05).
+    QTest::newRow("by the reading direction") << ClickLayout::ByReadingDirection << 100;
+    QTest::newRow("anywhere next") << ClickLayout::AnywhereNext << 220;
 }
 
 void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages()
@@ -2707,6 +2712,7 @@ void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages()
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::RightToLeft);
     panel->SetClickLayout(layout);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
     QSignalSpy asked(panel.get(), &PreviewPanel::MouseActionRequested);
@@ -2790,8 +2796,10 @@ void TestPreviewPanel::brokenPage_pagesStillTurn()
     QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
     QVERIFY(view->isVisible());
     QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
-    QTest::mouseClick(view, Qt::LeftButton, {}, QPoint(10, 10));  // on it, beside the text
-    QCOMPARE(panel->GetPageIndex(), 2);                           // the left half: the page before
+    // On it, beside the text; the right half, right to left the page before
+    // (M26-05).
+    QTest::mouseClick(view, Qt::LeftButton, {}, QPoint(view->width() - 10, 10));
+    QCOMPARE(panel->GetPageIndex(), 2);
     QVERIFY(shown.wait(kTimeoutMs));
     QVERIFY(!view->isVisible());
     QVERIFY(panel->GetPage().image.has_value());

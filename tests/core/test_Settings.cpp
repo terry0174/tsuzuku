@@ -1642,11 +1642,12 @@ static QString MouseText(const Settings& settings, KeyContext mode, MouseInput i
 
 void TestSettings::mouse_defaults_asThePlanHasThem()
 {
-    // docs/project_plan.md, 滑鼠操作 (M26): as 1.0 did, and the middle button
-    // for full screen; written with the plan's names.
+    // docs/project_plan.md, 滑鼠操作 (M26): as 1.0 did, but the click by the
+    // reading direction (M26-05; the right half to the next page in 1.0) and
+    // the middle button for full screen; written with the plan's names.
     Settings settings(SettingsPath());
     settings.Load();
-    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::RightHalfNext);
+    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::ByReadingDirection);
     QVERIFY(settings.GetPreviewClickToTurn());
     QVERIFY(settings.GetPreviewHorizontalWheelTurns());
     for (const KeyContext mode : {KeyContext::PreviewMode, KeyContext::ReadingMode}) {
@@ -1664,7 +1665,7 @@ void TestSettings::mouse_defaults_asThePlanHasThem()
         "preview_wheel": "turn_page",
         "preview_horizontal_wheel": "turn_page",
         "preview_click_to_turn": true,
-        "preview_click_layout": "right_half_next",
+        "preview_click_layout": "by_reading_direction",
         "preview_double_click": "toggle_fullscreen",
         "preview_middle_click": "toggle_fullscreen",
         "preview_right_click": "context_menu",
@@ -1687,7 +1688,7 @@ void TestSettings::mouse_setters_thenSaveAndLoad_keepTheValues()
     {
         Settings settings(SettingsPath());
         settings.Load();
-        settings.SetPreviewClickLayout(ClickLayout::LeftHalfNext);
+        settings.SetPreviewClickLayout(ClickLayout::AnywhereNext);
         settings.SetPreviewHorizontalWheelTurns(false);
         settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::DoubleClick,
                                 KeyAction::NextImage);
@@ -1711,7 +1712,7 @@ void TestSettings::mouse_setters_thenSaveAndLoad_keepTheValues()
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
     QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
-    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::LeftHalfNext);
+    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::AnywhereNext);
     QVERIFY(!settings.GetPreviewHorizontalWheelTurns());
     QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::DoubleClick),
              QStringLiteral("next_image"));
@@ -1741,14 +1742,12 @@ void TestSettings::clickLayout_eachLayout_savedAndLoaded_data()
     QTest::addColumn<bool>("click_to_turn");
     QTest::addColumn<QString>("written_layout");
 
-    QTest::newRow("right half next")
-        << ClickLayout::RightHalfNext << true << QStringLiteral("right_half_next");
-    QTest::newRow("left half next")
-        << ClickLayout::LeftHalfNext << true << QStringLiteral("left_half_next");
+    QTest::newRow("by the reading direction")
+        << ClickLayout::ByReadingDirection << true << QStringLiteral("by_reading_direction");
     QTest::newRow("anywhere next")
         << ClickLayout::AnywhereNext << true << QStringLiteral("anywhere_next");
     // 1.0's switch off; the layout as it was, the one set first.
-    QTest::newRow("none") << ClickLayout::None << false << QStringLiteral("left_half_next");
+    QTest::newRow("none") << ClickLayout::None << false << QStringLiteral("anywhere_next");
 }
 
 void TestSettings::clickLayout_eachLayout_savedAndLoaded()
@@ -1760,7 +1759,7 @@ void TestSettings::clickLayout_eachLayout_savedAndLoaded()
     {
         Settings settings(SettingsPath());
         settings.Load();
-        settings.SetPreviewClickLayout(ClickLayout::LeftHalfNext);
+        settings.SetPreviewClickLayout(ClickLayout::AnywhereNext);
         settings.SetPreviewClickLayout(layout);
         QVERIFY(settings.Save());
     }
@@ -1788,9 +1787,9 @@ void TestSettings::clickLayout_switchOf1_0_readAsItIs()
     };
     const qsizetype none = 0;
 
-    // 1.0's files.
+    // 1.0's files: by the reading direction (M26-05).
     QCOMPARE(layout_in(R"({"preview_click_to_turn": true})"),
-             std::pair(ClickLayout::RightHalfNext, none));
+             std::pair(ClickLayout::ByReadingDirection, none));
     QCOMPARE(layout_in(R"({"preview_click_to_turn": false})"), std::pair(ClickLayout::None, none));
     // Another layout chosen, then the switch turned off in 1.0.x: no page
     // turned; on again: that layout.
@@ -1826,7 +1825,7 @@ void TestSettings::mouseAction_notOfTheModeOrUnknown_usesTheDefault()
     const Settings::LoadResult result = settings.Load();
 
     QVERIFY(settings.GetPreviewHorizontalWheelTurns());
-    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::RightHalfNext);
+    QCOMPARE(settings.GetPreviewClickLayout(), ClickLayout::ByReadingDirection);
     for (const KeyContext mode : {KeyContext::PreviewMode, KeyContext::ReadingMode}) {
         QCOMPARE(MouseText(settings, mode, MouseInput::DoubleClick),
                  QStringLiteral("toggle_fullscreen"));

@@ -7,10 +7,11 @@ namespace tsuzuku {
 // right button, and the side buttons, back and forward.
 enum class MouseInput { DoubleClick, MiddleClick, RightClick, BackButton, ForwardButton };
 
-// How a click on the page turns pages in the preview mode (M26), whatever the
-// reading direction: the right half to the next page and the left half to the
-// one before (the default, as before M26), the other way around, the whole page
-// to the next, or no page.
-enum class ClickLayout { RightHalfNext, LeftHalfNext, AnywhereNext, None };
+// How a click on the page turns pages in the preview mode (M26): by the
+// reading direction (the default, M26-05), the half the reading goes towards
+// to the next page and the other half to the one before, so right to left the
+// left half (before, the right half whatever the direction); the whole page to
+// the next; or no page.
+enum class ClickLayout { ByReadingDirection, AnywhereNext, None };
 
 }  // namespace tsuzuku

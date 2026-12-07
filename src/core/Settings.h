@@ -261,9 +261,9 @@ public:
     void SetPreviewClickToTurn(bool turn);
 
     // mouse.preview_click_layout with mouse.preview_click_to_turn (M26): how
-    // a click turns pages in the preview mode, default the right half to the
-    // next page. ClickLayout::None sets 1.0's switch off and keeps the layout
-    // for when it is on again, in 1.0.x too; the others set both.
+    // a click turns pages in the preview mode, default by the reading
+    // direction (M26-05). ClickLayout::None sets 1.0's switch off and keeps
+    // the layout for when it is on again, in 1.0.x too; the others set both.
     ClickLayout GetPreviewClickLayout() const;
     void SetPreviewClickLayout(ClickLayout layout);
 

@@ -1788,12 +1788,10 @@ QWidget* SettingsDialog::CreateMousePage()
         return list;
     };
 
-    // How a click turns pages (設計重點 4.1), whatever the reading direction.
+    // How a click turns pages (設計重點 4.1): its halves by the reading
+    // direction (M26-05).
     QComboBox* click = new_list("clickLayoutCombo");
-    click->addItem(tr("Right Half Next, Left Half Previous"),
-                   static_cast<int>(ClickLayout::RightHalfNext));
-    click->addItem(tr("Left Half Next, Right Half Previous"),
-                   static_cast<int>(ClickLayout::LeftHalfNext));
+    click->addItem(tr("By Reading Direction"), static_cast<int>(ClickLayout::ByReadingDirection));
     click->addItem(tr("Anywhere Next"), static_cast<int>(ClickLayout::AnywhereNext));
     click->addItem(tr("Don't Turn Pages"), static_cast<int>(ClickLayout::None));
     click->setCurrentIndex(click->findData(static_cast<int>(settings_.GetPreviewClickLayout())));

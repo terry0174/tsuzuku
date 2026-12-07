@@ -105,7 +105,7 @@ Browse as in a file manager: folders and archives show their covers (their first
 
 One page, or two side by side, at a time.
 
-- **Turning pages**: → next page, ← previous page; Space, the mouse wheel, or horizontal scrolling; a click on the right half of the page turns forward, on the left half back (see [The mouse](#the-mouse)); Home and End go to the first and last page. The keys turn the same way whatever the reading direction
+- **Turning pages**: → next page, ← previous page; Space, the mouse wheel, or horizontal scrolling; a click on the half of the page the reading goes to turns forward, on the other half back: right to left, the left half (see [The mouse](#the-mouse)); Home and End go to the first and last page. The keys turn the same way whatever the reading direction
 - **The next volume**: turning past the last page goes on to the next folder or archive beside this one (or back to the first page, or nowhere, as set in the settings); Ctrl+→ and Ctrl+← go there at once
 - **Going to a page**: drag the page slider at the bottom, which shows the pages around; or press Ctrl+G, type the page number and press Enter
 - **Display mode** (M, or View → Display Mode): fit to window, fit to width, fit to height, original size, or a size of your own. Ctrl+= and Ctrl+- (or + and -) zoom, Ctrl+0 fits to the window, Ctrl+1 shows the original size
@@ -161,7 +161,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 
 In the preview and the reading mode, by default:
 
-- **Click** (preview mode): the right half of the page turns to the next page, the left half to the previous one; with two pages side by side, the halves meet at the seam between them
+- **Click** (preview mode): by the reading direction. Right to left (the default), the left half of the page turns to the next page and the right half to the previous one; left to right, the other way around. With two pages side by side, the halves meet at the seam between them
 - **Double-click**: full screen in the reading mode; in the preview mode too when a click does not turn pages (otherwise clicking twice turns two pages)
 - **Middle button**: full screen
 - **Right button**: the context menu
@@ -169,7 +169,7 @@ In the preview and the reading mode, by default:
 - **Wheel**: turns pages in the preview mode (Ctrl+wheel zooms), scrolls in the reading mode
 - **Horizontal scrolling** (tilting the wheel or swiping a touchpad sideways; preview mode): to the right the next page, to the left the previous one
 
-Settings → Mouse changes them for each mode: the double-click and the middle, right and side buttons can each do an action of the keyboard shortcuts, or nothing; a click can turn the other way, turn to the next page anywhere, or not turn pages; the wheel can zoom instead. With an action on the right button, Shift+right-click opens the context menu.
+Settings → Mouse changes them for each mode: the double-click and the middle, right and side buttons can each do an action of the keyboard shortcuts, or nothing; a click can turn to the next page anywhere, or not turn pages; the wheel can zoom instead. With an action on the right button, Shift+right-click opens the context menu.
 
 ## Settings
 

@@ -245,9 +245,9 @@ public:
     // The mouse (docs/milestones/M7-preview-mode.md, 滑鼠). The wheel turns
     // the pages, scrolling a page larger than the view first, unless it zooms
     // (mouse.preview_wheel); Ctrl+wheel does the other. A click turns the
-    // pages as the layout says (mouse.preview_click_layout; M26), whatever
-    // the reading direction: the halves meet at the spine of two pages side
-    // by side while it is in view, otherwise in the middle of the view. A
+    // pages as the layout says (mouse.preview_click_layout; M26), its halves
+    // by the reading direction (M26-05): they meet at the spine of two pages
+    // side by side while it is in view, otherwise in the middle of the view. A
     // double-click is a second click then; without turning, it asks for its
     // action (MouseActionRequested()).
     void SetWheelZooms(bool zooms) { wheel_zooms_ = zooms; }
@@ -747,7 +747,7 @@ private:
     int wheel_turned_ = 0;
     bool wheel_zooms_ = false;
     bool horizontal_wheel_turns_ = true;
-    ClickLayout click_layout_ = ClickLayout::RightHalfNext;
+    ClickLayout click_layout_ = ClickLayout::ByReadingDirection;
     bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
     QSet<VfsPath> reported_;               // the pages that failed at this location, reported once

@@ -113,8 +113,7 @@ constexpr std::pair<DoublePageAnimation, const char*> kDoublePageAnimationNames[
 // The layouts of the clicks that turn pages (M26); none is
 // mouse.preview_click_to_turn false.
 constexpr std::pair<ClickLayout, const char*> kClickLayoutNames[] = {
-    {ClickLayout::RightHalfNext, "right_half_next"},
-    {ClickLayout::LeftHalfNext, "left_half_next"},
+    {ClickLayout::ByReadingDirection, "by_reading_direction"},
     {ClickLayout::AnywhereNext, "anywhere_next"},
 };
 
@@ -384,7 +383,7 @@ bool IsPreviewHorizontalWheel(const QJsonValue& value)
 
 bool IsClickLayout(const QJsonValue& value)
 {
-    return IsOneOf(value, {"right_half_next", "left_half_next", "anywhere_next"});
+    return IsOneOf(value, {"by_reading_direction", "anywhere_next"});
 }
 
 // The value of a mouse input without an action: for the right button the
@@ -497,7 +496,7 @@ QList<KnownKey> MakeKnownKeys()
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewHorizontalWheel, QStringLiteral("turn_page"), IsPreviewHorizontalWheel},
         {kPreviewClickToTurn, true, IsBool},
-        {kPreviewClickLayout, QStringLiteral("right_half_next"), IsClickLayout},
+        {kPreviewClickLayout, QStringLiteral("by_reading_direction"), IsClickLayout},
         {kMaxImageMegapixels, kDefaultMaxImageMegapixels, IsMaxImageMegapixels},
         {kThreadCount, 0, IsThreadCount},
         {kReadThreadCount, kDefaultReadThreadCount, IsReadThreadCount},
@@ -1271,7 +1270,7 @@ ClickLayout Settings::GetPreviewClickLayout() const
             return layout;
         }
     }
-    return ClickLayout::RightHalfNext;
+    return ClickLayout::ByReadingDirection;
 }
 
 void Settings::SetPreviewClickLayout(ClickLayout layout)

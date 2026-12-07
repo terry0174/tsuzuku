@@ -1450,11 +1450,12 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
     if (!click || click_layout_ == ClickLayout::None) {
         return;
     }
-    // Whatever the reading direction (M7-02).
+    // The halves by the reading direction (M26-05; whatever it was before,
+    // M7-02): the next page on the side the reading goes towards.
     bool next = true;
-    if (click_layout_ != ClickLayout::AnywhereNext) {
+    if (click_layout_ == ClickLayout::ByReadingDirection) {
         const bool right_half = event->position().x() - GetViewRect().left() >= GetClickBorder();
-        next = right_half == (click_layout_ == ClickLayout::RightHalfNext);
+        next = right_half == (GetReadingDirection() == ReadingDirection::LeftToRight);
     }
     if (next) {
         NextPage();

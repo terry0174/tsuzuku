@@ -4222,19 +4222,19 @@ void TestSettingsDialog::mouse_changes_areWrittenAndSignalled()
         return items;
     };
 
-    // The click (設計重點 4.1), whatever the reading direction.
+    // The click (設計重點 4.1): its halves by the reading direction
+    // (M26-05, the owner).
     QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
     QCOMPARE(texts(click),
-             (QStringList{QStringLiteral("Right Half Next, Left Half Previous"),
-                          QStringLiteral("Left Half Next, Right Half Previous"),
-                          QStringLiteral("Anywhere Next"), QStringLiteral("Don't Turn Pages")}));
-    QCOMPARE(click->currentData(), QVariant(static_cast<int>(ClickLayout::RightHalfNext)));
-    for (const ClickLayout layout : {ClickLayout::LeftHalfNext, ClickLayout::AnywhereNext,
-                                     ClickLayout::None, ClickLayout::RightHalfNext}) {
+             (QStringList{QStringLiteral("By Reading Direction"), QStringLiteral("Anywhere Next"),
+                          QStringLiteral("Don't Turn Pages")}));
+    QCOMPARE(click->currentData(), QVariant(static_cast<int>(ClickLayout::ByReadingDirection)));
+    for (const ClickLayout layout :
+         {ClickLayout::AnywhereNext, ClickLayout::None, ClickLayout::ByReadingDirection}) {
         Choose(click, static_cast<int>(layout));
         QCOMPARE(settings_->GetPreviewClickLayout(), layout);
     }
-    QCOMPARE(changed.count(), 4);
+    QCOMPARE(changed.count(), 3);
 
     // Each list of each mode: an action of the mode, a global one, none.
     for (const MouseList& each : MouseLists()) {
@@ -4246,7 +4246,7 @@ void TestSettingsDialog::mouse_changes_areWrittenAndSignalled()
             QCOMPARE(MouseActionData(*settings_, each.mode, each.input), data);
         }
     }
-    QCOMPARE(changed.count(), 4 + 30);
+    QCOMPARE(changed.count(), 3 + 30);
 
     // The wheel, as before; the horizontal scrolling (設計重點 5.4).
     QComboBox* wheel = Find<QComboBox>(dialog, "wheelCombo");
@@ -4258,7 +4258,7 @@ void TestSettingsDialog::mouse_changes_areWrittenAndSignalled()
     QCOMPARE(across->currentData(), QVariant(true));
     Choose(across, false);
     QVERIFY(!settings_->GetPreviewHorizontalWheelTurns());
-    QCOMPARE(changed.count(), 4 + 30 + 2);
+    QCOMPARE(changed.count(), 3 + 30 + 2);
 }
 
 void TestSettingsDialog::mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote()
@@ -4281,9 +4281,9 @@ void TestSettingsDialog::mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote()
     const auto* label = qobject_cast<const QLabel*>(
         form->itemAt(FormRow(form, preview), QFormLayout::LabelRole)->widget());
     QVERIFY(label != nullptr);
-    const QList<std::pair<ClickLayout, bool>> layouts{{ClickLayout::RightHalfNext, false},
+    const QList<std::pair<ClickLayout, bool>> layouts{{ClickLayout::ByReadingDirection, false},
                                                       {ClickLayout::None, true},
-                                                      {ClickLayout::LeftHalfNext, false},
+                                                      {ClickLayout::ByReadingDirection, false},
                                                       {ClickLayout::AnywhereNext, false},
                                                       {ClickLayout::None, true}};
     for (const auto& [layout, enabled] : layouts) {
@@ -4294,7 +4294,7 @@ void TestSettingsDialog::mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote()
         QCOMPARE(label->buddy(), static_cast<QWidget*>(enabled ? preview : reading));
     }
     // So from the start.
-    settings_->SetPreviewClickLayout(ClickLayout::LeftHalfNext);
+    settings_->SetPreviewClickLayout(ClickLayout::AnywhereNext);
     SettingsDialog turning(*settings_, QStringLiteral("zh-TW"));
     QVERIFY(!Find<QComboBox>(turning, "previewDoubleClickCombo")->isEnabled());
     settings_->SetPreviewClickLayout(ClickLayout::None);

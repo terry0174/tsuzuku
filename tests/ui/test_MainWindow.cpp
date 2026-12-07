@@ -3562,16 +3562,18 @@ void TestMainWindow::previewMode_goToPage_clickOnThePage_onlyCancels()
     EnterPreviewIn(window, album, 1);
     QSlider* slider = Slider(window);
     QWindow* handle = window.windowHandle();
-    const QPoint right_half =
-        Preview(window)->mapTo(&window, QPoint(Preview(window)->width() * 3 / 4, 10));
+    // The half to the next page: right to left (the default), the left one
+    // (M26-05).
+    const QPoint next_half =
+        Preview(window)->mapTo(&window, QPoint(Preview(window)->width() / 4, 10));
     QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
     QTest::keyClick(slider, Qt::Key_End);
-    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, right_half);
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, next_half);
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
     QCOMPARE(slider->sliderPosition(), 2);
     QVERIFY(!SliderThumbnails(window)->isVisible());
     QVERIFY(Preview(window)->hasFocus());
-    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, right_half);  // a click again
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, next_half);  // a click again
     QCOMPARE(Preview(window)->GetPageIndex(), 2);
 
     const QPoint number = PageNumber(window)->mapTo(&window, PageNumber(window)->rect().center());
@@ -5170,7 +5172,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     settings_->SetReadingDirection(ReadingDirection::RightToLeft);
     settings_->SetPreviewWheelZooms(false);
     settings_->SetPreviewHorizontalWheelTurns(true);
-    settings_->SetPreviewClickLayout(ClickLayout::LeftHalfNext);
+    settings_->SetPreviewClickLayout(ClickLayout::AnywhereNext);
     settings_->SetAtLastPage(AtLastPage::FirstPage);
     window.ApplySettings();
     QCOMPARE(preview->GetDisplayMode(), DisplayMode::FitWidth);
@@ -5178,7 +5180,7 @@ void TestMainWindow::previewSettings_areAppliedToThePageAndAtOnce()
     QCOMPARE(preview->GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!preview->GetWheelZooms());
     QVERIFY(preview->GetHorizontalWheelTurns());
-    QCOMPARE(preview->GetClickLayout(), ClickLayout::LeftHalfNext);
+    QCOMPARE(preview->GetClickLayout(), ClickLayout::AnywhereNext);
     QCOMPARE(preview->GetAtLastPage(), AtLastPage::FirstPage);
 }
 
