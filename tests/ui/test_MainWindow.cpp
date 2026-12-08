@@ -165,6 +165,8 @@ private slots:
     void toolBar_tooltips_shortcutChanged_sayTheNewFirstKey();
     void toolBar_zoomTooltips_followTheMode();
     void close_savesWindowGeometry();
+    void exitKeys_altF4OrCtrlQ_closeTheWindowAndSave_data();
+    void exitKeys_altF4OrCtrlQ_closeTheWindowAndSave();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
     void translation_showsChineseMenus();
@@ -1131,6 +1133,38 @@ void TestMainWindow::close_savesWindowGeometry()
     Settings reloaded(paths_.GetSettingsFile());
     QVERIFY(reloaded.Load().file_existed);
     QCOMPARE(reloaded.GetWindowGeometry(), settings_->GetWindowGeometry());
+}
+
+void TestMainWindow::exitKeys_altF4OrCtrlQ_closeTheWindowAndSave_data()
+{
+    QTest::addColumn<QKeySequence>("key");
+    QTest::newRow("Alt+F4") << QKeySequence(Qt::ALT | Qt::Key_F4);
+    QTest::newRow("Ctrl+Q") << QKeySequence(Qt::CTRL | Qt::Key_Q);
+}
+
+void TestMainWindow::exitKeys_altF4OrCtrlQ_closeTheWindowAndSave()
+{
+    // M26.5 (設計重點 1.4): Exit by Alt+F4 too, the key the File menu shows;
+    // the window closes and saves its settings as by Ctrl+Q. (On Windows,
+    // Qt leaves Alt+F4 to the system, which closes the window the same way:
+    // the node's 實作時的決定.)
+    QFETCH(QKeySequence, key);
+    const QString folder = Data(QStringLiteral("作品A"));
+    {
+        MainWindow window(*settings_, paths_);
+        NavigateAndWait(window, folder);
+        ShowWithFocusInList(window);
+        QCOMPARE(Action(window, "action_global_quit")->shortcut(),
+                 QKeySequence(Qt::ALT | Qt::Key_F4));
+        QTest::keyClick(QApplication::focusWidget(), key[0].key(), key[0].keyboardModifiers());
+        QTRY_VERIFY(!window.isVisible());
+    }
+    QVERIFY(!settings_->GetWindowGeometry().isEmpty());
+    QCOMPARE(settings_->GetLastLocation().host, folder);
+    Settings reloaded(paths_.GetSettingsFile());
+    QVERIFY(reloaded.Load().file_existed);
+    QCOMPARE(reloaded.GetWindowGeometry(), settings_->GetWindowGeometry());
+    QCOMPARE(reloaded.GetLastLocation().host, folder);
 }
 
 void TestMainWindow::construct_restoresSavedGeometry()

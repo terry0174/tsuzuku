@@ -31,7 +31,10 @@ struct DefaultShortcut {
 // global, the animation's a context of the preview and the reading mode
 // (M26.5, docs/milestones/M26.5-shared-actions.md, 表 1).
 constexpr DefaultShortcut kDefaults[] = {
-    {KeyContext::Global, KeyAction::Quit, "Ctrl+Q"},
+    // Alt+F4 first, the key the menu shows (M26.5). On Windows Qt leaves it
+    // to the system, which closes the window as before; the action has it
+    // where Qt gets it (the node's 實作時的決定).
+    {KeyContext::Global, KeyAction::Quit, "Alt+F4; Ctrl+Q"},
     {KeyContext::Global, KeyAction::ToggleFullscreen, "F11; Alt+Return"},
     {KeyContext::Global, KeyAction::OpenFile, "Ctrl+O"},
     {KeyContext::Global, KeyAction::OpenFolder, "Ctrl+Shift+O"},

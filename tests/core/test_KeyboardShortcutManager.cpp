@@ -114,7 +114,8 @@ QList<QKeySequence> KeyList(const char* text)
 void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
 {
     const KeyboardShortcutManager manager;
-    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Quit), Keys("Ctrl+Q"));
+    // Alt+F4 first, the key the menu shows (M26.5, 設計重點 1.4).
+    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::Quit), KeyList("Alt+F4; Ctrl+Q"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::OpenFolder), Keys("Ctrl+Shift+O"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoBack), Keys("Alt+Left"));
@@ -342,7 +343,8 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
 
     // The defaults of those moved and new (表 1): the thumbnail size's, the
     // folders' Ctrl+↓ and Ctrl+↑; the animation's as before; → and ← turning
-    // the page right and left, PageDown and PageUp the next and the previous.
+    // the page right and left, PageDown and PageUp the next and the previous;
+    // exiting by Alt+F4 too, first.
     const auto keys = [&manager](KeyContext context, KeyAction action) {
         return Text(manager.GetShortcuts(context, action));
     };
@@ -350,6 +352,7 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
     QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomOut), QStringLiteral("Ctrl+-"));
     QCOMPARE(keys(KeyContext::Global, KeyAction::NextFolder), QStringLiteral("Ctrl+Down"));
     QCOMPARE(keys(KeyContext::Global, KeyAction::PreviousFolder), QStringLiteral("Ctrl+Up"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::Quit), QStringLiteral("Alt+F4; Ctrl+Q"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::TurnPageRight), QStringLiteral("Right"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::TurnPageLeft), QStringLiteral("Left"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::NextImage), QStringLiteral("PgDown"));
@@ -857,7 +860,7 @@ void TestKeyboardShortcutManager::createAction_globalAndMode_setsShortcutContext
     QObject owner;
     QAction* global = manager.CreateAction(KeyContext::Global, KeyAction::Quit, &owner);
     QCOMPARE(global->parent(), &owner);
-    QCOMPARE(global->shortcut(), Keys("Ctrl+Q"));
+    QCOMPARE(global->shortcut(), Keys("Alt+F4"));  // its first (M26.5)
     QCOMPARE(global->shortcutContext(), Qt::WindowShortcut);
     QCOMPARE(global->objectName(), QStringLiteral("action_global_quit"));
 
