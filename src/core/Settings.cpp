@@ -56,6 +56,7 @@ const QString kPreviewAnimationTooSlow = QStringLiteral("viewer.preview_mode.ani
 const QString kPreviewAnimationDoublePage =
     QStringLiteral("viewer.preview_mode.animation_double_page");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
+const QString kArrowKeys = QStringLiteral("viewer.arrow_keys");  // M26.5
 const QString kDoublePage = QStringLiteral("viewer.double_page.enabled");
 const QString kDoublePageFirstPageSingle = QStringLiteral("viewer.double_page.first_page_single");
 const QString kDoublePageWidePageSingle = QStringLiteral("viewer.double_page.wide_page_single");
@@ -103,6 +104,12 @@ constexpr std::pair<Interpolation, const char*> kInterpolationNames[] = {
 constexpr std::pair<ReadingDirection, const char*> kReadingDirectionNames[] = {
     {ReadingDirection::RightToLeft, "right_to_left"},
     {ReadingDirection::LeftToRight, "left_to_right"},
+};
+// Which way the preview mode's → and ← turn the pages (M26.5).
+constexpr std::pair<ArrowKeyTurn, const char*> kArrowKeyTurnNames[] = {
+    {ArrowKeyTurn::RightNext, "right_next"},
+    {ArrowKeyTurn::LeftNext, "left_next"},
+    {ArrowKeyTurn::ByReadingDirection, "by_reading_direction"},
 };
 constexpr std::pair<DoublePageAnimation, const char*> kDoublePageAnimationNames[] = {
     {DoublePageAnimation::PlayBoth, "play_both"},
@@ -343,6 +350,11 @@ bool IsReadingDirection(const QJsonValue& value)
     return IsOneOf(value, {"right_to_left", "left_to_right"});
 }
 
+bool IsArrowKeyTurn(const QJsonValue& value)
+{
+    return IsOneOf(value, {"right_next", "left_next", "by_reading_direction"});
+}
+
 bool IsDoublePageAnimation(const QJsonValue& value)
 {
     return IsOneOf(value, {"play_both", "in_order", "single"});
@@ -474,6 +486,7 @@ QList<KnownKey> MakeKnownKeys()
         {kPreviewAnimationTooSlow, QStringLiteral("stop"), IsAnimationTooSlow},
         {kPreviewAnimationDoublePage, QStringLiteral("play_both"), IsDoublePageAnimation},
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
+        {kArrowKeys, QStringLiteral("right_next"), IsArrowKeyTurn},
         {kDoublePage, false, IsBool},
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
@@ -1078,6 +1091,26 @@ void Settings::SetReadingDirection(ReadingDirection direction)
     for (const auto& [each, name] : kReadingDirectionNames) {
         if (each == direction) {
             SetValueAt(root_, kReadingDirection, QLatin1String(name));
+        }
+    }
+}
+
+ArrowKeyTurn Settings::GetArrowKeyTurn() const
+{
+    const QString name = ValidValue(root_, kArrowKeys).toString();
+    for (const auto& [turn, turn_name] : kArrowKeyTurnNames) {
+        if (name == QLatin1String(turn_name)) {
+            return turn;
+        }
+    }
+    return ArrowKeyTurn::RightNext;
+}
+
+void Settings::SetArrowKeyTurn(ArrowKeyTurn turn)
+{
+    for (const auto& [each, name] : kArrowKeyTurnNames) {
+        if (each == turn) {
+            SetValueAt(root_, kArrowKeys, QLatin1String(name));
         }
     }
 }

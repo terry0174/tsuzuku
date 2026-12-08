@@ -318,6 +318,8 @@ private slots:
     void keys_eitherDirection_rightIsTheNextPage();
     void pageDownAndUp_turnWhateverTheDirection();
     void pageDownAndUp_keypad_turnToo();
+    void arrowKeys_eachSettingAndDirection_turnAsSet_data();
+    void arrowKeys_eachSettingAndDirection_turnAsSet();
     void displayMode_keyM_cyclesThroughTheFiveModes();
     void customScaleAction_fitted_fixesTheScaleShownForTheNextPages();
     void zoomKeys_customScale_changeTheScaleAndAreSaid();
@@ -1280,7 +1282,8 @@ void TestPreviewPanel::readingDirection_actions_followAndSetItButNotTheKeys()
 {
     // The menus' (docs/milestones/M7-preview-mode.md, 圖 7): the reading
     // direction. The next page and folder are the same keys whichever it is
-    // (M7-02).
+    // (M7-02); → and ← turn the page right and left, PageDown is the next
+    // page and Ctrl+↓ the next folder since M26.5.
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
@@ -1291,14 +1294,18 @@ void TestPreviewPanel::readingDirection_actions_followAndSetItButNotTheKeys()
     QVERIFY(!directions.at(1)->isChecked());
     const auto check_keys = [&panel] {
         QCOMPARE(panel->GetAction(KeyAction::NextImage)->text(), QStringLiteral("&Next Page"));
-        QCOMPARE(panel->GetAction(KeyAction::NextImage)->shortcut(), QKeySequence(Qt::Key_Right));
+        QCOMPARE(panel->GetAction(KeyAction::NextImage)->shortcut(),
+                 QKeySequence(Qt::Key_PageDown));
         QCOMPARE(panel->GetAction(KeyAction::PreviousImage)->text(),
                  QStringLiteral("&Previous Page"));
         QCOMPARE(panel->GetAction(KeyAction::PreviousImage)->shortcut(),
-                 QKeySequence(Qt::Key_Left));
+                 QKeySequence(Qt::Key_PageUp));
+        QCOMPARE(panel->GetAction(KeyAction::TurnPageRight)->shortcut(),
+                 QKeySequence(Qt::Key_Right));
+        QCOMPARE(panel->GetAction(KeyAction::TurnPageLeft)->shortcut(), QKeySequence(Qt::Key_Left));
         QCOMPARE(panel->GetAction(KeyAction::NextFolder)->text(), QStringLiteral("Next F&older"));
         QCOMPARE(panel->GetAction(KeyAction::NextFolder)->shortcut(),
-                 QKeySequence(Qt::CTRL | Qt::Key_Right));
+                 QKeySequence(Qt::CTRL | Qt::Key_Down));
     };
     check_keys();
 
@@ -1734,8 +1741,9 @@ void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage_data()
 
 void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage()
 {
-    // → is the next page and Ctrl+→ the next folder, whatever the reading
-    // direction (M7-02).
+    // → is the next page whatever the reading direction (M7-02), as the
+    // arrow keys turn by default (M26.5); Ctrl+↓ the next folder (Ctrl+→
+    // before M26.5).
     QFETCH(bool, right_to_left);
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
@@ -1755,10 +1763,10 @@ void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage()
     QTest::keyClick(panel.get(), Qt::Key_Home);
     QCOMPARE(panel->GetPageIndex(), 0);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(panel.get(), Qt::Key_Right, Qt::ControlModifier);  // the next folder
+    QTest::keyClick(panel.get(), Qt::Key_Down, Qt::ControlModifier);  // the next folder
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kVolume2);
-    QTest::keyClick(panel.get(), Qt::Key_Left, Qt::ControlModifier);  // and back
+    QTest::keyClick(panel.get(), Qt::Key_Up, Qt::ControlModifier);  // and back
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kFolder);
 }
@@ -1798,6 +1806,92 @@ void TestPreviewPanel::pageDownAndUp_keypad_turnToo()
     QCOMPARE(panel->GetPageIndex(), 1);
     QTest::keyClick(panel.get(), Qt::Key_PageUp, Qt::KeypadModifier);
     QCOMPARE(panel->GetPageIndex(), 0);
+}
+
+void TestPreviewPanel::arrowKeys_eachSettingAndDirection_turnAsSet_data()
+{
+    QTest::addColumn<ArrowKeyTurn>("turn");
+    QTest::addColumn<bool>("right_to_left");
+    QTest::addColumn<bool>("double_page");
+    QTest::addColumn<bool>("right_is_next");
+
+    for (const bool double_page : {false, true}) {
+        const char* pages = double_page ? "double page" : "single page";
+        const auto row = [pages, double_page](const char* name, ArrowKeyTurn turn,
+                                              bool right_to_left, bool right_is_next) {
+            QTest::addRow("%s, %s", name, pages)
+                << turn << right_to_left << double_page << right_is_next;
+        };
+        // As since 1.0 (the default), and the other way, whatever the
+        // reading direction.
+        row("right next, right to left", ArrowKeyTurn::RightNext, true, true);
+        row("right next, left to right", ArrowKeyTurn::RightNext, false, true);
+        row("left next, right to left", ArrowKeyTurn::LeftNext, true, false);
+        row("left next, left to right", ArrowKeyTurn::LeftNext, false, false);
+        // By the reading direction: right to left, ← is the next page.
+        row("by the direction, right to left", ArrowKeyTurn::ByReadingDirection, true, false);
+        row("by the direction, left to right", ArrowKeyTurn::ByReadingDirection, false, true);
+    }
+}
+
+void TestPreviewPanel::arrowKeys_eachSettingAndDirection_turnAsSet()
+{
+    // M26.5 (設計重點 3, M26-10): → and ← are "Turn Page Right" and "Turn
+    // Page Left", which turn as the setting says, by other keys too;
+    // PageDown and PageUp are the next and the previous page whatever it is.
+    QFETCH(ArrowKeyTurn, turn);
+    QFETCH(bool, right_to_left);
+    QFETCH(bool, double_page);
+    QFETCH(bool, right_is_next);
+
+    // The pages by the index of the first one shown: [1] [2 3] [4 5] with
+    // the double page, the second shown first.
+    QVERIFY(double_page ? NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40)))
+                        : NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetReadingDirection(right_to_left ? ReadingDirection::RightToLeft
+                                             : ReadingDirection::LeftToRight);
+    panel->SetArrowKeyTurn(turn);
+    QCOMPARE(panel->GetArrowKeyTurn(), turn);
+    panel->SetDoublePage(double_page);
+    QVERIFY(
+        ShowAndWait(*panel, double_page ? DoublePagePath(1) : PathOf(QStringLiteral("002.png"))));
+    if (double_page) {
+        QTRY_COMPARE(panel->GetPage(1).path, DoublePagePath(2));
+    }
+    const int shown = 1;
+    const int next = double_page ? 3 : 2;
+    const int previous = 0;
+    const int right = right_is_next ? next : previous;
+    const int left = right_is_next ? previous : next;
+    QCOMPARE(panel->GetPageIndex(), shown);
+    QVERIFY(Focus(*panel));
+
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QTRY_COMPARE(panel->GetPageIndex(), right);
+    QTest::keyClick(panel.get(), Qt::Key_Left);
+    QTRY_COMPARE(panel->GetPageIndex(), shown);
+    QTest::keyClick(panel.get(), Qt::Key_Left);
+    QTRY_COMPARE(panel->GetPageIndex(), left);
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QTRY_COMPARE(panel->GetPageIndex(), shown);
+    QTest::keyClick(panel.get(), Qt::Key_PageDown);
+    QTRY_COMPARE(panel->GetPageIndex(), next);
+    QTest::keyClick(panel.get(), Qt::Key_PageUp);
+    QTRY_COMPARE(panel->GetPageIndex(), shown);
+
+    // Another key: the same way. → then turns no page.
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageRight,
+                                   {QKeySequence(Qt::Key_X)}));
+    QTest::keyClick(panel.get(), Qt::Key_X);
+    QTRY_COMPARE(panel->GetPageIndex(), right);
+    QTest::keyClick(panel.get(), Qt::Key_Left);
+    QTRY_COMPARE(panel->GetPageIndex(), shown);
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QCOMPARE(panel->GetPageIndex(), shown);
 }
 
 void TestPreviewPanel::displayMode_keyM_cyclesThroughTheFiveModes()
@@ -2003,15 +2097,16 @@ void TestPreviewPanel::zoomKeys_globalKeysChanged_zoomHere()
 void TestPreviewPanel::shortcuts_keysFormerlyFixed_canBeRemoved()
 {
     // M26: PageDown, PageUp and Esc were fixed before; taken off their
-    // actions, they do nothing, the actions' other keys still work.
+    // actions, they do nothing, the actions' other keys still work. (N and
+    // B: → and ← turn the page right and left since M26.5.)
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
     QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage,
-                                   {QKeySequence(Qt::Key_Right)}));
+                                   {QKeySequence(Qt::Key_N)}));
     QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::PreviousImage,
-                                   {QKeySequence(Qt::Key_Left)}));
+                                   {QKeySequence(Qt::Key_B)}));
     QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::LeaveMode, {}));
     panel->SetShortcuts(shortcuts);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
@@ -2022,8 +2117,10 @@ void TestPreviewPanel::shortcuts_keysFormerlyFixed_canBeRemoved()
     QTest::keyClick(panel.get(), Qt::Key_Escape);
     QCOMPARE(panel->GetPageIndex(), 1);
     QCOMPARE(leave.count(), 0);
-    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QTest::keyClick(panel.get(), Qt::Key_N);
     QCOMPARE(panel->GetPageIndex(), 2);
+    QTest::keyClick(panel.get(), Qt::Key_B);
+    QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::ctrlWheel_zoomsAroundTheMouse()

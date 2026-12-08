@@ -2176,6 +2176,7 @@ void MainWindow::ApplyPreviewSettings()
         scheduler_->GetThreadCount(TaskScheduler::Lane::Decode)));
     preview_->SetAnimationStopWhenTooSlow(settings_.GetPreviewAnimationStopWhenTooSlow());
     preview_->SetReadingDirection(settings_.GetReadingDirection());
+    preview_->SetArrowKeyTurn(settings_.GetArrowKeyTurn());  // M26.5
     // docs/milestones/M13-double-page.md: the rules first, then on or off.
     preview_->SetPairingOptions(PairingOptions{
         .first_page_single = settings_.GetDoublePageFirstPageSingle(),

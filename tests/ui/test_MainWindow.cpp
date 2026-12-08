@@ -297,6 +297,9 @@ private slots:
     void menus_thumbnailMode_showItsItemsOnly();
     void menus_previewMode_showItsItemsOnly();
     void goMenu_readingDirection_keepsTheItemsAndTheirKeys();
+    void menus_nextAndPreviousPage_sayPageDownAndUp();
+    void folderKeys_ctrlDownAndUp_theFoldersInEachMode();
+    void arrowKeys_setting_thePreviewModesOnly();
     void viewMenu_modeItems_checkTheModeShown();
     void displayModeMenu_followsAndSetsTheDisplayMode();
     void previewContextMenu_hasTheViewingItems();
@@ -2526,7 +2529,8 @@ void TestMainWindow::thumbnailMode_ctrlArrows_goToEveryFolderBesideIt()
     // docs/milestones/M9.5-keyboard.md: as in a file manager, every folder
     // and archive beside it, with images or not; at the ends, the status bar
     // says so. The keys go where the focus is: on the message of an empty
-    // folder or of an archive that cannot be opened too.
+    // folder or of an archive that cannot be opened too. Ctrl+Down and
+    // Ctrl+Up since M26.5 (Ctrl+Right and Ctrl+Left before).
     const QString series = Data(QStringLiteral("系列"));
     CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
     QVERIFY(QDir().mkpath(series + QStringLiteral("/第2卷")));
@@ -2543,14 +2547,14 @@ void TestMainWindow::thumbnailMode_ctrlArrows_goToEveryFolderBesideIt()
     };
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
     for (const QString& volume : {QStringLiteral("/第2卷"), QStringLiteral("/第3卷.zip")}) {
-        press(Qt::Key_Right);
+        press(Qt::Key_Down);
         QVERIFY(ready.wait());
         QCOMPARE(window.GetNavigator().GetLocation().host, series + volume);
     }
-    press(Qt::Key_Right);
+    press(Qt::Key_Down);
     QTRY_COMPARE(Toasts(window), QStringList{QStringLiteral("This is the last folder")});
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第3卷.zip"));
-    press(Qt::Key_Left);
+    press(Qt::Key_Up);
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷"));
     QVERIFY(!window.IsPreviewMode());
@@ -2586,7 +2590,7 @@ void TestMainWindow::toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder
     NavigateAndWait(window, series + QStringLiteral("/第2卷"));
     ShowWithFocusInList(window);
     const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
-    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Right, Qt::ControlModifier);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down, Qt::ControlModifier);
     QTRY_COMPARE(Toasts(window), QStringList{QStringLiteral("This is the last folder")});
     QVERIFY(window.statusBar()->currentMessage().isEmpty());
     QVERIFY(counts->isVisible());
@@ -2598,7 +2602,7 @@ void TestMainWindow::toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder
     QVERIFY(views.bottom() - toast->geometry().bottom() < 40);
 
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Left, Qt::ControlModifier);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Up, Qt::ControlModifier);
     QVERIFY(ready.wait());
     QVERIFY(Toasts(window).isEmpty());
     QVERIFY(counts->isVisible());
@@ -2617,11 +2621,11 @@ void TestMainWindow::toasts_previewMode_showTheFolderGoneToAndTheEnds()
     window.resize(800, 600);
     EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(Preview(window), Qt::Key_Right, Qt::ControlModifier);
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::ControlModifier);
     QVERIFY(ready.wait());
     QTRY_VERIFY2(Toasts(window).contains(QStringLiteral("第2卷")),
                  qPrintable(Toasts(window).join(u'|')));
-    QTest::keyClick(Preview(window), Qt::Key_Right, Qt::ControlModifier);
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::ControlModifier);
     QTRY_VERIFY(Toasts(window).contains(QStringLiteral("This is the last folder")));
     QCOMPARE(Toasts(window).count(QStringLiteral("This is the last folder")), 1);
     QVERIFY(window.IsPreviewMode());
@@ -2938,7 +2942,7 @@ void TestMainWindow::goMenu_eachMode_hasItsFolderItems()
         QVERIFY(qobject_cast<ThumbnailPanel*>(shown(text).first()->parent()) != nullptr);
     }
     QCOMPARE(shown(QStringLiteral("Next F&older")).first()->shortcut(),
-             QKeySequence(Qt::CTRL | Qt::Key_Right));
+             QKeySequence(Qt::CTRL | Qt::Key_Down));
     EnterPreviewAt(window, 2);
     for (const QString& text :
          {QStringLiteral("Next F&older"), QStringLiteral("Previous Fol&der")}) {
@@ -2960,7 +2964,7 @@ void TestMainWindow::previewMode_nextFolderWithoutImages_showsItInTheThumbnails(
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(Preview(window), Qt::Key_Right, Qt::ControlModifier);
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::ControlModifier);
     QVERIFY(ready.wait());
     QTRY_VERIFY(!window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷 番外"));
@@ -2981,7 +2985,7 @@ void TestMainWindow::previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnail
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(Preview(window), Qt::Key_Right, Qt::ControlModifier);
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::ControlModifier);
     QVERIFY(ready.wait());
     QTRY_VERIFY(!window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷.zip"));
@@ -4173,10 +4177,126 @@ void TestMainWindow::goMenu_readingDirection_keepsTheItemsAndTheirKeys()
     QVERIFY(Action(window, "actionLeftToRight")->isChecked());
     QVERIFY(!Action(window, "actionRightToLeft")->isChecked());
     QCOMPARE(ShownItems(Menu(window, "menuGo")), items);
+    // The keys of M26.5 (設計重點 3).
     QCOMPARE(Action(window, "action_preview_mode_next_image")->shortcut(),
-             QKeySequence(Qt::Key_Right));
+             QKeySequence(Qt::Key_PageDown));
     QCOMPARE(Action(window, "action_preview_mode_next_folder")->shortcut(),
-             QKeySequence(Qt::CTRL | Qt::Key_Right));
+             QKeySequence(Qt::CTRL | Qt::Key_Down));
+}
+
+void TestMainWindow::menus_nextAndPreviousPage_sayPageDownAndUp()
+{
+    // M26.5 (設計重點 3.1): the Go menu's and the context menu's next and
+    // previous page are the actions they were, with PageDown and PageUp:
+    // → and ← are "Turn Page Right" and "Turn Page Left", in no menu.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    QCOMPARE(Action(window, "action_preview_mode_next_image")->shortcut(),
+             QKeySequence(Qt::Key_PageDown));
+    QCOMPARE(Action(window, "action_preview_mode_previous_image")->shortcut(),
+             QKeySequence(Qt::Key_PageUp));
+    QCOMPARE(Action(window, "action_preview_mode_turn_page_right")->shortcut(),
+             QKeySequence(Qt::Key_Right));
+    QCOMPARE(Action(window, "action_preview_mode_turn_page_left")->shortcut(),
+             QKeySequence(Qt::Key_Left));
+    const std::unique_ptr<QMenu> context(window.CreatePreviewContextMenu());
+    for (const QStringList& items :
+         {ShownItems(Menu(window, "menuGo")), ShownItems(context.get())}) {
+        QVERIFY2(items.contains(QStringLiteral("action_preview_mode_next_image")),
+                 qPrintable(items.join(u' ')));
+        QVERIFY(items.contains(QStringLiteral("action_preview_mode_previous_image")));
+        QVERIFY(!items.contains(QStringLiteral("action_preview_mode_turn_page_right")));
+        QVERIFY(!items.contains(QStringLiteral("action_preview_mode_turn_page_left")));
+    }
+}
+
+void TestMainWindow::folderKeys_ctrlDownAndUp_theFoldersInEachMode()
+{
+    // M26.5 (設計重點 3.3): Ctrl+↓ and Ctrl+↑, global, go to the next and the
+    // previous folder in the three modes; Ctrl+→ and Ctrl+←, their keys
+    // before, no longer do.
+    const QString series = Data(QStringLiteral("系列"));
+    const QString first = series + QStringLiteral("/第1卷");
+    const QString second = series + QStringLiteral("/第2卷");
+    CreateImages(first, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    // The keys pressed in view, whose mode's actions are named with mode.
+    const auto check = [&window, &first, &second](QWidget* view, const QByteArray& mode) {
+        QSignalSpy next(Action(window, ("action_" + mode + "_next_folder").constData()),
+                        &QAction::triggered);
+        QSignalSpy previous(Action(window, ("action_" + mode + "_previous_folder").constData()),
+                            &QAction::triggered);
+        QTest::keyClick(view, Qt::Key_Right, Qt::ControlModifier);
+        QTest::keyClick(view, Qt::Key_Left, Qt::ControlModifier);
+        QCOMPARE(next.count(), 0);
+        QCOMPARE(previous.count(), 0);
+        QCOMPARE(window.GetNavigator().GetLocation().host, first);
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        QTest::keyClick(view, Qt::Key_Down, Qt::ControlModifier);
+        QCOMPARE(next.count(), 1);
+        QVERIFY(ready.wait());
+        QCOMPARE(window.GetNavigator().GetLocation().host, second);
+        QTest::keyClick(view, Qt::Key_Up, Qt::ControlModifier);
+        QCOMPARE(previous.count(), 1);
+        QVERIFY(ready.wait());
+        QCOMPARE(window.GetNavigator().GetLocation().host, first);
+    };
+
+    NavigateAndWait(window, first);
+    ShowWithFocusInList(window);
+    check(List(window), "thumbnail_mode");
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    EnterPreviewIn(window, first, 0);
+    check(Preview(window), "preview_mode");
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    check(Reading(window), "reading_mode");
+}
+
+void TestMainWindow::arrowKeys_setting_thePreviewModesOnly()
+{
+    // M26.5 (設計重點 3.2, 3.4): viewer.arrow_keys turns the preview mode's
+    // pages by → and ←, and by a mouse button set to turn the page right or
+    // left, applied with the other settings; in the reading mode → and ← are
+    // the next and the previous page whatever it is.
+    settings_->SetArrowKeyTurn(ArrowKeyTurn::LeftNext);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick,
+                              KeyAction::TurnPageRight);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 1);
+    PreviewPanel* preview = Preview(window);
+    QCOMPARE(preview->GetArrowKeyTurn(), ArrowKeyTurn::LeftNext);
+    QTest::keyClick(preview, Qt::Key_Left);
+    QTRY_COMPARE(preview->GetPageIndex(), 2);
+    QTest::keyClick(preview, Qt::Key_Right);
+    QTRY_COMPARE(preview->GetPageIndex(), 1);
+    QWidget* page = preview->viewport();
+    QTest::mouseClick(page, Qt::MiddleButton, {}, page->rect().center());
+    QTRY_COMPARE(preview->GetPageIndex(), 0);  // right: the previous page
+
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QSignalSpy next(Action(window, "action_reading_mode_next_image"), &QAction::triggered);
+    QSignalSpy back(Action(window, "action_reading_mode_previous_image"), &QAction::triggered);
+    QTest::keyClick(Reading(window), Qt::Key_Right);
+    QTest::keyClick(Reading(window), Qt::Key_Left);
+    QCOMPARE(next.count(), 1);
+    QCOMPARE(back.count(), 1);
+
+    settings_->SetArrowKeyTurn(ArrowKeyTurn::ByReadingDirection);
+    window.ApplySettings();
+    QCOMPARE(preview->GetArrowKeyTurn(), ArrowKeyTurn::ByReadingDirection);
 }
 
 void TestMainWindow::viewMenu_modeItems_checkTheModeShown()
@@ -7226,7 +7346,7 @@ void TestMainWindow::toasts_folderNoLongerInItsParent_saysSoInBothModes()
     rename(first, renamed);
     const QString expected = QStringLiteral("This folder is no longer in the folder above");
 
-    QTest::keyClick(List(window), Qt::Key_Right, Qt::ControlModifier);
+    QTest::keyClick(List(window), Qt::Key_Down, Qt::ControlModifier);
     QTRY_COMPARE(Toasts(window), QStringList{expected});
     QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{first, QString()}));
 

@@ -1411,13 +1411,16 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     // The preview mode's (docs/milestones/M7-preview-mode.md, 快速鍵), named
     // as in the menus where they are there too; by kind (M26-07): turning
     // pages, scrolling, zooming, double pages, the others. The folders and
-    // zooming in and out global, the animation's their group (M26.5).
+    // zooming in and out global, the animation's their group; the arrow keys
+    // turn the pages right and left (M26.5).
     const QTreeWidgetItem* preview = tree->topLevelItem(3);
     QStringList actions;
     for (int i = 0; i < preview->childCount(); ++i) {
         actions << preview->child(i)->text(0);
     }
-    QCOMPARE(actions, (QStringList{"Next Page",
+    QCOMPARE(actions, (QStringList{"Turn Page Right",
+                                   "Turn Page Left",
+                                   "Next Page",
                                    "Previous Page",
                                    "First Page",
                                    "Last Page",
@@ -1449,9 +1452,15 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Previous Frame of the Animation", "Play the Animation Faster",
                                    "Play the Animation Slower", "Reset the Playback Speed",
                                    "Autoplay Animations", "Loop Animations"}));
+    // M26.5: the arrow keys on their own actions, the next page PageDown.
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Turn Page Right"))->text(1),
+             Native(QKeySequence(Qt::Key_Right)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Turn Page Left"))->text(1),
+             Native(QKeySequence(Qt::Key_Left)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
-             QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_Right)),
-                                          Native(QKeySequence(Qt::Key_PageDown))));
+             Native(QKeySequence(Qt::Key_PageDown)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Previous Page"))->text(1),
+             Native(QKeySequence(Qt::Key_PageUp)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Leave Full Screen or the Preview Mode"))->text(1),
              Native(QKeySequence(Qt::Key_Escape)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("First Page"))->text(1),
@@ -1794,7 +1803,8 @@ void TestSettingsDialog::shortcuts_folderKeys_globalForTheThreeModes()
 {
     // M9.5: the next and previous folder in the thumbnail mode too, set
     // apart from the preview mode's before M26.5; global since, set once
-    // for the three modes (設計重點 1.1).
+    // for the three modes (設計重點 1.1), Ctrl+Down and Ctrl+Up (設計重點 3;
+    // Ctrl+Right and Ctrl+Left before).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
     const QTreeWidgetItem* global = tree->topLevelItem(0);
@@ -1810,8 +1820,8 @@ void TestSettingsDialog::shortcuts_folderKeys_globalForTheThreeModes()
     const qsizetype next = actions.indexOf(QStringLiteral("Next Folder"));
     const qsizetype previous = actions.indexOf(QStringLiteral("Previous Folder"));
     QVERIFY2(next >= 0 && previous >= 0, qPrintable(actions.join(u", ")));
-    QCOMPARE(global->child(int(next))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Right)));
-    QCOMPARE(global->child(int(previous))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Left)));
+    QCOMPARE(global->child(int(next))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Down)));
+    QCOMPARE(global->child(int(previous))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Up)));
     for (int i = 1; i < tree->topLevelItemCount(); ++i) {
         QVERIFY2(!names(tree->topLevelItem(i)).contains(QStringLiteral("Next Folder")),
                  qPrintable(tree->topLevelItem(i)->text(0)));
@@ -2008,9 +2018,10 @@ void TestSettingsDialog::shortcuts_keyBoxes_showTheKeysInOrder()
         QVERIFY(KeyBox(dialog, box)->isEnabled());
         QVERIFY(ClearButton(dialog, box)->isEnabled());
     }
-    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    // Two keys by default (the next page had them before M26.5).
+    SelectShortcut(dialog, QStringLiteral("Toggle Full Screen"));
     QCOMPARE(BoxKeys(dialog),
-             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QString()}));
+             (QStringList{QStringLiteral("F11"), QStringLiteral("Alt+Return"), QString()}));
     QVERIFY(ClearButton(dialog, 2)->isEnabled());
     QVERIFY(!ClearButton(dialog, 3)->isEnabled());
     QVERIFY(KeyBox(dialog, 3)->isEnabled());                      // to add a key
@@ -2041,15 +2052,17 @@ void TestSettingsDialog::shortcuts_recordedInAnEmptyBox_addedAfterTheOthers()
 
 void TestSettingsDialog::shortcuts_recordedOverAKey_replacesOnlyIt()
 {
+    // Of an action with two keys by default (the next page before M26.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    SelectShortcut(dialog, QStringLiteral("Toggle Full Screen"));
     Record(dialog, QKeySequence(Qt::Key_N), 1);
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_N), QKeySequence(Qt::Key_PageDown)}));
+    QCOMPARE(
+        shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen),
+        (QList<QKeySequence>{QKeySequence(Qt::Key_N), QKeySequence(Qt::ALT | Qt::Key_Return)}));
     QCOMPARE(BoxKeys(dialog),
-             (QStringList{QStringLiteral("N"), QStringLiteral("PgDown"), QString()}));
+             (QStringList{QStringLiteral("N"), QStringLiteral("Alt+Return"), QString()}));
     Record(dialog, QKeySequence(Qt::Key_J), 2);
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen),
              (QList<QKeySequence>{QKeySequence(Qt::Key_N), QKeySequence(Qt::Key_J)}));
     QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
 }
@@ -2057,22 +2070,24 @@ void TestSettingsDialog::shortcuts_recordedOverAKey_replacesOnlyIt()
 void TestSettingsDialog::shortcuts_recordedKeyTheActionHas_changesNothing()
 {
     // A key the action has in another box: two of them would be one key
-    // twice (M26, 實作時的決定). Said, without Replace.
+    // twice (M26, 實作時的決定). Said, without Replace. An action with two
+    // keys by default (the next page before M26.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
-    SelectShortcut(dialog, QStringLiteral("Next Page"));
-    Record(dialog, QKeySequence(Qt::Key_PageDown), 1);
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_PageDown)}));
+    const QList<QKeySequence> defaults{QKeySequence(Qt::Key_F11),
+                                       QKeySequence(Qt::ALT | Qt::Key_Return)};
+    SelectShortcut(dialog, QStringLiteral("Toggle Full Screen"));
+    Record(dialog, QKeySequence(Qt::ALT | Qt::Key_Return), 1);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen), defaults);
     QCOMPARE(BoxKeys(dialog),
-             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QString()}));
+             (QStringList{QStringLiteral("F11"), QStringLiteral("Alt+Return"), QString()}));
     const QLabel* conflict = Find<QLabel>(dialog, "shortcutConflict");
     QVERIFY(!conflict->isHidden());
     QCOMPARE(conflict->text(), QStringLiteral("%1 is already used for this action.")
-                                   .arg(Native(QKeySequence(Qt::Key_PageDown))));
+                                   .arg(Native(QKeySequence(Qt::ALT | Qt::Key_Return))));
     QVERIFY(Find<QPushButton>(dialog, "shortcutReplace")->isHidden());
     QCOMPARE(changed.count(), 0);
-    Record(dialog, QKeySequence(Qt::Key_Right), 1);  // its own key again
+    Record(dialog, QKeySequence(Qt::Key_F11), 1);  // its own key again
     QVERIFY(conflict->isHidden());
     QCOMPARE(changed.count(), 0);
 }
@@ -2104,65 +2119,71 @@ void TestSettingsDialog::shortcuts_clearOneBox_removesOnlyItsKey()
 
 void TestSettingsDialog::shortcuts_reset_restoresEveryDefaultKey()
 {
-    // M26 (設計重點 6.3): all the action's keys, not only its first.
+    // M26 (設計重點 6.3): all the action's keys, not only its first. An
+    // action with two keys by default (the next page before M26.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    SelectShortcut(dialog, QStringLiteral("Toggle Full Screen"));
     Record(dialog, QKeySequence(Qt::Key_N), 3);
     ClearButton(dialog, 1)->click();
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_PageDown), QKeySequence(Qt::Key_N)}));
+    QCOMPARE(
+        shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen),
+        (QList<QKeySequence>{QKeySequence(Qt::ALT | Qt::Key_Return), QKeySequence(Qt::Key_N)}));
     Find<QPushButton>(dialog, "shortcutReset")->click();
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_PageDown)}));
+    QCOMPARE(
+        shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen),
+        (QList<QKeySequence>{QKeySequence(Qt::Key_F11), QKeySequence(Qt::ALT | Qt::Key_Return)}));
     QCOMPARE(BoxKeys(dialog),
-             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QString()}));
+             (QStringList{QStringLiteral("F11"), QStringLiteral("Alt+Return"), QString()}));
     QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
-    QVERIFY(!ShortcutItem(dialog, QStringLiteral("Next Page"))->font(1).bold());
+    QVERIFY(!ShortcutItem(dialog, QStringLiteral("Toggle Full Screen"))->font(1).bold());
 }
 
 void TestSettingsDialog::shortcuts_conflictAndReset_replaceTakesOnlyThatKey()
 {
     // M26 (設計重點 6.3): Replace takes the key from the other action, which
     // keeps its others; so does Reset, a default key taken elsewhere since.
+    // The other action with two keys by default (the preview mode's next
+    // page before M26.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QLabel* conflict = Find<QLabel>(dialog, "shortcutConflict");
     QPushButton* replace = Find<QPushButton>(dialog, "shortcutReplace");
-    SelectShortcut(dialog, QStringLiteral("Page Down"));  // the preview mode's, Space
-    Record(dialog, QKeySequence(Qt::Key_PageDown), 2);
+    const QKeySequence alt_return(Qt::ALT | Qt::Key_Return);
+    SelectShortcut(dialog, QStringLiteral("Refresh"));  // F5
+    Record(dialog, alt_return, 2);
     QVERIFY(!conflict->isHidden() && !replace->isHidden());
     QCOMPARE(conflict->text(),
-             QStringLiteral("%1 is already used for “Preview Mode: Next Page”. Replace takes it "
-                            "from there.")
-                 .arg(Native(QKeySequence(Qt::Key_PageDown))));
+             QStringLiteral("%1 is already used for “Global: Toggle Full Screen”. Replace takes "
+                            "it from there.")
+                 .arg(Native(alt_return)));
     QCOMPARE(BoxKeys(dialog),  // waiting for Replace
-             (QStringList{QStringLiteral("Space"), QStringLiteral("PgDown"), QString()}));
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::PageDown),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Space)}));
+             (QStringList{QStringLiteral("F5"), QStringLiteral("Alt+Return"), QString()}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F5)}));
     replace->click();
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::PageDown),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Space), QKeySequence(Qt::Key_PageDown)}));
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Right)}));
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
-             Native(QKeySequence(Qt::Key_Right)));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F5), alt_return}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F11)}));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen"))->text(1),
+             Native(QKeySequence(Qt::Key_F11)));
     QVERIFY(conflict->isHidden() && replace->isHidden());
 
-    SelectShortcut(dialog, QStringLiteral("Next Page"));
+    SelectShortcut(dialog, QStringLiteral("Toggle Full Screen"));
     Find<QPushButton>(dialog, "shortcutReset")->click();
     QVERIFY(!conflict->isHidden() && !replace->isHidden());
     QCOMPARE(conflict->text(),
-             QStringLiteral("%1 is already used for “Preview Mode: Page Down”. Replace takes it "
-                            "from there.")
-                 .arg(Native(QKeySequence(Qt::Key_PageDown))));
+             QStringLiteral("%1 is already used for “Global: Refresh”. Replace takes it from "
+                            "there.")
+                 .arg(Native(alt_return)));
     QCOMPARE(BoxKeys(dialog),
-             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QString()}));
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Right)}));
+             (QStringList{QStringLiteral("F11"), QStringLiteral("Alt+Return"), QString()}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F11)}));
     replace->click();
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_PageDown)}));
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::PageDown),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Space)}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ToggleFullscreen),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F11), alt_return}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_F5)}));
     QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());  // the defaults again
 }
 
@@ -2187,8 +2208,8 @@ void TestSettingsDialog::shortcuts_conflictWaiting_anotherKeyRecorded_dropsIt()
 void TestSettingsDialog::shortcuts_exportThenImport_severalKeys_theSame()
 {
     // M26: an action's keys, all of them, in their order.
-    const QList<QKeySequence> next{QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_PageDown),
-                                   QKeySequence(Qt::Key_N)};
+    const QList<QKeySequence> next{QKeySequence(Qt::Key_PageDown), QKeySequence(Qt::Key_N),
+                                   QKeySequence(Qt::Key_J)};
     const QList<QKeySequence> refresh{QKeySequence(Qt::Key_F6), QKeySequence(Qt::Key_F5)};
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage, next));
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::Refresh, refresh));
@@ -2215,7 +2236,7 @@ void TestSettingsDialog::shortcuts_exportThenImport_severalKeys_theSame()
     QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
     SelectShortcut(dialog, QStringLiteral("Next Page"));
     QCOMPARE(BoxKeys(dialog),
-             (QStringList{QStringLiteral("Right"), QStringLiteral("PgDown"), QStringLiteral("N")}));
+             (QStringList{QStringLiteral("PgDown"), QStringLiteral("N"), QStringLiteral("J")}));
 }
 
 void TestSettingsDialog::shortcuts_keypadKey_recordedWithoutTheKeypad()

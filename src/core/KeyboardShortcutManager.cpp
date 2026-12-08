@@ -51,9 +51,10 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::GoForward, "Alt+Right"},
     {KeyContext::Global, KeyAction::GoUp, "Backspace"},
     // The folders beside, of the three modes (M9.5 the thumbnail mode's too;
-    // global since M26.5).
-    {KeyContext::Global, KeyAction::NextFolder, "Ctrl+Right"},
-    {KeyContext::Global, KeyAction::PreviousFolder, "Ctrl+Left"},
+    // global since M26.5, with Ctrl+↓ and Ctrl+↑: Ctrl+→ and Ctrl+← before,
+    // which in the thumbnails are the list's again).
+    {KeyContext::Global, KeyAction::NextFolder, "Ctrl+Down"},
+    {KeyContext::Global, KeyAction::PreviousFolder, "Ctrl+Up"},
     {KeyContext::Global, KeyAction::Refresh, "F5"},
     {KeyContext::Global, KeyAction::ShowImageInfo, "Ctrl+I"},
     {KeyContext::Global, KeyAction::ShowErrorList, "Ctrl+E"},
@@ -74,8 +75,13 @@ constexpr DefaultShortcut kDefaults[] = {
 
     // Esc: out of full screen first, or else back to the thumbnails.
     {KeyContext::PreviewMode, KeyAction::LeaveMode, "Esc"},
-    {KeyContext::PreviewMode, KeyAction::NextImage, "Right; PgDown"},
-    {KeyContext::PreviewMode, KeyAction::PreviousImage, "Left; PgUp"},
+    // → and ← turn the pages as viewer.arrow_keys says; the next and the
+    // previous page, which the menus have, keep PageDown and PageUp (M26.5;
+    // → and ← too before).
+    {KeyContext::PreviewMode, KeyAction::TurnPageRight, "Right"},
+    {KeyContext::PreviewMode, KeyAction::TurnPageLeft, "Left"},
+    {KeyContext::PreviewMode, KeyAction::NextImage, "PgDown"},
+    {KeyContext::PreviewMode, KeyAction::PreviousImage, "PgUp"},
     {KeyContext::PreviewMode, KeyAction::FirstImage, "Home"},
     {KeyContext::PreviewMode, KeyAction::LastImage, "End"},
     {KeyContext::PreviewMode, KeyAction::GoToPage, "Ctrl+G"},

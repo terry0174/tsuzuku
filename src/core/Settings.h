@@ -193,6 +193,11 @@ public:
     // default) or "left_to_right"; the order of the content, not of the keys
     ReadingDirection GetReadingDirection() const;
     void SetReadingDirection(ReadingDirection direction);
+    // viewer.arrow_keys: which way the preview mode's → and ← turn the pages,
+    // "right_next" (the default), "left_next" or "by_reading_direction"
+    // (ArrowKeyTurn; M26.5)
+    ArrowKeyTurn GetArrowKeyTurn() const;
+    void SetArrowKeyTurn(ArrowKeyTurn turn);
 
     // viewer.double_page.enabled: whether the preview mode shows two pages
     // side by side (D), default false. first_page_single, wide_page_single:

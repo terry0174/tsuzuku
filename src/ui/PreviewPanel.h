@@ -96,11 +96,17 @@ public:
     QAction* GetAnimationLoopAction() const { return loop_action_; }
 
     // The order of the content: where a page wider than the view starts, and
-    // which way Space and the wheel go along it. The keys and the clicks turn
-    // the pages the same way whichever it is (docs/milestones/
-    // M7-preview-mode.md, 翻頁的方向). Right to left unless set.
+    // which way Space and the wheel go along it. The keys turn the pages the
+    // same way whichever it is (docs/milestones/M7-preview-mode.md, 翻頁的方
+    // 向), but → and ← when they follow it (SetArrowKeyTurn()); the clicks as
+    // their layout says (SetClickLayout()). Right to left unless set.
     void SetReadingDirection(ReadingDirection direction);
     ReadingDirection GetReadingDirection() const { return geometry_.GetReadingDirection(); }
+    // Which way → and ← turn the pages (viewer.arrow_keys; M26.5): the
+    // actions "Turn Page Right" and "Turn Page Left", whatever their keys,
+    // also for a mouse button. → the next page unless set.
+    void SetArrowKeyTurn(ArrowKeyTurn turn) { arrow_key_turn_ = turn; }
+    ArrowKeyTurn GetArrowKeyTurn() const { return arrow_key_turn_; }
 
     // Turning pages (docs/milestones/M7-preview-mode.md, 翻頁與前往下一個資料夾).
     // Past the last page, as SetAtLastPage() says: the next folder with
@@ -450,6 +456,9 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
 
 private:
+    // →, ← ("Turn Page Right", "Turn Page Left"; M26.5): the next or the
+    // previous page, as the arrow keys turn (SetArrowKeyTurn()).
+    void TurnPageTowards(bool right);
     void OnLocationChanged();
     void OnItemsReady();
     void OnPageLoaded(const LoadedPage& page, int slot);
@@ -739,6 +748,7 @@ private:
     bool wheel_whole_ = true;
     bool wheel_zooms_ = false;
     ClickLayout click_layout_ = ClickLayout::ByReadingDirection;
+    ArrowKeyTurn arrow_key_turn_ = ArrowKeyTurn::RightNext;  // M26.5
     bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
     QSet<VfsPath> reported_;               // the pages that failed at this location, reported once

@@ -198,6 +198,9 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::LeaveMode, &PreviewPanel::LeaveRequested);
     make(KeyAction::NextImage, &PreviewPanel::NextPage);
     make(KeyAction::PreviousImage, &PreviewPanel::PreviousPage);
+    // → and ← (M26.5): in no menu, which have the next and the previous page.
+    make(KeyAction::TurnPageRight, [this] { TurnPageTowards(true); });
+    make(KeyAction::TurnPageLeft, [this] { TurnPageTowards(false); });
     make(KeyAction::FirstImage, &PreviewPanel::FirstPage);
     make(KeyAction::LastImage, &PreviewPanel::LastPage);
     make(KeyAction::NextFolder, &PreviewPanel::NextFolder);
@@ -754,6 +757,26 @@ void PreviewPanel::PreviousPage()
         GoToFolder(-1);  // at its first page too (M7-03)
     } else {
         ShowNotice(tr("This is the first page"));
+    }
+}
+
+void PreviewPanel::TurnPageTowards(bool right)
+{
+    bool right_is_next = true;
+    switch (arrow_key_turn_) {
+        case ArrowKeyTurn::RightNext:
+            break;
+        case ArrowKeyTurn::LeftNext:
+            right_is_next = false;
+            break;
+        case ArrowKeyTurn::ByReadingDirection:
+            right_is_next = GetReadingDirection() == ReadingDirection::LeftToRight;
+            break;
+    }
+    if (right == right_is_next) {
+        NextPage();
+    } else {
+        PreviousPage();
     }
 }
 

@@ -49,6 +49,10 @@ enum class KeyAction {
     // (docs/milestones/M7-preview-mode.md, 翻頁的方向).
     NextImage,
     PreviousImage,
+    // The preview mode's → and ← (M26.5, M26-10): the next or the previous
+    // page as viewer.arrow_keys says (ArrowKeyTurn).
+    TurnPageRight,
+    TurnPageLeft,
     FirstImage,
     LastImage,
     GoToPage,

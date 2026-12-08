@@ -85,12 +85,13 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search, KeyAction::SelectNext,
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown}},
-        // By kind (M26-07): turning pages, scrolling, zooming, double pages,
-        // the others; the reading mode's alike.
+        // By kind (M26-07): turning pages, → and ← first (M26.5), scrolling,
+        // zooming, double pages, the others; the reading mode's alike.
         {KeyContext::PreviewMode,
-         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::FirstImage,
-          KeyAction::LastImage, KeyAction::GoToPage, KeyAction::ScrollDown, KeyAction::ScrollUp,
-          KeyAction::PageDown, KeyAction::PageUp, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+         {KeyAction::TurnPageRight, KeyAction::TurnPageLeft, KeyAction::NextImage,
+          KeyAction::PreviousImage, KeyAction::FirstImage, KeyAction::LastImage,
+          KeyAction::GoToPage, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown,
+          KeyAction::PageUp, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
           KeyAction::InputZoom,  // M14
           KeyAction::SwitchDisplayMode,
           // docs/milestones/M13-double-page.md, 圖 5.
@@ -470,6 +471,10 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Next Page");
         case KeyAction::PreviousImage:
             return tr("Previous Page");
+        case KeyAction::TurnPageRight:
+            return tr("Turn Page Right");
+        case KeyAction::TurnPageLeft:
+            return tr("Turn Page Left");
         case KeyAction::FirstImage:
             return tr("First Page");
         case KeyAction::LastImage:

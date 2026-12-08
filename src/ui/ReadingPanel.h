@@ -233,8 +233,9 @@ public:
     // scrolling on past an end do anything. What comes sooner (the wheel
     // spun on, a touchpad's inertia, a key held) waits again.
     bool IsResting() const;
-    // Ctrl+→ and Ctrl+←: the next and previous folder or archive, at the top
-    // of its first page; a notice when there is none.
+    // Ctrl+↓ and Ctrl+↑ (Ctrl+→ and Ctrl+← before M26.5): the next and
+    // previous folder or archive, at the top of its first page; a notice when
+    // there is none.
     void NextFolder();
     void PreviousFolder();
 

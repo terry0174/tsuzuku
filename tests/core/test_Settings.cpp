@@ -108,6 +108,10 @@ private slots:
     void clickLayout_eachLayout_savedAndLoaded_data();
     void clickLayout_eachLayout_savedAndLoaded();
     void clickLayout_switchOf1_0_readAsItIs();
+    void arrowKeys_default_rightIsTheNextPage();
+    void arrowKeys_eachSetting_savedAndLoaded_data();
+    void arrowKeys_eachSetting_savedAndLoaded();
+    void arrowKeys_unknownValue_usesTheDefault();
     void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
     void mouseAction_globalAndAnimationActions_stayTheModes();
     void setMouseAction_actionOfAnotherMode_setsTheDefault();
@@ -1797,6 +1801,66 @@ void TestSettings::clickLayout_switchOf1_0_readAsItIs()
     QCOMPARE(
         layout_in(R"({"preview_click_to_turn": true, "preview_click_layout": "anywhere_next"})"),
         std::pair(ClickLayout::AnywhereNext, none));
+}
+
+void TestSettings::arrowKeys_default_rightIsTheNextPage()
+{
+    // M26.5 (設計重點 3.4): → the next page whatever the reading direction,
+    // as since 1.0; in viewer, with the reading direction.
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetArrowKeyTurn(), ArrowKeyTurn::RightNext);
+    QVERIFY(settings.Save());
+    const QJsonObject viewer = ReadSettingsFile().value(QStringLiteral("viewer")).toObject();
+    QCOMPARE(viewer.value(QStringLiteral("arrow_keys")).toString(), QStringLiteral("right_next"));
+}
+
+void TestSettings::arrowKeys_eachSetting_savedAndLoaded_data()
+{
+    QTest::addColumn<ArrowKeyTurn>("turn");
+    QTest::addColumn<QString>("written");
+
+    QTest::newRow("right next") << ArrowKeyTurn::RightNext << QStringLiteral("right_next");
+    QTest::newRow("left next") << ArrowKeyTurn::LeftNext << QStringLiteral("left_next");
+    QTest::newRow("by the reading direction")
+        << ArrowKeyTurn::ByReadingDirection << QStringLiteral("by_reading_direction");
+}
+
+void TestSettings::arrowKeys_eachSetting_savedAndLoaded()
+{
+    QFETCH(ArrowKeyTurn, turn);
+    QFETCH(QString, written);
+
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetArrowKeyTurn(ArrowKeyTurn::LeftNext);  // another one first
+        settings.SetArrowKeyTurn(turn);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject viewer = ReadSettingsFile().value(QStringLiteral("viewer")).toObject();
+    QCOMPARE(viewer.value(QStringLiteral("arrow_keys")).toString(), written);
+
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetArrowKeyTurn(), turn);
+}
+
+void TestSettings::arrowKeys_unknownValue_usesTheDefault()
+{
+    // Not one of the three (a typo, a later version's, not a name): the
+    // default, with a warning that names it.
+    for (const QByteArray value :
+         {QByteArray(R"("up_next")"), QByteArray(R"("")"), QByteArray("1"), QByteArray("null")}) {
+        WriteSettingsFile(R"({"viewer": {"arrow_keys": )" + value + "}}");
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QCOMPARE(settings.GetArrowKeyTurn(), ArrowKeyTurn::RightNext);
+        QCOMPARE(result.warnings.size(), 1);
+        QVERIFY2(result.warnings.first().contains(QStringLiteral("viewer.arrow_keys")),
+                 qPrintable(result.warnings.first()));
+    }
 }
 
 void TestSettings::mouseAction_notOfTheModeOrUnknown_usesTheDefault()

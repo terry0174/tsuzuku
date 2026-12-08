@@ -122,12 +122,21 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Settings), Keys("Ctrl+,"));
     QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::OpenExternally).isEmpty());
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Rename), Keys("F2"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PreviousImage), Keys("Left"));
+    // → and ←, turning the pages as viewer.arrow_keys says, and PageDown and
+    // PageUp the next and the previous page (M26.5; → and PageDown the next
+    // page before).
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::TurnPageRight), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::TurnPageLeft), Keys("Left"));
+    QCOMPARE(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             KeyList("PgDown"));
+    QCOMPARE(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::PreviousImage),
+             KeyList("PgUp"));
     // The folders beside, of the three modes since M26.5 (M9.5 the
-    // thumbnail mode's, as the preview mode's).
-    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::NextFolder), Keys("Ctrl+Right"));
-    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::PreviousFolder), Keys("Ctrl+Left"));
+    // thumbnail mode's, as the preview mode's): Ctrl+↓ and Ctrl+↑, Ctrl+→
+    // and Ctrl+← before.
+    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::NextFolder), KeyList("Ctrl+Down"));
+    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::PreviousFolder),
+             KeyList("Ctrl+Up"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageDown), Keys("Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollDown), Keys("Down"));
@@ -153,8 +162,9 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     // the six of the animations; M13-01 the shift after; M13-02 the cover
     // and the wide pages alone; M13-03 autoplay and loop, without a key; M14
     // the scale typed in, without a key; M26 leaving the mode. M26.5:
-    // zooming and the folders global, the animation's apart.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{23});
+    // zooming and the folders global, the animation's apart; turning the
+    // page right and left.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{25});
     QVERIFY(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::InputZoom).isEmpty());
     QVERIFY(
         manager.GetShortcut(KeyContext::Animation, KeyAction::ToggleAnimationAutoplay).isEmpty());
@@ -232,8 +242,10 @@ void TestKeyboardShortcutManager::defaults_keysFormerlyFixedAndNew_followTableOn
     QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::OpenSelected), QStringLiteral("Return"));
     QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++"));
     QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomOut), QStringLiteral("Ctrl+-"));
-    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::NextImage), QStringLiteral("Right; PgDown"));
-    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::PreviousImage), QStringLiteral("Left; PgUp"));
+    // PageDown and PageUp (with → and ← before M26.5, turning the page right
+    // and left since).
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::NextImage), QStringLiteral("PgDown"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::PreviousImage), QStringLiteral("PgUp"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::LeaveMode), QStringLiteral("Esc"));
     QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::PageDown), QStringLiteral("Space; PgDown"));
     QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::PageUp), QStringLiteral("Shift+Space; PgUp"));
@@ -295,7 +307,9 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
              names({KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search,
                     KeyAction::SelectNext, KeyAction::SelectPrevious, KeyAction::SelectUp,
                     KeyAction::SelectDown}));
-    QCOMPARE(listed(KeyContext::PreviewMode), names({KeyAction::NextImage,
+    QCOMPARE(listed(KeyContext::PreviewMode), names({KeyAction::TurnPageRight,
+                                                     KeyAction::TurnPageLeft,
+                                                     KeyAction::NextImage,
                                                      KeyAction::PreviousImage,
                                                      KeyAction::FirstImage,
                                                      KeyAction::LastImage,
@@ -326,15 +340,22 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
                     KeyAction::SwitchInterpolation, KeyAction::ToggleControlBars,
                     KeyAction::LeaveMode}));
 
-    // The defaults of those moved (表 1): the thumbnail size's, the folders'
-    // as they were; the animation's as before.
+    // The defaults of those moved and new (表 1): the thumbnail size's, the
+    // folders' Ctrl+↓ and Ctrl+↑; the animation's as before; → and ← turning
+    // the page right and left, PageDown and PageUp the next and the previous.
     const auto keys = [&manager](KeyContext context, KeyAction action) {
         return Text(manager.GetShortcuts(context, action));
     };
     QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++"));
     QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomOut), QStringLiteral("Ctrl+-"));
-    QCOMPARE(keys(KeyContext::Global, KeyAction::NextFolder), QStringLiteral("Ctrl+Right"));
-    QCOMPARE(keys(KeyContext::Global, KeyAction::PreviousFolder), QStringLiteral("Ctrl+Left"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::NextFolder), QStringLiteral("Ctrl+Down"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::PreviousFolder), QStringLiteral("Ctrl+Up"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::TurnPageRight), QStringLiteral("Right"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::TurnPageLeft), QStringLiteral("Left"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::NextImage), QStringLiteral("PgDown"));
+    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::PreviousImage), QStringLiteral("PgUp"));
+    QCOMPARE(KeyActionName(KeyAction::TurnPageRight), QStringLiteral("turn_page_right"));
+    QCOMPARE(KeyActionName(KeyAction::TurnPageLeft), QStringLiteral("turn_page_left"));
     QCOMPARE(keys(KeyContext::Animation, KeyAction::ToggleAnimation), QStringLiteral("P"));
     QCOMPARE(keys(KeyContext::Animation, KeyAction::NextFrame), QStringLiteral("."));
     QCOMPARE(keys(KeyContext::Animation, KeyAction::PreviousFrame), QStringLiteral(","));
@@ -666,7 +687,7 @@ void TestKeyboardShortcutManager::getConflicts_everyKeyOfAnAction_isChecked()
     KeyboardShortcutManager manager;
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F5; F6")));
     QVERIFY(
-        manager.SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage, KeyList("Right; F7")));
+        manager.SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage, KeyList("PgDown; F7")));
 
     const QList<ShortcutConflict> same =
         manager.GetConflicts(KeyContext::Global, Keys("F6"), KeyAction::GoUp);
@@ -734,20 +755,22 @@ void TestKeyboardShortcutManager::setShortcuts_freeKeys_updateActionsAndSignal()
     QCOMPARE(changed[0][1].value<KeyAction>(), KeyAction::GoUp);
 
     // Two keys, three (M26, 設計重點 1.1): the action has them all, Qt
-    // triggering it by each; the first is the one menus show.
-    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Alt+Up; Ctrl+Up")));
-    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Alt+Up; Ctrl+Up"));
-    QVERIFY(
-        manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Ctrl+Up; Alt+Up; F9")));
-    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Ctrl+Up; Alt+Up; F9"));
-    QCOMPARE(action->shortcut(), Keys("Ctrl+Up"));
+    // triggering it by each; the first is the one menus show. (Ctrl+Shift+Up:
+    // Ctrl+Up is the previous folder's since M26.5.)
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp,
+                                 KeyList("Alt+Up; Ctrl+Shift+Up")));
+    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Alt+Up; Ctrl+Shift+Up"));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp,
+                                 KeyList("Ctrl+Shift+Up; Alt+Up; F9")));
+    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Ctrl+Shift+Up; Alt+Up; F9"));
+    QCOMPARE(action->shortcut(), Keys("Ctrl+Shift+Up"));
     QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp)),
-             QStringLiteral("Ctrl+Up; Alt+Up; F9"));
-    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Ctrl+Up"));
+             QStringLiteral("Ctrl+Shift+Up; Alt+Up; F9"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Ctrl+Shift+Up"));
     QCOMPARE(changed.count(), 3);
     // The same keys again change nothing.
-    QVERIFY(
-        manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Ctrl+Up; Alt+Up; F9")));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp,
+                                 KeyList("Ctrl+Shift+Up; Alt+Up; F9")));
     QCOMPARE(changed.count(), 3);
 }
 
@@ -1003,7 +1026,7 @@ void TestKeyboardShortcutManager::
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("C"));
     QVERIFY(
         manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleFirstPageSingle).isEmpty());
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("PgDown"));
 }
 
 void TestKeyboardShortcutManager::loadFromSettings_conflictBetweenChanges_oneKeepsItsDefault()
@@ -1036,7 +1059,7 @@ void TestKeyboardShortcutManager::
                           R"( "preview_mode": {"previous_image": "Backspace"}})"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F9"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PreviousImage), Keys("Left"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PreviousImage), Keys("PgUp"));
     QCOMPARE(issues.size(), 2);
     for (const ShortcutLoadIssue& issue : issues) {
         QCOMPARE(issue.kind, ShortcutLoadIssue::Kind::Conflict);
@@ -1241,10 +1264,11 @@ void TestKeyboardShortcutManager::load_issues_sayWhatWasLeftOutAndWhy()
 void TestKeyboardShortcutManager::load_changeGoneBackAfterTakingADefault_theDefaultStays()
 {
     // M23 (the full review): the refresh's Right took the default of the
-    // next image in both modes at once; then it went back to its own
-    // default, as the next item's change went back to its default, Right,
-    // the next item and the previous item both F9 (a file edited by hand).
-    // The next image was left without a key, and so saved.
+    // next image in both modes at once (since M26.5 the preview mode's
+    // turning the page right); then it went back to its own default, as the
+    // next item's change went back to its default, Right, the next item and
+    // the previous item both F9 (a file edited by hand). The next image was
+    // left without a key, and so saved.
     KeyboardShortcutManager manager;
     const QList<ShortcutLoadIssue> issues =
         manager.Load(Json(R"({"global": {"refresh": "Right"},)"
@@ -1252,7 +1276,7 @@ void TestKeyboardShortcutManager::load_changeGoneBackAfterTakingADefault_theDefa
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectNext), Keys("Right"));
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectPrevious), Keys("F9"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::TurnPageRight), Keys("Right"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::NextImage), Keys("Right"));
     for (const ShortcutLoadIssue& issue : issues) {
         QVERIFY2(issue.kind == ShortcutLoadIssue::Kind::Conflict, qPrintable(issue.name));
@@ -1265,20 +1289,22 @@ void TestKeyboardShortcutManager::load_changeGoneBackAfterTakingADefault_theDefa
 
 void TestKeyboardShortcutManager::load_changeWithOneOfSeveralDefaults_theActionKeepsItsOthers()
 {
-    // M26 (設計重點 1.3): PgDown given to scrolling a screen, the next page
-    // keeps →; only PgDown is taken from it.
+    // M26 (設計重點 1.3): PgDown given to the reading mode's next page,
+    // scrolling a screen keeps Space; only PgDown is taken from it. (The
+    // preview mode's next page, with → and PgDown before M26.5, the other
+    // way round.)
     KeyboardShortcutManager manager;
     const QList<ShortcutLoadIssue> issues =
-        manager.Load(Json(R"({"preview_mode": {"page_down": "PgDown"}})"));
-    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::PageDown)),
+        manager.Load(Json(R"({"reading_mode": {"next_image": "PgDown"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::ReadingMode, KeyAction::NextImage)),
              QStringLiteral("PgDown"));
-    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
-             QStringLiteral("Right"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::ReadingMode, KeyAction::PageDown)),
+             QStringLiteral("Space"));
     QCOMPARE(issues.size(), 1);
     QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::DefaultTaken);
-    QCOMPARE(issues[0].action, KeyAction::NextImage);
+    QCOMPARE(issues[0].action, KeyAction::PageDown);
     QCOMPARE(issues[0].value, QStringLiteral("PgDown"));
-    QCOMPARE(issues[0].other_action, KeyAction::PageDown);
+    QCOMPARE(issues[0].other_action, KeyAction::NextImage);
 
     // Changed in 1.0 (設計重點 2.7): the keys written, without the new
     // defaults.
@@ -1361,7 +1387,7 @@ void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcu
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::ZoomIn, {}));
     // Three keys (M26).
     QVERIFY(manager.SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage,
-                                 KeyList("N; Right; Ctrl+Shift+Right")));
+                                 KeyList("N; PgDown; Ctrl+Shift+Right")));
     // The animation's (M26.5).
     QVERIFY(manager.SetShortcuts(KeyContext::Animation, KeyAction::NextFrame, KeyList("F; .")));
     KeyboardShortcutManager loaded;

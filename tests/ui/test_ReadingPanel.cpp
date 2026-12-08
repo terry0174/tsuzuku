@@ -238,6 +238,7 @@ private slots:
     void goingOnBeforeTheStart_previousFolderAtItsFirstPage();
     void nextFolder_noneBeside_toldWhy();
     void shortcuts_keysOfTheReadingMode_scrollAndTurn();
+    void arrowKeys_nextAndPreviousPage_notTurnedRightOrLeft();
     void shortcuts_severalKeysOfAnAction_eachWorks();
     void shortcuts_keysForTheWindow_askIt();
     void shortcuts_nextFolderKey_shownInTheEndBlock();
@@ -2486,6 +2487,31 @@ void TestReadingPanel::shortcuts_keysOfTheReadingMode_scrollAndTurn()
     QCOMPARE(panel->GetScroll(), 40);
 }
 
+void TestReadingPanel::arrowKeys_nextAndPreviousPage_notTurnedRightOrLeft()
+{
+    // M26.5 (設計重點 3.2): → and ← are the next and the previous page, as
+    // before. "Turn Page Right" and "Turn Page Left", and the setting of
+    // which way they turn, are the preview mode's only.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
+    QVERIFY(panel->GetAction(KeyAction::TurnPageRight) == nullptr);
+    QVERIFY(panel->GetAction(KeyAction::TurnPageLeft) == nullptr);
+    QCOMPARE(panel->GetAction(KeyAction::NextImage)->shortcut(), QKeySequence(Qt::Key_Right));
+    QCOMPARE(panel->GetAction(KeyAction::PreviousImage)->shortcut(), QKeySequence(Qt::Key_Left));
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QCOMPARE(panel->GetScroll(), 150);  // the top of the next page
+    QTest::keyClick(panel.get(), Qt::Key_Right);
+    QCOMPARE(panel->GetScroll(), 300);
+    QTest::keyClick(panel.get(), Qt::Key_Left);
+    QCOMPARE(panel->GetScroll(), 150);
+}
+
 void TestReadingPanel::shortcuts_severalKeysOfAnAction_eachWorks()
 {
     // M26 (設計重點 1.1): the second and the third key of an action work as
@@ -2548,8 +2574,9 @@ void TestReadingPanel::shortcuts_nextFolderKey_shownInTheEndBlock()
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
     QVERIFY(ShowAndSettle(*panel, 0));
+    // Ctrl+↓ (Ctrl+→ before M26.5).
     const QString key =
-        QKeySequence(QStringLiteral("Ctrl+Right")).toString(QKeySequence::NativeText);
+        QKeySequence(QStringLiteral("Ctrl+Down")).toString(QKeySequence::NativeText);
     QTRY_COMPARE_WITH_TIMEOUT(
         panel->GetEndText(),
         QStringLiteral("This is the last page\nNext: other (%1, or keep scrolling down)").arg(key),
