@@ -302,6 +302,7 @@ private slots:
     void goMenu_readingDirection_keepsTheItemsAndTheirKeys();
     void menus_nextAndPreviousPage_sayPageDownAndUp();
     void folderKeys_ctrlDownAndUp_theFoldersInEachMode();
+    void menus_globalKeysChanged_theThreeModesShowThem();
     void arrowKeys_setting_thePreviewModesOnly();
     void viewMenu_modeItems_checkTheModeShown();
     void displayModeMenu_followsAndSetsTheDisplayMode();
@@ -4327,6 +4328,46 @@ void TestMainWindow::folderKeys_ctrlDownAndUp_theFoldersInEachMode()
     Action(window, "action_global_toggle_reading_mode")->trigger();
     QTRY_VERIFY(window.IsReadingMode());
     check(Reading(window), "reading_mode");
+}
+
+void TestMainWindow::menus_globalKeysChanged_theThreeModesShowThem()
+{
+    // M26.5 (設計重點 5): zooming and the folders are each mode's own actions
+    // in the menus (Go, Zoom, Page Width, Thumbnail Size), with the global
+    // keys: changed once, the three modes' say the new ones; reset, the
+    // defaults again.
+    MainWindow window(*settings_, paths_);
+    KeyboardShortcutManager& shortcuts = window.GetShortcuts();
+    const QList<std::tuple<KeyAction, QByteArray, QKeySequence, QKeySequence>> actions{
+        {KeyAction::ZoomIn, "zoom_in", QKeySequence(Qt::Key_F6),
+         QKeySequence(Qt::CTRL | Qt::Key_Equal)},
+        {KeyAction::ZoomOut, "zoom_out", QKeySequence(Qt::Key_F7),
+         QKeySequence(Qt::CTRL | Qt::Key_Minus)},
+        {KeyAction::NextFolder, "next_folder", QKeySequence(Qt::Key_F8),
+         QKeySequence(Qt::CTRL | Qt::Key_Down)},
+        {KeyAction::PreviousFolder, "previous_folder", QKeySequence(Qt::Key_F9),
+         QKeySequence(Qt::CTRL | Qt::Key_Up)},
+    };
+    const auto check = [&window, &actions](bool changed) {
+        for (const QByteArray& mode : {QByteArray("thumbnail_mode"), QByteArray("preview_mode"),
+                                       QByteArray("reading_mode")}) {
+            for (const auto& [action, name, key, default_key] : actions) {
+                const QByteArray object_name = "action_" + mode + "_" + name;
+                const QAction* item = Action(window, object_name.constData());
+                QVERIFY2(item != nullptr, object_name.constData());
+                QCOMPARE(item->shortcut(), changed ? key : default_key);
+            }
+        }
+    };
+    for (const auto& [action, name, key, default_key] : actions) {
+        QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, action, {key}));
+    }
+    check(true);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    shortcuts.ResetToDefaults();
+    check(false);
 }
 
 void TestMainWindow::arrowKeys_setting_thePreviewModesOnly()
