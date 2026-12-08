@@ -1851,7 +1851,7 @@ void TestSettings::arrowKeys_unknownValue_usesTheDefault()
 {
     // Not one of the three (a typo, a later version's, not a name): the
     // default, with a warning that names it.
-    for (const QByteArray value :
+    for (const QByteArray& value :
          {QByteArray(R"("up_next")"), QByteArray(R"("")"), QByteArray("1"), QByteArray("null")}) {
         WriteSettingsFile(R"({"viewer": {"arrow_keys": )" + value + "}}");
         Settings settings(SettingsPath());
