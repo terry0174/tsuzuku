@@ -178,7 +178,10 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     show_all_ = new QPushButton(tr("S&how All"), this);
     show_all_->setObjectName(QStringLiteral("shortcutShowAll"));
     show_all_->setCheckable(true);
-    connect(show_all_, &QPushButton::toggled, this, [this] { Filter(nullptr); });
+    // Pressed, the action changed while selected stays (no longer what is
+    // searched for); released, it goes as when the search is cleared.
+    connect(show_all_, &QPushButton::toggled, this,
+            [this](bool all) { Filter(all ? tree_->currentItem() : nullptr); });
 
     tree_ = new QTreeWidget(this);
     tree_->setObjectName(QStringLiteral("shortcutTree"));

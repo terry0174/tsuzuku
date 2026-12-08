@@ -212,6 +212,7 @@ private slots:
     void shortcuts_showAll_notPressedEachTimeTheDialogOpens();
     void shortcuts_showAll_namesFitTheColumnSizedBefore();
     void shortcuts_search_findsTheActionsListedOnlyWithShowAll();
+    void shortcuts_keysChangedThenShowAll_theChangedOneStays();
     void shortcuts_readingMode_firstAndLastPageAsInTheMenus();
     void shortcuts_selected_namedWithItsGroup();
     void shortcuts_conflictWithAHiddenAction_namesItsGroupAndReplaces();
@@ -2554,6 +2555,30 @@ void TestSettingsDialog::shortcuts_search_findsTheActionsListedOnlyWithShowAll()
                           QStringLiteral("Bookmarks: Bookmark Manager")}));
     QPushButton* show_all = Find<QPushButton>(dialog, "shortcutShowAll");
     QVERIFY(show_all != nullptr && !show_all->isChecked());
+}
+
+void TestSettingsDialog::shortcuts_keysChangedThenShowAll_theChangedOneStays()
+{
+    // The action whose keys were changed while selected stays listed (M15)
+    // until the search is cleared or Show All released (M26.5): pressing
+    // Show All keeps it too (M26.5 code review: it was hidden).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    auto* search = Find<QLineEdit>(dialog, "shortcutSearch");
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    QPushButton* show_all = Find<QPushButton>(dialog, "shortcutShowAll");
+    QVERIFY(show_all != nullptr && !show_all->isChecked());
+    QTreeWidgetItem* refresh = ShortcutItem(dialog, QStringLiteral("Refresh"));
+    search->setText(Native(QKeySequence(Qt::Key_F5)));
+    SelectShortcut(dialog, refresh);
+    Record(dialog, QKeySequence(Qt::Key_F7));
+    QVERIFY(!refresh->isHidden());
+    show_all->click();
+    QVERIFY(!refresh->isHidden());
+    QVERIFY(!refresh->parent()->isHidden());
+    QCOMPARE(tree->currentItem(), refresh);
+    show_all->click();  // released: hidden, as when the search is cleared
+    QVERIFY(refresh->isHidden());
+    QVERIFY(tree->currentItem() == nullptr);
 }
 
 void TestSettingsDialog::shortcuts_readingMode_firstAndLastPageAsInTheMenus()
