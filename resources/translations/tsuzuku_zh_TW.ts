@@ -3506,7 +3506,7 @@ Folders: %4</source>
         <translation>空白時以系統關聯的程式開啟。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1371"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1372"/>
         <location filename="../../src/ui/SettingsDialog.cpp" line="1814"/>
         <source>By Reading Direction</source>
         <translation>依閱讀方向</translation>
@@ -3542,7 +3542,7 @@ Folders: %4</source>
         <translation>保留的記錄檔數量(&amp;S)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2456"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2457"/>
         <source>Programs (*.exe *.lnk)</source>
         <translation>程式 (*.exe *.lnk)</translation>
     </message>
@@ -3953,12 +3953,12 @@ Folders: %4</source>
         <translation>記憶體(&amp;Y)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1369"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1370"/>
         <source>Right for the Next Page</source>
         <translation>向右是下一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1370"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1371"/>
         <source>Left for the Next Page</source>
         <translation>向左是下一頁</translation>
     </message>
@@ -4133,45 +4133,45 @@ Folders: %4</source>
         <translation>除錯：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2405"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2406"/>
         <source>none</source>
         <comment>no key, in a note</comment>
         <translation>無</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2409"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2410"/>
         <source>Applies to “%1” and “%2”</source>
         <translation>作用在「%1」「%2」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2411"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2412"/>
         <source>Applies to “%1” and “%2” (%3)</source>
         <translation>作用在「%1」「%2」（%3）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2431"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2432"/>
         <source>100% is the window width, or the limit when the window is wider (%1 to %2 pixels). The toolbar changes these.</source>
         <translation>100% 是視窗寬度，視窗比上限寬時是上限（%1～%2 像素）。工具列改的是這裡</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2436"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2437"/>
         <source>100% is the window width, or the limit when the window is wider (%1 to %2 pixels). The toolbar and %3 change these.</source>
         <translation>100% 是視窗寬度，視窗比上限寬時是上限（%1～%2 像素）。工具列與 %3 改的是這裡</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2412"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2440"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2413"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2441"/>
         <source>, </source>
         <comment>between the keys in a note</comment>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2446"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2447"/>
         <source>What each page takes, in the preview mode.</source>
         <translation>預覽模式中顯示每一頁的耗時</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2447"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2448"/>
         <source>%1: what each page takes, in the preview mode.</source>
         <translation>%1；預覽模式中顯示每一頁的耗時</translation>
     </message>
@@ -4186,7 +4186,7 @@ Folders: %4</source>
         <translation>還原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2461"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2462"/>
         <source>Choose a Program</source>
         <translation>選擇程式</translation>
     </message>
