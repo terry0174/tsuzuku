@@ -1455,9 +1455,14 @@ void TestReadingPanel::zoomKeys_plusAndMinusAlone_doNothing()
     panel->SetWidthPercent(70);
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(Focus(*panel));
+    // Checked after each: one zooming in and the next out would leave the
+    // width as it was (M26.5 code review).
     QTest::keyClick(panel.get(), Qt::Key_Plus);
+    QCOMPARE(panel->GetWidthPercent(), 70);
     QTest::keyClick(panel.get(), Qt::Key_Minus);
+    QCOMPARE(panel->GetWidthPercent(), 70);
     QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::KeypadModifier);
+    QCOMPARE(panel->GetWidthPercent(), 70);
     QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::KeypadModifier);
     QCOMPARE(panel->GetWidthPercent(), 70);
     QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::ControlModifier);

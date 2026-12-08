@@ -2060,9 +2060,14 @@ void TestPreviewPanel::zoomKeys_plusAndMinusAlone_doNothing()
     panel->SetShortcuts(shortcuts);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     QVERIFY(Focus(*panel));
+    // Checked after each: one zooming in and the next out would leave the
+    // scale as it was (M26.5 code review).
     QTest::keyClick(panel.get(), Qt::Key_Plus);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
     QTest::keyClick(panel.get(), Qt::Key_Minus);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
     QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::KeypadModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
     QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::KeypadModifier);
     QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
     QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::ControlModifier);
