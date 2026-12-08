@@ -167,6 +167,7 @@ private slots:
     void close_savesWindowGeometry();
     void exitKeys_altF4OrCtrlQ_closeTheWindowAndSave_data();
     void exitKeys_altF4OrCtrlQ_closeTheWindowAndSave();
+    void shortcuts_earlierVersion_convertedOnceAndSaved();
     void construct_restoresSavedGeometry();
     void settingsResetNotice_showsBackupFileName();
     void translation_showsChineseMenus();
@@ -1165,6 +1166,40 @@ void TestMainWindow::exitKeys_altF4OrCtrlQ_closeTheWindowAndSave()
     QVERIFY(reloaded.Load().file_existed);
     QCOMPARE(reloaded.GetWindowGeometry(), settings_->GetWindowGeometry());
     QCOMPARE(reloaded.GetLastLocation().host, folder);
+}
+
+void TestMainWindow::shortcuts_earlierVersion_convertedOnceAndSaved()
+{
+    // M26.5 (設計重點 4.1): the shortcuts of 1.1.0 converted when read, and
+    // saved as this version's, with its version. Read again, not converted
+    // again: → would no longer turn the page (設計重點 4.3).
+    settings_->SetKeyboardShortcuts(QJsonDocument::fromJson(R"({
+        "preview_mode": {"next_image": ["Right", "N"], "zoom_in": ["Ctrl+=", "Z"]}
+    })")
+                                        .object());
+    const QJsonObject converted = QJsonDocument::fromJson(R"({
+        "version": 3,
+        "global": {"zoom_in": ["Ctrl+=", "Z"]},
+        "preview_mode": {"next_image": "N"}
+    })")
+                                      .object();
+    {
+        MainWindow window(*settings_, paths_);
+        QCOMPARE(settings_->GetKeyboardShortcuts(), converted);
+        QCOMPARE(Action(window, "action_preview_mode_zoom_in")->shortcuts().value(1),
+                 QKeySequence(Qt::Key_Z));
+        QCOMPARE(Action(window, "action_preview_mode_turn_page_right")->shortcut(),
+                 QKeySequence(Qt::Key_Right));
+        window.show();
+        window.close();
+    }
+    const std::unique_ptr<Settings> saved = SavedSettings();
+    QCOMPARE(saved->GetKeyboardShortcuts(), converted);
+    MainWindow again(*saved, paths_);
+    QCOMPARE(saved->GetKeyboardShortcuts(), converted);
+    QCOMPARE(Action(again, "action_preview_mode_turn_page_right")->shortcut(),
+             QKeySequence(Qt::Key_Right));
+    QCOMPARE(Action(again, "action_preview_mode_next_image")->shortcut(), QKeySequence(Qt::Key_N));
 }
 
 void TestMainWindow::construct_restoresSavedGeometry()

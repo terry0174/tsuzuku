@@ -18,6 +18,7 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHash>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
@@ -202,8 +203,19 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         qCWarning(lcLibrary).noquote() << "Bookmarks:" << warning;
     }
 
-    for (const QString& warning : shortcuts_.LoadFromSettings(settings_.GetKeyboardShortcuts())) {
+    // Those of an earlier version converted (M26.5, docs/milestones/
+    // M26.5-shared-actions.md, 設計重點 4), noted; to be saved as this
+    // version's, converted once.
+    const QJsonObject shortcuts = settings_.GetKeyboardShortcuts();
+    QStringList conversions;
+    for (const QString& warning : shortcuts_.LoadFromSettings(shortcuts, &conversions)) {
         qCWarning(lcUi).noquote() << "Keyboard shortcut:" << warning;
+    }
+    for (const QString& conversion : std::as_const(conversions)) {
+        qCInfo(lcUi).noquote() << "Keyboard shortcut:" << conversion;
+    }
+    if (KeyboardShortcutManager::IsEarlierVersion(shortcuts)) {
+        settings_.SetKeyboardShortcuts(shortcuts_.SaveToSettings(shortcuts));
     }
     // As main() applied them before the window.
     startup_language_ = settings_.GetLanguage();

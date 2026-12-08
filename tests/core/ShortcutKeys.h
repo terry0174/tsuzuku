@@ -111,7 +111,8 @@ inline ShortcutsOfEveryAction KeysForEveryAction()
 // keyboard_shortcuts as settings.json and the shortcut file have it
 // (docs/project_plan.md, 設定項目): the actions whose keys are not their
 // defaults, by context and action names; an empty string for none, a string
-// for one key, an array for more, as PortableText.
+// for one key, an array for more, as PortableText. With this version's
+// version (M26.5), unless there are none.
 inline QJsonObject SettingsOf(const ShortcutsOfEveryAction& shortcuts)
 {
     QJsonObject settings;
@@ -133,6 +134,9 @@ inline QJsonObject SettingsOf(const ShortcutsOfEveryAction& shortcuts)
         QJsonObject actions = settings.value(KeyContextName(context)).toObject();
         actions.insert(KeyActionName(action), value);
         settings.insert(KeyContextName(context), actions);
+    }
+    if (!settings.isEmpty()) {
+        settings.insert(QStringLiteral("version"), KeyboardShortcutManager::kVersion);
     }
     return settings;
 }

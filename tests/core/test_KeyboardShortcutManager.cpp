@@ -5,6 +5,8 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include <algorithm>
+
 #include "ShortcutKeys.h"
 #include "core/KeyboardShortcutManager.h"
 
@@ -77,7 +79,17 @@ private slots:
     void saveToSettings_previous_keepsWhatThisVersionDoesNotKnow();
     void saveToSettings_everyActionAndKindOfKey_readBackTheSame();
     void load_everyActionAndKindOfKey_writtenBackTheSame();
-    void load_settingsOf1_0_readAsBeforeAndWrittenBackTheSame();
+    void load_settingsOf1_0_readAsBeforeAndWrittenWithTheVersion();
+    void load_earlierVersion_asTableTwo_data();
+    void load_earlierVersion_asTableTwo();
+    void load_earlierVersion_everyActionSetOnce_movedFromEachMode();
+    void load_earlierVersion_stringsOf1_0AndArraysOf1_1_0();
+    void load_earlierVersion_moreThanThreeTogether_theFirstThreeKept();
+    void load_earlierVersion_conflictAfterwards_asWhenReading();
+    void load_earlierVersion_newNamesToo_theNewOnesKept();
+    void load_versionOfThisOneOrLater_notConverted();
+    void load_earlierVersion_notesWhatWasConverted();
+    void saveToSettings_earlierVersionLoaded_onlyTheNewNamesAndTheVersion();
     void getDefaultShortcuts_afterAChange_areStillTheDefaults();
     void hasAction_theActionsOfTheContext_withOrWithoutAKey();
 };
@@ -1056,9 +1068,10 @@ void TestKeyboardShortcutManager::
     // the previous image's change wants that default. Both changed by the
     // user: one keeps its default, as two changes do (M15, 實作時的決定 3).
     // "Up" was taken for one not changed, and lost its key altogether.
+    // This version's settings (M26.5: with its version).
     KeyboardShortcutManager manager;
     const QList<ShortcutLoadIssue> issues =
-        manager.Load(Json(R"({"global": {"go_up": "F9", "refresh": "F9"},)"
+        manager.Load(Json(R"({"version": 3, "global": {"go_up": "F9", "refresh": "F9"},)"
                           R"( "preview_mode": {"previous_image": "Backspace"}})"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F9"));
@@ -1310,10 +1323,14 @@ void TestKeyboardShortcutManager::load_changeWithOneOfSeveralDefaults_theActionK
     QCOMPARE(issues[0].other_action, KeyAction::NextImage);
 
     // Changed in 1.0 (設計重點 2.7): the keys written, without the new
-    // defaults.
-    QVERIFY(manager.Load(Json(R"({"preview_mode": {"next_image": "N"}})")).isEmpty());
+    // defaults; → as it was, turning the page without a key (M26.5, 設計重點
+    // 4.3).
+    const QList<ShortcutLoadIssue> of_1_0 =
+        manager.Load(Json(R"({"preview_mode": {"next_image": "N"}})"));
     QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
              QStringLiteral("N"));
+    QCOMPARE(of_1_0.size(), 1);
+    QCOMPARE(of_1_0[0].kind, ShortcutLoadIssue::Kind::NotTakenOver);
 }
 
 void TestKeyboardShortcutManager::load_keypadEnter_readAsTheMainOne()
@@ -1332,8 +1349,9 @@ void TestKeyboardShortcutManager::load_keypadEnter_readAsTheMainOne()
     QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Repeated);
     QCOMPARE(issues[0].name, QStringLiteral("global.refresh"));
     QCOMPARE(issues[0].value, QStringLiteral("Ctrl+Return"));
-    QCOMPARE(manager.SaveToSettings(), Json(R"({"global": {"refresh": ["F5", "Ctrl+Return"],)"
-                                            R"( "toggle_fullscreen": "Alt+Return"}})"));
+    QCOMPARE(manager.SaveToSettings(),
+             Json(R"({"version": 3, "global": {"refresh": ["F5", "Ctrl+Return"],)"
+                  R"( "toggle_fullscreen": "Alt+Return"}})"));
 }
 
 void TestKeyboardShortcutManager::resetContext_andResetToDefaults_restoreDefaults()
@@ -1364,6 +1382,7 @@ void TestKeyboardShortcutManager::saveToSettings_changedAndRemoved_keepsOnlyThos
         {QStringLiteral("thumbnail_mode"),
          QJsonObject{{QStringLiteral("select_all"), QStringLiteral("Ctrl+Shift+A")}}},
         {QStringLiteral("global"), QJsonObject{{QStringLiteral("refresh"), QString()}}},
+        {QStringLiteral("version"), 3},  // this version's (M26.5)
     };
     QCOMPARE(manager.SaveToSettings(), expected);
 }
@@ -1371,14 +1390,15 @@ void TestKeyboardShortcutManager::saveToSettings_changedAndRemoved_keepsOnlyThos
 void TestKeyboardShortcutManager::saveToSettings_severalKeys_writesAnArray()
 {
     // 設計重點 1.4: none an empty string and one key a string, as 1.0 wrote
-    // them; more an array, in order.
+    // them; more an array, in order. With this version's version (M26.5).
     KeyboardShortcutManager manager;
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F6; F5")));
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Alt+Up")));
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::MoveToTrash, {}));
     QCOMPARE(
         manager.SaveToSettings(),
-        Json(R"({"global": {"refresh": ["F6", "F5"], "go_up": "Alt+Up", "move_to_trash": ""}})"));
+        Json(R"({"version": 3,)"
+             R"( "global": {"refresh": ["F6", "F5"], "go_up": "Alt+Up", "move_to_trash": ""}})"));
 }
 
 void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcuts()
@@ -1403,8 +1423,10 @@ void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcu
 void TestKeyboardShortcutManager::saveToSettings_previous_keepsWhatThisVersionDoesNotKnow()
 {
     // Written by a newer version: an action and a context this one does
-    // not have. They stay; what this version knows follows the manager.
+    // not have. They stay, and its version (M26.5); what this version knows
+    // follows the manager.
     const QJsonObject previous = Json(R"({
+        "version": 4,
         "global": {"go_up": "Alt+Up", "future_action": "Ctrl+F9"},
         "thumbnail_mode": {"select_all": "Ctrl+Shift+A"},
         "future_mode": {"anything": "X"}
@@ -1417,6 +1439,7 @@ void TestKeyboardShortcutManager::saveToSettings_previous_keepsWhatThisVersionDo
         KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global, KeyAction::GoUp)));
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, {Keys("F6")}));
     const QJsonObject expected = Json(R"({
+        "version": 4,
         "global": {"future_action": "Ctrl+F9", "refresh": "F6"},
         "future_mode": {"anything": "X"}
     })");
@@ -1471,16 +1494,18 @@ void TestKeyboardShortcutManager::load_everyActionAndKindOfKey_writtenBackTheSam
     QCOMPARE(manager.SaveToSettings(), settings);
 }
 
-void TestKeyboardShortcutManager::load_settingsOf1_0_readAsBeforeAndWrittenBackTheSame()
+void TestKeyboardShortcutManager::load_settingsOf1_0_readAsBeforeAndWrittenWithTheVersion()
 {
     // 1.0 wrote a string for a key, an empty one for none (M26, 設計重點
-    // 1.4): read as before, and written back as they were, strings still.
+    // 1.4): read as before, and written back as they were, strings still;
+    // with this version's (M26.5, 設計重點 4.1). The next page without →:
+    // turning the page right without a key, → as it was (設計重點 4.3).
     const QJsonObject settings = Json(R"({
         "global": {"refresh": "Ctrl+R", "go_up": ""},
         "preview_mode": {"next_image": "N", "first_image": "Ctrl+K, Ctrl+Home"}
     })");
     KeyboardShortcutManager manager;
-    QVERIFY(manager.Load(settings).isEmpty());
+    QVERIFY(manager.LoadFromSettings(settings).isEmpty());
     QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh)),
              QStringLiteral("Ctrl+R"));
     QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp).isEmpty());
@@ -1488,7 +1513,385 @@ void TestKeyboardShortcutManager::load_settingsOf1_0_readAsBeforeAndWrittenBackT
              QStringLiteral("N"));
     QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::FirstImage)),
              QStringLiteral("Ctrl+K, Ctrl+Home"));
-    QCOMPARE(manager.SaveToSettings(), settings);
+    QVERIFY(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageRight).isEmpty());
+    QCOMPARE(manager.SaveToSettings(), Json(R"({
+        "version": 3,
+        "global": {"refresh": "Ctrl+R", "go_up": ""},
+        "preview_mode": {"next_image": "N", "first_image": "Ctrl+K, Ctrl+Home",
+                         "turn_page_right": ""}
+    })"));
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_asTableTwo_data()
+{
+    // M26.5 (docs/milestones/M26.5-shared-actions.md, 設計重點 4, 表 2): the
+    // shortcuts of 1.0 and 1.1.0, without a version, and what they are in
+    // this one: "context.action=keys", the keys as Text() writes them.
+    QTest::addColumn<QByteArray>("earlier");
+    QTest::addColumn<QStringList>("keys");
+    QTest::newRow("none of those changed") << QByteArray(R"({"global": {"refresh": "F6"}})")
+                                           << QStringList{"global.refresh=F6",
+                                                          "global.zoom_in=Ctrl+=; Ctrl++",
+                                                          "global.zoom_out=Ctrl+-",
+                                                          "global.next_folder=Ctrl+Down",
+                                                          "global.quit=Alt+F4; Ctrl+Q",
+                                                          "animation.toggle_animation=P",
+                                                          "preview_mode.turn_page_right=Right",
+                                                          "preview_mode.next_image=PgDown"};
+    QTest::newRow("the preview mode's zooming in")
+        << QByteArray(R"({"preview_mode": {"zoom_in": ["Ctrl+=", "Z"]}})")
+        << QStringList{"global.zoom_in=Ctrl+=; Z"};
+    QTest::newRow("the preview and the reading mode's")
+        << QByteArray(R"({"preview_mode": {"zoom_in": ["Ctrl+=", "Z"]},)"
+                      R"( "reading_mode": {"zoom_in": ["Ctrl+=", "X"]}})")
+        << QStringList{"global.zoom_in=Ctrl+=; Z; X"};
+    QTest::newRow("the thumbnail size, the others not changed")
+        << QByteArray(R"({"thumbnail_mode": {"increase_size": ["Ctrl+=", "Z"]}})")
+        << QStringList{"global.zoom_in=Ctrl+=; Z"};
+    QTest::newRow("the reading mode's animation")
+        << QByteArray(R"({"reading_mode": {"toggle_animation": "O"}})")
+        << QStringList{"animation.toggle_animation=O"};
+    QTest::newRow("the next page with Right and N")
+        << QByteArray(R"({"preview_mode": {"next_image": ["Right", "PgDown", "N"]}})")
+        << QStringList{"preview_mode.turn_page_right=Right", "preview_mode.next_image=PgDown; N"};
+    QTest::newRow("the next page without Right")
+        << QByteArray(R"({"preview_mode": {"next_image": "PgDown"}})")
+        << QStringList{"preview_mode.next_image=PgDown", "preview_mode.turn_page_right="};
+    QTest::newRow("the next and the previous page swapped")
+        << QByteArray(R"({"preview_mode": {"next_image": ["Left", "PgDown"],)"
+                      R"( "previous_image": ["Right", "PgUp"]}})")
+        << QStringList{"preview_mode.next_image=Left; PgDown",
+                       "preview_mode.previous_image=Right; PgUp",
+                       "preview_mode.turn_page_right=", "preview_mode.turn_page_left="};
+    QTest::newRow("the thumbnail mode's next folder")
+        << QByteArray(R"({"thumbnail_mode": {"next_folder": ["Ctrl+Right", "N"]}})")
+        << QStringList{"global.next_folder=Ctrl+Right; N"};
+    QTest::newRow("exit") << QByteArray(R"({"global": {"quit": "Ctrl+W"}})")
+                          << QStringList{"global.quit=Ctrl+W"};
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_asTableTwo()
+{
+    QFETCH(QByteArray, earlier);
+    QFETCH(QStringList, keys);
+    KeyboardShortcutManager manager;
+    // What was converted noted (設計重點 4.6); nothing left out.
+    for (const ShortcutLoadIssue& issue : manager.Load(Json(earlier.constData()))) {
+        QVERIFY2(issue.kind == ShortcutLoadIssue::Kind::Converted ||
+                     issue.kind == ShortcutLoadIssue::Kind::NotTakenOver,
+                 qPrintable(KeyboardShortcutManager::Describe(issue)));
+    }
+    for (const QString& entry : keys) {
+        const QString where = entry.section(u'=', 0, 0);
+        const std::optional<KeyContext> context = KeyContextFromName(where.section(u'.', 0, 0));
+        const std::optional<KeyAction> action = KeyActionFromName(where.section(u'.', 1));
+        QVERIFY2(context && action, qPrintable(where));
+        QVERIFY2(Text(manager.GetShortcuts(*context, *action)) == entry.section(u'=', 1),
+                 qPrintable(QStringLiteral("%1: %2").arg(
+                     where, Text(manager.GetShortcuts(*context, *action)))));
+    }
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_everyActionSetOnce_movedFromEachMode()
+{
+    // 設計重點 4.2: every action set once since 1.2.0 (表 1), as each mode of
+    // 1.0 and 1.1.0 had it, with its name there.
+    const struct {
+        const char* before;
+        KeyContext context;
+        KeyAction action;
+    } kMoved[] = {
+        {"preview_mode.zoom_in", KeyContext::Global, KeyAction::ZoomIn},
+        {"reading_mode.zoom_in", KeyContext::Global, KeyAction::ZoomIn},
+        {"thumbnail_mode.increase_size", KeyContext::Global, KeyAction::ZoomIn},
+        {"preview_mode.zoom_out", KeyContext::Global, KeyAction::ZoomOut},
+        {"reading_mode.zoom_out", KeyContext::Global, KeyAction::ZoomOut},
+        {"thumbnail_mode.decrease_size", KeyContext::Global, KeyAction::ZoomOut},
+        {"preview_mode.next_folder", KeyContext::Global, KeyAction::NextFolder},
+        {"reading_mode.next_folder", KeyContext::Global, KeyAction::NextFolder},
+        {"thumbnail_mode.next_folder", KeyContext::Global, KeyAction::NextFolder},
+        {"preview_mode.previous_folder", KeyContext::Global, KeyAction::PreviousFolder},
+        {"reading_mode.previous_folder", KeyContext::Global, KeyAction::PreviousFolder},
+        {"thumbnail_mode.previous_folder", KeyContext::Global, KeyAction::PreviousFolder},
+        {"preview_mode.toggle_animation", KeyContext::Animation, KeyAction::ToggleAnimation},
+        {"reading_mode.toggle_animation", KeyContext::Animation, KeyAction::ToggleAnimation},
+        {"preview_mode.next_frame", KeyContext::Animation, KeyAction::NextFrame},
+        {"reading_mode.next_frame", KeyContext::Animation, KeyAction::NextFrame},
+        {"preview_mode.previous_frame", KeyContext::Animation, KeyAction::PreviousFrame},
+        {"reading_mode.previous_frame", KeyContext::Animation, KeyAction::PreviousFrame},
+        {"preview_mode.speed_up_animation", KeyContext::Animation, KeyAction::SpeedUpAnimation},
+        {"reading_mode.speed_up_animation", KeyContext::Animation, KeyAction::SpeedUpAnimation},
+        {"preview_mode.slow_down_animation", KeyContext::Animation, KeyAction::SlowDownAnimation},
+        {"reading_mode.slow_down_animation", KeyContext::Animation, KeyAction::SlowDownAnimation},
+        {"preview_mode.reset_animation_speed", KeyContext::Animation,
+         KeyAction::ResetAnimationSpeed},
+        {"reading_mode.reset_animation_speed", KeyContext::Animation,
+         KeyAction::ResetAnimationSpeed},
+        {"preview_mode.toggle_animation_autoplay", KeyContext::Animation,
+         KeyAction::ToggleAnimationAutoplay},
+        {"reading_mode.toggle_animation_autoplay", KeyContext::Animation,
+         KeyAction::ToggleAnimationAutoplay},
+        {"preview_mode.toggle_animation_loop", KeyContext::Animation,
+         KeyAction::ToggleAnimationLoop},
+        {"reading_mode.toggle_animation_loop", KeyContext::Animation,
+         KeyAction::ToggleAnimationLoop},
+    };
+    for (const auto& moved : kMoved) {
+        const QString before = QString::fromLatin1(moved.before);
+        KeyboardShortcutManager manager;
+        const QList<ShortcutLoadIssue> issues = manager.Load(QJsonObject{
+            {before.section(u'.', 0, 0),
+             QJsonObject{{before.section(u'.', 1), QStringLiteral("Ctrl+Alt+Shift+Q")}}}});
+        QVERIFY2(Text(manager.GetShortcuts(moved.context, moved.action)) ==
+                     QStringLiteral("Ctrl+Alt+Shift+Q"),
+                 moved.before);
+        QVERIFY2(issues.size() == 1, moved.before);
+        QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Converted);
+        QCOMPARE(issues[0].name, before);
+        QCOMPARE(issues[0].other_context, moved.context);
+        QCOMPARE(issues[0].other_action, moved.action);
+    }
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_stringsOf1_0AndArraysOf1_1_0()
+{
+    // 1.0 wrote a string for a key and an empty one for none; 1.1.0 an array
+    // for more keys (M26, 設計重點 1.4). Both converted.
+    KeyboardShortcutManager of_1_0;
+    QVERIFY(of_1_0
+                .LoadFromSettings(
+                    Json(R"({"preview_mode": {"zoom_in": "Z", "zoom_out": "", "next_image": "N"},)"
+                         R"( "reading_mode": {"next_folder": "Ctrl+N"}})"))
+                .isEmpty());
+    QCOMPARE(Text(of_1_0.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)), QStringLiteral("Z"));
+    QVERIFY(of_1_0.GetShortcuts(KeyContext::Global, KeyAction::ZoomOut).isEmpty());
+    QCOMPARE(Text(of_1_0.GetShortcuts(KeyContext::Global, KeyAction::NextFolder)),
+             QStringLiteral("Ctrl+N"));
+    QCOMPARE(Text(of_1_0.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
+             QStringLiteral("N"));
+    QVERIFY(of_1_0.GetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageRight).isEmpty());
+
+    KeyboardShortcutManager of_1_1;
+    QVERIFY(of_1_1
+                .LoadFromSettings(
+                    Json(R"({"preview_mode": {"zoom_in": ["Z", "Ctrl+="], "zoom_out": [],)"
+                         R"( "previous_image": ["Left", "B"]},)"
+                         R"( "reading_mode": {"next_folder": ["Ctrl+N", "Ctrl+Right"]}})"))
+                .isEmpty());
+    QCOMPARE(Text(of_1_1.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+             QStringLiteral("Z; Ctrl+="));
+    QVERIFY(of_1_1.GetShortcuts(KeyContext::Global, KeyAction::ZoomOut).isEmpty());
+    QCOMPARE(Text(of_1_1.GetShortcuts(KeyContext::Global, KeyAction::NextFolder)),
+             QStringLiteral("Ctrl+N; Ctrl+Right"));
+    QCOMPARE(Text(of_1_1.GetShortcuts(KeyContext::PreviewMode, KeyAction::PreviousImage)),
+             QStringLiteral("B"));
+    QCOMPARE(Text(of_1_1.GetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageLeft)),
+             QStringLiteral("Left"));
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_moreThanThreeTogether_theFirstThreeKept()
+{
+    // 設計重點 4.2 (待確認問題 5): the keys of the modes that changed it, in
+    // the order of the preview, the reading and the thumbnail mode, each
+    // once; the first three kept, the others left out and said.
+    const auto converted = [](const ShortcutLoadIssue& issue) {
+        return issue.kind == ShortcutLoadIssue::Kind::Converted;
+    };
+    KeyboardShortcutManager manager;
+    QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"preview_mode": {"zoom_in": ["Ctrl+=", "Z"]},)"
+                          R"( "reading_mode": {"zoom_in": ["Ctrl+=", "X", "Y"]},)"
+                          R"( "thumbnail_mode": {"increase_size": "W"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+             QStringLiteral("Ctrl+=; Z; X"));
+    QCOMPARE(std::count_if(issues.cbegin(), issues.cend(), converted), 3);
+    issues.removeIf(converted);
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::TooManyKeys);
+    QCOMPARE(issues[0].name, QStringLiteral("global.zoom_in"));
+    QCOMPARE(issues[0].value, QStringLiteral("Y; W"));
+
+    // The same keys in each: once, nothing left out.
+    issues = manager.Load(Json(R"({"preview_mode": {"zoom_out": ["Ctrl+-", "Z"]},)"
+                               R"( "reading_mode": {"zoom_out": ["Z", "Ctrl+-"]},)"
+                               R"( "thumbnail_mode": {"decrease_size": "Ctrl+-"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ZoomOut)),
+             QStringLiteral("Ctrl+-; Z"));
+    QCOMPARE(std::count_if(issues.cbegin(), issues.cend(), converted), issues.size());
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_conflictAfterwards_asWhenReading()
+{
+    // 設計重點 4.5: what was a mode's and is global now can have a key of
+    // another mode. As settings are read (M26): an action not changed loses
+    // only that key; of two changes, one goes back to its defaults, the one
+    // moved (global, read before the modes).
+    const auto converted = [](const ShortcutLoadIssue& issue) {
+        return issue.kind == ShortcutLoadIssue::Kind::Converted;
+    };
+    KeyboardShortcutManager manager;
+    QList<ShortcutLoadIssue> issues = manager.Load(Json(R"({"reading_mode": {"zoom_in": "R"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+             QStringLiteral("R"));
+    QVERIFY(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::RotateClockwise).isEmpty());
+    issues.removeIf(converted);
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::DefaultTaken);
+    QCOMPARE(issues[0].context, KeyContext::PreviewMode);
+    QCOMPARE(issues[0].action, KeyAction::RotateClockwise);
+    QCOMPARE(issues[0].other_context, KeyContext::Global);
+    QCOMPARE(issues[0].other_action, KeyAction::ZoomIn);
+
+    issues = manager.Load(Json(R"({"preview_mode": {"rotate_clockwise": "Z"},)"
+                               R"( "reading_mode": {"zoom_in": "Z"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+             QStringLiteral("Ctrl+=; Ctrl++"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::RotateClockwise)),
+             QStringLiteral("Z"));
+    issues.removeIf(converted);
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Conflict);
+    QCOMPARE(issues[0].context, KeyContext::Global);
+    QCOMPARE(issues[0].action, KeyAction::ZoomIn);
+    QCOMPARE(issues[0].other_context, KeyContext::PreviewMode);
+    QCOMPARE(issues[0].other_action, KeyAction::RotateClockwise);
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_newNamesToo_theNewOnesKept()
+{
+    // Without a version, with this version's names too (edited by hand):
+    // those are read; the earlier ones for the same actions left out, as
+    // names this version does not know.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues = manager.Load(
+        Json(R"({"global": {"zoom_in": "Z"},)"
+             R"( "preview_mode": {"zoom_in": "X", "next_image": "N", "turn_page_right": "T"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+             QStringLiteral("Z"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
+             QStringLiteral("N"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageRight)),
+             QStringLiteral("T"));
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::UnknownAction);
+    QCOMPARE(issues[0].name, QStringLiteral("preview_mode.zoom_in"));
+}
+
+void TestKeyboardShortcutManager::load_versionOfThisOneOrLater_notConverted()
+{
+    // 設計重點 4.1: with a version, 3 since 1.2.0, read as written: the names
+    // of the earlier versions not known. A newer version's too.
+    for (const int version : {3, 4}) {
+        KeyboardShortcutManager manager;
+        const QByteArray json =
+            QStringLiteral(
+                R"({"version": %1, "preview_mode": {"next_image": "N", "zoom_in": "X"}})")
+                .arg(version)
+                .toLatin1();
+        const QList<ShortcutLoadIssue> issues = manager.Load(Json(json.constData()));
+        QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage)),
+                 QStringLiteral("N"));
+        QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageRight)),
+                 QStringLiteral("Right"));
+        QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+                 QStringLiteral("Ctrl+=; Ctrl++"));
+        QCOMPARE(issues.size(), 1);
+        QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::UnknownAction);
+        QCOMPARE(issues[0].name, QStringLiteral("preview_mode.zoom_in"));
+    }
+    // An earlier one written: converted.
+    KeyboardShortcutManager earlier;
+    earlier.Load(Json(R"({"version": 2, "preview_mode": {"zoom_in": "Z"}})"));
+    QCOMPARE(Text(earlier.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+             QStringLiteral("Z"));
+    // Not a number (edited by hand): read as this version's, and said.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"version": "3", "preview_mode": {"next_image": "N"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageRight)),
+             QStringLiteral("Right"));
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::NotAVersion);
+    QCOMPARE(issues[0].name, QStringLiteral("version"));
+    QCOMPARE(issues[0].value, QStringLiteral("\"3\""));
+    QVERIFY2(KeyboardShortcutManager::Describe(issues[0]).contains(
+                 QStringLiteral("keyboard_shortcuts.version")),
+             qPrintable(KeyboardShortcutManager::Describe(issues[0])));
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_notesWhatWasConverted()
+{
+    // 設計重點 4.6: what was converted is noted for the log, apart from the
+    // warnings (LoadFromSettings()): the actions moved in the order of the
+    // table, then → and ←.
+    const QJsonObject earlier = Json(
+        R"({"preview_mode": {"next_image": ["Right", "N"], "previous_image": "B", "zoom_in": "Z"}})");
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues = manager.Load(earlier);
+    QCOMPARE(issues.size(), 3);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Converted);
+    QCOMPARE(issues[0].name, QStringLiteral("preview_mode.zoom_in"));
+    QVERIFY(issues[0].value.isEmpty());  // all its keys
+    QCOMPARE(issues[0].other_context, KeyContext::Global);
+    QCOMPARE(issues[0].other_action, KeyAction::ZoomIn);
+    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::Converted);
+    QCOMPARE(issues[1].name, QStringLiteral("preview_mode.next_image"));
+    QCOMPARE(issues[1].value, QStringLiteral("Right"));
+    QCOMPARE(issues[1].other_context, KeyContext::PreviewMode);
+    QCOMPARE(issues[1].other_action, KeyAction::TurnPageRight);
+    QCOMPARE(issues[2].kind, ShortcutLoadIssue::Kind::NotTakenOver);
+    QCOMPARE(issues[2].name, QStringLiteral("preview_mode.turn_page_left"));
+    QCOMPARE(issues[2].value, QStringLiteral("Left"));
+    QCOMPARE(issues[2].context, KeyContext::PreviewMode);
+    QCOMPARE(issues[2].action, KeyAction::TurnPageLeft);
+    QCOMPARE(issues[2].other_context, KeyContext::PreviewMode);
+    QCOMPARE(issues[2].other_action, KeyAction::PreviousImage);
+    const QString moved = KeyboardShortcutManager::Describe(issues[0]);
+    QVERIFY2(moved.contains(QStringLiteral("keyboard_shortcuts.preview_mode.zoom_in")) &&
+                 moved.contains(QStringLiteral("keyboard_shortcuts.global.zoom_in")),
+             qPrintable(moved));
+    const QString kept = KeyboardShortcutManager::Describe(issues[2]);
+    QVERIFY2(kept.contains(QStringLiteral("keyboard_shortcuts.preview_mode.turn_page_left")) &&
+                 kept.contains(QStringLiteral("keyboard_shortcuts.preview_mode.previous_image")) &&
+                 kept.contains(QStringLiteral("Left")),
+             qPrintable(kept));
+
+    // For the log: notes apart from the warnings.
+    KeyboardShortcutManager logged;
+    QStringList notes;
+    QVERIFY(logged.LoadFromSettings(earlier, &notes).isEmpty());
+    QCOMPARE(notes, (QStringList{moved, KeyboardShortcutManager::Describe(issues[1]), kept}));
+    QCOMPARE(logged.LoadFromSettings(Json(R"({"preview_mode": {"zoom_in": "Ctrl+Nope"}})"), &notes)
+                 .size(),
+             1);  // not a key: a warning
+    QCOMPARE(notes.size(), 1);
+}
+
+void TestKeyboardShortcutManager::saveToSettings_earlierVersionLoaded_onlyTheNewNamesAndTheVersion()
+{
+    // 設計重點 4.1: written as this version's, with its version: the earlier
+    // names not kept, converted once. Read again, the same.
+    const QJsonObject earlier = Json(R"({
+        "global": {"quit": "Ctrl+W"},
+        "preview_mode": {"zoom_in": ["Ctrl+=", "Z"], "next_image": ["Right", "PgDown", "N"]},
+        "reading_mode": {"toggle_animation": "O"},
+        "thumbnail_mode": {"next_folder": "Ctrl+Right"}
+    })");
+    KeyboardShortcutManager manager;
+    manager.Load(earlier);
+    const QJsonObject saved = manager.SaveToSettings(earlier);
+    QCOMPARE(saved, Json(R"({
+        "version": 3,
+        "animation": {"toggle_animation": "O"},
+        "global": {"quit": "Ctrl+W", "zoom_in": ["Ctrl+=", "Z"], "next_folder": "Ctrl+Right"},
+        "preview_mode": {"next_image": ["PgDown", "N"]}
+    })"));
+    KeyboardShortcutManager again;
+    QVERIFY(again.Load(saved).isEmpty());
+    for (const KeyContext context : EveryKeyContext()) {
+        QCOMPARE(again.GetAllShortcuts(context), manager.GetAllShortcuts(context));
+    }
+    QCOMPARE(again.SaveToSettings(saved), saved);
 }
 
 void TestKeyboardShortcutManager::getDefaultShortcuts_afterAChange_areStillTheDefaults()

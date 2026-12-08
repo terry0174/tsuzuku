@@ -24,7 +24,8 @@ struct ShortcutConflict {
 };
 
 // What loading the shortcuts left out or changed (M15): for the log
-// (LoadFromSettings()), and for what an import tells the user.
+// (LoadFromSettings()), and for what an import tells the user; and what it
+// converted of an earlier version (M26.5), notes for the log only.
 struct ShortcutLoadIssue {
     enum class Kind {
         UnknownContext,     // name: the context's, not known
@@ -48,6 +49,18 @@ struct ShortcutLoadIssue {
         // other_context, other_action (a change); its other keys stay
         // (M9.5-R3, M26)
         DefaultTaken,
+        // name ("version"), value: the version, not a number (as JSON); the
+        // shortcuts read as this version's (M26.5)
+        NotAVersion,
+        // A note: name, an action of an earlier version (1.0, 1.1.0), as
+        // other_context, other_action now (M26.5, 設計重點 4); value, the key
+        // that went there, or empty for all its keys
+        Converted,
+        // A note: context, action (name), → or ← (value) of the preview
+        // mode, without it, as other_context, other_action of an earlier
+        // version was changed without it; the key does what it did (M26.5,
+        // 設計重點 4.3)
+        NotTakenOver,
     };
     Kind kind = Kind::UnknownContext;
     QString name;   // in keyboard_shortcuts: "global", or "global.refresh"
@@ -56,6 +69,9 @@ struct ShortcutLoadIssue {
     KeyAction action = KeyAction::Quit;
     KeyContext other_context = KeyContext::Global;
     KeyAction other_action = KeyAction::Quit;
+
+    // What was converted: for the log, not a warning; nothing left out.
+    bool IsNote() const { return kind == Kind::Converted || kind == Kind::NotTakenOver; }
 };
 
 // The keyboard shortcuts of every action in every context (docs/project_plan.md,
@@ -76,6 +92,9 @@ class KeyboardShortcutManager : public QObject {
 public:
     // The keys an action may have (M26, 待確認問題 4).
     static constexpr int kMaxShortcuts = 3;
+    // The version of keyboard_shortcuts this one writes (M26.5): its
+    // "version", none before 1.2.0.
+    static constexpr int kVersion = 3;
 
     explicit KeyboardShortcutManager(QObject* parent = nullptr);
 
@@ -88,19 +107,28 @@ public:
     // others used. A change with a default key of an action not changed
     // keeps it, that action losing that key (M9.5-R3); of two changes with
     // one key, one goes back to its defaults. The keys as Normalized() has
-    // them. Says what was left out or changed, in the order of the object.
+    // them. Those of an earlier version (IsEarlierVersion()) are converted
+    // first (M26.5, docs/milestones/M26.5-shared-actions.md, 設計重點 4).
+    // Says what was converted, then what was left out or changed, in the
+    // order of the object.
     QList<ShortcutLoadIssue> Load(const QJsonObject& shortcuts);
     // Load(), with what it left out or changed as warnings (in English, for
-    // the log).
-    QStringList LoadFromSettings(const QJsonObject& shortcuts);
+    // the log); what it converted in notes, when given.
+    QStringList LoadFromSettings(const QJsonObject& shortcuts, QStringList* notes = nullptr);
     // What issue says, in English, for the log.
     static QString Describe(const ShortcutLoadIssue& issue);
+    // Whether shortcuts are of a version before this one, which Load()
+    // converts: with shortcuts but no version (1.0, 1.1.0), or a number
+    // before kVersion (M26.5). A version that is not a number is this one's.
+    static bool IsEarlierVersion(const QJsonObject& shortcuts);
     // The shortcuts that differ from the defaults, for settings.json
     // (keyboard_shortcuts): by context and action names, as PortableText; an
     // action without keys is an empty string, with one key a string, with
-    // more an array (M26). LoadFromSettings() reads it back. The entries of
-    // previous that this version does not know (from a newer one) are kept;
-    // the ones it knows follow the manager.
+    // more an array (M26). With kVersion as "version" (M26.5), unless there
+    // are none. LoadFromSettings() reads it back. The entries of previous
+    // that this version does not know (from a newer one) are kept, and its
+    // newer version; the ones it knows follow the manager. previous of an
+    // earlier version is converted first: the names it had not kept.
     QJsonObject SaveToSettings(const QJsonObject& previous = {}) const;
 
     // The keys of action in context before any change, in order; none for

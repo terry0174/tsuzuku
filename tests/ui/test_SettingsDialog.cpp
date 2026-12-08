@@ -180,6 +180,7 @@ private slots:
     void shortcuts_exportThenImport_theSameShortcuts();
     void shortcuts_import_replacesAndSaysWhatWasLeftOut();
     void shortcuts_importArrays_saysWhatWasLeftOut();
+    void shortcuts_importEarlierVersion_convertedAndSaysOnlyWhatWasLeftOut();
     void shortcuts_readingMode_listedWithItsKeys();
     void reading_tab_hasTheReadingSettingsAndAppliesThem();
     void shortcuts_columns_canBeResizedByHand();
@@ -1797,6 +1798,41 @@ void TestSettingsDialog::shortcuts_importArrays_saysWhatWasLeftOut()
     QVERIFY2(too_many.contains(QStringLiteral("global.refresh")) &&
                  too_many.contains(QStringLiteral("F9")) && too_many.contains(u'3'),
              qPrintable(too_many));
+}
+
+void TestSettingsDialog::shortcuts_importEarlierVersion_convertedAndSaysOnlyWhatWasLeftOut()
+{
+    // M26.5 (設計重點 4.6, 4.7): a file of 1.1.0 (version 2), converted as
+    // settings.json is, and saved as this version's. What was converted is
+    // only in the log; what was left out is said, as in 1.1.0.
+    const std::optional<QJsonObject> read = ReadShortcutFile(R"({
+        "format": "tsuzuku-keyboard-shortcuts",
+        "version": 2,
+        "keyboard_shortcuts": {
+            "preview_mode": {"next_image": ["Right", "N"], "zoom_in": ["Ctrl+=", "Z"]},
+            "reading_mode": {"zoom_in": ["X", "Y", "W"]}
+        }
+    })");
+    QVERIFY(read.has_value());
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    auto* page = dialog.findChild<ShortcutsPage*>();
+    const QList<ShortcutLoadIssue> issues = page->Import(*read);
+    QCOMPARE(
+        shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ZoomIn),
+        QKeySequence::listFromString(QStringLiteral("Ctrl+=; Z; X"), QKeySequence::PortableText));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage),
+             QList{QKeySequence(Qt::Key_N)});
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::PreviewMode, KeyAction::TurnPageRight),
+             QKeySequence(Qt::Key_Right));
+    QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
+    QCOMPARE(settings_->GetKeyboardShortcuts().value(QStringLiteral("version")).toInt(), 3);
+    QVERIFY(std::any_of(issues.cbegin(), issues.cend(),
+                        [](const ShortcutLoadIssue& issue) { return issue.IsNote(); }));
+    const QStringList said = ShortcutsPage::IssueLines(issues);
+    QCOMPARE(said.size(), 1);
+    QVERIFY2(said[0].contains(QStringLiteral("global.zoom_in")) && said[0].contains(u'Y') &&
+                 said[0].contains(u'W'),
+             qPrintable(said[0]));
 }
 
 void TestSettingsDialog::shortcuts_folderKeys_globalForTheThreeModes()

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <iterator>
 #include <utility>
 
@@ -269,6 +270,238 @@ std::map<KeyContext, std::map<KeyAction, QList<QKeySequence>>> DefaultBindings()
     return bindings;
 }
 
+// keyboard_shortcuts.version (M26.5): not a context.
+const QString kVersionName = QStringLiteral("version");
+
+ShortcutLoadIssue& AddIssue(QList<ShortcutLoadIssue>& issues, ShortcutLoadIssue::Kind kind,
+                            const QString& name, const QString& value = {})
+{
+    ShortcutLoadIssue& issue = issues.emplace_back();
+    issue.kind = kind;
+    issue.name = name;
+    issue.value = value;
+    return issue;
+}
+
+// The keys of value, name's in keyboard_shortcuts, as Load() reads them: a
+// key, an array of keys (M26), or an empty string for none; as Normalized()
+// has them. Nothing for a value that changes nothing, the defaults kept: not
+// a string or an array, not a key, an array of no key. What is left out goes
+// to issues.
+std::optional<QList<QKeySequence>> ReadKeys(const QJsonValue& value, const QString& name,
+                                            QList<ShortcutLoadIssue>& issues)
+{
+    using Kind = ShortcutLoadIssue::Kind;
+    QList<QKeySequence> sequences;
+    if (value.isString()) {
+        const QString text = value.toString();
+        const QKeySequence sequence = KeyboardShortcutManager::Normalized(FromText(text));
+        if (!text.isEmpty() && !IsValid(sequence)) {
+            AddIssue(issues, Kind::NotAKeySequence, name, text);
+            return std::nullopt;
+        }
+        if (!text.isEmpty()) {
+            sequences.append(sequence);
+        }
+        return sequences;
+    }
+    if (!value.isArray()) {
+        AddIssue(issues, Kind::NotAStringOrArray, name);
+        return std::nullopt;
+    }
+    // Two keys or more (M26, 設計重點 1.4): those that can be used.
+    const QJsonArray array = value.toArray();
+    QList<QKeySequence> left_out;  // after the first kMaxShortcuts
+    for (const QJsonValue& entry : array) {
+        const QString text = entry.isString() ? entry.toString() : JsonText(entry);
+        const QKeySequence sequence =
+            entry.isString() ? KeyboardShortcutManager::Normalized(FromText(text)) : QKeySequence();
+        if (!IsValid(sequence)) {
+            AddIssue(issues, Kind::NotAKeySequence, name, text);
+        } else if (AnyOverlaps(sequences, sequence) || AnyOverlaps(left_out, sequence)) {
+            // Qt would trigger the action by neither.
+            AddIssue(issues, Kind::Repeated, name, text);
+        } else if (sequences.size() == KeyboardShortcutManager::kMaxShortcuts) {
+            left_out.append(sequence);
+        } else {
+            sequences.append(sequence);
+        }
+    }
+    if (!left_out.isEmpty()) {
+        AddIssue(issues, Kind::TooManyKeys, name,
+                 QKeySequence::listToString(left_out, QKeySequence::PortableText));
+    }
+    // Nothing written there can be used: as a key that is not one.
+    if (sequences.isEmpty() && !array.isEmpty()) {
+        return std::nullopt;
+    }
+    return sequences;
+}
+
+// keys as keyboard_shortcuts has them: an empty string for none, a string for
+// one key, an array only for more (M26): 1.0 reads the others.
+QJsonValue ToJson(const QList<QKeySequence>& keys)
+{
+    if (keys.size() > 1) {
+        QJsonArray texts;
+        for (const QKeySequence& key : keys) {
+            texts.append(ToText(key));
+        }
+        return texts;
+    }
+    return ToText(keys.value(0));
+}
+
+// The modes of 1.0 and 1.1.0 that had the actions set once since 1.2.0, in
+// the order their keys go together (M26.5, 待確認問題 5).
+constexpr KeyContext kModesBefore[] = {KeyContext::PreviewMode, KeyContext::ReadingMode,
+                                       KeyContext::ThumbnailMode};
+
+// An action set once since 1.2.0, global or the animation's (M26.5,
+// docs/milestones/M26.5-shared-actions.md, 表 1), with its names in
+// kModesBefore before; empty where a mode did not have it.
+struct SharedAction {
+    KeyContext context;
+    KeyAction action;
+    const char* names_before[std::size(kModesBefore)];
+};
+
+constexpr SharedAction kSharedActions[] = {
+    {KeyContext::Global, KeyAction::ZoomIn, {"zoom_in", "zoom_in", "increase_size"}},
+    {KeyContext::Global, KeyAction::ZoomOut, {"zoom_out", "zoom_out", "decrease_size"}},
+    {KeyContext::Global, KeyAction::NextFolder, {"next_folder", "next_folder", "next_folder"}},
+    {KeyContext::Global,
+     KeyAction::PreviousFolder,
+     {"previous_folder", "previous_folder", "previous_folder"}},
+    {KeyContext::Animation,
+     KeyAction::ToggleAnimation,
+     {"toggle_animation", "toggle_animation", ""}},
+    {KeyContext::Animation, KeyAction::NextFrame, {"next_frame", "next_frame", ""}},
+    {KeyContext::Animation, KeyAction::PreviousFrame, {"previous_frame", "previous_frame", ""}},
+    {KeyContext::Animation,
+     KeyAction::SpeedUpAnimation,
+     {"speed_up_animation", "speed_up_animation", ""}},
+    {KeyContext::Animation,
+     KeyAction::SlowDownAnimation,
+     {"slow_down_animation", "slow_down_animation", ""}},
+    {KeyContext::Animation,
+     KeyAction::ResetAnimationSpeed,
+     {"reset_animation_speed", "reset_animation_speed", ""}},
+    {KeyContext::Animation,
+     KeyAction::ToggleAnimationAutoplay,
+     {"toggle_animation_autoplay", "toggle_animation_autoplay", ""}},
+    {KeyContext::Animation,
+     KeyAction::ToggleAnimationLoop,
+     {"toggle_animation_loop", "toggle_animation_loop", ""}},
+};
+
+// Shortcuts of an earlier version (1.0, 1.1.0) as this one has them (M26.5,
+// docs/milestones/M26.5-shared-actions.md, 設計重點 4, 表 2). An action set
+// once since takes the keys the modes changed it to, each once, in the order
+// of kModesBefore; changed by none, its defaults. → and ← of the preview
+// mode turn the pages since, the next and the previous page keeping PageDown
+// and PageUp (表 1): one of those changed with its arrow gives that to
+// turning the page; changed without, turning the page has no key, and the
+// arrow does what it did. What was converted goes to issues as notes, with
+// what was left out of it as Load() says it.
+void ConvertEarlier(QJsonObject& shortcuts, QList<ShortcutLoadIssue>& issues)
+{
+    using Kind = ShortcutLoadIssue::Kind;
+    for (const SharedAction& shared : kSharedActions) {
+        const QString context_name = KeyContextName(shared.context);
+        const QString action_name = KeyActionName(shared.action);
+        const QJsonValue now = shortcuts.value(context_name);
+        // Written with this version's name too (by hand): that one read, the
+        // earlier ones not known.
+        if (!now.isUndefined() && (!now.isObject() || now.toObject().contains(action_name))) {
+            continue;
+        }
+        std::optional<QList<QKeySequence>> together;  // none while no mode changed it
+        for (std::size_t i = 0; i < std::size(kModesBefore); ++i) {
+            const QString name_before = QString::fromLatin1(shared.names_before[i]);
+            const QString mode_name = KeyContextName(kModesBefore[i]);
+            QJsonObject mode = shortcuts.value(mode_name).toObject();
+            if (name_before.isEmpty() || !mode.contains(name_before)) {
+                continue;
+            }
+            const QString name = mode_name + u'.' + name_before;
+            const std::optional<QList<QKeySequence>> keys =
+                ReadKeys(mode.take(name_before), name, issues);
+            if (mode.isEmpty()) {
+                shortcuts.remove(mode_name);
+            } else {
+                shortcuts.insert(mode_name, mode);
+            }
+            ShortcutLoadIssue& converted = AddIssue(issues, Kind::Converted, name);
+            converted.other_context = shared.context;
+            converted.other_action = shared.action;
+            if (!keys) {
+                continue;
+            }
+            if (!together) {
+                together.emplace();
+            }
+            for (const QKeySequence& key : *keys) {
+                if (!together->contains(key)) {
+                    together->append(key);
+                }
+            }
+        }
+        if (together) {
+            QJsonObject context = shortcuts.value(context_name).toObject();
+            context.insert(action_name, ToJson(*together));
+            shortcuts.insert(context_name, context);
+        }
+    }
+
+    const QString preview_name = KeyContextName(KeyContext::PreviewMode);
+    if (!shortcuts.value(preview_name).isObject()) {
+        return;
+    }
+    QJsonObject preview = shortcuts.value(preview_name).toObject();
+    const struct {
+        KeyAction page;
+        KeyAction turn;
+        Qt::Key arrow;
+    } kArrows[] = {{KeyAction::NextImage, KeyAction::TurnPageRight, Qt::Key_Right},
+                   {KeyAction::PreviousImage, KeyAction::TurnPageLeft, Qt::Key_Left}};
+    for (const auto& [page, turn, arrow] : kArrows) {
+        const QString page_name = KeyActionName(page);
+        const QString turn_name = KeyActionName(turn);
+        if (!preview.contains(page_name) || preview.contains(turn_name)) {
+            continue;
+        }
+        const QString name = preview_name + u'.' + page_name;
+        QList<ShortcutLoadIssue> left_out;  // Load() says them, of the value kept
+        const std::optional<QList<QKeySequence>> keys =
+            ReadKeys(preview.value(page_name), name, left_out);
+        if (!keys) {
+            continue;  // not changed: its defaults, the arrow turning the page
+        }
+        const QKeySequence key(arrow);
+        if (keys->contains(key)) {
+            issues << left_out;
+            QList<QKeySequence> others = *keys;
+            others.removeAll(key);
+            preview.insert(page_name, ToJson(others));
+            ShortcutLoadIssue& converted = AddIssue(issues, Kind::Converted, name, ToText(key));
+            converted.context = KeyContext::PreviewMode;
+            converted.action = page;
+            converted.other_context = KeyContext::PreviewMode;
+            converted.other_action = turn;
+        } else {
+            preview.insert(turn_name, QString());
+            ShortcutLoadIssue& kept =
+                AddIssue(issues, Kind::NotTakenOver, preview_name + u'.' + turn_name, ToText(key));
+            kept.context = KeyContext::PreviewMode;
+            kept.action = turn;
+            kept.other_context = KeyContext::PreviewMode;
+            kept.other_action = page;
+        }
+    }
+    shortcuts.insert(preview_name, preview);
+}
+
 }  // namespace
 
 KeyboardShortcutManager::KeyboardShortcutManager(QObject* parent) : QObject(parent)
@@ -279,27 +512,26 @@ KeyboardShortcutManager::KeyboardShortcutManager(QObject* parent) : QObject(pare
 QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortcuts)
 {
     QList<ShortcutLoadIssue> issues;
-    const auto issue = [&issues](ShortcutLoadIssue::Kind kind, const QString& name,
-                                 const QString& value = {}) {
-        ShortcutLoadIssue found;
-        found.kind = kind;
-        found.name = name;
-        found.value = value;
-        issues << found;
-        return &issues.last();
-    };
+    QJsonObject current = shortcuts;  // as this version has them
+    const QJsonValue version = current.take(kVersionName);
+    if (!version.isUndefined() && !version.isDouble()) {
+        AddIssue(issues, ShortcutLoadIssue::Kind::NotAVersion, kVersionName, JsonText(version));
+    }
+    if (IsEarlierVersion(shortcuts)) {
+        ConvertEarlier(current, issues);
+    }
     const Bindings defaults = DefaultBindings();
     Bindings result = defaults;
     QList<std::pair<KeyContext, KeyAction>> changes;  // by the user, in file order
 
-    for (auto context_it = shortcuts.begin(); context_it != shortcuts.end(); ++context_it) {
+    for (auto context_it = current.begin(); context_it != current.end(); ++context_it) {
         const std::optional<KeyContext> context = KeyContextFromName(context_it.key());
         if (!context) {
-            issue(ShortcutLoadIssue::Kind::UnknownContext, context_it.key());
+            AddIssue(issues, ShortcutLoadIssue::Kind::UnknownContext, context_it.key());
             continue;
         }
         if (!context_it.value().isObject()) {
-            issue(ShortcutLoadIssue::Kind::NotAnObject, context_it.key());
+            AddIssue(issues, ShortcutLoadIssue::Kind::NotAnObject, context_it.key());
             continue;
         }
         const QJsonObject actions = context_it.value().toObject();
@@ -307,53 +539,15 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
             const QString name = context_it.key() + u'.' + action_it.key();
             const std::optional<KeyAction> action = KeyActionFromName(action_it.key());
             if (!action || !result[*context].contains(*action)) {
-                issue(ShortcutLoadIssue::Kind::UnknownAction, name);
+                AddIssue(issues, ShortcutLoadIssue::Kind::UnknownAction, name);
                 continue;
             }
-            QList<QKeySequence> sequences;
-            if (action_it.value().isString()) {
-                const QString text = action_it.value().toString();
-                const QKeySequence sequence = Normalized(FromText(text));
-                if (!text.isEmpty() && !IsValid(sequence)) {
-                    issue(ShortcutLoadIssue::Kind::NotAKeySequence, name, text);
-                    continue;
-                }
-                if (!text.isEmpty()) {
-                    sequences.append(sequence);
-                }
-            } else if (action_it.value().isArray()) {
-                // Two keys or more (M26, 設計重點 1.4): those that can be used.
-                const QJsonArray array = action_it.value().toArray();
-                QList<QKeySequence> left_out;  // after the first kMaxShortcuts
-                for (const QJsonValue& entry : array) {
-                    const QString text = entry.isString() ? entry.toString() : JsonText(entry);
-                    const QKeySequence sequence =
-                        entry.isString() ? Normalized(FromText(text)) : QKeySequence();
-                    if (!IsValid(sequence)) {
-                        issue(ShortcutLoadIssue::Kind::NotAKeySequence, name, text);
-                    } else if (AnyOverlaps(sequences, sequence) ||
-                               AnyOverlaps(left_out, sequence)) {
-                        // Qt would trigger the action by neither.
-                        issue(ShortcutLoadIssue::Kind::Repeated, name, text);
-                    } else if (sequences.size() == kMaxShortcuts) {
-                        left_out.append(sequence);
-                    } else {
-                        sequences.append(sequence);
-                    }
-                }
-                if (!left_out.isEmpty()) {
-                    issue(ShortcutLoadIssue::Kind::TooManyKeys, name,
-                          QKeySequence::listToString(left_out, QKeySequence::PortableText));
-                }
-                // Nothing written there can be used: as a key that is not one.
-                if (sequences.isEmpty() && !array.isEmpty()) {
-                    continue;
-                }
-            } else {
-                issue(ShortcutLoadIssue::Kind::NotAStringOrArray, name);
+            const std::optional<QList<QKeySequence>> sequences =
+                ReadKeys(action_it.value(), name, issues);
+            if (!sequences) {
                 continue;
             }
-            result[*context][*action] = sequences;
+            result[*context][*action] = *sequences;
             changes.append({*context, *action});
         }
     }
@@ -388,12 +582,13 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
             if (!found) {
                 continue;
             }
-            ShortcutLoadIssue* conflict = issue(ShortcutLoadIssue::Kind::Conflict,
-                                                SettingName(context, action), ToText(found->first));
-            conflict->context = context;
-            conflict->action = action;
-            conflict->other_context = found->second.context;
-            conflict->other_action = found->second.action;
+            ShortcutLoadIssue& conflict =
+                AddIssue(issues, ShortcutLoadIssue::Kind::Conflict, SettingName(context, action),
+                         ToText(found->first));
+            conflict.context = context;
+            conflict.action = action;
+            conflict.other_context = found->second.context;
+            conflict.other_action = found->second.action;
             result[context][action] = defaults.at(context).at(action);
             with_their_keys.removeAt(i);
             reverted = true;
@@ -411,13 +606,13 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
         for (const QKeySequence& sequence : sequences) {
             for (const ShortcutConflict& conflict :
                  FindConflicts(result, context, sequence, action)) {
-                ShortcutLoadIssue* taken =
-                    issue(ShortcutLoadIssue::Kind::DefaultTaken,
-                          SettingName(conflict.context, conflict.action), ToText(sequence));
-                taken->context = conflict.context;
-                taken->action = conflict.action;
-                taken->other_context = context;
-                taken->other_action = action;
+                ShortcutLoadIssue& taken =
+                    AddIssue(issues, ShortcutLoadIssue::Kind::DefaultTaken,
+                             SettingName(conflict.context, conflict.action), ToText(sequence));
+                taken.context = conflict.context;
+                taken.action = conflict.action;
+                taken.other_context = context;
+                taken.other_action = action;
                 result[conflict.context][conflict.action].removeIf(
                     [&sequence](const QKeySequence& key) { return Overlaps(key, sequence); });
             }
@@ -427,11 +622,19 @@ QList<ShortcutLoadIssue> KeyboardShortcutManager::Load(const QJsonObject& shortc
     return issues;
 }
 
-QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcuts)
+QStringList KeyboardShortcutManager::LoadFromSettings(const QJsonObject& shortcuts,
+                                                      QStringList* notes)
 {
     QStringList warnings;
+    if (notes != nullptr) {
+        notes->clear();
+    }
     for (const ShortcutLoadIssue& issue : Load(shortcuts)) {
-        warnings << Describe(issue);
+        if (!issue.IsNote()) {
+            warnings << Describe(issue);
+        } else if (notes != nullptr) {
+            *notes << Describe(issue);
+        }
     }
     return warnings;
 }
@@ -465,14 +668,41 @@ QString KeyboardShortcutManager::Describe(const ShortcutLoadIssue& issue)
         case ShortcutLoadIssue::Kind::DefaultTaken:
             return QStringLiteral("%1: its default \"%2\" is taken by %3; left out")
                 .arg(path, issue.value, SettingPath(issue.other_context, issue.other_action));
+        case ShortcutLoadIssue::Kind::NotAVersion:
+            return QStringLiteral("%1: %2 is not a version number; read as this version's")
+                .arg(path, issue.value);
+        case ShortcutLoadIssue::Kind::Converted:
+            if (issue.value.isEmpty()) {
+                return QStringLiteral("%1 converted to %2")
+                    .arg(path, SettingPath(issue.other_context, issue.other_action));
+            }
+            return QStringLiteral("%1: \"%2\" converted to %3")
+                .arg(path, issue.value, SettingPath(issue.other_context, issue.other_action));
+        case ShortcutLoadIssue::Kind::NotTakenOver:
+            return QStringLiteral("%1: no key, as %2 was changed without \"%3\"")
+                .arg(path, SettingPath(issue.other_context, issue.other_action), issue.value);
     }
     return path;
+}
+
+bool KeyboardShortcutManager::IsEarlierVersion(const QJsonObject& shortcuts)
+{
+    const QJsonValue version = shortcuts.value(kVersionName);
+    if (version.isUndefined()) {
+        return !shortcuts.isEmpty();
+    }
+    return version.isDouble() && version.toDouble() < kVersion;
 }
 
 QJsonObject KeyboardShortcutManager::SaveToSettings(const QJsonObject& previous) const
 {
     const Bindings defaults = DefaultBindings();
     QJsonObject shortcuts = previous;
+    if (IsEarlierVersion(previous)) {
+        QList<ShortcutLoadIssue> said;  // when read
+        ConvertEarlier(shortcuts, said);
+    }
+    const QJsonValue version = shortcuts.take(kVersionName);
     for (const auto& [context, actions] : bindings_) {
         const QString context_name = KeyContextName(context);
         // Not an object: nothing in it could be read.
@@ -480,15 +710,8 @@ QJsonObject KeyboardShortcutManager::SaveToSettings(const QJsonObject& previous)
         for (const auto& [action, sequences] : actions) {
             if (sequences == defaults.at(context).at(action)) {
                 changed.remove(KeyActionName(action));
-            } else if (sequences.size() > 1) {
-                // An array only for more keys than one: 1.0 reads the others.
-                QJsonArray texts;
-                for (const QKeySequence& sequence : sequences) {
-                    texts.append(ToText(sequence));
-                }
-                changed.insert(KeyActionName(action), texts);
             } else {
-                changed.insert(KeyActionName(action), ToText(sequences.value(0)));
+                changed.insert(KeyActionName(action), ToJson(sequences));
             }
         }
         if (changed.isEmpty()) {
@@ -496,6 +719,10 @@ QJsonObject KeyboardShortcutManager::SaveToSettings(const QJsonObject& previous)
         } else {
             shortcuts.insert(context_name, changed);
         }
+    }
+    // A newer version's kept, with the entries this one does not know.
+    if (!shortcuts.isEmpty()) {
+        shortcuts.insert(kVersionName, std::max(kVersion, version.toInt()));
     }
     return shortcuts;
 }

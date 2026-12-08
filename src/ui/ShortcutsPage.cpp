@@ -617,8 +617,24 @@ QString ShortcutsPage::IssueText(const ShortcutLoadIssue& issue)
             return tr("%1 is used for %2: taken from %3")
                 .arg(key, named(issue.other_context, issue.other_action),
                      named(issue.context, issue.action));
+        case ShortcutLoadIssue::Kind::NotAVersion:
+            return tr("Not a version, left out: %1 (%2)").arg(issue.name, issue.value);
+        case ShortcutLoadIssue::Kind::Converted:
+        case ShortcutLoadIssue::Kind::NotTakenOver:
+            return {};
     }
     return issue.name;
+}
+
+QStringList ShortcutsPage::IssueLines(const QList<ShortcutLoadIssue>& issues)
+{
+    QStringList lines;
+    for (const ShortcutLoadIssue& issue : issues) {
+        if (!issue.IsNote()) {
+            lines << IssueText(issue);
+        }
+    }
+    return lines;
 }
 
 void ShortcutsPage::OnExport()
@@ -689,11 +705,11 @@ void ShortcutsPage::OnImport()
         return;
     }
     qCInfo(lcUi).noquote() << "Importing the shortcuts of" << native;
-    QStringList lines;
-    for (const ShortcutLoadIssue& issue : Import(*shortcuts)) {
+    const QList<ShortcutLoadIssue> issues = Import(*shortcuts);
+    for (const ShortcutLoadIssue& issue : issues) {
         qCInfo(lcUi).noquote() << KeyboardShortcutManager::Describe(issue);
-        lines << IssueText(issue);
     }
+    const QStringList lines = IssueLines(issues);
     if (!lines.isEmpty()) {
         QMessageBox::information(
             this, tr("Import Shortcuts"),

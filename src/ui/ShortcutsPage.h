@@ -3,6 +3,7 @@
 #include <QKeySequence>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 #include <utility>
@@ -50,8 +51,12 @@ public:
     // 6). Saved as any change is (ShortcutsChanged()). What it left out or
     // changed (KeyboardShortcutManager::Load()).
     QList<ShortcutLoadIssue> Import(const QJsonObject& shortcuts);
-    // What an import left out or changed, in the words of the interface.
+    // What an import left out or changed, in the words of the interface;
+    // empty for what it converted (a note), only in the log (M26.5, 設計重點
+    // 4.6).
     static QString IssueText(const ShortcutLoadIssue& issue);
+    // What an import says after it: IssueText() of each issue but the notes.
+    static QStringList IssueLines(const QList<ShortcutLoadIssue>& issues);
 
 signals:
     // A shortcut changed (in the manager).
