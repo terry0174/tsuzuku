@@ -5022,11 +5022,13 @@ void TestMainWindow::hideCursorIfIdle_pointerOverAnotherWindowOfTheProgram_stays
     };
     // A move over a window in front of the full screen one, to it: the
     // offscreen platform gives a move at a place to the first window there.
+    // Spontaneous, as the system's: not QApplication::sendEvent(), which
+    // makes it not (M26-R1; as Esc in another window).
     const auto move_over = [](QWidget* widget, const QPoint& pos) {
         QMouseEvent move(QEvent::MouseMove, pos, widget->mapToGlobal(pos), Qt::NoButton,
                          Qt::NoButton, Qt::NoModifier);
         QSpontaneKeyEvent::setSpontaneous(&move);
-        QApplication::sendEvent(widget, &move);
+        QCoreApplication::instance()->notify(widget, &move);
     };
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
