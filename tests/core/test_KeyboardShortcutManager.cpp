@@ -84,7 +84,7 @@ private slots:
     void load_earlierVersion_asTableTwo_data();
     void load_earlierVersion_asTableTwo();
     void load_earlierVersion_everyActionSetOnce_movedFromEachMode();
-    void load_earlierVersion_stringsOf1_0AndArraysOf1_1_0();
+    void load_earlierVersion_stringsOf1_0AndArraysOf1_1_0_bothConverted();
     void load_earlierVersion_moreThanThreeTogether_theFirstThreeKept();
     void load_earlierVersion_conflictAfterwards_asWhenReading();
     void load_earlierVersion_newNamesToo_theNewOnesKept();
@@ -1678,7 +1678,7 @@ void TestKeyboardShortcutManager::load_earlierVersion_everyActionSetOnce_movedFr
     }
 }
 
-void TestKeyboardShortcutManager::load_earlierVersion_stringsOf1_0AndArraysOf1_1_0()
+void TestKeyboardShortcutManager::load_earlierVersion_stringsOf1_0AndArraysOf1_1_0_bothConverted()
 {
     // 1.0 wrote a string for a key and an empty one for none; 1.1.0 an array
     // for more keys (M26, 設計重點 1.4). Both converted.
