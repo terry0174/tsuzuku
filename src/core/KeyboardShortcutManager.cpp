@@ -725,9 +725,11 @@ QJsonObject KeyboardShortcutManager::SaveToSettings(const QJsonObject& previous)
             shortcuts.insert(context_name, changed);
         }
     }
-    // A newer version's kept, with the entries this one does not know.
+    // A newer version's kept as written (not only a whole number, as
+    // IsEarlierVersion() reads it), with the entries this one does not know.
     if (!shortcuts.isEmpty()) {
-        shortcuts.insert(kVersionName, std::max(kVersion, version.toInt()));
+        const bool newer = version.isDouble() && version.toDouble() > kVersion;
+        shortcuts.insert(kVersionName, newer ? version : QJsonValue(kVersion));
     }
     return shortcuts;
 }

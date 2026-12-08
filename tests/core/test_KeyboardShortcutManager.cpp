@@ -77,6 +77,7 @@ private slots:
     void saveToSettings_severalKeys_writesAnArray();
     void saveToSettings_loadedAgain_givesTheSameShortcuts();
     void saveToSettings_previous_keepsWhatThisVersionDoesNotKnow();
+    void saveToSettings_newerVersionNotAWholeNumber_keptAsWritten();
     void saveToSettings_everyActionAndKindOfKey_readBackTheSame();
     void load_everyActionAndKindOfKey_writtenBackTheSame();
     void load_settingsOf1_0_readAsBeforeAndWrittenWithTheVersion();
@@ -1445,6 +1446,29 @@ void TestKeyboardShortcutManager::saveToSettings_previous_keepsWhatThisVersionDo
         "future_mode": {"anything": "X"}
     })");
     QCOMPARE(manager.SaveToSettings(previous), expected);
+}
+
+void TestKeyboardShortcutManager::saveToSettings_newerVersionNotAWholeNumber_keptAsWritten()
+{
+    // A newer version that is not a whole number, or too large for an int,
+    // stays as written (M26.5 code review: written as this version's, the
+    // newer one would read the file as this one's). This version's for the
+    // others.
+    const struct {
+        const char* json;
+        QJsonValue saved;
+    } kVersions[] = {
+        {R"({"version": 3.5, "global": {"refresh": "F6"}})", 3.5},
+        {R"({"version": 1e10, "global": {"refresh": "F6"}})", 1e10},
+        {R"({"version": 3, "global": {"refresh": "F6"}})", 3},
+        {R"({"version": "4", "global": {"refresh": "F6"}})", 3},  // not a number
+    };
+    for (const auto& [json, saved] : kVersions) {
+        const QJsonObject previous = Json(json);
+        KeyboardShortcutManager manager;
+        manager.LoadFromSettings(previous);
+        QCOMPARE(manager.SaveToSettings(previous).value(QStringLiteral("version")), saved);
+    }
 }
 
 void TestKeyboardShortcutManager::saveToSettings_everyActionAndKindOfKey_readBackTheSame()
