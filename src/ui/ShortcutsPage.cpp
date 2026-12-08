@@ -460,15 +460,25 @@ ShortcutsPage::Group ShortcutsPage::GroupOf(KeyContext context, KeyAction action
     return Group::Global;
 }
 
-QList<KeyAction> ShortcutsPage::ListedActions(KeyContext context)
+QList<ShortcutsPage::Group> ShortcutsPage::GroupsIn(KeyContext context)
 {
-    QList<KeyAction> actions;
+    QList<Group> groups;
     for (const ListedGroup& each : ListedGroups()) {
         if (each.context == context) {
-            actions << each.actions;
+            groups << each.group;
         }
     }
-    return actions;
+    return groups;
+}
+
+QList<KeyAction> ShortcutsPage::GroupActions(Group group)
+{
+    for (const ListedGroup& each : ListedGroups()) {
+        if (each.group == group) {
+            return each.actions;
+        }
+    }
+    return {};
 }
 
 QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)

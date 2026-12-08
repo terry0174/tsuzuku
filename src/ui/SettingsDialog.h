@@ -100,6 +100,7 @@ private:
     // the default without it. The notes that say keys, as the shortcuts are
     // now (M23: they said those when the dialog opened, or the defaults).
     QKeySequence GetShortcut(KeyContext context, KeyAction action) const;
+    QString GetArrowKeysNote() const;
     QString GetReadingWidthNote() const;
     QString GetDebugOverlayNote() const;
 
@@ -108,6 +109,7 @@ private:
     QString running_language_;
     QTabWidget* tabs_ = nullptr;
     QLabel* language_note_ = nullptr;
+    QLabel* arrow_keys_note_ = nullptr;
     QLabel* reading_width_note_ = nullptr;
     QLabel* debug_overlay_note_ = nullptr;
     QCheckBox* confirm_trash_ = nullptr;

@@ -1018,6 +1018,7 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     // reset, imported (M23).
     if (shortcuts_ != nullptr) {
         connect(shortcuts_, &KeyboardShortcutManager::ShortcutChanged, this, [this] {
+            arrow_keys_note_->setText(GetArrowKeysNote());
             reading_width_note_->setText(GetReadingWidthNote());
             debug_overlay_note_->setText(GetDebugOverlayNote());
         });
@@ -1361,6 +1362,23 @@ QWidget* SettingsDialog::CreatePreviewPage()
                                      "each spread's first page is"),
                                   page)}));
 
+    // Which way → and ← turn the pages (M26.5, 圖 2): what Turn Page Right
+    // and Left do, whatever their keys are; the note says the keys as they
+    // are now.
+    auto* arrows = new QComboBox(page);
+    arrows->setObjectName(QStringLiteral("arrowKeysCombo"));
+    arrows->addItem(tr("Right for the Next Page"), static_cast<int>(ArrowKeyTurn::RightNext));
+    arrows->addItem(tr("Left for the Next Page"), static_cast<int>(ArrowKeyTurn::LeftNext));
+    arrows->addItem(tr("By Reading Direction"), static_cast<int>(ArrowKeyTurn::ByReadingDirection));
+    arrows->setCurrentIndex(arrows->findData(static_cast<int>(settings_.GetArrowKeyTurn())));
+    connect(arrows, &QComboBox::currentIndexChanged, this, [this, arrows] {
+        settings_.SetArrowKeyTurn(static_cast<ArrowKeyTurn>(arrows->currentData().toInt()));
+        Changed("viewer.arrow_keys");
+    });
+    arrow_keys_note_ = Note(GetArrowKeysNote(), page);
+    arrow_keys_note_->setObjectName(QStringLiteral("arrowKeysNote"));
+    AddRow(form, tr("Arro&w keys:"), arrows, Stack({arrows, arrow_keys_note_}));
+
     // The double page (docs/milestones/M13-double-page.md, 圖 6): D, and its
     // rules under it, which can be set in the single page too (M13: not
     // greyed out).
@@ -1390,21 +1408,23 @@ QWidget* SettingsDialog::CreatePreviewPage()
               &Settings::SetAutoHideBottomBar, "viewer.preview_mode.auto_hide_bottom_bar");
     AddRow(form, tr("Hide automatically:"), top, Stack({top, bottom}));
 
-    connect(AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
-            [display, custom_scale, direction, double_page, first_page_single, wide_page_single,
-             top, bottom] {
-                const Settings defaults{QString()};  // never loaded: every value is the default
-                display->setCurrentIndex(
-                    display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
-                custom_scale->setValue(defaults.GetPreviewCustomScale());
-                direction->setCurrentIndex(
-                    direction->findData(static_cast<int>(defaults.GetReadingDirection())));
-                double_page->setChecked(defaults.GetDoublePage());
-                first_page_single->setChecked(defaults.GetDoublePageFirstPageSingle());
-                wide_page_single->setChecked(defaults.GetDoublePageWidePageSingle());
-                top->setChecked(defaults.GetAutoHideTopBar());
-                bottom->setChecked(defaults.GetAutoHideBottomBar());
-            });
+    connect(
+        AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
+        [display, custom_scale, direction, arrows, double_page, first_page_single, wide_page_single,
+         top, bottom] {
+            const Settings defaults{QString()};  // never loaded: every value is the default
+            display->setCurrentIndex(
+                display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
+            custom_scale->setValue(defaults.GetPreviewCustomScale());
+            direction->setCurrentIndex(
+                direction->findData(static_cast<int>(defaults.GetReadingDirection())));
+            arrows->setCurrentIndex(arrows->findData(static_cast<int>(defaults.GetArrowKeyTurn())));
+            double_page->setChecked(defaults.GetDoublePage());
+            first_page_single->setChecked(defaults.GetDoublePageFirstPageSingle());
+            wide_page_single->setChecked(defaults.GetDoublePageWidePageSingle());
+            top->setChecked(defaults.GetAutoHideTopBar());
+            bottom->setChecked(defaults.GetAutoHideBottomBar());
+        });
     return page;
 }
 
@@ -1798,16 +1818,21 @@ QWidget* SettingsDialog::CreateMousePage()
     AddRow(form, tr("&Click:"), click, new Columns(click, nullptr));
 
     // What an input of a mode does (設計重點 3.1): none, or the right
-    // button's context menu; an action of the mode; a global one; an
-    // animation's (M26.5). Apart, in the order of the shortcuts' tab.
+    // button's context menu; an action of the mode; a global one, of the
+    // file operations, the bookmarks or the animation (M26.5, 設計重點 2.3).
+    // In the groups and the order of the shortcuts' tab, a line before each;
+    // all of them, as with Show All pressed.
     const auto actions = [this, &new_list](const char* name, KeyContext mode, MouseInput input,
                                            const char* key) {
         QComboBox* list = new_list(name);
         list->addItem(input == MouseInput::RightClick ? tr("Context Menu") : tr("None"), -1);
         for (const KeyContext context : KeyboardShortcutManager::ContextsIn(mode)) {
-            list->insertSeparator(list->count());
-            for (const KeyAction action : ShortcutsPage::ListedActions(context)) {
-                list->addItem(ShortcutsPage::ActionText(context, action), static_cast<int>(action));
+            for (const ShortcutsPage::Group group : ShortcutsPage::GroupsIn(context)) {
+                list->insertSeparator(list->count());
+                for (const KeyAction action : ShortcutsPage::GroupActions(group)) {
+                    list->addItem(ShortcutsPage::ActionText(context, action),
+                                  static_cast<int>(action));
+                }
             }
         }
         const std::optional<KeyAction> action = settings_.GetMouseAction(mode, input);
@@ -2363,6 +2388,29 @@ QKeySequence SettingsDialog::GetShortcut(KeyContext context, KeyAction action) c
     return shortcuts_ != nullptr
                ? shortcuts_->GetShortcut(context, action)
                : KeyboardShortcutManager::GetDefaultShortcuts(context, action).value(0);
+}
+
+QString SettingsDialog::GetArrowKeysNote() const
+{
+    // The first key of each action the setting is for (圖 2, 2): none in the
+    // place of one without, no keys when neither has one.
+    const QString right =
+        ShortcutsPage::ActionText(KeyContext::PreviewMode, KeyAction::TurnPageRight);
+    const QString left =
+        ShortcutsPage::ActionText(KeyContext::PreviewMode, KeyAction::TurnPageLeft);
+    QStringList keys;
+    bool any = false;
+    for (const KeyAction action : {KeyAction::TurnPageRight, KeyAction::TurnPageLeft}) {
+        const QKeySequence key = GetShortcut(KeyContext::PreviewMode, action);
+        any = any || !key.isEmpty();
+        keys << (key.isEmpty() ? tr("none", "no key, in a note")
+                               : key.toString(QKeySequence::NativeText));
+    }
+    if (!any) {
+        return tr("Applies to “%1” and “%2”").arg(right, left);
+    }
+    return tr("Applies to “%1” and “%2” (%3)")
+        .arg(right, left, keys.join(tr(", ", "between the keys in a note")));
 }
 
 QString SettingsDialog::GetReadingWidthNote() const

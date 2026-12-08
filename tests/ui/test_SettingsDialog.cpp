@@ -95,6 +95,7 @@ private slots:
     void general_interpolation_isListedWithSpeedAndQualityAndApplied();
     void animation_tab_hasTheAnimationSettingsAndAppliesThem();
     void preview_doublePage_showsAndWritesItsSettingsAfterTheReadingDirection();
+    void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
     void animation_doublePage_choosesHowTwoAnimationsSideBySidePlay();
     void preview_pageMemory_hasThreeGigabytes();
     void fileOperations_changes_areWrittenAndSignalled();
@@ -110,6 +111,7 @@ private slots:
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
     void notes_overlayKeyChangedOnItsTab_sayTheNewKey();
     void notes_readingKeysChanged_sayTheNewKeys();
+    void notes_arrowKeysChanged_sayTheFirstKeysOfTheirActions();
     void slider_dragging_appliesOnlyOnRelease();
     void slider_keyboard_appliesAtOnce();
     void slider_valueBetweenSteps_isShownUntilMoved();
@@ -216,7 +218,7 @@ private slots:
     void shortcuts_importTakesAKeyOfAHiddenAction_namesItsGroup();
     void mouse_tab_afterTheShortcutsWithTheModesSideBySide();
     void mouse_tab_oddOrEvenWidth_listsAsWide();
-    void mouse_actionLists_noneThenTheModesThenTheGlobalActions();
+    void mouse_actionLists_noneThenTheModeThenEachGroupApart();
     void mouse_changes_areWrittenAndSignalled();
     void mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote();
 
@@ -958,8 +960,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
                {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
             {QStringLiteral("&Preview Mode"),
              {{QStringLiteral("Display"),
-               {"displayModeCombo", "customScaleSpin", "readingDirectionCombo", "doublePageCheck",
-                "firstPageSingleCheck", "widePageSingleCheck"}},
+               {"displayModeCombo", "customScaleSpin", "readingDirectionCombo", "arrowKeysCombo",
+                "doublePageCheck", "firstPageSingleCheck", "widePageSingleCheck"}},
               // The mouse's group on the mouse's own tab since M26.
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
             {QStringLiteral("&Reading Mode"),
@@ -3087,8 +3089,9 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheRea
     QVERIFY(first_page->isEnabled());
     QVERIFY(wide_page->isEnabled());
 
-    // The reading direction's note right under it; the double page in the
-    // next row, its two rules under it with the note saying so (M15).
+    // The reading direction's note right under it; the double page after
+    // the arrow keys' row (M26.5, 圖 2), its two rules under it with the
+    // note saying so (M15).
     QComboBox* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
     const QFormLayout* form = FormOf(direction);
     QVERIFY(form != nullptr);
@@ -3097,7 +3100,8 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheRea
     QVERIFY(note != nullptr);
     QCOMPARE(note->text(), QStringLiteral("Where pages wider than the window start, and on which "
                                           "side each spread's first page is"));
-    const int row = FormRow(form, direction);
+    const int row = FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo"));
+    QCOMPARE(row, FormRow(form, direction) + 1);
     for (QCheckBox* box : {double_page, first_page, wide_page}) {
         QCOMPARE(FormRow(form, box), row + 1);
     }
@@ -3114,6 +3118,46 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheRea
     wide_page->setChecked(false);
     QVERIFY(!settings_->GetDoublePageWidePageSingle());
     QCOMPARE(changed.count(), 3);
+}
+
+void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRestored()
+{
+    // M26.5, 圖 2 (1, 3): which way the preview mode's → and ← turn the
+    // pages, in the row after the reading direction's, with a letter of its
+    // own (mnemonics_eachTab_eachLetterOnce()); the setting shown, written
+    // at once, and restored to the right one being the next page.
+    settings_->SetArrowKeyTurn(ArrowKeyTurn::LeftNext);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* arrows = Find<QComboBox>(dialog, "arrowKeysCombo");
+    QVERIFY(arrows != nullptr);
+    QStringList items;
+    for (int i = 0; i < arrows->count(); ++i) {
+        items << arrows->itemText(i);
+    }
+    QCOMPARE(items, (QStringList{QStringLiteral("Right for the Next Page"),
+                                 QStringLiteral("Left for the Next Page"),
+                                 QStringLiteral("By Reading Direction")}));
+    QCOMPARE(arrows->currentData().toInt(), static_cast<int>(ArrowKeyTurn::LeftNext));
+
+    const QFormLayout* form = FormOf(arrows);
+    QVERIFY(form != nullptr);
+    const int row = FormRow(form, arrows);
+    QCOMPARE(row, FormRow(form, Find<QComboBox>(dialog, "readingDirectionCombo")) + 1);
+    const auto* label = qobject_cast<QLabel*>(form->itemAt(row, QFormLayout::LabelRole)->widget());
+    QVERIFY(label != nullptr);
+    QCOMPARE(label->text(), QStringLiteral("Arro&w keys:"));
+    QCOMPARE(label->buddy(), arrows);
+
+    for (const ArrowKeyTurn turn :
+         {ArrowKeyTurn::ByReadingDirection, ArrowKeyTurn::RightNext, ArrowKeyTurn::LeftNext}) {
+        Choose(arrows, static_cast<int>(turn));
+        QCOMPARE(settings_->GetArrowKeyTurn(), turn);
+    }
+    QCOMPARE(changed.count(), 3);
+    Find<QPushButton>(dialog, "previewDefaults")->click();
+    QCOMPARE(settings_->GetArrowKeyTurn(), ArrowKeyTurn::RightNext);
+    QCOMPARE(arrows->currentData().toInt(), static_cast<int>(ArrowKeyTurn::RightNext));
 }
 
 void TestSettingsDialog::animation_doublePage_choosesHowTwoAnimationsSideBySidePlay()
@@ -3213,6 +3257,8 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
          static_cast<int>(DisplayMode::FitWidth), "fit_width"},
         {"readingDirectionCombo", "viewer.reading_direction",
          static_cast<int>(ReadingDirection::LeftToRight), "left_to_right"},
+        {"arrowKeysCombo", "viewer.arrow_keys", static_cast<int>(ArrowKeyTurn::ByReadingDirection),
+         "by_reading_direction"},  // M26.5
         {"atLastPageCombo", "viewer.preview_mode.at_last_page", static_cast<int>(AtLastPage::Stay),
          "stay"},
         {"wheelCombo", "mouse.preview_wheel", true, "zoom"},
@@ -3508,6 +3554,40 @@ void TestSettingsDialog::notes_readingKeysChanged_sayTheNewKeys()
         QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, action, {}));
     }
     QCOMPARE(note->text(), limits + QStringLiteral("The toolbar changes these."));
+}
+
+void TestSettingsDialog::notes_arrowKeysChanged_sayTheFirstKeysOfTheirActions()
+{
+    // M26.5, 圖 2 (2): the arrow keys' note says the first key of each
+    // action the setting is for, as they are (設計重點 5): recorded on the
+    // shortcuts' tab or changed in the manager; none in the place of one
+    // without a key, and no keys when neither has one.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const QLabel* note = Find<QLabel>(dialog, "arrowKeysNote");
+    QVERIFY(note != nullptr);
+    const QString names = QStringLiteral("Applies to “Turn Page Right” and “Turn Page Left”");
+    const auto with_keys = [&names](const QString& right, const QString& left) {
+        return names + QStringLiteral(" (%1, %2)").arg(right, left);
+    };
+    const QString right = Native(QKeySequence(Qt::Key_Right));
+    const QString left = Native(QKeySequence(Qt::Key_Left));
+    QCOMPARE(note->text(), with_keys(right, left));
+
+    SelectShortcut(dialog, ShortcutItemIn(dialog, QStringLiteral("Preview Mode"),
+                                          QStringLiteral("Turn Page Right")));
+    Record(dialog, QKeySequence(Qt::Key_J));  // over its only key
+    QCOMPARE(note->text(), with_keys(QStringLiteral("J"), left));
+    Record(dialog, QKeySequence(Qt::Key_K), 2);  // a second key: the first said
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageRight).size(), 2);
+    QCOMPARE(note->text(), with_keys(QStringLiteral("J"), left));
+
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageLeft, {}));
+    QCOMPARE(note->text(), with_keys(QStringLiteral("J"), QStringLiteral("none")));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageRight, {}));
+    QCOMPARE(note->text(), names);
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::PreviewMode, KeyAction::TurnPageLeft,
+                                     {QKeySequence(Qt::Key_Left)}));
+    QCOMPARE(note->text(), with_keys(QStringLiteral("none"), left));
 }
 
 void TestSettingsDialog::slider_dragging_appliesOnlyOnRelease()
@@ -3893,6 +3973,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetDoublePageWidePageSingle(false);
     settings_->SetAtLastPage(AtLastPage::Stay);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
+    settings_->SetArrowKeyTurn(ArrowKeyTurn::ByReadingDirection);  // M26.5
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
     for (const MouseList& list : MouseLists()) {
@@ -3954,10 +4035,12 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
 
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
+    QCOMPARE(settings_->GetArrowKeyTurn(), ArrowKeyTurn::ByReadingDirection);
     Find<QPushButton>(dialog, "previewDefaults")->click();
     QCOMPARE(settings_->GetPreviewDisplayMode(), defaults.GetPreviewDisplayMode());
     QCOMPARE(settings_->GetPreviewCustomScale(), defaults.GetPreviewCustomScale());
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
+    QCOMPARE(settings_->GetArrowKeyTurn(), defaults.GetArrowKeyTurn());
     // The wheel and the click on the mouse's tab since M26.
     QVERIFY(settings_->GetPreviewWheelZooms());
     QCOMPARE(settings_->GetPreviewClickLayout(), ClickLayout::None);
@@ -4543,35 +4626,34 @@ void TestSettingsDialog::mouse_tab_oddOrEvenWidth_listsAsWide()
     }
 }
 
-void TestSettingsDialog::mouse_actionLists_noneThenTheModesThenTheGlobalActions()
+void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
 {
     // 圖 2 (3): none first, or for the right button the context menu, which
-    // has no none; then the mode's actions and the global ones, a line before
-    // each, as the shortcuts' tab lists them (設計重點 3.1); the animation's
-    // last (M26.5, their group of the preview and the reading mode).
+    // has no none; then the mode's actions and the others as the shortcuts'
+    // tab lists them (設計重點 3.1), a line before each group (M26.5, 設計重點
+    // 2.3): the global ones, the file operations, the bookmarks and the
+    // animation's. All of them, as with Show All pressed.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
-    // The actions of a context on the shortcuts' tab: their names, with what
-    // the rows keep for them.
-    const auto listed = [tree](const QString& context) {
+    // The actions of a group on the shortcuts' tab, listed or not: their
+    // names, with what the rows keep for them.
+    const auto listed = [tree](const QString& group) {
         QStringList rows;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-            const QTreeWidgetItem* group = tree->topLevelItem(i);
-            for (int j = 0; group->text(0) == context && j < group->childCount(); ++j) {
+            const QTreeWidgetItem* each = tree->topLevelItem(i);
+            for (int j = 0; each->text(0) == group && j < each->childCount(); ++j) {
                 rows << QStringLiteral("%1 %2")
-                            .arg(group->child(j)->text(0))
-                            .arg(group->child(j)->data(0, Qt::UserRole + 1).toInt());
+                            .arg(each->child(j)->text(0))
+                            .arg(each->child(j)->data(0, Qt::UserRole + 1).toInt());
             }
         }
         return rows;
     };
-    // The global ones of their three groups, in order (M26.5, 圖 1).
-    const QStringList global = listed(QStringLiteral("Global")) +
-                               listed(QStringLiteral("File Operations")) +
-                               listed(QStringLiteral("Bookmarks"));
-    QVERIFY(global.size() > 20);
-    const QStringList animation = listed(QStringLiteral("Animation"));
-    QCOMPARE(animation.size(), 8);
+    const QStringList line{QStringLiteral("-")};
+    const QStringList others =
+        line + listed(QStringLiteral("Global")) + line + listed(QStringLiteral("File Operations")) +
+        line + listed(QStringLiteral("Bookmarks")) + line + listed(QStringLiteral("Animation"));
+    QCOMPARE(others.size(), 4 + 19 + 10 + 3 + 8);  // 圖 1
     for (const MouseList& each : MouseLists()) {
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;
@@ -4585,15 +4667,13 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModesThenTheGlobalActions(
                              .arg(list->itemData(i).toInt());
             }
         }
+        const bool preview = each.mode == KeyContext::PreviewMode;
         const QStringList mode =
-            listed(each.mode == KeyContext::PreviewMode ? QStringLiteral("Preview Mode")
-                                                        : QStringLiteral("Reading Mode"));
-        QVERIFY(mode.size() >= 16);  // the reading mode's 16 (M26.5)
+            listed(preview ? QStringLiteral("Preview Mode") : QStringLiteral("Reading Mode"));
+        QCOMPARE(mode.size(), preview ? 25 : 16);
         const QString first = each.input == MouseInput::RightClick ? QStringLiteral("Context Menu")
                                                                    : QStringLiteral("None");
-        QCOMPARE(items, (QStringList{first + QStringLiteral(" -1"), QStringLiteral("-")} + mode +
-                         QStringList{QStringLiteral("-")} + global +
-                         QStringList{QStringLiteral("-")} + animation));
+        QCOMPARE(items, QStringList{first + QStringLiteral(" -1")} + line + mode + others);
     }
 }
 

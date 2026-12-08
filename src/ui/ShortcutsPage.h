@@ -56,10 +56,12 @@ public:
     // The group action of context is listed in: "Group: Action" names it
     // (M26.5, 圖 1, 10).
     static Group GroupOf(KeyContext context, KeyAction action);
-    // The actions of context that can have keys, in the order of the list
-    // (the global ones of their three groups): those the mouse can do too
-    // (M26).
-    static QList<KeyAction> ListedActions(KeyContext context);
+    // The groups of context's actions, in the order of the list: the global
+    // ones' three (M26.5, 圖 1).
+    static QList<Group> GroupsIn(KeyContext context);
+    // The actions of group that can have keys, in the order of the list,
+    // listed without Show All or not: those the mouse can do too (M26).
+    static QList<KeyAction> GroupActions(Group group);
 
     // Writes the shortcuts changed to a file, to import later or elsewhere
     // (M15: ShortcutFile); false, with the reason in error, when it cannot.
