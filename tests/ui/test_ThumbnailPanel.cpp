@@ -84,6 +84,7 @@ private slots:
     void sizeShortcuts_ctrlPlusAndMinus_stepThroughTheSizes();
     void sizeShortcuts_ctrlAndKeypadPlus_largerAsCtrlEquals();
     void sizeShortcuts_ctrlPlusOfTheKeyboard_largerToo();
+    void sizeShortcuts_globalZoomKeysChanged_changeTheSize();
     void ctrlWheel_steps_changeTheSizeAndStopAtTheEnds();
     void ctrlWheel_smallDeltas_addUpToOneStep();
     void wheel_withoutCtrl_keepsTheSize();
@@ -947,6 +948,29 @@ void TestThumbnailPanel::sizeShortcuts_ctrlPlusOfTheKeyboard_largerToo()
     List()->setFocus();
     QTest::keyClick(List(), Qt::Key_Plus, Qt::ControlModifier);
     QCOMPARE(panel_->GetThumbnailSize(), 256);
+}
+
+void TestThumbnailPanel::sizeShortcuts_globalZoomKeysChanged_changeTheSize()
+{
+    // M26.5 (設計重點 1.1): the size by zooming in and out, global, its keys
+    // set once for the three modes. + and - alone stay the list's (the
+    // names starting with them).
+    NavigateAndWait(work_);
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::ZoomIn,
+                                     {QKeySequence(Qt::Key_F7)}));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::ZoomOut,
+                                     {QKeySequence(Qt::Key_F8)}));
+    QCOMPARE(panel_->GetAction(KeyAction::ZoomIn)->shortcut(), QKeySequence(Qt::Key_F7));
+    List()->setFocus();
+    QTest::keyClick(List(), Qt::Key_F7);
+    QCOMPARE(panel_->GetThumbnailSize(), 256);
+    QTest::keyClick(List(), Qt::Key_F8);
+    QTest::keyClick(List(), Qt::Key_F8);
+    QCOMPARE(panel_->GetThumbnailSize(), 160);
+    // The keys before: no longer.
+    QTest::keyClick(List(), Qt::Key_Equal, Qt::ControlModifier);
+    QTest::keyClick(List(), Qt::Key_Plus);
+    QCOMPARE(panel_->GetThumbnailSize(), 160);
 }
 
 void TestThumbnailPanel::ctrlWheel_steps_changeTheSizeAndStopAtTheEnds()

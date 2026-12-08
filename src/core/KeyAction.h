@@ -8,7 +8,9 @@ namespace tsuzuku {
 
 // What a keyboard shortcut does (docs/project_plan.md, 快速鍵管理系統). Each
 // action has a default shortcut in one or more contexts; see
-// KeyboardShortcutManager.
+// KeyboardShortcutManager. Grouped here as before M26.5, when zooming in and
+// out and the folders beside became global and the animation's a context of
+// their own.
 enum class KeyAction {
     // Global
     Quit,
@@ -90,8 +92,6 @@ enum class KeyAction {
     SelectDown,
     OpenSelected,
     SelectAll,
-    IncreaseSize,
-    DecreaseSize,
     Search,  // docs/milestones/M16.6-thumbnail-search.md
 
     // Reading mode
@@ -103,12 +103,15 @@ enum class KeyAction {
     ScrollToBottom,
 };
 
-// Where a shortcut works: everywhere, or only in one view.
+// Where a shortcut works: everywhere, only in one view, or in the views of
+// the preview and the reading mode (the animation's, M26.5; see
+// KeyboardShortcutManager::ContextsIn()).
 enum class KeyContext {
     Global,
     PreviewMode,
     ThumbnailMode,
     ReadingMode,
+    Animation,
 };
 
 // The names used in settings.json: "go_up", "thumbnail_mode".

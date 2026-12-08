@@ -502,6 +502,7 @@ void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::OpenSelected, [this] { ActivateCurrent(); })->setText(tr("&Open"));
     // The next and previous folder or archive beside, every one, as in a file
     // manager (docs/milestones/M9.5-keyboard.md); found in the background.
+    // With the global keys, as zooming in and out (M26.5).
     make(KeyAction::NextFolder, [this] {
         navigator_.GoToNextSibling();
     })->setText(tr("Next F&older"));
@@ -509,8 +510,8 @@ void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         navigator_.GoToPreviousSibling();
     })->setText(tr("Previous Fol&der"));
     make(KeyAction::SelectAll, [this] { SelectAll(); })->setText(tr("Select &All"));
-    make(KeyAction::IncreaseSize, [this] { StepThumbnailSize(1); })->setText(tr("&Larger"));
-    make(KeyAction::DecreaseSize, [this] { StepThumbnailSize(-1); })->setText(tr("&Smaller"));
+    make(KeyAction::ZoomIn, [this] { StepThumbnailSize(1); })->setText(tr("&Larger"));
+    make(KeyAction::ZoomOut, [this] { StepThumbnailSize(-1); })->setText(tr("&Smaller"));
     // docs/milestones/M16.6-thumbnail-search.md: in the Edit menu.
     make(KeyAction::Search, [this] { OpenSearch(); })->setText(tr("&Search"));
 }

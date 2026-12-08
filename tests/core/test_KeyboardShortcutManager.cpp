@@ -19,11 +19,16 @@ private slots:
     void defaults_newFolder_followsExplorer();
     void defaults_animation_playStepAndSpeed();
     void defaults_keysFormerlyFixedAndNew_followTableOne();
+    void defaults_groups_haveTheirActionsAndKeys();
     void defaults_everyContext_haveNoConflicts();
     void names_toAndFromText_roundTrip();
+    void contextsIn_eachMode_haveEachActionOnce();
+    void contextOf_anActionWhereAModeIs_isTheContextWithItsKeys();
     void getConflicts_sameContext_isReported();
     void getConflicts_modeAgainstGlobal_isReported();
     void getConflicts_betweenModes_isAllowed();
+    void getConflicts_animation_withThePreviewAndReadingModesOnly();
+    void getConflicts_global_withEveryContext();
     void getConflicts_emptySequence_hasNone();
     void getConflicts_chordStartingWithAnother_isReported();
     void getConflicts_everyKeyOfAnAction_isChecked();
@@ -39,6 +44,7 @@ private slots:
     void setShortcuts_keypadEnter_isKeptAsTheMainOne();
     void removeShortcut_oneOfTheKeys_keepsTheOthers();
     void createAction_globalAndMode_setsShortcutContextAndName();
+    void createAction_sharedActionInAMode_hasItsKeysInTheView();
     void createAction_mainEnter_alsoTakesTheKeypads();
     void getAction_anyOfTheKeys_findsTheAction();
     void loadFromSettings_override_isApplied();
@@ -118,26 +124,20 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Rename), Keys("F2"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextImage), Keys("Right"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PreviousImage), Keys("Left"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::NextFolder),
-             Keys("Ctrl+Right"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PreviousFolder),
-             Keys("Ctrl+Left"));
+    // The folders beside, of the three modes since M26.5 (M9.5 the
+    // thumbnail mode's, as the preview mode's).
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::NextFolder), Keys("Ctrl+Right"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::PreviousFolder), Keys("Ctrl+Left"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageDown), Keys("Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollDown), Keys("Down"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollUp), Keys("Up"));
-    QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ZoomIn), Keys("Ctrl+="));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::ZoomIn), Keys("Ctrl+="));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::ZoomOut), Keys("Ctrl+-"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleControlBars),
              Keys("Tab"));
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::OpenSelected),
              Keys("Return"));
-    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::DecreaseSize),
-             Keys("Ctrl+-"));
-    // M9.5: the folders beside, as in the preview mode.
-    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::NextFolder),
-             Keys("Ctrl+Right"));
-    QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::PreviousFolder),
-             Keys("Ctrl+Left"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::GoToPage), Keys("Ctrl+G"));
     // M18: bookmarking the location (Ctrl+D), as a browser does.
@@ -146,17 +146,19 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Ctrl+Shift+B"));
     // Chrome's Ctrl+Shift+O opens a folder: none.
     QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::BookmarkManager).isEmpty());
-    // M10-03: the new folder (Ctrl+Shift+N) too; M18 the bookmarks.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{28});
+    // M10-03: the new folder (Ctrl+Shift+N) too; M18 the bookmarks; M26.5
+    // zooming and the folders beside, of the modes before.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{32});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
     // the six of the animations; M13-01 the shift after; M13-02 the cover
     // and the wide pages alone; M13-03 autoplay and loop, without a key; M14
-    // the scale typed in, without a key; M26 leaving the mode.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{35});
+    // the scale typed in, without a key; M26 leaving the mode. M26.5:
+    // zooming and the folders global, the animation's apart.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{23});
     QVERIFY(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::InputZoom).isEmpty());
     QVERIFY(
-        manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay).isEmpty());
-    QVERIFY(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleAnimationLoop).isEmpty());
+        manager.GetShortcut(KeyContext::Animation, KeyAction::ToggleAnimationAutoplay).isEmpty());
+    QVERIFY(manager.GetShortcut(KeyContext::Animation, KeyAction::ToggleAnimationLoop).isEmpty());
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleFirstPageSingle),
              Keys("C"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ToggleWidePageSingle),
@@ -165,43 +167,35 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
              Keys("Shift+D"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ShiftPagePairingAfter),
              Keys("Ctrl+Shift+D"));
-    // M16.6: the search.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{11});
+    // M16.6: the search; M26.5 the size and the folders global.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{7});
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::Search), Keys("Ctrl+F"));
     // M14: → ←, the page width, Tab, and the width typed in without a key.
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::NextImage), Keys("Right"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PreviousImage), Keys("Left"));
-    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomIn), Keys("Ctrl+="));
-    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomOut), Keys("Ctrl+-"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomFit), Keys("Ctrl+0"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleControlBars),
              Keys("Tab"));
     QVERIFY(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::InputZoom).isEmpty());
     // M14-01: the original size, as in the preview mode.
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomOriginal), Keys("Ctrl+1"));
-    // The animation, as in the preview mode (M16.5, 閱讀模式的動畫).
-    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleAnimation), Keys("P"));
-    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::NextFrame), Keys("."));
-    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PreviousFrame), Keys(","));
-    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::SpeedUpAnimation), Keys("]"));
-    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::SlowDownAnimation), Keys("["));
-    QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ResetAnimationSpeed),
-             Keys("\\"));
-    QVERIFY(
-        manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleAnimationAutoplay).isEmpty());
-    QVERIFY(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::ToggleAnimationLoop).isEmpty());
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::SwitchDisplayMode), Keys("M"));
-    // 19, the animation's 8 (M16.5), leaving the mode (M26).
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{28});
+    // 19, the animation's 8 (M16.5), leaving the mode (M26); M26.5 zooming
+    // and the folders global, the animation's apart.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ReadingMode).size(), std::size_t{16});
+    // The animation's, of the preview mode (M12) and the reading mode
+    // (M16.5, 閱讀模式的動畫), one group since M26.5.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Animation).size(), std::size_t{8});
 }
 
 void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
 {
     // M12 (docs/milestones/M12-animation.md, 介面): P, the period and the
-    // comma, the brackets; keys free in the preview mode and globally.
+    // comma, the brackets; keys free in the preview mode and globally, and
+    // in the reading mode (M16.5), whose animation's they are too (M26.5).
     const KeyboardShortcutManager manager;
     const auto shortcut = [&manager](KeyAction action) {
-        return manager.GetShortcut(KeyContext::PreviewMode, action);
+        return manager.GetShortcut(KeyContext::Animation, action);
     };
     QCOMPARE(shortcut(KeyAction::ToggleAnimation), QKeySequence(Qt::Key_P));
     QCOMPARE(shortcut(KeyAction::NextFrame), QKeySequence(Qt::Key_Period));
@@ -212,7 +206,7 @@ void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
     for (const KeyAction action : {KeyAction::ToggleAnimation, KeyAction::NextFrame,
                                    KeyAction::PreviousFrame, KeyAction::SpeedUpAnimation,
                                    KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed}) {
-        QCOMPARE(manager.GetConflicts(KeyContext::PreviewMode, shortcut(action), action).size(), 0);
+        QCOMPARE(manager.GetConflicts(KeyContext::Animation, shortcut(action), action).size(), 0);
     }
     QCOMPARE(KeyActionName(KeyAction::ToggleAnimation), QStringLiteral("toggle_animation"));
     QCOMPARE(KeyActionName(KeyAction::SpeedUpAnimation), QStringLiteral("speed_up_animation"));
@@ -224,9 +218,11 @@ void TestKeyboardShortcutManager::defaults_animation_playStepAndSpeed()
 void TestKeyboardShortcutManager::defaults_keysFormerlyFixedAndNew_followTableOne()
 {
     // M26 (docs/milestones/M26-shortcuts-and-mouse.md, 表 1): the keys the
-    // views had fixed, Alt+Enter, Ctrl++ and + and - alone. Ctrl++ and + are
-    // also the keypad's +, as Qt looks again without the keypad; Return is
-    // both Enter keys (M26-01).
+    // views had fixed, Alt+Enter, Ctrl++. Ctrl++ is also Ctrl and the
+    // keypad's +, as Qt looks again without the keypad; Return is both Enter
+    // keys (M26-01). Zooming as the thumbnail size had it since M26.5 (表 1):
+    // the three modes' (+ and - alone, of the preview and the reading mode
+    // in M26, none).
     const KeyboardShortcutManager manager;
     const auto keys = [&manager](KeyContext context, KeyAction action) {
         return Text(manager.GetShortcuts(context, action));
@@ -234,24 +230,121 @@ void TestKeyboardShortcutManager::defaults_keysFormerlyFixedAndNew_followTableOn
     QCOMPARE(keys(KeyContext::Global, KeyAction::ToggleFullscreen),
              QStringLiteral("F11; Alt+Return"));
     QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::OpenSelected), QStringLiteral("Return"));
-    QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::IncreaseSize),
-             QStringLiteral("Ctrl+=; Ctrl++"));
-    QCOMPARE(keys(KeyContext::ThumbnailMode, KeyAction::DecreaseSize), QStringLiteral("Ctrl+-"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomOut), QStringLiteral("Ctrl+-"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::NextImage), QStringLiteral("Right; PgDown"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::PreviousImage), QStringLiteral("Left; PgUp"));
-    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++; +"));
-    QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::ZoomOut), QStringLiteral("Ctrl+-; -"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::LeaveMode), QStringLiteral("Esc"));
     QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::PageDown), QStringLiteral("Space; PgDown"));
     QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::PageUp), QStringLiteral("Shift+Space; PgUp"));
-    QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++; +"));
-    QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::ZoomOut), QStringLiteral("Ctrl+-; -"));
     QCOMPARE(keys(KeyContext::ReadingMode, KeyAction::LeaveMode), QStringLiteral("Esc"));
-    // Not in the thumbnail mode: typed in the list, they go to the names
-    // starting with them; Esc there is the search bar's and the renaming's.
-    QVERIFY(!manager.GetAction(KeyContext::ThumbnailMode, Keys("+")).has_value());
-    QVERIFY(!manager.GetAction(KeyContext::ThumbnailMode, Keys("-")).has_value());
+    // + and - alone in no mode: typed in the thumbnails' list, they go to
+    // the names starting with them. Esc there is the search bar's and the
+    // renaming's.
+    for (const KeyContext context : EveryKeyContext()) {
+        QVERIFY(!manager.GetAction(context, Keys("+")).has_value());
+        QVERIFY(!manager.GetAction(context, Keys("-")).has_value());
+    }
     QVERIFY(!manager.GetAllShortcuts(KeyContext::ThumbnailMode).contains(KeyAction::LeaveMode));
+}
+
+void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
+{
+    // M26.5 (docs/milestones/M26.5-shared-actions.md, 設計重點 1, 圖 1, 表
+    // 1): zooming in and out and the folders beside global, the same in the
+    // three modes; the animation's one group of the preview and the reading
+    // mode; the other actions each mode's, as before. The file operations
+    // and the bookmarks are global ones, apart only in the shortcuts tab.
+    const KeyboardShortcutManager manager;
+    const auto names = [](const QList<KeyAction>& actions) {  // sorted, to compare
+        QStringList list;
+        for (const KeyAction action : actions) {
+            list << KeyActionName(action);
+        }
+        list.sort();
+        return list;
+    };
+    const auto listed = [&manager, &names](KeyContext context) {
+        QList<KeyAction> actions;
+        for (const auto& [action, keys] : manager.GetAllShortcuts(context)) {
+            actions << action;
+        }
+        return names(actions);
+    };
+    QCOMPARE(
+        listed(KeyContext::Global),
+        names({// 圖 1: the global ones
+               KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::ToggleThumbnailMode,
+               KeyAction::TogglePreviewMode, KeyAction::ToggleReadingMode, KeyAction::ZoomIn,
+               KeyAction::ZoomOut, KeyAction::ToggleFullscreen, KeyAction::Refresh,
+               KeyAction::GoBack, KeyAction::GoForward, KeyAction::GoUp, KeyAction::NextFolder,
+               KeyAction::PreviousFolder, KeyAction::ShowImageInfo, KeyAction::ShowErrorList,
+               KeyAction::ToggleDebugOverlay, KeyAction::Settings, KeyAction::Quit,
+               // the file operations
+               KeyAction::OpenExternally, KeyAction::ShowInExplorer, KeyAction::NewFolder,
+               KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Undo, KeyAction::Cut,
+               KeyAction::Copy, KeyAction::Paste, KeyAction::CopyImage,
+               // the bookmarks
+               KeyAction::ToggleBookmarksBar, KeyAction::AddBookmark, KeyAction::BookmarkManager}));
+    QCOMPARE(listed(KeyContext::Animation),
+             names({KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
+                    KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation,
+                    KeyAction::ResetAnimationSpeed, KeyAction::ToggleAnimationAutoplay,
+                    KeyAction::ToggleAnimationLoop}));
+    QCOMPARE(listed(KeyContext::ThumbnailMode),
+             names({KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search,
+                    KeyAction::SelectNext, KeyAction::SelectPrevious, KeyAction::SelectUp,
+                    KeyAction::SelectDown}));
+    QCOMPARE(listed(KeyContext::PreviewMode), names({KeyAction::NextImage,
+                                                     KeyAction::PreviousImage,
+                                                     KeyAction::FirstImage,
+                                                     KeyAction::LastImage,
+                                                     KeyAction::GoToPage,
+                                                     KeyAction::ScrollDown,
+                                                     KeyAction::ScrollUp,
+                                                     KeyAction::PageDown,
+                                                     KeyAction::PageUp,
+                                                     KeyAction::ZoomFit,
+                                                     KeyAction::ZoomOriginal,
+                                                     KeyAction::InputZoom,
+                                                     KeyAction::SwitchDisplayMode,
+                                                     KeyAction::ToggleDoublePage,
+                                                     KeyAction::ToggleFirstPageSingle,
+                                                     KeyAction::ToggleWidePageSingle,
+                                                     KeyAction::ShiftPagePairing,
+                                                     KeyAction::ShiftPagePairingAfter,
+                                                     KeyAction::SwitchInterpolation,
+                                                     KeyAction::RotateClockwise,
+                                                     KeyAction::RotateCounterclockwise,
+                                                     KeyAction::ToggleControlBars,
+                                                     KeyAction::LeaveMode}));
+    QCOMPARE(listed(KeyContext::ReadingMode),
+             names({KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::ScrollToTop,
+                    KeyAction::ScrollToBottom, KeyAction::GoToPage, KeyAction::ScrollDown,
+                    KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp, KeyAction::ZoomFit,
+                    KeyAction::ZoomOriginal, KeyAction::SwitchDisplayMode, KeyAction::InputZoom,
+                    KeyAction::SwitchInterpolation, KeyAction::ToggleControlBars,
+                    KeyAction::LeaveMode}));
+
+    // The defaults of those moved (表 1): the thumbnail size's, the folders'
+    // as they were; the animation's as before.
+    const auto keys = [&manager](KeyContext context, KeyAction action) {
+        return Text(manager.GetShortcuts(context, action));
+    };
+    QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomOut), QStringLiteral("Ctrl+-"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::NextFolder), QStringLiteral("Ctrl+Right"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::PreviousFolder), QStringLiteral("Ctrl+Left"));
+    QCOMPARE(keys(KeyContext::Animation, KeyAction::ToggleAnimation), QStringLiteral("P"));
+    QCOMPARE(keys(KeyContext::Animation, KeyAction::NextFrame), QStringLiteral("."));
+    QCOMPARE(keys(KeyContext::Animation, KeyAction::PreviousFrame), QStringLiteral(","));
+    QCOMPARE(keys(KeyContext::Animation, KeyAction::SpeedUpAnimation), QStringLiteral("]"));
+    QCOMPARE(keys(KeyContext::Animation, KeyAction::SlowDownAnimation), QStringLiteral("["));
+    QCOMPARE(keys(KeyContext::Animation, KeyAction::ResetAnimationSpeed), QStringLiteral("\\"));
+    QCOMPARE(keys(KeyContext::Animation, KeyAction::ToggleAnimationAutoplay), QString());
+    QCOMPARE(keys(KeyContext::Animation, KeyAction::ToggleAnimationLoop), QString());
+    QCOMPARE(KeyContextName(KeyContext::Animation), QStringLiteral("animation"));
+    QCOMPARE(KeyContextFromName(QStringLiteral("animation")), std::optional(KeyContext::Animation));
 }
 
 void TestKeyboardShortcutManager::defaults_newFolder_followsExplorer()
@@ -266,10 +359,9 @@ void TestKeyboardShortcutManager::defaults_everyContext_haveNoConflicts()
 {
     // Each key of each action (M26): with no other action's; set again, as
     // the user would set them, none conflicting with another of the same
-    // action and at most three.
+    // action and at most three. The animation's too (M26.5).
     KeyboardShortcutManager manager;
-    for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
-                                     KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
+    for (const KeyContext context : EveryKeyContext()) {
         for (const auto& [action, sequences] : manager.GetAllShortcuts(context)) {
             for (const QKeySequence& sequence : sequences) {
                 QVERIFY2(manager.GetConflicts(context, sequence, action).isEmpty(),
@@ -315,6 +407,67 @@ void TestKeyboardShortcutManager::names_toAndFromText_roundTrip()
     QCOMPARE(KeyContextFromName(QStringLiteral("Global")), std::nullopt);
 }
 
+void TestKeyboardShortcutManager::contextsIn_eachMode_haveEachActionOnce()
+{
+    // M26.5 (設計重點 1): in a mode its own actions work, the global ones,
+    // and in the preview and the reading mode the animation's; an action is
+    // in one of them, so that a mode has one set of keys for it.
+    QCOMPARE(KeyboardShortcutManager::ContextsIn(KeyContext::PreviewMode),
+             (QList{KeyContext::PreviewMode, KeyContext::Global, KeyContext::Animation}));
+    QCOMPARE(KeyboardShortcutManager::ContextsIn(KeyContext::ReadingMode),
+             (QList{KeyContext::ReadingMode, KeyContext::Global, KeyContext::Animation}));
+    QCOMPARE(KeyboardShortcutManager::ContextsIn(KeyContext::ThumbnailMode),
+             (QList{KeyContext::ThumbnailMode, KeyContext::Global}));
+    QCOMPARE(KeyboardShortcutManager::ContextsIn(KeyContext::Animation),
+             (QList{KeyContext::Animation, KeyContext::Global}));
+    QCOMPARE(KeyboardShortcutManager::ContextsIn(KeyContext::Global), (QList{KeyContext::Global}));
+
+    const KeyboardShortcutManager manager;
+    for (const KeyContext mode :
+         {KeyContext::PreviewMode, KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
+        QStringList actions;
+        for (const KeyContext context : KeyboardShortcutManager::ContextsIn(mode)) {
+            for (const auto& [action, keys] : manager.GetAllShortcuts(context)) {
+                QVERIFY2(!actions.contains(KeyActionName(action)),
+                         qPrintable(KeyContextName(mode) + u' ' + KeyActionName(action)));
+                actions << KeyActionName(action);
+            }
+        }
+    }
+}
+
+void TestKeyboardShortcutManager::contextOf_anActionWhereAModeIs_isTheContextWithItsKeys()
+{
+    // M26.5: the views, the menus and the mouse ask by the mode; zooming and
+    // the folders are global, the animation's of their group.
+    using Manager = KeyboardShortcutManager;
+    QCOMPARE(Manager::ContextOf(KeyContext::PreviewMode, KeyAction::NextImage),
+             std::optional(KeyContext::PreviewMode));
+    QCOMPARE(Manager::ContextOf(KeyContext::ReadingMode, KeyAction::NextImage),
+             std::optional(KeyContext::ReadingMode));
+    for (const KeyContext mode :
+         {KeyContext::PreviewMode, KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
+        for (const KeyAction action : {KeyAction::ZoomIn, KeyAction::ZoomOut, KeyAction::NextFolder,
+                                       KeyAction::PreviousFolder}) {
+            QCOMPARE(Manager::ContextOf(mode, action), std::optional(KeyContext::Global));
+        }
+        QCOMPARE(Manager::ContextOf(mode, KeyAction::Quit), std::optional(KeyContext::Global));
+    }
+    QCOMPARE(Manager::ContextOf(KeyContext::PreviewMode, KeyAction::ToggleAnimation),
+             std::optional(KeyContext::Animation));
+    QCOMPARE(Manager::ContextOf(KeyContext::ReadingMode, KeyAction::ToggleAnimationLoop),
+             std::optional(KeyContext::Animation));
+    // Not there: the thumbnail mode has no animation, the global context no
+    // pages.
+    QCOMPARE(Manager::ContextOf(KeyContext::ThumbnailMode, KeyAction::ToggleAnimation),
+             std::nullopt);
+    QCOMPARE(Manager::ContextOf(KeyContext::ThumbnailMode, KeyAction::NextImage), std::nullopt);
+    QCOMPARE(Manager::ContextOf(KeyContext::ReadingMode, KeyAction::RotateClockwise), std::nullopt);
+    QCOMPARE(Manager::ContextOf(KeyContext::Global, KeyAction::NextImage), std::nullopt);
+    QCOMPARE(Manager::ContextOf(KeyContext::Global, KeyAction::ZoomIn),
+             std::optional(KeyContext::Global));
+}
+
 void TestKeyboardShortcutManager::getConflicts_sameContext_isReported()
 {
     const KeyboardShortcutManager manager;
@@ -353,6 +506,86 @@ void TestKeyboardShortcutManager::getConflicts_betweenModes_isAllowed()
                 .isEmpty());
     QVERIFY(manager.GetConflicts(KeyContext::ThumbnailMode, Keys("Home"), KeyAction::SelectAll)
                 .isEmpty());
+}
+
+void TestKeyboardShortcutManager::getConflicts_animation_withThePreviewAndReadingModesOnly()
+{
+    // M26.5 (設計重點 1.7): the animation's keys work in the preview and the
+    // reading mode, so not with theirs, nor with the global ones; the
+    // thumbnail mode has no animation. Both ways.
+    KeyboardShortcutManager manager;
+    const QList<ShortcutConflict> preview =
+        manager.GetConflicts(KeyContext::Animation, Keys("R"), KeyAction::ToggleAnimation);
+    QCOMPARE(preview.size(), 1);
+    QCOMPARE(preview[0].context, KeyContext::PreviewMode);
+    QCOMPARE(preview[0].action, KeyAction::RotateClockwise);
+    const QList<ShortcutConflict> both =
+        manager.GetConflicts(KeyContext::Animation, Keys("Ctrl+G"), KeyAction::ToggleAnimation);
+    QCOMPARE(both.size(), 2);
+    QCOMPARE(both[0].context, KeyContext::PreviewMode);
+    QCOMPARE(both[0].action, KeyAction::GoToPage);
+    QCOMPARE(both[1].context, KeyContext::ReadingMode);
+    QCOMPARE(both[1].action, KeyAction::GoToPage);
+    const QList<ShortcutConflict> global =
+        manager.GetConflicts(KeyContext::Animation, Keys("F5"), KeyAction::ToggleAnimation);
+    QCOMPARE(global.size(), 1);
+    QCOMPARE(global[0].context, KeyContext::Global);
+    QCOMPARE(global[0].action, KeyAction::Refresh);
+    // The thumbnail mode's Ctrl+A, Ctrl+F: free.
+    QVERIFY(manager.GetConflicts(KeyContext::Animation, Keys("Ctrl+A")).isEmpty());
+    QVERIFY(manager.SetShortcuts(KeyContext::Animation, KeyAction::ToggleAnimation,
+                                 KeyList("P; Ctrl+F")));
+
+    // The other way: P in the preview and the reading mode, not in the
+    // thumbnail mode.
+    for (const KeyContext mode : {KeyContext::PreviewMode, KeyContext::ReadingMode}) {
+        const QList<ShortcutConflict> animation =
+            manager.GetConflicts(mode, Keys("P"), KeyAction::GoToPage);
+        QCOMPARE(animation.size(), 1);
+        QCOMPARE(animation[0].context, KeyContext::Animation);
+        QCOMPARE(animation[0].action, KeyAction::ToggleAnimation);
+        QVERIFY(!manager.SetShortcuts(mode, KeyAction::GoToPage, {Keys("P")}));
+    }
+    QVERIFY(manager.GetConflicts(KeyContext::ThumbnailMode, Keys("P")).isEmpty());
+    QVERIFY(manager.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll, {Keys("P")}));
+}
+
+void TestKeyboardShortcutManager::getConflicts_global_withEveryContext()
+{
+    // M26.5 (設計重點 1.7): a global key works in every mode, so with no
+    // other action's; zooming and the folders, global, with the keys of the
+    // three modes.
+    KeyboardShortcutManager manager;
+    const auto conflict_of = [&manager](KeyContext context, const char* key) {
+        return manager.GetConflicts(context, Keys(key), KeyAction::ZoomIn);
+    };
+    const QList<ShortcutConflict> animation = conflict_of(KeyContext::Global, "P");
+    QCOMPARE(animation.size(), 1);
+    QCOMPARE(animation[0].context, KeyContext::Animation);
+    const QList<ShortcutConflict> thumbnails = conflict_of(KeyContext::Global, "Ctrl+A");
+    QCOMPARE(thumbnails.size(), 1);
+    QCOMPARE(thumbnails[0].context, KeyContext::ThumbnailMode);
+    QCOMPARE(thumbnails[0].action, KeyAction::SelectAll);
+    const QList<ShortcutConflict> pages = conflict_of(KeyContext::Global, "Ctrl+G");
+    QCOMPARE(pages.size(), 2);
+    QCOMPARE(pages[0].context, KeyContext::PreviewMode);
+    QCOMPARE(pages[1].context, KeyContext::ReadingMode);
+    QVERIFY(!manager.SetShortcuts(KeyContext::Global, KeyAction::ZoomIn, {Keys("Ctrl+A")}));
+
+    // Each mode's and the animation's keys with zooming's and the folders'.
+    const QKeySequence next_folder = manager.GetShortcut(KeyContext::Global, KeyAction::NextFolder);
+    QVERIFY(!next_folder.isEmpty());
+    for (const KeyContext context : {KeyContext::PreviewMode, KeyContext::ThumbnailMode,
+                                     KeyContext::ReadingMode, KeyContext::Animation}) {
+        const QList<ShortcutConflict> zoom = manager.GetConflicts(context, Keys("Ctrl+="));
+        QCOMPARE(zoom.size(), 1);
+        QCOMPARE(zoom[0].context, KeyContext::Global);
+        QCOMPARE(zoom[0].action, KeyAction::ZoomIn);
+        const QList<ShortcutConflict> folder = manager.GetConflicts(context, next_folder);
+        QCOMPARE(folder.size(), 1);
+        QCOMPARE(folder[0].context, KeyContext::Global);
+        QCOMPARE(folder[0].action, KeyAction::NextFolder);
+    }
 }
 
 void TestKeyboardShortcutManager::getConflicts_emptySequence_hasNone()
@@ -475,6 +708,15 @@ void TestKeyboardShortcutManager::setShortcuts_actionNotInContext_isRefused()
     KeyboardShortcutManager manager;
     QVERIFY(!manager.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::ZoomIn, {Keys("Ctrl+P")}));
     QVERIFY(manager.GetShortcuts(KeyContext::ThumbnailMode, KeyAction::ZoomIn).isEmpty());
+    // Those of a mode moved (M26.5): set where they are now.
+    QVERIFY(!manager.SetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomIn, {Keys("Ctrl+P")}));
+    QVERIFY(!manager.SetShortcuts(KeyContext::ReadingMode, KeyAction::ToggleAnimation,
+                                  {Keys("Ctrl+P")}));
+    QVERIFY(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomIn).isEmpty());
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+             QStringLiteral("Ctrl+=; Ctrl++"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Animation, KeyAction::ToggleAnimation)),
+             QStringLiteral("P"));
 }
 
 void TestKeyboardShortcutManager::setShortcuts_freeKeys_updateActionsAndSignal()
@@ -608,6 +850,47 @@ void TestKeyboardShortcutManager::createAction_globalAndMode_setsShortcutContext
     // An action deleted with its owner is no longer updated.
     delete global;
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Quit, {Keys("Ctrl+W")}));
+}
+
+void TestKeyboardShortcutManager::createAction_sharedActionInAMode_hasItsKeysInTheView()
+{
+    // M26.5 (設計重點 1.8): each view has its own action for zooming, the
+    // folders and the animation, as before, working only there; its keys
+    // are the global ones or the animation's, set once for every view.
+    KeyboardShortcutManager manager;
+    QObject owner;
+    QAction* preview = manager.CreateAction(KeyContext::PreviewMode, KeyAction::ZoomIn, &owner);
+    QAction* thumbnails =
+        manager.CreateAction(KeyContext::ThumbnailMode, KeyAction::ZoomIn, &owner);
+    QAction* reading = manager.CreateAction(KeyContext::ReadingMode, KeyAction::ZoomIn, &owner);
+    for (const QAction* action : {preview, thumbnails, reading}) {
+        QCOMPARE(Text(action->shortcuts()), QStringLiteral("Ctrl+=; Ctrl++"));
+        QCOMPARE(action->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+    }
+    QCOMPARE(preview->objectName(), QStringLiteral("action_preview_mode_zoom_in"));
+    QCOMPARE(thumbnails->objectName(), QStringLiteral("action_thumbnail_mode_zoom_in"));
+    QAction* play =
+        manager.CreateAction(KeyContext::ReadingMode, KeyAction::ToggleAnimation, &owner);
+    QCOMPARE(play->shortcut(), Keys("P"));
+    QCOMPARE(play->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+    QCOMPARE(play->objectName(), QStringLiteral("action_reading_mode_toggle_animation"));
+
+    // Changed once, each view's follows; the signal says where they are.
+    QSignalSpy changed(&manager, &KeyboardShortcutManager::ShortcutChanged);
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::ZoomIn, KeyList("Z; Ctrl+=")));
+    for (const QAction* action : {preview, thumbnails, reading}) {
+        QCOMPARE(Text(action->shortcuts()), QStringLiteral("Z; Ctrl+="));
+    }
+    QVERIFY(manager.SetShortcuts(KeyContext::Animation, KeyAction::ToggleAnimation, {Keys("O")}));
+    QCOMPARE(play->shortcut(), Keys("O"));
+    QCOMPARE(changed.count(), 2);
+    QCOMPARE(changed[0][0].value<KeyContext>(), KeyContext::Global);
+    QCOMPARE(changed[0][1].value<KeyAction>(), KeyAction::ZoomIn);
+    QCOMPARE(changed[1][0].value<KeyContext>(), KeyContext::Animation);
+    QCOMPARE(changed[1][1].value<KeyAction>(), KeyAction::ToggleAnimation);
+    manager.ResetToDefaults();
+    QCOMPARE(Text(reading->shortcuts()), QStringLiteral("Ctrl+=; Ctrl++"));
+    QCOMPARE(play->shortcut(), Keys("P"));
 }
 
 void TestKeyboardShortcutManager::createAction_mainEnter_alsoTakesTheKeypads()
@@ -1075,14 +1358,15 @@ void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcu
     // A key no action has (Ctrl+D bookmarks since M18).
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::MoveToTrash,
                                  {QKeySequence(Qt::CTRL | Qt::Key_J)}));
-    QVERIFY(manager.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::IncreaseSize, {}));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::ZoomIn, {}));
     // Three keys (M26).
     QVERIFY(manager.SetShortcuts(KeyContext::PreviewMode, KeyAction::NextImage,
                                  KeyList("N; Right; Ctrl+Shift+Right")));
+    // The animation's (M26.5).
+    QVERIFY(manager.SetShortcuts(KeyContext::Animation, KeyAction::NextFrame, KeyList("F; .")));
     KeyboardShortcutManager loaded;
     QVERIFY(loaded.LoadFromSettings(manager.SaveToSettings()).isEmpty());
-    for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
-                                     KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
+    for (const KeyContext context : EveryKeyContext()) {
         QCOMPARE(loaded.GetAllShortcuts(context), manager.GetAllShortcuts(context));
     }
 }
@@ -1210,11 +1494,15 @@ void TestKeyboardShortcutManager::hasAction_theActionsOfTheContext_withOrWithout
         !KeyboardShortcutManager::HasAction(KeyContext::ReadingMode, KeyAction::RotateClockwise));
     QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::ThumbnailMode, KeyAction::SelectAll));
     QVERIFY(!KeyboardShortcutManager::HasAction(KeyContext::ThumbnailMode, KeyAction::NextImage));
+    // Where they are since M26.5: the global zooming, the animation's group.
+    QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::Global, KeyAction::ZoomIn));
+    QVERIFY(!KeyboardShortcutManager::HasAction(KeyContext::PreviewMode, KeyAction::ZoomIn));
+    QVERIFY(KeyboardShortcutManager::HasAction(KeyContext::Animation, KeyAction::NextFrame));
+    QVERIFY(!KeyboardShortcutManager::HasAction(KeyContext::ReadingMode, KeyAction::NextFrame));
 
     // The same as the actions a manager has.
     const KeyboardShortcutManager manager;
-    for (const KeyContext context : {KeyContext::Global, KeyContext::PreviewMode,
-                                     KeyContext::ThumbnailMode, KeyContext::ReadingMode}) {
+    for (const KeyContext context : EveryKeyContext()) {
         for (const auto& [action, keys] : manager.GetAllShortcuts(context)) {
             QVERIFY2(KeyboardShortcutManager::HasAction(context, action),
                      qPrintable(KeyActionName(action)));

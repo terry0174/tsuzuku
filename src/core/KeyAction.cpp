@@ -7,7 +7,7 @@ namespace tsuzuku {
 
 namespace {
 
-constexpr std::array<std::pair<KeyAction, const char*>, 74> kActionNames{{
+constexpr std::array<std::pair<KeyAction, const char*>, 72> kActionNames{{
     {KeyAction::Quit, "quit"},
     {KeyAction::ToggleFullscreen, "toggle_fullscreen"},
     {KeyAction::OpenFile, "open_file"},
@@ -73,8 +73,6 @@ constexpr std::array<std::pair<KeyAction, const char*>, 74> kActionNames{{
     {KeyAction::SelectDown, "select_down"},
     {KeyAction::OpenSelected, "open_selected"},
     {KeyAction::SelectAll, "select_all"},
-    {KeyAction::IncreaseSize, "increase_size"},
-    {KeyAction::DecreaseSize, "decrease_size"},
     {KeyAction::Search, "search"},
     {KeyAction::ScrollDown, "scroll_down"},
     {KeyAction::ScrollUp, "scroll_up"},
@@ -84,11 +82,12 @@ constexpr std::array<std::pair<KeyAction, const char*>, 74> kActionNames{{
     {KeyAction::ScrollToBottom, "scroll_to_bottom"},
 }};
 
-constexpr std::array<std::pair<KeyContext, const char*>, 4> kContextNames{{
+constexpr std::array<std::pair<KeyContext, const char*>, 5> kContextNames{{
     {KeyContext::Global, "global"},
     {KeyContext::PreviewMode, "preview_mode"},
     {KeyContext::ThumbnailMode, "thumbnail_mode"},
     {KeyContext::ReadingMode, "reading_mode"},
+    {KeyContext::Animation, "animation"},
 }};
 
 template <typename Value, std::size_t size>

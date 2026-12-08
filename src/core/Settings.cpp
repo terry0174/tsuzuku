@@ -395,12 +395,12 @@ const MouseKey* FindMouseKey(KeyContext mode, MouseInput input)
     return found == std::cend(kMouseKeys) ? nullptr : found;
 }
 
-// Whether a mouse input in mode may do action: one of the mode or a global
-// one, as the shortcuts tab lists them.
+// Whether a mouse input in mode may do action: one of the mode, a global one,
+// or in the preview and the reading mode the animation's (M26.5), as the
+// shortcuts tab lists them.
 bool IsMouseActionOf(KeyContext mode, KeyAction action)
 {
-    return KeyboardShortcutManager::HasAction(mode, action) ||
-           KeyboardShortcutManager::HasAction(KeyContext::Global, action);
+    return KeyboardShortcutManager::ContextOf(mode, action).has_value();
 }
 
 bool IsMouseAction(const QJsonValue& value, KeyContext mode, MouseInput input)

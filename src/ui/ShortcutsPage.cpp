@@ -41,7 +41,8 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
 {
     static const QList<std::pair<KeyContext, QList<KeyAction>>> listed{
         // As the menus have them, File, Edit, View, Go and Bookmarks (M18); the
-        // debug overlay, in no menu, last (M15).
+        // debug overlay, in no menu, last (M15). Zooming in and out and the
+        // folders beside, the modes' before M26.5, in View and Go.
         {KeyContext::Global,
          {KeyAction::OpenFile,
           KeyAction::OpenFolder,
@@ -61,6 +62,8 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
           KeyAction::ToggleThumbnailMode,  // 1, 2, 3 (M14-09)
           KeyAction::TogglePreviewMode,
           KeyAction::ToggleReadingMode,
+          KeyAction::ZoomIn,
+          KeyAction::ZoomOut,
           KeyAction::ToggleBookmarksBar,  // View, before full screen (M18)
           KeyAction::ToggleFullscreen,
           KeyAction::ShowErrorList,
@@ -68,23 +71,26 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
           KeyAction::GoBack,
           KeyAction::GoForward,
           KeyAction::GoUp,
+          KeyAction::NextFolder,
+          KeyAction::PreviousFolder,
           KeyAction::AddBookmark,  // the Bookmarks menu (M18)
           KeyAction::BookmarkManager,
           KeyAction::ToggleDebugOverlay}},
+        // The preview mode's (docs/milestones/M12-animation.md, 介面) and the
+        // reading mode's (M16.5), one group since M26.5.
+        {KeyContext::Animation,
+         {KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
+          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
+          KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
         {KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search, KeyAction::SelectNext,
-          KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown,
-          KeyAction::NextFolder, KeyAction::PreviousFolder, KeyAction::IncreaseSize,
-          KeyAction::DecreaseSize}},
-        // By kind (M26-07): turning pages, going to folders, scrolling,
-        // zooming, double pages, the others and the animation; the reading
-        // mode's alike.
+          KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown}},
+        // By kind (M26-07): turning pages, scrolling, zooming, double pages,
+        // the others; the reading mode's alike.
         {KeyContext::PreviewMode,
          {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::FirstImage,
-          KeyAction::LastImage, KeyAction::GoToPage, KeyAction::NextFolder,
-          KeyAction::PreviousFolder, KeyAction::ScrollDown, KeyAction::ScrollUp,
-          KeyAction::PageDown, KeyAction::PageUp, KeyAction::ZoomIn, KeyAction::ZoomOut,
-          KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+          KeyAction::LastImage, KeyAction::GoToPage, KeyAction::ScrollDown, KeyAction::ScrollUp,
+          KeyAction::PageDown, KeyAction::PageUp, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
           KeyAction::InputZoom,  // M14
           KeyAction::SwitchDisplayMode,
           // docs/milestones/M13-double-page.md, 圖 5.
@@ -92,27 +98,17 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
           KeyAction::ToggleWidePageSingle, KeyAction::ShiftPagePairing,
           KeyAction::ShiftPagePairingAfter, KeyAction::SwitchInterpolation,
           KeyAction::RotateClockwise, KeyAction::RotateCounterclockwise,
-          KeyAction::ToggleControlBars,
-          KeyAction::LeaveMode,  // M26
-          // docs/milestones/M12-animation.md, 介面.
-          KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
-          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
-          KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
+          KeyAction::ToggleControlBars, KeyAction::LeaveMode}},  // M26
         // docs/milestones/M14-reading-mode.md, 快速鍵, by kind as in the
         // preview mode (M26-07).
         {KeyContext::ReadingMode,
          {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::GoToPage,
-          KeyAction::NextFolder, KeyAction::PreviousFolder, KeyAction::ScrollDown,
-          KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp, KeyAction::ScrollToTop,
-          KeyAction::ScrollToBottom, KeyAction::ZoomIn, KeyAction::ZoomOut, KeyAction::ZoomFit,
+          KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp,
+          KeyAction::ScrollToTop, KeyAction::ScrollToBottom, KeyAction::ZoomFit,
           KeyAction::ZoomOriginal,
           KeyAction::SwitchDisplayMode,  // M14-01
           KeyAction::InputZoom, KeyAction::SwitchInterpolation, KeyAction::ToggleControlBars,
-          KeyAction::LeaveMode,  // M26
-          // The animation playing (M16.5), as in the preview mode.
-          KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
-          KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
-          KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
+          KeyAction::LeaveMode}},  // M26
     };
     return listed;
 }
@@ -363,6 +359,8 @@ QString ShortcutsPage::ContextText(KeyContext context)
             return tr("Thumbnail Mode");
         case KeyContext::ReadingMode:
             return tr("Reading Mode");
+        case KeyContext::Animation:
+            return tr("Animation");
     }
     return {};
 }
@@ -379,6 +377,18 @@ QList<KeyAction> ShortcutsPage::ListedActions(KeyContext context)
 
 QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
 {
+    // Zooming in and out, global (M26.5), is the thumbnail size there: as the
+    // thumbnail mode's actions were named.
+    if (context == KeyContext::ThumbnailMode) {
+        switch (action) {
+            case KeyAction::ZoomIn:
+                return tr("Larger Thumbnails");
+            case KeyAction::ZoomOut:
+                return tr("Smaller Thumbnails");
+            default:
+                break;
+        }
+    }
     if (context == KeyContext::ReadingMode) {
         switch (action) {
             case KeyAction::ZoomFit:
@@ -530,10 +540,6 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Open");
         case KeyAction::SelectAll:
             return tr("Select All");
-        case KeyAction::IncreaseSize:
-            return tr("Larger Thumbnails");
-        case KeyAction::DecreaseSize:
-            return tr("Smaller Thumbnails");
         case KeyAction::Search:
             return tr("Search");
         case KeyAction::ScrollDown:

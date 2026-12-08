@@ -191,7 +191,8 @@ private slots:
     void zoomOut_tenPercentNarrowerDownToTwenty();
     void zoomIn_betweenSteps_toTheStepsAround();
     void zoomKeys_ctrlAndKeypadPlus_widerAsCtrlEquals();
-    void zoomKeys_plusAndMinusAlone_asWithCtrl();
+    void zoomKeys_plusAndMinusAlone_doNothing();
+    void zoomKeys_globalKeysChanged_changeTheWidth();
     void shortcuts_keysFormerlyFixed_canBeRemoved();
     void zoomFit_asWideAsTheView();
     void chooseWidthPercent_asChosenWithinTheLimits();
@@ -217,6 +218,7 @@ private slots:
     void animation_cleared_closedWithItsFramesKept();
     void animation_frameShown_drawnInItsPage();
     void animationTooSlow_noticeSaysSoWithTheKey();
+    void animationKeys_changedInTheirGroup_workHere();
     void animationDamaged_toldAndListed();
     void animation_pagesArriveOrTheLimitChanges_roomFollows();
     void animation_framesKeptForAnotherSize_leftInTheCache();
@@ -1439,10 +1441,11 @@ void TestReadingPanel::zoomKeys_ctrlAndKeypadPlus_widerAsCtrlEquals()
     QCOMPARE(panel->GetWidthPercent(), 70);
 }
 
-void TestReadingPanel::zoomKeys_plusAndMinusAlone_asWithCtrl()
+void TestReadingPanel::zoomKeys_plusAndMinusAlone_doNothing()
 {
-    // M26 (表 1), as in the preview mode: + and - alone, of the keyboard or
-    // the keypad, and Ctrl++.
+    // M26.5 (表 1), as in the preview and the thumbnail mode: zooming in and
+    // out global, without + and - alone, of the keyboard or the keypad (M26
+    // had them); Ctrl++ still.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 120));
     QVERIFY(panel);
@@ -1452,15 +1455,38 @@ void TestReadingPanel::zoomKeys_plusAndMinusAlone_asWithCtrl()
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(Focus(*panel));
     QTest::keyClick(panel.get(), Qt::Key_Plus);
-    QCOMPARE(panel->GetWidthPercent(), 80);
     QTest::keyClick(panel.get(), Qt::Key_Minus);
-    QCOMPARE(panel->GetWidthPercent(), 70);
     QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::KeypadModifier);
-    QCOMPARE(panel->GetWidthPercent(), 80);
     QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::KeypadModifier);
     QCOMPARE(panel->GetWidthPercent(), 70);
     QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::ControlModifier);
     QCOMPARE(panel->GetWidthPercent(), 80);
+}
+
+void TestReadingPanel::zoomKeys_globalKeysChanged_changeTheWidth()
+{
+    // M26.5 (設計重點 1.1): zooming in and out is global, its keys set once
+    // for the three modes; here the page width.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetWidthPercent(70);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(Focus(*panel));
+    QVERIFY(
+        shortcuts.SetShortcuts(KeyContext::Global, KeyAction::ZoomIn, {QKeySequence(Qt::Key_F7)}));
+    QVERIFY(
+        shortcuts.SetShortcuts(KeyContext::Global, KeyAction::ZoomOut, {QKeySequence(Qt::Key_F8)}));
+    QTest::keyClick(panel.get(), Qt::Key_F7);
+    QCOMPARE(panel->GetWidthPercent(), 80);
+    QTest::keyClick(panel.get(), Qt::Key_F8);
+    QTest::keyClick(panel.get(), Qt::Key_F8);
+    QCOMPARE(panel->GetWidthPercent(), 60);
+    // The keys before: no longer.
+    QTest::keyClick(panel.get(), Qt::Key_Equal, Qt::ControlModifier);
+    QCOMPARE(panel->GetWidthPercent(), 60);
 }
 
 void TestReadingPanel::shortcuts_keysFormerlyFixed_canBeRemoved()
@@ -2029,6 +2055,37 @@ void TestReadingPanel::animationTooSlow_noticeSaysSoWithTheKey()
                             "to play it."));
 }
 
+void TestReadingPanel::animationKeys_changedInTheirGroup_workHere()
+{
+    // M26.5 (設計重點 1.2): the animation's keys are one group of the preview
+    // and the reading mode, set once for both; the tooltips and the notices
+    // say them.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndCenter(*panel, 3));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    const AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Animation, KeyAction::ToggleAnimation,
+                                   {QKeySequence(Qt::Key_O)}));
+    QCOMPARE(panel->GetAction(KeyAction::ToggleAnimation)->toolTip(), QStringLiteral("Pause (O)"));
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_P);  // no longer its key
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Playing);
+    QTest::keyClick(panel.get(), Qt::Key_O);
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    QTest::keyClick(panel.get(), Qt::Key_O);
+    QVERIFY(player.IsPlaying());
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Animation, KeyAction::ToggleAnimationLoop,
+                                   {QKeySequence(Qt::SHIFT | Qt::Key_L)}));
+    QCOMPARE(panel->GetAction(KeyAction::ToggleAnimationLoop)->toolTip(),
+             QStringLiteral("Loop (%1)")
+                 .arg(QKeySequence(Qt::SHIFT | Qt::Key_L).toString(QKeySequence::NativeText)));
+}
+
 void TestReadingPanel::animationDamaged_toldAndListed()
 {
     // As in the preview mode (M24-01): a toast says why, and the error list
@@ -2497,7 +2554,13 @@ void TestReadingPanel::shortcuts_nextFolderKey_shownInTheEndBlock()
         panel->GetEndText(),
         QStringLiteral("This is the last page\nNext: other (%1, or keep scrolling down)").arg(key),
         kTimeoutMs);
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::NextFolder, {}));
+    // The global key since M26.5, as it is.
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder,
+                                   {QKeySequence(Qt::CTRL | Qt::Key_N)}));
+    QCOMPARE(panel->GetEndText(),
+             QStringLiteral("This is the last page\nNext: other (%1, or keep scrolling down)")
+                 .arg(QKeySequence(Qt::CTRL | Qt::Key_N).toString(QKeySequence::NativeText)));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder, {}));
     QCOMPARE(panel->GetEndText(),
              QStringLiteral("This is the last page\nNext: other (keep scrolling down)"));
 }

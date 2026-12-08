@@ -1360,8 +1360,8 @@ void MainWindow::CreateMenus()
     // The thumbnail mode's.
     QMenu* size_menu = view_menu->addMenu(tr("Thumbnail Si&ze"));
     size_menu->setObjectName(QStringLiteral("menuThumbnailSize"));
-    size_menu->addAction(thumbnails_->GetAction(KeyAction::IncreaseSize));
-    size_menu->addAction(thumbnails_->GetAction(KeyAction::DecreaseSize));
+    size_menu->addAction(thumbnails_->GetAction(KeyAction::ZoomIn));
+    size_menu->addAction(thumbnails_->GetAction(KeyAction::ZoomOut));
     size_menu->addSeparator();
     size_menu->addActions(thumbnail_sizes_->actions());
     view_menu->addAction(show_filenames_);
@@ -1530,26 +1530,25 @@ void MainWindow::CreateToolBar()
     widths->addActions(page_width_menu_->actions());
     page_width_button_->setMenu(widths);
     reading_only_ << toolbar_->addWidget(page_width_button_);
-    const auto zoom = [this](const char* name, const char* icon, KeyAction preview_action,
-                             KeyAction thumbnail_action) {
-        auto* action =
-            new QAction(ThemedIcon(QLatin1String(icon)),
-                        WithoutMnemonic(preview_->GetAction(preview_action)->text()), this);
+    // Each mode's zooming: the thumbnail size, the scale, the page width.
+    const auto zoom = [this](const char* name, const char* icon, KeyAction zoom_action) {
+        auto* action = new QAction(ThemedIcon(QLatin1String(icon)),
+                                   WithoutMnemonic(preview_->GetAction(zoom_action)->text()), this);
         action->setObjectName(QLatin1String(name));
-        connect(action, &QAction::triggered, this, [this, preview_action, thumbnail_action] {
+        connect(action, &QAction::triggered, this, [this, zoom_action] {
             if (IsPreviewMode()) {
-                preview_->GetAction(preview_action)->trigger();
+                preview_->GetAction(zoom_action)->trigger();
             } else if (IsReadingMode()) {
-                reading_->GetAction(preview_action)->trigger();
+                reading_->GetAction(zoom_action)->trigger();
             } else {
-                thumbnails_->GetAction(thumbnail_action)->trigger();
+                thumbnails_->GetAction(zoom_action)->trigger();
             }
         });
         toolbar_->addAction(action);
         return action;
     };
-    zoom_out_ = zoom("actionZoomOut", "zoom-out", KeyAction::ZoomOut, KeyAction::DecreaseSize);
-    zoom_in_ = zoom("actionZoomIn", "zoom-in", KeyAction::ZoomIn, KeyAction::IncreaseSize);
+    zoom_out_ = zoom("actionZoomOut", "zoom-out", KeyAction::ZoomOut);
+    zoom_in_ = zoom("actionZoomIn", "zoom-in", KeyAction::ZoomIn);
     full_screen_->setIcon(ThemedIcon(QStringLiteral("full-screen")));
     toolbar_->addAction(full_screen_);
     UpdateIconSizes();
@@ -1566,19 +1565,20 @@ void MainWindow::UpdateToolBarTips()
     for (QAction* action : {go_back_, go_forward_, go_up_, refresh_, full_screen_}) {
         action->setToolTip(WithKey(WithoutMnemonic(action->text()), action->shortcut()));
     }
-    const auto zoom_tip = [this](KeyAction page_action, KeyAction thumbnail_action) {
+    // Named as the mode shown has them, with the global keys (M26.5).
+    const auto zoom_tip = [this](KeyAction zoom_action) {
         if (IsViewerMode()) {
-            const QAction* action = IsPreviewMode() ? preview_->GetAction(page_action)
-                                                    : reading_->GetAction(page_action);
+            const QAction* action = IsPreviewMode() ? preview_->GetAction(zoom_action)
+                                                    : reading_->GetAction(zoom_action);
             return WithKey(WithoutMnemonic(action->text()), action->shortcut());
         }
-        // Its menu item is only "Larger" (in "Thumbnail Size"): the name the
-        // shortcuts' tab has.
-        return WithKey(ShortcutsPage::ActionText(KeyContext::ThumbnailMode, thumbnail_action),
-                       thumbnails_->GetAction(thumbnail_action)->shortcut());
+        // Its menu item is only "Larger" (in "Thumbnail Size"): the
+        // thumbnail mode's name of it.
+        return WithKey(ShortcutsPage::ActionText(KeyContext::ThumbnailMode, zoom_action),
+                       thumbnails_->GetAction(zoom_action)->shortcut());
     };
-    zoom_out_->setToolTip(zoom_tip(KeyAction::ZoomOut, KeyAction::DecreaseSize));
-    zoom_in_->setToolTip(zoom_tip(KeyAction::ZoomIn, KeyAction::IncreaseSize));
+    zoom_out_->setToolTip(zoom_tip(KeyAction::ZoomOut));
+    zoom_in_->setToolTip(zoom_tip(KeyAction::ZoomIn));
 }
 
 void MainWindow::UpdateIconSizes()
@@ -3253,8 +3253,8 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     menu->addAction(file_actions_->GetAction(KeyAction::NewFolder));  // M10-03
     menu->addSeparator();
     QMenu* sizes = menu->addMenu(tr("&Thumbnail Size"));
-    sizes->addAction(thumbnails_->GetAction(KeyAction::IncreaseSize));
-    sizes->addAction(thumbnails_->GetAction(KeyAction::DecreaseSize));
+    sizes->addAction(thumbnails_->GetAction(KeyAction::ZoomIn));
+    sizes->addAction(thumbnails_->GetAction(KeyAction::ZoomOut));
     sizes->addSeparator();
     sizes->addActions(thumbnail_sizes_->actions());
     menu->addAction(show_filenames_);
@@ -3549,9 +3549,13 @@ void MainWindow::DoMouseAction(KeyContext mode, MouseInput input)
 
 QAction* MainWindow::FindAction(KeyContext mode, KeyAction action) const
 {
-    if (KeyboardShortcutManager::HasAction(mode, action)) {
-        return mode == KeyContext::ReadingMode ? reading_->GetAction(action)
-                                               : preview_->GetAction(action);
+    // The view's: the mode's own, and zooming in and out, the folders and the
+    // animation, which work there by the global keys and their group's
+    // (M26.5).
+    QAction* view_action =
+        mode == KeyContext::ReadingMode ? reading_->GetAction(action) : preview_->GetAction(action);
+    if (view_action != nullptr) {
+        return view_action;
     }
     if (const auto found = global_actions_.find(action); found != global_actions_.end()) {
         return found->second;

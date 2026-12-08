@@ -26,7 +26,7 @@ using ShortcutsOfEveryAction = std::map<std::pair<KeyContext, KeyAction>, QList<
 inline QList<KeyContext> EveryKeyContext()
 {
     return {KeyContext::Global, KeyContext::PreviewMode, KeyContext::ThumbnailMode,
-            KeyContext::ReadingMode};
+            KeyContext::ReadingMode, KeyContext::Animation};
 }
 
 // count keys, those of every kind first: with modifiers, of the keypad, the

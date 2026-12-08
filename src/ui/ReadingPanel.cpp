@@ -155,7 +155,8 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         return qaction;
     };
     // Esc, PageDown and PageUp were fixed keys before M26, as in the preview
-    // mode.
+    // mode. Zooming in and out and the folders with the global keys, the
+    // animation with its group's (M26.5).
     make(KeyAction::LeaveMode, &ReadingPanel::LeaveRequested);
     make(KeyAction::ScrollDown, &ReadingPanel::ScrollDown);
     make(KeyAction::ScrollUp, &ReadingPanel::ScrollUp);
@@ -240,12 +241,13 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
             GetAction(KeyAction::NextFolder)->shortcut().toString(QKeySequence::NativeText));
     };
     show_key();
+    // Global, the animation's in their group (M26.5).
     connect(&shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
             [this, show_key](KeyContext context, KeyAction action) {
-                if (context == KeyContext::ReadingMode && action == KeyAction::NextFolder) {
+                if (context == KeyContext::Global && action == KeyAction::NextFolder) {
                     show_key();
                 }
-                if (context == KeyContext::ReadingMode) {
+                if (context == KeyContext::Animation) {
                     UpdateAnimationActions();  // the keys in the toolbar's tooltips
                 }
             });

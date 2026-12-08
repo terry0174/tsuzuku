@@ -183,7 +183,7 @@ private slots:
     void shortcuts_readingMode_listedWithItsKeys();
     void reading_tab_hasTheReadingSettingsAndAppliesThem();
     void shortcuts_columns_canBeResizedByHand();
-    void shortcuts_thumbnailMode_listsTheFolderKeys();
+    void shortcuts_folderKeys_globalForTheThreeModes();
     void shortcuts_recorded_isAppliedSavedAndSignalled();
     void shortcuts_recorded_keepsEntriesThisVersionDoesNotKnow();
     void shortcuts_conflict_isNotAppliedUntilReplaced();
@@ -1306,13 +1306,13 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
 {
     // docs/milestones/M14-reading-mode.md, 快速鍵, the page width's named for
     // it; 3 among the global ones. By kind as in the preview mode (M26-07):
-    // turning pages, folders, scrolling, zooming, the others, the animation's
-    // (M16.5).
+    // turning pages, scrolling, zooming, the others; the folders and zooming
+    // in and out global, the animation's their group (M26.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Reading Mode"))->text(1),
              Native(QKeySequence(Qt::Key_3)));
-    const QTreeWidgetItem* reading = tree->topLevelItem(3);
+    const QTreeWidgetItem* reading = tree->topLevelItem(4);
     QCOMPARE(reading->text(0), QStringLiteral("Reading Mode"));
     QStringList actions;
     QStringList keys;
@@ -1320,47 +1320,23 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
         actions << reading->child(i)->text(0);
         keys << reading->child(i)->text(1);
     }
-    QCOMPARE(actions, (QStringList{"Next Page",
-                                   "Previous Page",
-                                   "Go to Page",
-                                   "Next Folder",
-                                   "Previous Folder",
-                                   "Scroll Down",
-                                   "Scroll Up",
-                                   "Page Down",
-                                   "Page Up",
-                                   "Scroll to the Top",
-                                   "Scroll to the Bottom",
-                                   "Zoom In",
-                                   "Zoom Out",
-                                   "Fit the Window Width",
-                                   "Original Size",
-                                   "Toggle the Original Size",
-                                   "Type In the Page Width",
-                                   "Switch the Interpolation",
-                                   "Show or Hide the Control Bars",
-                                   "Leave Full Screen or the Reading Mode",  // M26
-                                   "Play or Pause the Animation",
-                                   "Next Frame of the Animation",
-                                   "Previous Frame of the Animation",
-                                   "Play the Animation Faster",
-                                   "Play the Animation Slower",
-                                   "Reset the Playback Speed",
-                                   "Autoplay Animations",
-                                   "Loop Animations"}));
+    QCOMPARE(actions, (QStringList{"Next Page", "Previous Page", "Go to Page", "Scroll Down",
+                                   "Scroll Up", "Page Down", "Page Up", "Scroll to the Top",
+                                   "Scroll to the Bottom", "Fit the Window Width", "Original Size",
+                                   "Toggle the Original Size", "Type In the Page Width",
+                                   "Switch the Interpolation", "Show or Hide the Control Bars",
+                                   "Leave Full Screen or the Reading Mode"}));  // M26
     QCOMPARE(keys.at(0), Native(QKeySequence(Qt::Key_Right)));
-    QCOMPARE(keys.at(5), Native(QKeySequence(Qt::Key_Down)));
-    QCOMPARE(keys.at(7), QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_Space)),
+    QCOMPARE(keys.at(3), Native(QKeySequence(Qt::Key_Down)));
+    QCOMPARE(keys.at(5), QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_Space)),
                                                       Native(QKeySequence(Qt::Key_PageDown))));
-    QCOMPARE(keys.at(13), Native(QKeySequence(Qt::CTRL | Qt::Key_0)));
-    QCOMPARE(keys.at(14), Native(QKeySequence(Qt::CTRL | Qt::Key_1)));  // M14-01
-    QCOMPARE(keys.at(15), Native(QKeySequence(Qt::Key_M)));
-    QVERIFY(keys.at(16).isEmpty());  // the width typed in: none unless set
-    QCOMPARE(keys.at(17), Native(QKeySequence(Qt::Key_I)));
-    QCOMPARE(keys.at(18), Native(QKeySequence(Qt::Key_Tab)));
-    QCOMPARE(keys.at(19), Native(QKeySequence(Qt::Key_Escape)));
-    QCOMPARE(keys.at(20), Native(QKeySequence(Qt::Key_P)));
-    QVERIFY(keys.at(27).isEmpty());  // looping: none unless set
+    QCOMPARE(keys.at(9), Native(QKeySequence(Qt::CTRL | Qt::Key_0)));
+    QCOMPARE(keys.at(10), Native(QKeySequence(Qt::CTRL | Qt::Key_1)));  // M14-01
+    QCOMPARE(keys.at(11), Native(QKeySequence(Qt::Key_M)));
+    QVERIFY(keys.at(12).isEmpty());  // the width typed in: none unless set
+    QCOMPARE(keys.at(13), Native(QKeySequence(Qt::Key_I)));
+    QCOMPARE(keys.at(14), Native(QKeySequence(Qt::Key_Tab)));
+    QCOMPARE(keys.at(15), Native(QKeySequence(Qt::Key_Escape)));
 }
 
 void TestSettingsDialog::lists_windowDestroyedOnceClosed_openChooseAndCloseAgain()
@@ -1396,10 +1372,11 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         contexts << tree->topLevelItem(i)->text(0);
     }
-    // M14: the reading mode's too.
+    // M14: the reading mode's too; M26.5 the animation's.
     QCOMPARE(contexts,
-             (QStringList{QStringLiteral("Global"), QStringLiteral("Thumbnail Mode"),
-                          QStringLiteral("Preview Mode"), QStringLiteral("Reading Mode")}));
+             (QStringList{QStringLiteral("Global"), QStringLiteral("Animation"),
+                          QStringLiteral("Thumbnail Mode"), QStringLiteral("Preview Mode"),
+                          QStringLiteral("Reading Mode")}));
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Select All")) != nullptr);
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Copy to Clipboard")) != nullptr);
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rename"))->text(1),
@@ -1433,9 +1410,9 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_F12)));
     // The preview mode's (docs/milestones/M7-preview-mode.md, 快速鍵), named
     // as in the menus where they are there too; by kind (M26-07): turning
-    // pages, folders, scrolling, zooming, double pages, the others, the
-    // animation's.
-    const QTreeWidgetItem* preview = tree->topLevelItem(2);
+    // pages, scrolling, zooming, double pages, the others. The folders and
+    // zooming in and out global, the animation's their group (M26.5).
+    const QTreeWidgetItem* preview = tree->topLevelItem(3);
     QStringList actions;
     for (int i = 0; i < preview->childCount(); ++i) {
         actions << preview->child(i)->text(0);
@@ -1445,14 +1422,10 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "First Page",
                                    "Last Page",
                                    "Go to Page",
-                                   "Next Folder",
-                                   "Previous Folder",
                                    "Scroll Down",
                                    "Scroll Up",
                                    "Page Down",
                                    "Page Up",
-                                   "Zoom In",
-                                   "Zoom Out",
                                    "Fit in Window",
                                    "Original Size",
                                    "Type In the Scale",  // M14
@@ -1466,15 +1439,16 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Rotate Right",
                                    "Rotate Left",
                                    "Show or Hide the Control Bars",
-                                   "Leave Full Screen or the Preview Mode",  // M26
-                                   "Play or Pause the Animation",
-                                   "Next Frame of the Animation",
-                                   "Previous Frame of the Animation",
-                                   "Play the Animation Faster",
-                                   "Play the Animation Slower",
-                                   "Reset the Playback Speed",
-                                   "Autoplay Animations",
-                                   "Loop Animations"}));
+                                   "Leave Full Screen or the Preview Mode"}));  // M26
+    const QTreeWidgetItem* animation = tree->topLevelItem(1);
+    actions.clear();
+    for (int i = 0; i < animation->childCount(); ++i) {
+        actions << animation->child(i)->text(0);
+    }
+    QCOMPARE(actions, (QStringList{"Play or Pause the Animation", "Next Frame of the Animation",
+                                   "Previous Frame of the Animation", "Play the Animation Faster",
+                                   "Play the Animation Slower", "Reset the Playback Speed",
+                                   "Autoplay Animations", "Loop Animations"}));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
              QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_Right)),
                                           Native(QKeySequence(Qt::Key_PageDown))));
@@ -1544,6 +1518,8 @@ void TestSettingsDialog::shortcuts_global_inTheOrderOfTheMenus()
                           QStringLiteral("Thumbnail Mode"),
                           QStringLiteral("Preview Mode"),
                           QStringLiteral("Reading Mode"),
+                          QStringLiteral("Zoom In"),  // the modes' before M26.5
+                          QStringLiteral("Zoom Out"),
                           QStringLiteral("Show Bookmarks Bar"),
                           QStringLiteral("Toggle Full Screen"),
                           QStringLiteral("Error List"),
@@ -1551,6 +1527,8 @@ void TestSettingsDialog::shortcuts_global_inTheOrderOfTheMenus()
                           QStringLiteral("Back"),
                           QStringLiteral("Forward"),
                           QStringLiteral("Up"),
+                          QStringLiteral("Next Folder"),  // the modes' before M26.5
+                          QStringLiteral("Previous Folder"),
                           QStringLiteral("Bookmark This Location"),
                           QStringLiteral("Bookmark Manager"),
                           QStringLiteral("Debug Overlay")}));
@@ -1563,8 +1541,9 @@ void TestSettingsDialog::shortcuts_list_everyActionThatCanHaveAKey()
     // M10, their keys Ctrl+I and Ctrl+E not to be changed).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
-    for (const KeyContext context : {KeyContext::Global, KeyContext::ThumbnailMode,
-                                     KeyContext::PreviewMode, KeyContext::ReadingMode}) {
+    for (const KeyContext context :
+         {KeyContext::Global, KeyContext::Animation, KeyContext::ThumbnailMode,
+          KeyContext::PreviewMode, KeyContext::ReadingMode}) {
         const QList<QTreeWidgetItem*> groups =
             tree->findItems(ShortcutsPage::ContextText(context), Qt::MatchExactly);
         QCOMPARE(groups.size(), 1);
@@ -1601,27 +1580,25 @@ void TestSettingsDialog::shortcuts_search_byTheNameOrTheKey()
         return names;
     };
     const qsizetype all = shown().size();
+    // The folders beside global since M26.5, once.
     search->setText(QStringLiteral("folder"));
     QCOMPARE(shown(), (QStringList{QStringLiteral("Global: Open Folder"),
                                    QStringLiteral("Global: New Folder"),
-                                   QStringLiteral("Thumbnail Mode: Next Folder"),
-                                   QStringLiteral("Thumbnail Mode: Previous Folder"),
-                                   QStringLiteral("Preview Mode: Next Folder"),
-                                   QStringLiteral("Preview Mode: Previous Folder"),
-                                   QStringLiteral("Reading Mode: Next Folder"),
-                                   QStringLiteral("Reading Mode: Previous Folder")}));
+                                   QStringLiteral("Global: Next Folder"),
+                                   QStringLiteral("Global: Previous Folder")}));
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        QVERIFY(!tree->topLevelItem(i)->isHidden());  // each has some
+        QCOMPARE(tree->topLevelItem(i)->isHidden(), i != 0);  // the global ones only
     }
     search->setText(Native(QKeySequence(Qt::CTRL | Qt::Key_G)).toLower());
     QCOMPARE(shown(), (QStringList{QStringLiteral("Preview Mode: Go to Page"),
                                    QStringLiteral("Reading Mode: Go to Page")}));
-    QVERIFY(tree->topLevelItem(0)->isHidden());  // nothing global
+    QVERIFY(tree->topLevelItem(0)->isHidden());   // nothing global
+    QVERIFY(!tree->topLevelItem(3)->isHidden());  // the preview mode's
     search->setText(QStringLiteral("Thumbnail Mode"));
     const QStringList thumbnails = shown();
     QVERIFY(thumbnails.contains(QStringLiteral("Global: Thumbnail Mode")));
     QVERIFY(thumbnails.contains(QStringLiteral("Thumbnail Mode: Select All")));
-    QVERIFY(thumbnails.contains(QStringLiteral("Thumbnail Mode: Larger Thumbnails")));
+    QVERIFY(thumbnails.contains(QStringLiteral("Thumbnail Mode: Search")));
     search->clear();
     QCOMPARE(shown().size(), all);
 }
@@ -1813,23 +1790,32 @@ void TestSettingsDialog::shortcuts_importArrays_saysWhatWasLeftOut()
              qPrintable(too_many));
 }
 
-void TestSettingsDialog::shortcuts_thumbnailMode_listsTheFolderKeys()
+void TestSettingsDialog::shortcuts_folderKeys_globalForTheThreeModes()
 {
     // M9.5: the next and previous folder in the thumbnail mode too, set
-    // apart from the preview mode's.
+    // apart from the preview mode's before M26.5; global since, set once
+    // for the three modes (設計重點 1.1).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    const QTreeWidgetItem* thumbnails = Find<QTreeWidget>(dialog, "shortcutTree")->topLevelItem(1);
-    QCOMPARE(thumbnails->text(0), QStringLiteral("Thumbnail Mode"));
-    QStringList actions;
-    for (int i = 0; i < thumbnails->childCount(); ++i) {
-        actions << thumbnails->child(i)->text(0);
-    }
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    const QTreeWidgetItem* global = tree->topLevelItem(0);
+    QCOMPARE(global->text(0), QStringLiteral("Global"));
+    const auto names = [](const QTreeWidgetItem* group) {
+        QStringList actions;
+        for (int i = 0; i < group->childCount(); ++i) {
+            actions << group->child(i)->text(0);
+        }
+        return actions;
+    };
+    const QStringList actions = names(global);
     const qsizetype next = actions.indexOf(QStringLiteral("Next Folder"));
     const qsizetype previous = actions.indexOf(QStringLiteral("Previous Folder"));
     QVERIFY2(next >= 0 && previous >= 0, qPrintable(actions.join(u", ")));
-    QCOMPARE(thumbnails->child(int(next))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Right)));
-    QCOMPARE(thumbnails->child(int(previous))->text(1),
-             Native(QKeySequence(Qt::CTRL | Qt::Key_Left)));
+    QCOMPARE(global->child(int(next))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Right)));
+    QCOMPARE(global->child(int(previous))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Left)));
+    for (int i = 1; i < tree->topLevelItemCount(); ++i) {
+        QVERIFY2(!names(tree->topLevelItem(i)).contains(QStringLiteral("Next Folder")),
+                 qPrintable(tree->topLevelItem(i)->text(0)));
+    }
 }
 
 void TestSettingsDialog::shortcuts_columns_canBeResizedByHand()
@@ -2005,14 +1991,19 @@ void TestSettingsDialog::shortcuts_keyBoxes_showTheKeysInOrder()
 {
     // M26 (設計重點 6.3, 圖 1): a box for each key of the selected action, the
     // first the one menus show; a box without a key has nothing to clear.
+    // Three keys (zooming in had them by default before M26.5).
+    QVERIFY(
+        shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::ZoomIn,
+                                 {QKeySequence(Qt::CTRL | Qt::Key_Equal),
+                                  QKeySequence(Qt::CTRL | Qt::Key_Plus), QKeySequence(Qt::Key_Z)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     for (int box = 1; box <= 3; ++box) {
         QVERIFY(!KeyBox(dialog, box)->isEnabled());  // no action chosen
         QVERIFY(!ClearButton(dialog, box)->isEnabled());
     }
-    SelectShortcut(dialog, QStringLiteral("Zoom In"));  // the preview mode's
+    SelectShortcut(dialog, QStringLiteral("Zoom In"));
     QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("Ctrl+="), QStringLiteral("Ctrl++"),
-                                           QStringLiteral("+")}));
+                                           QStringLiteral("Z")}));
     for (int box = 1; box <= 3; ++box) {
         QVERIFY(KeyBox(dialog, box)->isEnabled());
         QVERIFY(ClearButton(dialog, box)->isEnabled());
@@ -2088,20 +2079,25 @@ void TestSettingsDialog::shortcuts_recordedKeyTheActionHas_changesNothing()
 
 void TestSettingsDialog::shortcuts_clearOneBox_removesOnlyItsKey()
 {
-    // M26: the keys after it move up.
+    // M26: the keys after it move up. Three keys (zooming in had them by
+    // default before M26.5).
+    QVERIFY(
+        shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::ZoomIn,
+                                 {QKeySequence(Qt::CTRL | Qt::Key_Equal),
+                                  QKeySequence(Qt::CTRL | Qt::Key_Plus), QKeySequence(Qt::Key_Z)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     SelectShortcut(dialog, QStringLiteral("Zoom In"));
     ClearButton(dialog, 2)->click();
     QCOMPARE(
-        shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomIn),
-        (QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_Equal), QKeySequence(Qt::Key_Plus)}));
+        shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ZoomIn),
+        (QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_Equal), QKeySequence(Qt::Key_Z)}));
     QCOMPARE(BoxKeys(dialog),
-             (QStringList{QStringLiteral("Ctrl+="), QStringLiteral("+"), QString()}));
+             (QStringList{QStringLiteral("Ctrl+="), QStringLiteral("Z"), QString()}));
     QVERIFY(!ClearButton(dialog, 3)->isEnabled());
     ClearButton(dialog, 1)->click();
-    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomIn),
-             (QList<QKeySequence>{QKeySequence(Qt::Key_Plus)}));
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::ZoomIn),
+             (QList<QKeySequence>{QKeySequence(Qt::Key_Z)}));
     QCOMPARE(settings_->GetKeyboardShortcuts(), shortcuts_->SaveToSettings());
     QCOMPARE(changed.count(), 2);
 }
@@ -3126,11 +3122,11 @@ void TestSettingsDialog::notes_readingKeysChanged_sayTheNewKeys()
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QLabel* note = Find<QLabel>(dialog, "readingWidthNote");
     QVERIFY(note != nullptr);
+    // Zooming's global since M26.5.
     const auto keys = [this](const QKeySequence& switch_mode) {
-        return QStringList{
-            Native(switch_mode),
-            Native(shortcuts_->GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomIn)),
-            Native(shortcuts_->GetShortcut(KeyContext::ReadingMode, KeyAction::ZoomOut))}
+        return QStringList{Native(switch_mode),
+                           Native(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::ZoomIn)),
+                           Native(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::ZoomOut))}
             .join(QStringLiteral(", "));
     };
     const QString limits = QStringLiteral(
@@ -3146,9 +3142,16 @@ void TestSettingsDialog::notes_readingKeysChanged_sayTheNewKeys()
         note->text(),
         limits +
             QStringLiteral("The toolbar and %1 change these.").arg(keys(QKeySequence(Qt::Key_F9))));
-    for (const KeyAction action :
-         {KeyAction::SwitchDisplayMode, KeyAction::ZoomIn, KeyAction::ZoomOut}) {
-        QVERIFY(shortcuts_->SetShortcuts(KeyContext::ReadingMode, action, {}));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::ZoomIn,
+                                     {QKeySequence(Qt::Key_F7)}));
+    QVERIFY(note->text().contains(Native(QKeySequence(Qt::Key_F7))));
+    QCOMPARE(
+        note->text(),
+        limits +
+            QStringLiteral("The toolbar and %1 change these.").arg(keys(QKeySequence(Qt::Key_F9))));
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ReadingMode, KeyAction::SwitchDisplayMode, {}));
+    for (const KeyAction action : {KeyAction::ZoomIn, KeyAction::ZoomOut}) {
+        QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, action, {}));
     }
     QCOMPARE(note->text(), limits + QStringLiteral("The toolbar changes these."));
 }
@@ -4190,7 +4193,8 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModesThenTheGlobalActions(
 {
     // 圖 2 (3): none first, or for the right button the context menu, which
     // has no none; then the mode's actions and the global ones, a line before
-    // each, as the shortcuts' tab lists them (設計重點 3.1).
+    // each, as the shortcuts' tab lists them (設計重點 3.1); the animation's
+    // last (M26.5, their group of the preview and the reading mode).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
     // The actions of a context on the shortcuts' tab: their names, with what
@@ -4209,6 +4213,8 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModesThenTheGlobalActions(
     };
     const QStringList global = listed(QStringLiteral("Global"));
     QVERIFY(global.size() > 20);
+    const QStringList animation = listed(QStringLiteral("Animation"));
+    QCOMPARE(animation.size(), 8);
     for (const MouseList& each : MouseLists()) {
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;
@@ -4225,11 +4231,12 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModesThenTheGlobalActions(
         const QStringList mode =
             listed(each.mode == KeyContext::PreviewMode ? QStringLiteral("Preview Mode")
                                                         : QStringLiteral("Reading Mode"));
-        QVERIFY(mode.size() > 20);
+        QVERIFY(mode.size() >= 16);  // the reading mode's 16 (M26.5)
         const QString first = each.input == MouseInput::RightClick ? QStringLiteral("Context Menu")
                                                                    : QStringLiteral("None");
         QCOMPARE(items, (QStringList{first + QStringLiteral(" -1"), QStringLiteral("-")} + mode +
-                         QStringList{QStringLiteral("-")} + global));
+                         QStringList{QStringLiteral("-")} + global +
+                         QStringList{QStringLiteral("-")} + animation));
     }
 }
 

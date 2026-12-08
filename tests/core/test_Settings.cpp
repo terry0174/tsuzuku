@@ -109,6 +109,7 @@ private slots:
     void clickLayout_eachLayout_savedAndLoaded();
     void clickLayout_switchOf1_0_readAsItIs();
     void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
+    void mouseAction_globalAndAnimationActions_stayTheModes();
     void setMouseAction_actionOfAnotherMode_setsTheDefault();
 
 private:
@@ -1840,6 +1841,55 @@ void TestSettings::mouseAction_notOfTheModeOrUnknown_usesTheDefault()
           "mouse.reading_back_button", "mouse.reading_forward_button"}) {
         QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
     }
+}
+
+void TestSettings::mouseAction_globalAndAnimationActions_stayTheModes()
+{
+    // M26.5 (設計重點 4.8): zooming and the folders, global, and the
+    // animation's group were the preview and the reading mode's actions; set
+    // for a mouse input before, they stay, read and written as they were.
+    WriteSettingsFile(R"({"mouse": {
+        "preview_double_click": "zoom_in",
+        "preview_middle_click": "toggle_animation",
+        "preview_right_click": "next_frame",
+        "preview_back_button": "previous_folder",
+        "preview_forward_button": "next_folder",
+        "reading_double_click": "zoom_out",
+        "reading_middle_click": "speed_up_animation",
+        "reading_right_click": "toggle_animation_loop",
+        "reading_back_button": "previous_folder",
+        "reading_forward_button": "next_folder"
+    }})");
+    const QJsonObject written = ReadSettingsFile().value(QStringLiteral("mouse")).toObject();
+    {
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+        QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::DoubleClick),
+                 QStringLiteral("zoom_in"));
+        QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::MiddleClick),
+                 QStringLiteral("toggle_animation"));
+        QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::RightClick),
+                 QStringLiteral("toggle_animation_loop"));
+        QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::ForwardButton),
+                 QStringLiteral("next_folder"));
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject saved = ReadSettingsFile().value(QStringLiteral("mouse")).toObject();
+    for (auto it = written.begin(); it != written.end(); ++it) {
+        QCOMPARE(saved.value(it.key()), it.value());
+    }
+
+    // Set as the mouse tab sets them.
+    Settings settings(SettingsPath());
+    settings.Load();
+    settings.SetMouseAction(KeyContext::PreviewMode, MouseInput::DoubleClick,
+                            KeyAction::ResetAnimationSpeed);
+    settings.SetMouseAction(KeyContext::ReadingMode, MouseInput::DoubleClick, KeyAction::ZoomIn);
+    QCOMPARE(MouseText(settings, KeyContext::PreviewMode, MouseInput::DoubleClick),
+             QStringLiteral("reset_animation_speed"));
+    QCOMPARE(MouseText(settings, KeyContext::ReadingMode, MouseInput::DoubleClick),
+             QStringLiteral("zoom_in"));
 }
 
 void TestSettings::setMouseAction_actionOfAnotherMode_setsTheDefault()

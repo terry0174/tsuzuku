@@ -26,8 +26,10 @@ struct DefaultShortcut {
 // context can be bound there, including those without a default. The keys the
 // views had fixed are here since M26 (docs/milestones/M26-shortcuts-and-mouse.md,
 // 表 1): Qt looks for a key of the keypad again without the keypad, so that
-// "Ctrl++", "+" and "-" are also the keypad's; Return, the main Enter key, is
-// both (M26-01, CreateAction()).
+// "Ctrl++" is also Ctrl and the keypad's +; Return, the main Enter key, is
+// both (M26-01, CreateAction()). Zooming in and out and the folders beside
+// global, the animation's a context of the preview and the reading mode
+// (M26.5, docs/milestones/M26.5-shared-actions.md, 表 1).
 constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::Quit, "Ctrl+Q"},
     {KeyContext::Global, KeyAction::ToggleFullscreen, "F11; Alt+Return"},
@@ -39,9 +41,19 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::ToggleThumbnailMode, "1"},
     {KeyContext::Global, KeyAction::TogglePreviewMode, "2"},
     {KeyContext::Global, KeyAction::ToggleReadingMode, "3"},
+    // The thumbnail size, the scale, the page width as the mode is (M26.5):
+    // as the thumbnail size had them, not + and - alone, which typed in the
+    // thumbnails' list go to the names starting with them. Ctrl++ is Ctrl,
+    // Shift and = on a US keyboard, as Windows gives it.
+    {KeyContext::Global, KeyAction::ZoomIn, "Ctrl+=; Ctrl++"},
+    {KeyContext::Global, KeyAction::ZoomOut, "Ctrl+-"},
     {KeyContext::Global, KeyAction::GoBack, "Alt+Left"},
     {KeyContext::Global, KeyAction::GoForward, "Alt+Right"},
     {KeyContext::Global, KeyAction::GoUp, "Backspace"},
+    // The folders beside, of the three modes (M9.5 the thumbnail mode's too;
+    // global since M26.5).
+    {KeyContext::Global, KeyAction::NextFolder, "Ctrl+Right"},
+    {KeyContext::Global, KeyAction::PreviousFolder, "Ctrl+Left"},
     {KeyContext::Global, KeyAction::Refresh, "F5"},
     {KeyContext::Global, KeyAction::ShowImageInfo, "Ctrl+I"},
     {KeyContext::Global, KeyAction::ShowErrorList, "Ctrl+E"},
@@ -67,8 +79,6 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::FirstImage, "Home"},
     {KeyContext::PreviewMode, KeyAction::LastImage, "End"},
     {KeyContext::PreviewMode, KeyAction::GoToPage, "Ctrl+G"},
-    {KeyContext::PreviewMode, KeyAction::NextFolder, "Ctrl+Right"},
-    {KeyContext::PreviewMode, KeyAction::PreviousFolder, "Ctrl+Left"},
     // As in the reading mode: a screen on (back), or a little.
     {KeyContext::PreviewMode, KeyAction::PageDown, "Space"},
     {KeyContext::PreviewMode, KeyAction::PageUp, "Shift+Space"},
@@ -76,9 +86,6 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::ScrollUp, "Up"},
     {KeyContext::PreviewMode, KeyAction::RotateClockwise, "R"},
     {KeyContext::PreviewMode, KeyAction::RotateCounterclockwise, "Shift+R"},
-    // Ctrl++ is Ctrl, Shift and = on a US keyboard, as Windows gives it.
-    {KeyContext::PreviewMode, KeyAction::ZoomIn, "Ctrl+=; Ctrl++; +"},
-    {KeyContext::PreviewMode, KeyAction::ZoomOut, "Ctrl+-; -"},
     {KeyContext::PreviewMode, KeyAction::ZoomFit, "Ctrl+0"},
     {KeyContext::PreviewMode, KeyAction::ZoomOriginal, "Ctrl+1"},
     {KeyContext::PreviewMode, KeyAction::InputZoom, ""},  // M14
@@ -91,15 +98,6 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::SwitchDisplayMode, "M"},
     {KeyContext::PreviewMode, KeyAction::SwitchInterpolation, "I"},
     {KeyContext::PreviewMode, KeyAction::ToggleControlBars, "Tab"},
-    // The animation (M12): keys free here and globally.
-    {KeyContext::PreviewMode, KeyAction::ToggleAnimation, "P"},
-    {KeyContext::PreviewMode, KeyAction::NextFrame, "."},
-    {KeyContext::PreviewMode, KeyAction::PreviousFrame, ","},
-    {KeyContext::PreviewMode, KeyAction::SpeedUpAnimation, "]"},
-    {KeyContext::PreviewMode, KeyAction::SlowDownAnimation, "["},
-    {KeyContext::PreviewMode, KeyAction::ResetAnimationSpeed, "\\"},    // next to ] (M12-01)
-    {KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay, ""},  // M13-03
-    {KeyContext::PreviewMode, KeyAction::ToggleAnimationLoop, ""},
 
     {KeyContext::ThumbnailMode, KeyAction::SelectNext, "Right"},
     {KeyContext::ThumbnailMode, KeyAction::SelectPrevious, "Left"},
@@ -108,13 +106,6 @@ constexpr DefaultShortcut kDefaults[] = {
     // Return: both Enter keys (M26-01).
     {KeyContext::ThumbnailMode, KeyAction::OpenSelected, "Return"},
     {KeyContext::ThumbnailMode, KeyAction::SelectAll, "Ctrl+A"},
-    // Not + and - alone: typed in the list, they go to the names starting
-    // with them.
-    {KeyContext::ThumbnailMode, KeyAction::IncreaseSize, "Ctrl+=; Ctrl++"},
-    {KeyContext::ThumbnailMode, KeyAction::DecreaseSize, "Ctrl+-"},
-    // The folders beside, as in the preview mode (M9.5).
-    {KeyContext::ThumbnailMode, KeyAction::NextFolder, "Ctrl+Right"},
-    {KeyContext::ThumbnailMode, KeyAction::PreviousFolder, "Ctrl+Left"},
     // The search bar, as a browser's find (M16.6).
     {KeyContext::ThumbnailMode, KeyAction::Search, "Ctrl+F"},
 
@@ -125,15 +116,11 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ReadingMode, KeyAction::ScrollToTop, "Home"},
     {KeyContext::ReadingMode, KeyAction::ScrollToBottom, "End"},
     {KeyContext::ReadingMode, KeyAction::GoToPage, "Ctrl+G"},
-    {KeyContext::ReadingMode, KeyAction::NextFolder, "Ctrl+Right"},
-    {KeyContext::ReadingMode, KeyAction::PreviousFolder, "Ctrl+Left"},
     {KeyContext::ReadingMode, KeyAction::SwitchInterpolation, "I"},
     // M14: the top of the next page and of this one, the page width, the
     // control bars, as in the preview mode.
     {KeyContext::ReadingMode, KeyAction::NextImage, "Right"},
     {KeyContext::ReadingMode, KeyAction::PreviousImage, "Left"},
-    {KeyContext::ReadingMode, KeyAction::ZoomIn, "Ctrl+=; Ctrl++; +"},
-    {KeyContext::ReadingMode, KeyAction::ZoomOut, "Ctrl+-; -"},
     {KeyContext::ReadingMode, KeyAction::ZoomFit, "Ctrl+0"},
     // M14-01: the original size and back to the percent, as in the preview
     // mode.
@@ -142,15 +129,17 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ReadingMode, KeyAction::InputZoom, ""},
     {KeyContext::ReadingMode, KeyAction::ToggleControlBars, "Tab"},
     {KeyContext::ReadingMode, KeyAction::LeaveMode, "Esc"},  // as in the preview mode
-    // The animation playing (M16.5), as in the preview mode.
-    {KeyContext::ReadingMode, KeyAction::ToggleAnimation, "P"},
-    {KeyContext::ReadingMode, KeyAction::NextFrame, "."},
-    {KeyContext::ReadingMode, KeyAction::PreviousFrame, ","},
-    {KeyContext::ReadingMode, KeyAction::SpeedUpAnimation, "]"},
-    {KeyContext::ReadingMode, KeyAction::SlowDownAnimation, "["},
-    {KeyContext::ReadingMode, KeyAction::ResetAnimationSpeed, "\\"},
-    {KeyContext::ReadingMode, KeyAction::ToggleAnimationAutoplay, ""},
-    {KeyContext::ReadingMode, KeyAction::ToggleAnimationLoop, ""},
+
+    // The animation of the preview mode (M12) and the reading mode (M16.5),
+    // set once for both (M26.5): keys free in both and globally.
+    {KeyContext::Animation, KeyAction::ToggleAnimation, "P"},
+    {KeyContext::Animation, KeyAction::NextFrame, "."},
+    {KeyContext::Animation, KeyAction::PreviousFrame, ","},
+    {KeyContext::Animation, KeyAction::SpeedUpAnimation, "]"},
+    {KeyContext::Animation, KeyAction::SlowDownAnimation, "["},
+    {KeyContext::Animation, KeyAction::ResetAnimationSpeed, "\\"},    // next to ] (M12-01)
+    {KeyContext::Animation, KeyAction::ToggleAnimationAutoplay, ""},  // M13-03
+    {KeyContext::Animation, KeyAction::ToggleAnimationLoop, ""},
 };
 
 QKeySequence FromText(const QString& text)
@@ -521,16 +510,43 @@ bool KeyboardShortcutManager::HasAction(KeyContext context, KeyAction action)
                        });
 }
 
+QList<KeyContext> KeyboardShortcutManager::ContextsIn(KeyContext context)
+{
+    switch (context) {
+        case KeyContext::Global:
+            return {KeyContext::Global};
+        case KeyContext::PreviewMode:
+        case KeyContext::ReadingMode:
+            return {context, KeyContext::Global, KeyContext::Animation};
+        case KeyContext::ThumbnailMode:
+        case KeyContext::Animation:
+            return {context, KeyContext::Global};
+    }
+    return {context};
+}
+
+std::optional<KeyContext> KeyboardShortcutManager::ContextOf(KeyContext context, KeyAction action)
+{
+    for (const KeyContext each : ContextsIn(context)) {
+        if (HasAction(each, action)) {
+            return each;
+        }
+    }
+    return std::nullopt;
+}
+
 QAction* KeyboardShortcutManager::CreateAction(KeyContext context, KeyAction action,
                                                QObject* parent)
 {
+    // Its keys where they are; it works where it is made for (M26.5).
+    const KeyContext keys_of = ContextOf(context, action).value_or(context);
     auto* qaction = new QAction(parent);
     qaction->setObjectName(
         QStringLiteral("action_%1_%2").arg(KeyContextName(context), KeyActionName(action)));
-    qaction->setShortcuts(WithKeypadEnter(GetShortcuts(context, action)));
+    qaction->setShortcuts(WithKeypadEnter(GetShortcuts(keys_of, action)));
     qaction->setShortcutContext(context == KeyContext::Global ? Qt::WindowShortcut
                                                               : Qt::WidgetWithChildrenShortcut);
-    actions_[{context, action}].append(qaction);
+    actions_[{keys_of, action}].append(qaction);
     return qaction;
 }
 
@@ -664,9 +680,11 @@ QList<ShortcutConflict> KeyboardShortcutManager::FindConflicts(const Bindings& b
         return conflicts;
     }
     for (const auto& [other_context, actions] : bindings) {
-        // A global shortcut works together with every mode; modes never work together.
-        const bool together = other_context == context || other_context == KeyContext::Global ||
-                              context == KeyContext::Global;
+        // Where one works, the other does too: a global shortcut with every
+        // mode's, the animation's with the preview and the reading mode's
+        // (M26.5); modes never work together.
+        const bool together = ContextsIn(context).contains(other_context) ||
+                              ContextsIn(other_context).contains(context);
         if (!together) {
             continue;
         }

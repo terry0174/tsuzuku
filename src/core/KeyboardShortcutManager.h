@@ -64,10 +64,12 @@ struct ShortcutLoadIssue {
 // they connect to the QActions made here, whose shortcuts follow every change.
 //
 // An action has up to kMaxShortcuts keys, in order (M26). The rules, for each
-// key: it is used once per context, and a mode's key may not also be global
-// (both would be active and Qt would trigger neither); different modes may
-// share keys. The two Enter keys are one (M26-01): the keys have the main
-// one, Return, and the actions are triggered by either.
+// key: it is used once among the contexts that work together in a mode
+// (ContextsIn(): both would be active and Qt would trigger neither), so a
+// mode's key may not also be global, nor a key of the animation's in the
+// preview and the reading mode; different modes may share keys. The two
+// Enter keys are one (M26-01): the keys have the main one, Return, and the
+// actions are triggered by either.
 class KeyboardShortcutManager : public QObject {
     Q_OBJECT
 
@@ -105,15 +107,27 @@ public:
     // an action without.
     static QList<QKeySequence> GetDefaultShortcuts(KeyContext context, KeyAction action);
     // Whether action is one of context, with a default key or without: those
-    // the shortcuts tab lists, and a mouse button may do in a mode (M26).
+    // the shortcuts tab lists (M26).
     static bool HasAction(KeyContext context, KeyAction action);
+    // The contexts whose actions work where context is, its own first: in a
+    // mode the global ones too, and in the preview and the reading mode the
+    // animation's (M26.5); for the animation's the global ones. An action is
+    // in one of them at most.
+    static QList<KeyContext> ContextsIn(KeyContext context);
+    // The context of ContextsIn(context) that has action, whose keys it has
+    // there: for a mode its own, or the global one (zooming in and out, the
+    // folders beside) or the animation's (M26.5); none for an action that
+    // does not work there. What the views, the menus and a mouse button (M26)
+    // ask by the mode.
+    static std::optional<KeyContext> ContextOf(KeyContext context, KeyAction action);
 
-    // A QAction for action in context, parented to parent, with its keys:
-    // its own, then each with the keypad's Enter for Return (M26-01), which
-    // its shortcuts follow. Global actions work in the whole window
-    // (Qt::WindowShortcut), mode actions only in their view
-    // (Qt::WidgetWithChildrenShortcut): add the action to the main window or
-    // to the view with QWidget::addAction().
+    // A QAction for action where context is, parented to parent, with the
+    // keys of ContextOf(context, action): its own, then each with the
+    // keypad's Enter for Return (M26-01), which its shortcuts follow. Global
+    // actions work in the whole window (Qt::WindowShortcut); those made for a
+    // mode, its own or the global and the animation's it has (M26.5), only
+    // in its view (Qt::WidgetWithChildrenShortcut): add the action to the
+    // main window or to the view with QWidget::addAction().
     QAction* CreateAction(KeyContext context, KeyAction action, QObject* parent);
 
     // Gives action in context these keys, as Normalized() has them, in this
@@ -144,8 +158,8 @@ public:
     // keypad's as well (CreateAction()).
     static QKeySequence Normalized(const QKeySequence& sequence);
     // The actions with a key that is sequence where it would also work in
-    // context, or that starts the same way; exclude is the action being
-    // changed, all its keys.
+    // context (a mode where both work, ContextsIn()), or that starts the same
+    // way; exclude is the action being changed, all its keys.
     QList<ShortcutConflict> GetConflicts(KeyContext context, const QKeySequence& sequence,
                                          std::optional<KeyAction> exclude = std::nullopt) const;
 
@@ -156,6 +170,8 @@ public:
     std::map<KeyAction, QList<QKeySequence>> GetAllShortcuts(KeyContext context) const;
 
 signals:
+    // The keys of action in context changed: context as SetShortcuts() has
+    // it, where the action is (the global one for zooming, M26.5).
     void ShortcutChanged(tsuzuku::KeyContext context, tsuzuku::KeyAction action);
 
 private:

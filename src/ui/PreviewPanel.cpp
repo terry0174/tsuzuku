@@ -193,7 +193,8 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         return qaction;
     };
     // Esc, PageDown and PageUp were fixed keys before M26 (docs/milestones/
-    // M7-preview-mode.md, 快速鍵).
+    // M7-preview-mode.md, 快速鍵). Zooming in and out and the folders with the
+    // global keys, the animation with its group's (M26.5).
     make(KeyAction::LeaveMode, &PreviewPanel::LeaveRequested);
     make(KeyAction::NextImage, &PreviewPanel::NextPage);
     make(KeyAction::PreviousImage, &PreviewPanel::PreviousPage);
@@ -235,16 +236,16 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::SpeedUpAnimation, [this] { ChangeAnimationSpeed(1); });
     make(KeyAction::SlowDownAnimation, [this] { ChangeAnimationSpeed(-1); });
     make(KeyAction::ResetAnimationSpeed, [this] { ChooseAnimationSpeed(1.0); });
-    // The play button's tooltip has the key.
-    connect(&shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
-            [this](KeyContext context, KeyAction action) {
-                if (context == KeyContext::PreviewMode &&
-                    (action == KeyAction::ToggleAnimation ||
-                     action == KeyAction::ToggleAnimationAutoplay ||
-                     action == KeyAction::ToggleAnimationLoop)) {
-                    UpdateAnimationActions();
-                }
-            });
+    // The play button's tooltip has the key (the animation's group, M26.5).
+    connect(
+        &shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
+        [this](KeyContext context, KeyAction action) {
+            if (context == KeyContext::Animation && (action == KeyAction::ToggleAnimation ||
+                                                     action == KeyAction::ToggleAnimationAutoplay ||
+                                                     action == KeyAction::ToggleAnimationLoop)) {
+                UpdateAnimationActions();
+            }
+        });
 
     // Named for the menus.
     GetAction(KeyAction::NextImage)->setText(tr("&Next Page"));

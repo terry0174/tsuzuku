@@ -362,6 +362,7 @@ private slots:
     void mouseSideButtons_overListAndLocation_moveBackAndForward();
     void mouse_middleButton_togglesFullScreenOnThePages();
     void mouse_actionsSet_doneWhenTheyCanBe();
+    void mouse_globalAndAnimationActions_doneByTheModesView();
     void mouse_sideButtonPressedTwiceQuickly_doesItTwice();
     void openPaths_folder_showsIt();
     void openPaths_image_showsItInThePreviewMode();
@@ -971,14 +972,11 @@ void TestMainWindow::toolBar_tooltips_shortcutChanged_sayTheNewFirstKey()
     QCOMPARE(back->toolTip(), NameAndKey(QStringLiteral("Back"), "Ctrl+J"));
     QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::GoBack, {}));
     QCOMPARE(back->toolTip(), QStringLiteral("Back"));  // without keys, the name
-    // The zoom buttons, in the thumbnail mode: its keys, not the preview
-    // mode's.
+    // The zoom buttons, in the thumbnail mode: the keys of zooming, global
+    // since M26.5, named as the thumbnail mode's.
     const QAction* zoom_in = Action(window, "actionZoomIn");
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::IncreaseSize,
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::ZoomIn,
                                    {QKeySequence(QStringLiteral("Ctrl+Shift+F9"))}));
-    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+Shift+F9"));
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomIn,
-                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F7"))}));
     QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+Shift+F9"));
     // All restored at once.
     shortcuts.ResetToDefaults();
@@ -988,34 +986,32 @@ void TestMainWindow::toolBar_tooltips_shortcutChanged_sayTheNewFirstKey()
 
 void TestMainWindow::toolBar_zoomTooltips_followTheMode()
 {
-    // The keys of the mode shown: the buttons do what they do there.
+    // The names of the mode shown: the buttons do what they do there. The
+    // keys global since M26.5 (設計重點 5), the same in the three.
     MainWindow window(*settings_, paths_);
     KeyboardShortcutManager& shortcuts = window.GetShortcuts();
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ZoomOut,
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::ZoomOut,
                                    {QKeySequence(QStringLiteral("Ctrl+Shift+F7"))}));
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::ZoomOut,
-                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F8"))}));
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::ThumbnailMode, KeyAction::DecreaseSize,
-                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F9"))}));
     const QAction* zoom_out = Action(window, "actionZoomOut");
     const QAction* zoom_in = Action(window, "actionZoomIn");
-    const QString thumbnails = NameAndKey(QStringLiteral("Smaller Thumbnails"), "Ctrl+Shift+F9");
-    QCOMPARE(zoom_out->toolTip(), thumbnails);
+    QCOMPARE(zoom_out->toolTip(),
+             NameAndKey(QStringLiteral("Smaller Thumbnails"), "Ctrl+Shift+F7"));
     EnterPreviewAt(window, 2);
     QCOMPARE(zoom_out->toolTip(), NameAndKey(QStringLiteral("Zoom Out"), "Ctrl+Shift+F7"));
     QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Zoom In"), "Ctrl+="));
     Action(window, "action_global_toggle_reading_mode")->trigger();
     QTRY_VERIFY(window.IsReadingMode());
-    QCOMPARE(zoom_out->toolTip(), NameAndKey(QStringLiteral("Zoom Out"), "Ctrl+Shift+F8"));
+    QCOMPARE(zoom_out->toolTip(), NameAndKey(QStringLiteral("Zoom Out"), "Ctrl+Shift+F7"));
     QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Zoom In"), "Ctrl+="));
-    // A key changed in the mode shown.
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::ZoomIn,
+    // A key changed in a mode shown.
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::ZoomIn,
                                    {QKeySequence(QStringLiteral("Ctrl+Shift+F10"))}));
     QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Zoom In"), "Ctrl+Shift+F10"));
     Action(window, "action_global_toggle_thumbnail_mode")->trigger();
     QTRY_VERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
-    QCOMPARE(zoom_out->toolTip(), thumbnails);
-    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+="));
+    QCOMPARE(zoom_out->toolTip(),
+             NameAndKey(QStringLiteral("Smaller Thumbnails"), "Ctrl+Shift+F7"));
+    QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+Shift+F10"));
 }
 
 void TestMainWindow::toolBar_zoomInTheThumbnailMode_changesTheThumbnailSize()
@@ -1294,8 +1290,9 @@ void TestMainWindow::viewMenu_thumbnailSizeStep_changesTheView()
     MainWindow window(*settings_, paths_);
     const QMenu* sizes = window.findChild<QMenu*>(QStringLiteral("menuThumbnailSize"));
     QVERIFY(sizes != nullptr);
-    QVERIFY(sizes->actions().contains(Action(window, "action_thumbnail_mode_increase_size")));
-    QVERIFY(sizes->actions().contains(Action(window, "action_thumbnail_mode_decrease_size")));
+    // The thumbnail mode's zooming (M26.5; its own actions before).
+    QVERIFY(sizes->actions().contains(Action(window, "action_thumbnail_mode_zoom_in")));
+    QVERIFY(sizes->actions().contains(Action(window, "action_thumbnail_mode_zoom_out")));
     Action(window, "actionThumbnailSize320")->trigger();
     QCOMPARE(window.findChild<ThumbnailPanel*>()->GetThumbnailSize(), 320);
     QCOMPARE(settings_->GetThumbnailSize(), 320);
@@ -5477,6 +5474,42 @@ void TestMainWindow::mouse_actionsSet_doneWhenTheyCanBe()
     QTRY_VERIFY(window.isFullScreen());
     QTest::mouseClick(view, Qt::XButton1, {}, view->rect().center());  // back, the default
     QTRY_VERIFY(!window.IsReadingMode());
+}
+
+void TestMainWindow::mouse_globalAndAnimationActions_doneByTheModesView()
+{
+    // M26.5 (設計重點 1.8, 4.8): zooming, global, and the animation's group
+    // are still each view's actions: set for a mouse input, the view of the
+    // mode does them.
+    settings_->SetPreviewClickToTurn(false);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::RightClick, KeyAction::ZoomIn);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick,
+                              KeyAction::ToggleAnimationLoop);
+    settings_->SetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick, KeyAction::ZoomOut);
+    settings_->SetMouseAction(KeyContext::ReadingMode, MouseInput::MiddleClick,
+                              KeyAction::ToggleAnimationLoop);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QWidget* page = Preview(window)->viewport();
+    QSignalSpy zoom_in(Action(window, "action_preview_mode_zoom_in"), &QAction::triggered);
+    QSignalSpy preview_loop(Preview(window)->GetAnimationLoopAction(), &QAction::triggered);
+    QTest::mouseClick(page, Qt::RightButton, {}, page->rect().center());
+    QTest::mouseClick(page, Qt::MiddleButton, {}, page->rect().center());
+    QCOMPARE(zoom_in.count(), 1);
+    QCOMPARE(preview_loop.count(), 1);
+
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QWidget* view = Reading(window)->viewport();
+    QSignalSpy zoom_out(Action(window, "action_reading_mode_zoom_out"), &QAction::triggered);
+    QSignalSpy reading_loop(Action(window, "action_reading_mode_toggle_animation_loop"),
+                            &QAction::triggered);
+    QTest::mouseClick(view, Qt::RightButton, {}, view->rect().center());
+    QTest::mouseClick(view, Qt::MiddleButton, {}, view->rect().center());
+    QCOMPARE(zoom_out.count(), 1);
+    QCOMPARE(reading_loop.count(), 1);
 }
 
 void TestMainWindow::mouse_sideButtonPressedTwiceQuickly_doesItTwice()

@@ -324,7 +324,8 @@ private slots:
     void setCustomScale_fromTheSettings_shownAtOnceAndNotSaid();
     void zoomKeys_stepAndBackToTheDisplayMode();
     void zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals();
-    void zoomKeys_plusAndMinusAlone_zoomAsWithCtrl();
+    void zoomKeys_plusAndMinusAlone_doNothing();
+    void zoomKeys_globalKeysChanged_zoomHere();
     void shortcuts_keysFormerlyFixed_canBeRemoved();
     void ctrlWheel_zoomsAroundTheMouse();
     void drag_largePage_pansItWithAHand();
@@ -1953,10 +1954,11 @@ void TestPreviewPanel::zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals()
     QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
 }
 
-void TestPreviewPanel::zoomKeys_plusAndMinusAlone_zoomAsWithCtrl()
+void TestPreviewPanel::zoomKeys_plusAndMinusAlone_doNothing()
 {
-    // M26 (表 1): + and - alone, of the keyboard or the keypad, and Ctrl++
-    // (Shift and = on a US keyboard, which Windows gives as +).
+    // M26.5 (表 1): zooming in and out global, without + and - alone, of the
+    // keyboard or the keypad (M26 had them); Ctrl++ still (Shift and = on a
+    // US keyboard, which Windows gives as +).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(32, 24));  // fits at 50%
     QVERIFY(panel);
@@ -1965,15 +1967,37 @@ void TestPreviewPanel::zoomKeys_plusAndMinusAlone_zoomAsWithCtrl()
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     QVERIFY(Focus(*panel));
     QTest::keyClick(panel.get(), Qt::Key_Plus);
-    QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
     QTest::keyClick(panel.get(), Qt::Key_Minus);
-    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
     QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::KeypadModifier);
-    QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
     QTest::keyClick(panel.get(), Qt::Key_Minus, Qt::KeypadModifier);
     QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
     QTest::keyClick(panel.get(), Qt::Key_Plus, Qt::ControlModifier);
     QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
+}
+
+void TestPreviewPanel::zoomKeys_globalKeysChanged_zoomHere()
+{
+    // M26.5 (設計重點 1.1): zooming in and out is global, its keys set once
+    // for the three modes; here the scale.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));  // fits at 50%
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QVERIFY(
+        shortcuts.SetShortcuts(KeyContext::Global, KeyAction::ZoomIn, {QKeySequence(Qt::Key_F7)}));
+    QVERIFY(
+        shortcuts.SetShortcuts(KeyContext::Global, KeyAction::ZoomOut, {QKeySequence(Qt::Key_F8)}));
+    QCOMPARE(panel->GetAction(KeyAction::ZoomIn)->shortcut(), QKeySequence(Qt::Key_F7));
+    QTest::keyClick(panel.get(), Qt::Key_F7);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.67);
+    QTest::keyClick(panel.get(), Qt::Key_F8);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
+    // The keys before: no longer.
+    QTest::keyClick(panel.get(), Qt::Key_Equal, Qt::ControlModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 0.5);
 }
 
 void TestPreviewPanel::shortcuts_keysFormerlyFixed_canBeRemoved()
@@ -4398,11 +4422,18 @@ void TestPreviewPanel::keyP_playsAndPausesAndTheItemSaysWhich()
     QVERIFY(player.IsPlaying());
     QCOMPARE(toggle->text(), QStringLiteral("&Pause"));
 
-    // Another key, or none: the tooltip follows.
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ToggleAnimation,
+    // Another key, or none: the tooltip follows. The animation's group of
+    // the preview and the reading mode since M26.5 (設計重點 1.2).
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Animation, KeyAction::ToggleAnimation,
                                    {QKeySequence(Qt::Key_K)}));
     QCOMPARE(toggle->toolTip(), QStringLiteral("Pause (K)"));
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ToggleAnimation, {}));
+    QTest::keyClick(panel.get(), Qt::Key_P);  // no longer its key
+    QVERIFY(player.IsPlaying());
+    QTest::keyClick(panel.get(), Qt::Key_K);
+    QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
+    QTest::keyClick(panel.get(), Qt::Key_K);
+    QVERIFY(player.IsPlaying());
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Animation, KeyAction::ToggleAnimation, {}));
     QCOMPARE(toggle->toolTip(), QStringLiteral("Pause"));
 }
 
@@ -5797,7 +5828,7 @@ void TestPreviewPanel::animationAutoplayAndLoopActions_keysCanBeSet()
     QCOMPARE(panel->GetAction(KeyAction::ToggleAnimationLoop), loop);
     QVERIFY(autoplay->shortcut().isEmpty());
     QCOMPARE(autoplay->toolTip(), QStringLiteral("Autoplay"));
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::PreviewMode, KeyAction::ToggleAnimationAutoplay,
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Animation, KeyAction::ToggleAnimationAutoplay,
                                    {QKeySequence(Qt::SHIFT | Qt::Key_A)}));
     QCOMPARE(autoplay->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_A));
     QCOMPARE(autoplay->toolTip(),

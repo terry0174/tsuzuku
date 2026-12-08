@@ -1798,13 +1798,13 @@ QWidget* SettingsDialog::CreateMousePage()
     AddRow(form, tr("&Click:"), click, new Columns(click, nullptr));
 
     // What an input of a mode does (設計重點 3.1): none, or the right
-    // button's context menu; an action of the mode; a global one. Apart, in
-    // the order of the shortcuts' tab.
+    // button's context menu; an action of the mode; a global one; an
+    // animation's (M26.5). Apart, in the order of the shortcuts' tab.
     const auto actions = [this, &new_list](const char* name, KeyContext mode, MouseInput input,
                                            const char* key) {
         QComboBox* list = new_list(name);
         list->addItem(input == MouseInput::RightClick ? tr("Context Menu") : tr("None"), -1);
-        for (const KeyContext context : {mode, KeyContext::Global}) {
+        for (const KeyContext context : KeyboardShortcutManager::ContextsIn(mode)) {
             list->insertSeparator(list->count());
             for (const KeyAction action : ShortcutsPage::ListedActions(context)) {
                 list->addItem(ShortcutsPage::ActionText(context, action), static_cast<int>(action));
@@ -2367,11 +2367,15 @@ QKeySequence SettingsDialog::GetShortcut(KeyContext context, KeyAction action) c
 
 QString SettingsDialog::GetReadingWidthNote() const
 {
-    // The reading mode's keys that change them: those that have one.
+    // The reading mode's keys that change them: those that have one, from
+    // the group each is in there (zooming is global, M26.5).
     QStringList keys;
     for (const KeyAction action :
          {KeyAction::SwitchDisplayMode, KeyAction::ZoomIn, KeyAction::ZoomOut}) {
-        const QKeySequence key = GetShortcut(KeyContext::ReadingMode, action);
+        const QKeySequence key =
+            GetShortcut(KeyboardShortcutManager::ContextOf(KeyContext::ReadingMode, action)
+                            .value_or(KeyContext::ReadingMode),
+                        action);
         if (!key.isEmpty()) {
             keys << key.toString(QKeySequence::NativeText);
         }
