@@ -413,7 +413,7 @@ void ConvertEarlier(QJsonObject& shortcuts, QList<ShortcutLoadIssue>& issues)
         const QJsonValue now = shortcuts.value(context_name);
         // Written with this version's name too (by hand): that one read, the
         // earlier ones not known.
-        if (!now.isUndefined() && (!now.isObject() || now.toObject().contains(action_name))) {
+        if (now.isObject() && now.toObject().contains(action_name)) {
             continue;
         }
         std::optional<QList<QKeySequence>> together;  // none while no mode changed it
@@ -448,7 +448,12 @@ void ConvertEarlier(QJsonObject& shortcuts, QList<ShortcutLoadIssue>& issues)
             }
         }
         if (together) {
-            QJsonObject context = shortcuts.value(context_name).toObject();
+            const QJsonValue written = shortcuts.value(context_name);
+            // Not an object (by hand): replaced, and said as Load() says it.
+            if (!written.isUndefined() && !written.isObject()) {
+                AddIssue(issues, Kind::NotAnObject, context_name);
+            }
+            QJsonObject context = written.toObject();
             context.insert(action_name, ToJson(*together));
             shortcuts.insert(context_name, context);
         }

@@ -87,6 +87,7 @@ private slots:
     void load_earlierVersion_moreThanThreeTogether_theFirstThreeKept();
     void load_earlierVersion_conflictAfterwards_asWhenReading();
     void load_earlierVersion_newNamesToo_theNewOnesKept();
+    void load_earlierVersion_contextNotAnObject_stillConverted();
     void load_versionOfThisOneOrLater_notConverted();
     void load_earlierVersion_notesWhatWasConverted();
     void saveToSettings_earlierVersionLoaded_onlyTheNewNamesAndTheVersion();
@@ -1775,6 +1776,30 @@ void TestKeyboardShortcutManager::load_earlierVersion_newNamesToo_theNewOnesKept
     QCOMPARE(issues.size(), 1);
     QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::UnknownAction);
     QCOMPARE(issues[0].name, QStringLiteral("preview_mode.zoom_in"));
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_contextNotAnObject_stillConverted()
+{
+    // Without a version, global not an object (edited by hand): the modes'
+    // keys of the actions set once since go there all the same, and what was
+    // written there is said as when nothing is converted (M26.5 code review:
+    // those keys were left out as names not known).
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(Json(R"({"global": null, "preview_mode": {"zoom_in": "Z"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::ZoomIn)),
+             QStringLiteral("Z"));
+    QCOMPARE(issues.size(), 2);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::Converted);
+    QCOMPARE(issues[0].name, QStringLiteral("preview_mode.zoom_in"));
+    QCOMPARE(issues[1].kind, ShortcutLoadIssue::Kind::NotAnObject);
+    QCOMPARE(issues[1].name, QStringLiteral("global"));
+    // Nothing converted: global said once, by Load(), as before.
+    KeyboardShortcutManager unchanged;
+    const QList<ShortcutLoadIssue> said = unchanged.Load(Json(R"({"global": "F5"})"));
+    QCOMPARE(said.size(), 1);
+    QCOMPARE(said[0].kind, ShortcutLoadIssue::Kind::NotAnObject);
+    QCOMPARE(said[0].name, QStringLiteral("global"));
 }
 
 void TestKeyboardShortcutManager::load_versionOfThisOneOrLater_notConverted()
