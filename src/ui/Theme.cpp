@@ -370,6 +370,15 @@ QPushButton:default {
 QPushButton:default:hover {
     background: {button_hover};
 }
+/* A button that stays pressed (M26.5: the shortcuts' Show All), as a toggle
+   button of Windows. */
+QPushButton:checked {
+    background: {button};
+    color: {button_text};
+}
+QPushButton:checked:hover {
+    background: {button_hover};
+}
 QPushButton:focus {
     border-color: {accent};
 }

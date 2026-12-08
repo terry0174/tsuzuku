@@ -16,6 +16,7 @@
 #include <QShowEvent>
 #include <QStandardPaths>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -29,65 +30,65 @@ namespace tsuzuku {
 
 namespace {
 
-// Where a row's context and action are kept; context rows have none.
+// Where a row's context and action are kept, and whether it is listed
+// without Show All (M26.5); group rows have none.
 constexpr int kContextRole = Qt::UserRole;
 constexpr int kActionRole = Qt::UserRole + 1;
+constexpr int kBasicRole = Qt::UserRole + 2;
 
-// The actions that work in this version, by context: the others come with
-// their modes and views (the reading mode, double pages...). Each action of
-// a context is here, with a default key or without (M15: Image Information
-// and Error List were left out since M10).
-const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
+// A group of the list: actions of one context, in order.
+struct ListedGroup {
+    ShortcutsPage::Group group;
+    KeyContext context;
+    QList<KeyAction> actions;
+};
+
+// The groups of the list, in order, with the actions that work in this
+// version: the others come with their modes and views (the reading mode,
+// double pages...). Each action of a context is in one, with a default key
+// or without (M15: Image Information and Error List were left out since
+// M10). The groups and their order: docs/milestones/M26.5-shared-actions.md,
+// 圖 1.
+const QList<ListedGroup>& ListedGroups()
 {
-    static const QList<std::pair<KeyContext, QList<KeyAction>>> listed{
-        // As the menus have them, File, Edit, View, Go and Bookmarks (M18); the
-        // debug overlay, in no menu, last (M15). Zooming in and out and the
-        // folders beside, the modes' before M26.5, in View and Go.
-        {KeyContext::Global,
-         {KeyAction::OpenFile,
-          KeyAction::OpenFolder,
-          KeyAction::OpenExternally,
-          KeyAction::ShowInExplorer,
-          KeyAction::NewFolder,
-          KeyAction::MoveToTrash,
-          KeyAction::Rename,
-          KeyAction::ShowImageInfo,
-          KeyAction::Settings,
-          KeyAction::Quit,
-          KeyAction::Undo,
-          KeyAction::Cut,
-          KeyAction::Copy,
-          KeyAction::Paste,
-          KeyAction::CopyImage,
-          KeyAction::ToggleThumbnailMode,  // 1, 2, 3 (M14-09)
-          KeyAction::TogglePreviewMode,
-          KeyAction::ToggleReadingMode,
-          KeyAction::ZoomIn,
-          KeyAction::ZoomOut,
-          KeyAction::ToggleBookmarksBar,  // View, before full screen (M18)
-          KeyAction::ToggleFullscreen,
-          KeyAction::ShowErrorList,
-          KeyAction::Refresh,
-          KeyAction::GoBack,
-          KeyAction::GoForward,
-          KeyAction::GoUp,
-          KeyAction::NextFolder,
-          KeyAction::PreviousFolder,
-          KeyAction::AddBookmark,  // the Bookmarks menu (M18)
-          KeyAction::BookmarkManager,
-          KeyAction::ToggleDebugOverlay}},
+    static const QList<ListedGroup> listed{
+        // Opening, the modes (1, 2, 3, M14-09) with zooming in and out (the
+        // modes' before M26.5), going (the folders as well), the windows of
+        // the program, exiting.
+        {ShortcutsPage::Group::Global,
+         KeyContext::Global,
+         {KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::ToggleThumbnailMode,
+          KeyAction::TogglePreviewMode, KeyAction::ToggleReadingMode, KeyAction::ZoomIn,
+          KeyAction::ZoomOut, KeyAction::ToggleFullscreen, KeyAction::Refresh, KeyAction::GoBack,
+          KeyAction::GoForward, KeyAction::GoUp, KeyAction::NextFolder, KeyAction::PreviousFolder,
+          KeyAction::ShowImageInfo, KeyAction::ShowErrorList, KeyAction::ToggleDebugOverlay,
+          KeyAction::Settings, KeyAction::Quit}},
+        // 圖 1, 4: the file operations of the File and the Edit menu (M6.5),
+        // global.
+        {ShortcutsPage::Group::FileOperations,
+         KeyContext::Global,
+         {KeyAction::OpenExternally, KeyAction::ShowInExplorer, KeyAction::NewFolder,
+          KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Undo, KeyAction::Cut,
+          KeyAction::Copy, KeyAction::Paste, KeyAction::CopyImage}},
+        // The bookmarks bar and the Bookmarks menu (M18), global.
+        {ShortcutsPage::Group::Bookmarks,
+         KeyContext::Global,
+         {KeyAction::ToggleBookmarksBar, KeyAction::AddBookmark, KeyAction::BookmarkManager}},
         // The preview mode's (docs/milestones/M12-animation.md, 介面) and the
         // reading mode's (M16.5), one group since M26.5.
-        {KeyContext::Animation,
+        {ShortcutsPage::Group::Animation,
+         KeyContext::Animation,
          {KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame,
           KeyAction::SpeedUpAnimation, KeyAction::SlowDownAnimation, KeyAction::ResetAnimationSpeed,
           KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
-        {KeyContext::ThumbnailMode,
+        {ShortcutsPage::Group::ThumbnailMode,
+         KeyContext::ThumbnailMode,
          {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search, KeyAction::SelectNext,
           KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown}},
         // By kind (M26-07): turning pages, → and ← first (M26.5), scrolling,
         // zooming, double pages, the others; the reading mode's alike.
-        {KeyContext::PreviewMode,
+        {ShortcutsPage::Group::PreviewMode,
+         KeyContext::PreviewMode,
          {KeyAction::TurnPageRight, KeyAction::TurnPageLeft, KeyAction::NextImage,
           KeyAction::PreviousImage, KeyAction::FirstImage, KeyAction::LastImage,
           KeyAction::GoToPage, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown,
@@ -101,17 +102,44 @@ const QList<std::pair<KeyContext, QList<KeyAction>>>& ActionsByContext()
           KeyAction::RotateClockwise, KeyAction::RotateCounterclockwise,
           KeyAction::ToggleControlBars, KeyAction::LeaveMode}},  // M26
         // docs/milestones/M14-reading-mode.md, 快速鍵, by kind as in the
-        // preview mode (M26-07).
-        {KeyContext::ReadingMode,
-         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::GoToPage,
-          KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp,
-          KeyAction::ScrollToTop, KeyAction::ScrollToBottom, KeyAction::ZoomFit,
+        // preview mode (M26-07): the first and the last page after the
+        // previous one, as there (M26.5).
+        {ShortcutsPage::Group::ReadingMode,
+         KeyContext::ReadingMode,
+         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::ScrollToTop,
+          KeyAction::ScrollToBottom, KeyAction::GoToPage, KeyAction::ScrollDown,
+          KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp, KeyAction::ZoomFit,
           KeyAction::ZoomOriginal,
           KeyAction::SwitchDisplayMode,  // M14-01
           KeyAction::InputZoom, KeyAction::SwitchInterpolation, KeyAction::ToggleControlBars,
           KeyAction::LeaveMode}},  // M26
     };
     return listed;
+}
+
+// Listed without Show All: the actions changed most (M26.5, 圖 1: those
+// without ＊). The program decides which.
+bool IsBasic(KeyContext context, KeyAction action)
+{
+    static const QList<std::pair<KeyContext, QList<KeyAction>>> basic{
+        {KeyContext::Global,
+         {KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::ToggleThumbnailMode,
+          KeyAction::TogglePreviewMode, KeyAction::ToggleReadingMode, KeyAction::ZoomIn,
+          KeyAction::ZoomOut, KeyAction::ToggleFullscreen, KeyAction::NextFolder,
+          KeyAction::PreviousFolder}},
+        {KeyContext::PreviewMode,
+         {KeyAction::TurnPageRight, KeyAction::TurnPageLeft, KeyAction::NextImage,
+          KeyAction::PreviousImage, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown,
+          KeyAction::PageUp, KeyAction::ZoomFit, KeyAction::ZoomOriginal,
+          KeyAction::SwitchDisplayMode, KeyAction::ToggleDoublePage}},
+        {KeyContext::ReadingMode,
+         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::ScrollDown,
+          KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp, KeyAction::ZoomFit,
+          KeyAction::ZoomOriginal, KeyAction::SwitchDisplayMode}},
+    };
+    return std::any_of(basic.cbegin(), basic.cend(), [context, action](const auto& each) {
+        return each.first == context && each.second.contains(action);
+    });
 }
 
 QString Native(const QKeySequence& sequence)
@@ -145,6 +173,12 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     search_->setClearButtonEnabled(true);
     search_->installEventFilter(this);
     connect(search_, &QLineEdit::textChanged, this, [this] { Filter(nullptr); });
+    // The actions changed most, or all of them (M26.5, 圖 1, 2): not a
+    // setting, not pressed as the dialog is made each time the settings open.
+    show_all_ = new QPushButton(tr("S&how All"), this);
+    show_all_->setObjectName(QStringLiteral("shortcutShowAll"));
+    show_all_->setCheckable(true);
+    connect(show_all_, &QPushButton::toggled, this, [this] { Filter(nullptr); });
 
     tree_ = new QTreeWidget(this);
     tree_->setObjectName(QStringLiteral("shortcutTree"));
@@ -155,18 +189,20 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     // shown first (showEvent()).
     tree_->header()->setSectionResizeMode(0, QHeaderView::Interactive);
     tree_->header()->setStretchLastSection(true);
-    for (const auto& [context, actions] : ActionsByContext()) {
-        auto* group = new QTreeWidgetItem(tree_, {ContextText(context)});
+    for (const ListedGroup& each : ListedGroups()) {
+        auto* group = new QTreeWidgetItem(tree_, {GroupText(each.group)});
         group->setFlags(Qt::ItemIsEnabled);  // a heading, not chosen
-        for (const KeyAction action : actions) {
-            auto* row = new QTreeWidgetItem(group, {ActionText(context, action)});
-            row->setData(0, kContextRole, static_cast<int>(context));
+        for (const KeyAction action : each.actions) {
+            auto* row = new QTreeWidgetItem(group, {ActionText(each.context, action)});
+            row->setData(0, kContextRole, static_cast<int>(each.context));
             row->setData(0, kActionRole, static_cast<int>(action));
+            row->setData(0, kBasicRole, IsBasic(each.context, action));
         }
     }
     tree_->expandAll();
 
     selected_ = new QLabel(this);
+    selected_->setObjectName(QStringLiteral("shortcutSelected"));
     // A box for each key an action may have, the first the one menus show,
     // each with its Clear (M26, 圖 1). Clear without a letter: the three would
     // share it, and a letter is used once on a page (M15).
@@ -213,8 +249,13 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     bottom_row->addStretch();
     bottom_row->addWidget(reset_all);
 
+    // Show All beside the search, on the right (圖 1).
+    auto* search_row = new QHBoxLayout;
+    search_row->addWidget(search_, 1);
+    search_row->addWidget(show_all_);
+
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(search_);
+    layout->addLayout(search_row);
     layout->addWidget(tree_, 1);
     layout->addWidget(selected_);
     layout->addLayout(keys_grid);
@@ -246,7 +287,19 @@ void ShortcutsPage::showEvent(QShowEvent* event)
     // comes with the style sheet then); afterwards the user's width stays.
     if (!columns_sized_) {
         columns_sized_ = true;
+        // For the names of every action, those listed only with Show All too
+        // (M26.5): the rows hidden are not measured.
+        QList<QTreeWidgetItem*> hidden;
+        for (QTreeWidgetItemIterator it(tree_); *it != nullptr; ++it) {
+            if ((*it)->isHidden()) {
+                hidden << *it;
+                (*it)->setHidden(false);
+            }
+        }
         tree_->resizeColumnToContents(0);
+        for (QTreeWidgetItem* item : std::as_const(hidden)) {
+            item->setHidden(true);
+        }
         // A little room before the shortcuts.
         tree_->setColumnWidth(0,
                               tree_->columnWidth(0) + 2 * tree_->fontMetrics().averageCharWidth());
@@ -327,20 +380,23 @@ void ShortcutsPage::OnEditingFinished(qsizetype box)
 void ShortcutsPage::Filter(const QTreeWidgetItem* keep)
 {
     const QString text = search_->text().trimmed();
+    const bool all = show_all_->isChecked();
     const auto has = [&text](const QString& name) {
         return name.contains(text, Qt::CaseInsensitive);
     };
     for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
         QTreeWidgetItem* group = tree_->topLevelItem(i);
-        const bool whole = text.isEmpty() || has(group->text(0));
+        const bool whole = !text.isEmpty() && has(group->text(0));
         bool any = false;
         for (int j = 0; j < group->childCount(); ++j) {
             QTreeWidgetItem* row = group->child(j);
-            const bool shown = whole || has(row->text(0)) || has(row->text(1)) || row == keep;
+            const bool listed = text.isEmpty() ? all || row->data(0, kBasicRole).toBool()
+                                               : whole || has(row->text(0)) || has(row->text(1));
+            const bool shown = listed || row == keep;
             row->setHidden(!shown);
             any = any || shown;
         }
-        group->setHidden(!any);
+        group->setHidden(!any);  // a group without such actions too (圖 1, 2)
     }
     if (QTreeWidgetItem* current = tree_->currentItem();
         current != nullptr &&
@@ -366,14 +422,53 @@ QString ShortcutsPage::ContextText(KeyContext context)
     return {};
 }
 
-QList<KeyAction> ShortcutsPage::ListedActions(KeyContext context)
+QString ShortcutsPage::GroupText(Group group)
 {
-    for (const auto& [each, actions] : ActionsByContext()) {
-        if (each == context) {
-            return actions;
-        }
+    switch (group) {
+        case Group::Global:
+            return ContextText(KeyContext::Global);
+        case Group::FileOperations:
+            return tr("File Operations");
+        case Group::Bookmarks:
+            return tr("Bookmarks");
+        case Group::Animation:
+            return ContextText(KeyContext::Animation);
+        case Group::ThumbnailMode:
+            return ContextText(KeyContext::ThumbnailMode);
+        case Group::PreviewMode:
+            return ContextText(KeyContext::PreviewMode);
+        case Group::ReadingMode:
+            return ContextText(KeyContext::ReadingMode);
     }
     return {};
+}
+
+ShortcutsPage::Group ShortcutsPage::GroupOf(KeyContext context, KeyAction action)
+{
+    for (const ListedGroup& each : ListedGroups()) {
+        if (each.context == context && each.actions.contains(action)) {
+            return each.group;
+        }
+    }
+    // Each action is listed (test_SettingsDialog); one that were not, in its
+    // context's first group.
+    for (const ListedGroup& each : ListedGroups()) {
+        if (each.context == context) {
+            return each.group;
+        }
+    }
+    return Group::Global;
+}
+
+QList<KeyAction> ShortcutsPage::ListedActions(KeyContext context)
+{
+    QList<KeyAction> actions;
+    for (const ListedGroup& each : ListedGroups()) {
+        if (each.context == context) {
+            actions << each.actions;
+        }
+    }
+    return actions;
 }
 
 QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
@@ -476,8 +571,10 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::TurnPageLeft:
             return tr("Turn Page Left");
         case KeyAction::FirstImage:
+        case KeyAction::ScrollToTop:  // the reading mode's, as its menu names it (M26.5)
             return tr("First Page");
         case KeyAction::LastImage:
+        case KeyAction::ScrollToBottom:
             return tr("Last Page");
         case KeyAction::GoToPage:
             return tr("Go to Page");
@@ -555,10 +652,6 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Page Down");
         case KeyAction::PageUp:
             return tr("Page Up");
-        case KeyAction::ScrollToTop:
-            return tr("Scroll to the Top");
-        case KeyAction::ScrollToBottom:
-            return tr("Scroll to the Bottom");
     }
     return {};
 }
@@ -590,8 +683,9 @@ QList<ShortcutLoadIssue> ShortcutsPage::Import(const QJsonObject& shortcuts)
 
 QString ShortcutsPage::IssueText(const ShortcutLoadIssue& issue)
 {
+    // As the list names them (M26.5, 圖 1, 10).
     const auto named = [](KeyContext context, KeyAction action) {
-        return tr("“%1: %2”").arg(ContextText(context), ActionText(context, action));
+        return tr("“%1: %2”").arg(GroupText(GroupOf(context, action)), ActionText(context, action));
     };
     const QString key = Native(QKeySequence::fromString(issue.value, QKeySequence::PortableText));
     switch (issue.kind) {
@@ -746,7 +840,8 @@ void ShortcutsPage::OnCurrentItemChanged()
         ShowKeys({});
         return;
     }
-    selected_->setText(tr("%1: %2").arg(ContextText(SelectedContext()),
+    // With its group, as listed (M26.5, 圖 1, 10).
+    selected_->setText(tr("%1: %2").arg(GroupText(GroupOf(SelectedContext(), SelectedAction())),
                                         ActionText(SelectedContext(), SelectedAction())));
     ShowKeys(shortcuts_.GetShortcuts(SelectedContext(), SelectedAction()));
 }
@@ -848,13 +943,14 @@ void ShortcutsPage::ShowKeys(const QList<QKeySequence>& keys)
 void ShortcutsPage::ShowConflict(const TakenKeys& taken, const QList<QKeySequence>& keys)
 {
     // Each key another action has, with that action (M26: Reset may bring
-    // back more than one).
+    // back more than one), named with its group: it may be one not listed
+    // without Show All (M26.5, 圖 1, 10).
     QStringList lines;
     for (const auto& [key, conflicts] : taken) {
         QStringList users;
         for (const ShortcutConflict& conflict : conflicts) {
             users << tr("“%1: %2”")
-                         .arg(ContextText(conflict.context),
+                         .arg(GroupText(GroupOf(conflict.context, conflict.action)),
                               ActionText(conflict.context, conflict.action));
         }
         lines << tr("%1 is already used for %2. Replace takes it from there.")

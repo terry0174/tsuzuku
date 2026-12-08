@@ -10,6 +10,7 @@
 #include <QMenuBar>
 #include <QPalette>
 #include <QProxyStyle>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QStatusBar>
 #include <QStyle>
@@ -144,6 +145,8 @@ private slots:
     void applyTheme_styleSheet_paintsMenus();
     void applyTheme_styleSheet_comboBoxSeparatorAsAMenus_data();
     void applyTheme_styleSheet_comboBoxSeparatorAsAMenus();
+    void applyTheme_styleSheet_checkedButtonInTheButtonColour_data();
+    void applyTheme_styleSheet_checkedButtonInTheButtonColour();
     void applyTheme_styleSheet_keepsTheFontSize();
     void applyTheme_menus_showNoIcons();
     void applyTheme_sameThemeAgain_leavesTheWidgetsAlone();
@@ -464,6 +467,30 @@ void TestAppearance::applyTheme_styleSheet_comboBoxSeparatorAsAMenus()
     QCOMPARE(image.pixelColor(x, separator.top() + 1), colors.menu_background);
     QCOMPARE(image.pixelColor(x, separator.bottom() - 1), colors.menu_background);
     combo.hidePopup();
+}
+
+void TestAppearance::applyTheme_styleSheet_checkedButtonInTheButtonColour_data()
+{
+    applyTheme_styleSheet_paintsTheBarsAndFields_data();
+}
+
+void TestAppearance::applyTheme_styleSheet_checkedButtonInTheButtonColour()
+{
+    // M26.5: a button that stays pressed (the shortcuts' Show All) is seen
+    // to be, in the button colour as a toggle button of Windows; not
+    // pressed, as the other buttons.
+    QFETCH(QByteArray, theme);
+    ApplyTheme(PreferenceByName(theme));
+    const ThemeColors& colors = ThemeByName(theme);
+    QPushButton button(QStringLiteral("Show All"));
+    button.setCheckable(true);
+    button.resize(120, 30);
+    const QPoint inside(4, 15);  // within the border, before the text
+    QVERIFY(PixelAt(button, inside) != colors.button);
+    button.setChecked(true);
+    QCOMPARE(PixelAt(button, inside), colors.button);
+    button.setChecked(false);
+    QVERIFY(PixelAt(button, inside) != colors.button);
 }
 
 void TestAppearance::applyTheme_styleSheet_keepsTheFontSize()
