@@ -238,7 +238,7 @@ private slots:
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
     void previewMode_mouseBackButton_returnsToTheThumbnails();
     void previewMode_nextFolderWithoutImages_showsItInTheThumbnails();
-    void thumbnailMode_ctrlArrows_goToEveryFolderBesideIt();
+    void thumbnailMode_altArrows_goToEveryFolderBesideIt();
     void thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor();
     void thumbnailMode_noFolderOpen_folderItemsAreDisabled();
     void toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder();
@@ -301,7 +301,8 @@ private slots:
     void menus_previewMode_showItsItemsOnly();
     void goMenu_readingDirection_keepsTheItemsAndTheirKeys();
     void menus_nextAndPreviousPage_sayPageDownAndUp();
-    void folderKeys_ctrlDownAndUp_theFoldersInEachMode();
+    void folderKeys_altDownAndUp_theFoldersInEachMode();
+    void folderKeys_altDownAndUpInTheSearchField_goThereAndCloseTheSearch();
     void menus_globalKeysChanged_theThreeModesShowThem();
     void arrowKeys_setting_thePreviewModesOnly();
     void viewMenu_modeItems_checkTheModeShown();
@@ -2594,13 +2595,13 @@ void TestMainWindow::previewMode_leavingAPageInAnArchive_selectsIt()
              (VfsPath{zip, QStringLiteral("003.jpg")}));
 }
 
-void TestMainWindow::thumbnailMode_ctrlArrows_goToEveryFolderBesideIt()
+void TestMainWindow::thumbnailMode_altArrows_goToEveryFolderBesideIt()
 {
     // docs/milestones/M9.5-keyboard.md: as in a file manager, every folder
     // and archive beside it, with images or not; at the ends, the status bar
     // says so. The keys go where the focus is: on the message of an empty
-    // folder or of an archive that cannot be opened too. Ctrl+Down and
-    // Ctrl+Up since M26.5 (Ctrl+Right and Ctrl+Left before).
+    // folder or of an archive that cannot be opened too. Alt+Down and Alt+Up
+    // since M26.5 (M26.5-02; Ctrl+Right and Ctrl+Left before).
     const QString series = Data(QStringLiteral("系列"));
     CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
     QVERIFY(QDir().mkpath(series + QStringLiteral("/第2卷")));
@@ -2613,7 +2614,7 @@ void TestMainWindow::thumbnailMode_ctrlArrows_goToEveryFolderBesideIt()
     ShowWithFocusInList(window);
     const auto press = [](Qt::Key key) {
         QVERIFY(QApplication::focusWidget() != nullptr);
-        QTest::keyClick(QApplication::focusWidget(), key, Qt::ControlModifier);
+        QTest::keyClick(QApplication::focusWidget(), key, Qt::AltModifier);
     };
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
     for (const QString& volume : {QStringLiteral("/第2卷"), QStringLiteral("/第3卷.zip")}) {
@@ -2660,7 +2661,7 @@ void TestMainWindow::toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder
     NavigateAndWait(window, series + QStringLiteral("/第2卷"));
     ShowWithFocusInList(window);
     const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
-    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down, Qt::ControlModifier);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down, Qt::AltModifier);
     QTRY_COMPARE(Toasts(window), QStringList{QStringLiteral("This is the last folder")});
     QVERIFY(window.statusBar()->currentMessage().isEmpty());
     QVERIFY(counts->isVisible());
@@ -2672,7 +2673,7 @@ void TestMainWindow::toasts_lastFolderHint_keepsTheStatusBarAndGoesWithTheFolder
     QVERIFY(views.bottom() - toast->geometry().bottom() < 40);
 
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Up, Qt::ControlModifier);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Up, Qt::AltModifier);
     QVERIFY(ready.wait());
     QVERIFY(Toasts(window).isEmpty());
     QVERIFY(counts->isVisible());
@@ -2691,11 +2692,11 @@ void TestMainWindow::toasts_previewMode_showTheFolderGoneToAndTheEnds()
     window.resize(800, 600);
     EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::ControlModifier);
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::AltModifier);
     QVERIFY(ready.wait());
     QTRY_VERIFY2(Toasts(window).contains(QStringLiteral("第2卷")),
                  qPrintable(Toasts(window).join(u'|')));
-    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::ControlModifier);
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::AltModifier);
     QTRY_VERIFY(Toasts(window).contains(QStringLiteral("This is the last folder")));
     QCOMPARE(Toasts(window).count(QStringLiteral("This is the last folder")), 1);
     QVERIFY(window.IsPreviewMode());
@@ -3012,7 +3013,7 @@ void TestMainWindow::goMenu_eachMode_hasItsFolderItems()
         QVERIFY(qobject_cast<ThumbnailPanel*>(shown(text).first()->parent()) != nullptr);
     }
     QCOMPARE(shown(QStringLiteral("Next F&older")).first()->shortcut(),
-             QKeySequence(Qt::CTRL | Qt::Key_Down));
+             QKeySequence(Qt::ALT | Qt::Key_Down));
     EnterPreviewAt(window, 2);
     for (const QString& text :
          {QStringLiteral("Next F&older"), QStringLiteral("Previous Fol&der")}) {
@@ -3034,7 +3035,7 @@ void TestMainWindow::previewMode_nextFolderWithoutImages_showsItInTheThumbnails(
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::ControlModifier);
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::AltModifier);
     QVERIFY(ready.wait());
     QTRY_VERIFY(!window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷 番外"));
@@ -3055,7 +3056,7 @@ void TestMainWindow::previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnail
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
     QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::ControlModifier);
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::AltModifier);
     QVERIFY(ready.wait());
     QTRY_VERIFY(!window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷.zip"));
@@ -4251,7 +4252,7 @@ void TestMainWindow::goMenu_readingDirection_keepsTheItemsAndTheirKeys()
     QCOMPARE(Action(window, "action_preview_mode_next_image")->shortcut(),
              QKeySequence(Qt::Key_PageDown));
     QCOMPARE(Action(window, "action_preview_mode_next_folder")->shortcut(),
-             QKeySequence(Qt::CTRL | Qt::Key_Down));
+             QKeySequence(Qt::ALT | Qt::Key_Down));
 }
 
 void TestMainWindow::menus_nextAndPreviousPage_sayPageDownAndUp()
@@ -4281,11 +4282,11 @@ void TestMainWindow::menus_nextAndPreviousPage_sayPageDownAndUp()
     }
 }
 
-void TestMainWindow::folderKeys_ctrlDownAndUp_theFoldersInEachMode()
+void TestMainWindow::folderKeys_altDownAndUp_theFoldersInEachMode()
 {
-    // M26.5 (設計重點 3.3): Ctrl+↓ and Ctrl+↑, global, go to the next and the
-    // previous folder in the three modes; Ctrl+→ and Ctrl+←, their keys
-    // before, no longer do.
+    // M26.5 (設計重點 3.3, M26.5-02): Alt+↓ and Alt+↑, global, go to the next
+    // and the previous folder in the three modes; Ctrl+→ and Ctrl+←, their
+    // keys in 1.1.0, and Ctrl+↓ and Ctrl+↑ no longer do.
     const QString series = Data(QStringLiteral("系列"));
     const QString first = series + QStringLiteral("/第1卷");
     const QString second = series + QStringLiteral("/第2卷");
@@ -4299,17 +4300,18 @@ void TestMainWindow::folderKeys_ctrlDownAndUp_theFoldersInEachMode()
                         &QAction::triggered);
         QSignalSpy previous(Action(window, ("action_" + mode + "_previous_folder").constData()),
                             &QAction::triggered);
-        QTest::keyClick(view, Qt::Key_Right, Qt::ControlModifier);
-        QTest::keyClick(view, Qt::Key_Left, Qt::ControlModifier);
+        for (const Qt::Key key : {Qt::Key_Right, Qt::Key_Left, Qt::Key_Down, Qt::Key_Up}) {
+            QTest::keyClick(view, key, Qt::ControlModifier);
+        }
         QCOMPARE(next.count(), 0);
         QCOMPARE(previous.count(), 0);
         QCOMPARE(window.GetNavigator().GetLocation().host, first);
         QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-        QTest::keyClick(view, Qt::Key_Down, Qt::ControlModifier);
+        QTest::keyClick(view, Qt::Key_Down, Qt::AltModifier);
         QCOMPARE(next.count(), 1);
         QVERIFY(ready.wait());
         QCOMPARE(window.GetNavigator().GetLocation().host, second);
-        QTest::keyClick(view, Qt::Key_Up, Qt::ControlModifier);
+        QTest::keyClick(view, Qt::Key_Up, Qt::AltModifier);
         QCOMPARE(previous.count(), 1);
         QVERIFY(ready.wait());
         QCOMPARE(window.GetNavigator().GetLocation().host, first);
@@ -4331,6 +4333,41 @@ void TestMainWindow::folderKeys_ctrlDownAndUp_theFoldersInEachMode()
     check(Reading(window), "reading_mode");
 }
 
+void TestMainWindow::folderKeys_altDownAndUpInTheSearchField_goThereAndCloseTheSearch()
+{
+    // M26.5-02 (實作時的決定 26): in the thumbnail mode's search field Alt+↓
+    // and Alt+↑ go to the folder on every platform, the search closing as the
+    // location changes (M16.6). The search bar takes ↓ and ↑ alone; the
+    // field neither, as Qt's line edit leaves Alt+↓ and Alt+↑ to the
+    // shortcuts (on macOS, the moves to the end and the start of a block).
+    const QString series = Data(QStringLiteral("系列"));
+    const QString first = series + QStringLiteral("/第1卷");
+    const QString second = series + QStringLiteral("/第2卷");
+    CreateImages(first, {QStringLiteral("001.png")});
+    CreateImages(second, {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, first);
+    ShowWithFocusInList(window);
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    struct Press {
+        Qt::Key key;
+        QString folder;
+    };
+    for (const Press& press : {Press{Qt::Key_Down, second}, Press{Qt::Key_Up, first}}) {
+        panel->OpenSearch();
+        QTRY_VERIFY(panel->GetSearchField()->hasFocus());
+        QTest::keyClicks(panel->GetSearchField(), QStringLiteral("001"));
+        QVERIFY(panel->IsFiltered());
+        QTest::keyClick(panel->GetSearchField(), press.key, Qt::AltModifier);
+        QVERIFY(ready.wait());
+        QCOMPARE(window.GetNavigator().GetLocation().host, press.folder);
+        QVERIFY(!panel->IsSearchOpen());
+        QVERIFY(!panel->IsFiltered());
+    }
+}
+
 void TestMainWindow::menus_globalKeysChanged_theThreeModesShowThem()
 {
     // M26.5 (設計重點 5): zooming and the folders are each mode's own actions
@@ -4345,9 +4382,9 @@ void TestMainWindow::menus_globalKeysChanged_theThreeModesShowThem()
         {KeyAction::ZoomOut, "zoom_out", QKeySequence(Qt::Key_F7),
          QKeySequence(Qt::CTRL | Qt::Key_Minus)},
         {KeyAction::NextFolder, "next_folder", QKeySequence(Qt::Key_F8),
-         QKeySequence(Qt::CTRL | Qt::Key_Down)},
+         QKeySequence(Qt::ALT | Qt::Key_Down)},
         {KeyAction::PreviousFolder, "previous_folder", QKeySequence(Qt::Key_F9),
-         QKeySequence(Qt::CTRL | Qt::Key_Up)},
+         QKeySequence(Qt::ALT | Qt::Key_Up)},
     };
     const auto check = [&window, &actions](bool changed) {
         for (const QByteArray& mode : {QByteArray("thumbnail_mode"), QByteArray("preview_mode"),
@@ -5582,13 +5619,13 @@ void TestMainWindow::shortcuts_changedInSettings_areApplied()
     QFile file(paths_.GetSettingsFile());
     QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
     QVERIFY(file.open(QIODevice::WriteOnly));
-    file.write(R"({"keyboard_shortcuts": {"global": {"go_up": "Alt+Up"}}})");
+    file.write(R"({"keyboard_shortcuts": {"global": {"go_up": "Ctrl+Up"}}})");
     file.close();
     settings_->Load();
 
     MainWindow window(*settings_, paths_);
     QCOMPARE(Action(window, "action_global_go_up")->shortcut(),
-             QKeySequence::fromString(QStringLiteral("Alt+Up"), QKeySequence::PortableText));
+             QKeySequence::fromString(QStringLiteral("Ctrl+Up"), QKeySequence::PortableText));
     QCOMPARE(Action(window, "action_global_refresh")->shortcut(),
              QKeySequence::fromString(QStringLiteral("F5"), QKeySequence::PortableText));
 }
@@ -7459,7 +7496,7 @@ void TestMainWindow::toasts_folderNoLongerInItsParent_saysSoInBothModes()
     rename(first, renamed);
     const QString expected = QStringLiteral("This folder is no longer in the folder above");
 
-    QTest::keyClick(List(window), Qt::Key_Down, Qt::ControlModifier);
+    QTest::keyClick(List(window), Qt::Key_Down, Qt::AltModifier);
     QTRY_COMPARE(Toasts(window), QStringList{expected});
     QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{first, QString()}));
 

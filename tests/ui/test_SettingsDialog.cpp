@@ -1966,8 +1966,8 @@ void TestSettingsDialog::shortcuts_folderKeys_globalForTheThreeModes()
 {
     // M9.5: the next and previous folder in the thumbnail mode too, set
     // apart from the preview mode's before M26.5; global since, set once
-    // for the three modes (設計重點 1.1), Ctrl+Down and Ctrl+Up (設計重點 3;
-    // Ctrl+Right and Ctrl+Left before).
+    // for the three modes (設計重點 1.1), Alt+Down and Alt+Up (設計重點 3,
+    // M26.5-02; Ctrl+Right and Ctrl+Left before).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
     const QTreeWidgetItem* global = tree->topLevelItem(0);
@@ -1983,8 +1983,8 @@ void TestSettingsDialog::shortcuts_folderKeys_globalForTheThreeModes()
     const qsizetype next = actions.indexOf(QStringLiteral("Next Folder"));
     const qsizetype previous = actions.indexOf(QStringLiteral("Previous Folder"));
     QVERIFY2(next >= 0 && previous >= 0, qPrintable(actions.join(u", ")));
-    QCOMPARE(global->child(int(next))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Down)));
-    QCOMPARE(global->child(int(previous))->text(1), Native(QKeySequence(Qt::CTRL | Qt::Key_Up)));
+    QCOMPARE(global->child(int(next))->text(1), Native(QKeySequence(Qt::ALT | Qt::Key_Down)));
+    QCOMPARE(global->child(int(previous))->text(1), Native(QKeySequence(Qt::ALT | Qt::Key_Up)));
     for (int i = 1; i < tree->topLevelItemCount(); ++i) {
         QVERIFY2(!names(tree->topLevelItem(i)).contains(QStringLiteral("Next Folder")),
                  qPrintable(tree->topLevelItem(i)->text(0)));

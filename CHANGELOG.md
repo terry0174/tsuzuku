@@ -11,13 +11,13 @@ Shared actions and turning pages with the arrow keys. / 共用的動作與方向
 ### English
 
 - **Keys set once**: zooming in and out (in the thumbnail mode, the thumbnail size) and going to the next and previous folder are global actions now, with the same keys in the three modes; the eight actions of the animation are one group for the preview and the reading mode. Changing their keys once in Settings → Keyboard Shortcuts changes them in every mode
-- **Folders: Ctrl+↓ and Ctrl+↑** go to the next and previous folder or archive beside this one, in every mode. **Ctrl+→ and Ctrl+← no longer do**: add them to Next Folder and Previous Folder in Settings → Keyboard Shortcuts if you want them back
+- **Folders: Alt+↓ and Alt+↑** go to the next and previous folder or archive beside this one, in every mode, as Alt+← and Alt+→ go back and forward. **Ctrl+→ and Ctrl+← no longer do**: add them to Next Folder and Previous Folder in Settings → Keyboard Shortcuts if you want them back
 - **Page turn direction** (preview mode): Settings → Preview Mode → Page turn direction chooses which of → and ← is the next page: Left to Right (→, the default, as before), Right to Left (←), or By Reading Direction, as a book's pages turn (right to left, the left page is turned over to the right: → is the next page). → and ← are the new actions Turn Page Left to Right and Turn Page Right to Left; Next Page and Previous Page keep PageDown and PageUp, which the menus show now. A click turns pages as before, and in the reading mode → and ← still go to the next and previous page
 - **Zoom**: + and - without Ctrl no longer zoom or change the page width; Ctrl+= and Ctrl+- as before
 - **Exit**: Alt+F4 is a key of Exit with Ctrl+Q, and the File menu shows it. On Windows, Alt+F4 closes the window as before
 - **Settings → Keyboard Shortcuts**: the actions are in groups: Global, File Operations, Bookmarks, Animation and the three modes. The list has the actions changed most; Show All lists every one. A search finds all of them, listed or not. The action selected, and one whose key is already used, are named with their group ("File Operations: Cut"). In the reading mode, Scroll to the Top and Scroll to the Bottom are named First Page and Last Page, as in the menus
 - **Settings → Mouse**: the lists of actions have the same groups, a line between each
-- **Your keys**: the keys you changed in 1.0 or 1.1.0 keep working. An action of several modes merged into one gets the keys changed in each (up to three; the preview mode's first); a changed Next Page or Previous Page of the preview mode gives its → or ← to Turn Page Left to Right or Turn Page Right to Left, so the arrows do what they did. An action whose keys you changed keeps your keys and gets none of the new ones (Next Folder changed to N has N, not Ctrl+↓). The settings are converted when 1.2.0 starts, and saved so
+- **Your keys**: the keys you changed in 1.0 or 1.1.0 keep working. An action of several modes merged into one gets the keys changed in each (up to three; the preview mode's first); a changed Next Page or Previous Page of the preview mode gives its → or ← to Turn Page Left to Right or Turn Page Right to Left, so the arrows do what they did. An action whose keys you changed keeps your keys and gets none of the new ones (Next Folder changed to N has N, not Alt+↓), and a new key you gave another action stays with it (Up changed to Alt+↑ keeps it; Previous Folder then has no key). The settings are converted when 1.2.0 starts, and saved so
 - **Shortcut files**: exported files are of version 3; 1.2.0 imports those of 1.0 and 1.1.0, converting them in the same way. Back in 1.1.0, what 1.2.0 moved or added is left out there, those actions having their default keys, and importing a file of 1.2.0 leaves them out
 
 **Downloads**:
@@ -36,13 +36,13 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 ### 正體中文
 
 - **按鍵只設一次**：放大、縮小（縮圖模式是縮圖的大小）與下一個、上一個資料夾改為全域的動作，三個模式同一組按鍵；動畫的 8 個動作是預覽、閱讀模式共用的一組。在「設定 → 快速鍵」改一次，每個模式都跟著變
-- **資料夾：Ctrl+↓、Ctrl+↑** 前往同一層的下一個、上一個資料夾或壓縮檔，每個模式都是。**Ctrl+→、Ctrl+← 不再前往資料夾**：要的話在「設定 → 快速鍵」加到「下一個資料夾」「上一個資料夾」
+- **資料夾：Alt+↓、Alt+↑** 前往同一層的下一個、上一個資料夾或壓縮檔，每個模式都是，同 Alt+←、Alt+→ 返回、前進。**Ctrl+→、Ctrl+← 不再前往資料夾**：要的話在「設定 → 快速鍵」加到「下一個資料夾」「上一個資料夾」
 - **翻頁方向**（預覽模式）：「設定 → 預覽模式 → 翻頁方向」選 →、← 哪一個是下一頁：由左向右（→，預設，同之前）、由右向左（←），或依閱讀方向，同實體書（由右至左時將左側的書頁往右翻，→ 是下一頁）。→、← 是新的動作「由左向右翻頁」「由右向左翻頁」；「下一頁」「上一頁」留下 PageDown、PageUp，選單改為顯示這兩個。點擊翻頁照舊，閱讀模式的 →、← 照舊是下一頁、上一頁
 - **縮放**：不按 Ctrl 的 +、- 不再放大、縮小或改變頁面寬度；Ctrl+=、Ctrl+- 照舊
 - **結束**：Alt+F4 與 Ctrl+Q 都是「結束」的按鍵，「檔案」選單顯示 Alt+F4。Windows 上 Alt+F4 照舊由系統關閉視窗
 - **設定 → 快速鍵**：動作分組：全域、檔案操作、書籤、動畫與三個模式。清單列出常改的動作，按「詳細設定」列出全部。搜尋找得到全部的動作，沒有列出的也是。選取的動作與按鍵已用於的動作寫出組（「檔案操作：剪下」）。閱讀模式的「捲到最上面」「捲到最下面」改名為選單中的「第一頁」「最後一頁」
 - **設定 → 滑鼠**：動作的清單照同樣的組，每一組以分隔線分開
-- **改過的按鍵**：1.0、1.1.0 改過的按鍵照舊有效。幾個模式合併成一個的動作，合併各模式改過的按鍵（最多三組，預覽模式的在前）；預覽模式改過的「下一頁」「上一頁」把 →、← 交給「由左向右翻頁」「由右向左翻頁」，方向鍵的作用不變。改過按鍵的動作照舊用改過的，不加上新的按鍵（例如「下一個資料夾」改成 N 的，只有 N，沒有 Ctrl+↓）。設定在啟動 1.2.0 時轉換，之後照新的寫法保存
+- **改過的按鍵**：1.0、1.1.0 改過的按鍵照舊有效。幾個模式合併成一個的動作，合併各模式改過的按鍵（最多三組，預覽模式的在前）；預覽模式改過的「下一頁」「上一頁」把 →、← 交給「由左向右翻頁」「由右向左翻頁」，方向鍵的作用不變。改過按鍵的動作照舊用改過的，不加上新的按鍵（例如「下一個資料夾」改成 N 的，只有 N，沒有 Alt+↓）；新的按鍵已經設給其他動作的，留在那個動作（例如「上一層」改成 Alt+↑ 的，照舊是「上一層」，「上一個資料夾」沒有按鍵）。設定在啟動 1.2.0 時轉換，之後照新的寫法保存
 - **快速鍵檔**：匯出的檔是版本 3；1.2.0 匯入 1.0、1.1.0 的檔時同樣轉換。回到 1.1.0 時，1.2.0 移動或新增的部分在那裡略過，那些動作用預設的按鍵，匯入 1.2.0 的檔時也略過這些動作
 
 **下載**：

@@ -87,6 +87,7 @@ private slots:
     void load_earlierVersion_stringsOf1_0AndArraysOf1_1_0_bothConverted();
     void load_earlierVersion_moreThanThreeTogether_theFirstThreeKept();
     void load_earlierVersion_conflictAfterwards_asWhenReading();
+    void load_earlierVersion_altUpGivenToUp_staysWithIt();
     void load_earlierVersion_newNamesToo_theNewOnesKept();
     void load_earlierVersion_contextNotAnObject_stillConverted();
     void load_versionOfThisOneOrLater_notConverted();
@@ -147,11 +148,11 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::PreviousImage),
              KeyList("PgUp"));
     // The folders beside, of the three modes since M26.5 (M9.5 the
-    // thumbnail mode's, as the preview mode's): Ctrl+↓ and Ctrl+↑, Ctrl+→
-    // and Ctrl+← before.
-    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::NextFolder), KeyList("Ctrl+Down"));
+    // thumbnail mode's, as the preview mode's): Alt+↓ and Alt+↑, as Back and
+    // Forward have Alt (M26.5-02); Ctrl+→ and Ctrl+← before.
+    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::NextFolder), KeyList("Alt+Down"));
     QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::PreviousFolder),
-             KeyList("Ctrl+Up"));
+             KeyList("Alt+Up"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageDown), Keys("Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::PageUp), Keys("Shift+Space"));
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ScrollDown), Keys("Down"));
@@ -356,7 +357,7 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
                     KeyAction::LeaveMode}));
 
     // The defaults of those moved and new (表 1): the thumbnail size's, the
-    // folders' Ctrl+↓ and Ctrl+↑; the animation's as before; → and ← turning
+    // folders' Alt+↓ and Alt+↑ (M26.5-02); the animation's as before; → and ← turning
     // the page right and left, PageDown and PageUp the next and the previous;
     // exiting by Alt+F4 too, first.
     const auto keys = [&manager](KeyContext context, KeyAction action) {
@@ -364,8 +365,8 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
     };
     QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomIn), QStringLiteral("Ctrl+=; Ctrl++"));
     QCOMPARE(keys(KeyContext::Global, KeyAction::ZoomOut), QStringLiteral("Ctrl+-"));
-    QCOMPARE(keys(KeyContext::Global, KeyAction::NextFolder), QStringLiteral("Ctrl+Down"));
-    QCOMPARE(keys(KeyContext::Global, KeyAction::PreviousFolder), QStringLiteral("Ctrl+Up"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::NextFolder), QStringLiteral("Alt+Down"));
+    QCOMPARE(keys(KeyContext::Global, KeyAction::PreviousFolder), QStringLiteral("Alt+Up"));
     QCOMPARE(keys(KeyContext::Global, KeyAction::Quit), QStringLiteral("Alt+F4; Ctrl+Q"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::TurnPageRight), QStringLiteral("Right"));
     QCOMPARE(keys(KeyContext::PreviewMode, KeyAction::TurnPageLeft), QStringLiteral("Left"));
@@ -764,30 +765,30 @@ void TestKeyboardShortcutManager::setShortcuts_freeKeys_updateActionsAndSignal()
     QAction* action = manager.CreateAction(KeyContext::Global, KeyAction::GoUp, &owner);
     QSignalSpy changed(&manager, &KeyboardShortcutManager::ShortcutChanged);
 
-    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, {Keys("Alt+Up")}));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, {Keys("Ctrl+Up")}));
 
-    QCOMPARE(action->shortcut(), Keys("Alt+Up"));
+    QCOMPARE(action->shortcut(), Keys("Ctrl+Up"));
     QCOMPARE(changed.count(), 1);
     QCOMPARE(changed[0][0].value<KeyContext>(), KeyContext::Global);
     QCOMPARE(changed[0][1].value<KeyAction>(), KeyAction::GoUp);
 
     // Two keys, three (M26, 設計重點 1.1): the action has them all, Qt
-    // triggering it by each; the first is the one menus show. (Ctrl+Shift+Up:
-    // Ctrl+Up is the previous folder's since M26.5.)
+    // triggering it by each; the first is the one menus show. (Ctrl+Up and
+    // Ctrl+Shift+Up: Alt+Up is the previous folder's since M26.5-02.)
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp,
-                                 KeyList("Alt+Up; Ctrl+Shift+Up")));
-    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Alt+Up; Ctrl+Shift+Up"));
+                                 KeyList("Ctrl+Up; Ctrl+Shift+Up")));
+    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Ctrl+Up; Ctrl+Shift+Up"));
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp,
-                                 KeyList("Ctrl+Shift+Up; Alt+Up; F9")));
-    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Ctrl+Shift+Up; Alt+Up; F9"));
+                                 KeyList("Ctrl+Shift+Up; Ctrl+Up; F9")));
+    QCOMPARE(Text(action->shortcuts()), QStringLiteral("Ctrl+Shift+Up; Ctrl+Up; F9"));
     QCOMPARE(action->shortcut(), Keys("Ctrl+Shift+Up"));
     QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp)),
-             QStringLiteral("Ctrl+Shift+Up; Alt+Up; F9"));
+             QStringLiteral("Ctrl+Shift+Up; Ctrl+Up; F9"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Ctrl+Shift+Up"));
     QCOMPARE(changed.count(), 3);
     // The same keys again change nothing.
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp,
-                                 KeyList("Ctrl+Shift+Up; Alt+Up; F9")));
+                                 KeyList("Ctrl+Shift+Up; Ctrl+Up; F9")));
     QCOMPARE(changed.count(), 3);
 }
 
@@ -967,9 +968,9 @@ void TestKeyboardShortcutManager::loadFromSettings_override_isApplied()
 {
     KeyboardShortcutManager manager;
     const QStringList warnings =
-        manager.LoadFromSettings(Json(R"({"global": {"go_up": "Alt+Up"}})"));
+        manager.LoadFromSettings(Json(R"({"global": {"go_up": "Ctrl+Up"}})"));
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(u'\n')));
-    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Alt+Up"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Ctrl+Up"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
 }
 
@@ -997,7 +998,7 @@ void TestKeyboardShortcutManager::loadFromSettings_unknownNames_areReported()
 {
     KeyboardShortcutManager manager;
     const QStringList warnings = manager.LoadFromSettings(Json(
-        R"({"globl": {"go_up": "Alt+Up"}, "thumbnail_mode": {"zoom_in": "Ctrl+P", "fly": "F"}})"));
+        R"({"globl": {"go_up": "Ctrl+Up"}, "thumbnail_mode": {"zoom_in": "Ctrl+P", "fly": "F"}})"));
     QCOMPARE(warnings.size(), 3);
     const QString text = warnings.join(u'\n');
     QVERIFY2(text.contains(QStringLiteral("keyboard_shortcuts.globl")), qPrintable(text));
@@ -1360,10 +1361,10 @@ void TestKeyboardShortcutManager::resetContext_andResetToDefaults_restoreDefault
 {
     KeyboardShortcutManager manager;
     manager.LoadFromSettings(
-        Json(R"({"global": {"go_up": "Alt+Up"}, "reading_mode": {"page_down": "N"}})"));
+        Json(R"({"global": {"go_up": "Ctrl+Up"}, "reading_mode": {"page_down": "N"}})"));
     manager.ResetContext(KeyContext::ReadingMode);
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PageDown), Keys("Space"));
-    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Alt+Up"));
+    QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Ctrl+Up"));
     manager.ResetToDefaults();
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
 }
@@ -1395,12 +1396,12 @@ void TestKeyboardShortcutManager::saveToSettings_severalKeys_writesAnArray()
     // them; more an array, in order. With this version's version (M26.5).
     KeyboardShortcutManager manager;
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::Refresh, KeyList("F6; F5")));
-    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Alt+Up")));
+    QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::GoUp, KeyList("Ctrl+Up")));
     QVERIFY(manager.SetShortcuts(KeyContext::Global, KeyAction::MoveToTrash, {}));
     QCOMPARE(
         manager.SaveToSettings(),
         Json(R"({"version": 3,)"
-             R"( "global": {"refresh": ["F6", "F5"], "go_up": "Alt+Up", "move_to_trash": ""}})"));
+             R"( "global": {"refresh": ["F6", "F5"], "go_up": "Ctrl+Up", "move_to_trash": ""}})"));
 }
 
 void TestKeyboardShortcutManager::saveToSettings_loadedAgain_givesTheSameShortcuts()
@@ -1429,7 +1430,7 @@ void TestKeyboardShortcutManager::saveToSettings_previous_keepsWhatThisVersionDo
     // follows the manager.
     const QJsonObject previous = Json(R"({
         "version": 4,
-        "global": {"go_up": "Alt+Up", "future_action": "Ctrl+F9"},
+        "global": {"go_up": "Ctrl+Up", "future_action": "Ctrl+F9"},
         "thumbnail_mode": {"select_all": "Ctrl+Shift+A"},
         "future_mode": {"anything": "X"}
     })");
@@ -1558,7 +1559,7 @@ void TestKeyboardShortcutManager::load_earlierVersion_asTableTwo_data()
                                            << QStringList{"global.refresh=F6",
                                                           "global.zoom_in=Ctrl+=; Ctrl++",
                                                           "global.zoom_out=Ctrl+-",
-                                                          "global.next_folder=Ctrl+Down",
+                                                          "global.next_folder=Alt+Down",
                                                           "global.quit=Alt+F4; Ctrl+Q",
                                                           "animation.toggle_animation=P",
                                                           "preview_mode.turn_page_right=Right",
@@ -1780,6 +1781,26 @@ void TestKeyboardShortcutManager::load_earlierVersion_conflictAfterwards_asWhenR
     QCOMPARE(issues[0].action, KeyAction::ZoomIn);
     QCOMPARE(issues[0].other_context, KeyContext::PreviewMode);
     QCOMPARE(issues[0].other_action, KeyAction::RotateClockwise);
+}
+
+void TestKeyboardShortcutManager::load_earlierVersion_altUpGivenToUp_staysWithIt()
+{
+    // M26.5-02: Alt+↑, the previous folder's since 1.2.0, given to Up in
+    // 1.0 or 1.1.0 (as Windows' File Explorer has it) stays there; the
+    // previous folder, not changed, goes without it (設計重點 4.5).
+    KeyboardShortcutManager manager;
+    QList<ShortcutLoadIssue> issues = manager.Load(Json(R"({"global": {"go_up": "Alt+Up"}})"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::GoUp)),
+             QStringLiteral("Alt+Up"));
+    QVERIFY(manager.GetShortcuts(KeyContext::Global, KeyAction::PreviousFolder).isEmpty());
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::Global, KeyAction::NextFolder)),
+             QStringLiteral("Alt+Down"));
+    issues.removeIf([](const ShortcutLoadIssue& issue) { return issue.IsNote(); });
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues[0].kind, ShortcutLoadIssue::Kind::DefaultTaken);
+    QCOMPARE(issues[0].action, KeyAction::PreviousFolder);
+    QCOMPARE(issues[0].value, QStringLiteral("Alt+Up"));
+    QCOMPARE(issues[0].other_action, KeyAction::GoUp);
 }
 
 void TestKeyboardShortcutManager::load_earlierVersion_newNamesToo_theNewOnesKept()

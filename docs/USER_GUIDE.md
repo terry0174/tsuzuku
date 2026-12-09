@@ -98,7 +98,7 @@ Browse as in a file manager: folders and archives show their covers (their first
 - Thumbnail size: Ctrl+=, Ctrl+- or Ctrl+wheel
 - Sort: View → Sort By: name (in natural order: 1, 2, 10), date modified or size, also reversed
 - Search: Ctrl+F shows only the items whose names match (ignoring case, and full-width against half-width characters)
-- Ctrl+↓ and Ctrl+↑ go to the next and previous folder or archive beside this one
+- Alt+↓ and Alt+↑ go to the next and previous folder or archive beside this one
 - Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them
 
 ### Preview mode
@@ -106,7 +106,7 @@ Browse as in a file manager: folders and archives show their covers (their first
 One page, or two side by side, at a time.
 
 - **Turning pages**: → next page, ← previous page, PageDown and PageUp too; Space, the mouse wheel; a click on the half of the page the reading goes to turns forward, on the other half back: right to left, the left half (see [The mouse](#the-mouse)); Home and End go to the first and last page. Settings → Preview Mode → Page turn direction can make ← the next page (Right to Left), or follow the reading direction as a book's pages turn (right to left, the left page is turned over to the right: → is the next page); the other keys turn the same way whatever the reading direction
-- **The next volume**: turning past the last page goes on to the next folder or archive beside this one (or back to the first page, or nowhere, as set in the settings); Ctrl+↓ and Ctrl+↑ go there at once
+- **The next volume**: turning past the last page goes on to the next folder or archive beside this one (or back to the first page, or nowhere, as set in the settings); Alt+↓ and Alt+↑ go there at once
 - **Going to a page**: drag the page slider at the bottom, which shows the pages around; or press Ctrl+G, type the page number and press Enter
 - **Display mode** (M, or View → Display Mode): fit to window, fit to width, fit to height, original size, or a size of your own. Ctrl+= and Ctrl+- zoom, Ctrl+0 fits to the window, Ctrl+1 shows the original size
 - **Two pages**: D switches. View → Reading Direction chooses right to left (Japanese manga) or left to right. C shows the cover alone or not, W wide pictures (spreads) alone or not; Shift+D and Ctrl+Shift+D put a blank page before or after the current pair, to set pairs that are one page off right
@@ -139,7 +139,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | PageDown, PageUp | Next, previous page (reading mode: a screen down, up) |
 | Space, Shift+Space | A screen down, up |
 | Home, End | First, last page |
-| Ctrl+↓, Ctrl+↑ | Next, previous folder or archive |
+| Alt+↓, Alt+↑ | Next, previous folder or archive |
 | Ctrl+G | Go to a page |
 | Backspace | Up a level |
 | Alt+←, Alt+→ | Back, forward |

@@ -1283,7 +1283,7 @@ void TestPreviewPanel::readingDirection_actions_followAndSetItButNotTheKeys()
     // The menus' (docs/milestones/M7-preview-mode.md, 圖 7): the reading
     // direction. The next page and folder are the same keys whichever it is
     // (M7-02); → and ← turn the page right and left, PageDown is the next
-    // page and Ctrl+↓ the next folder since M26.5.
+    // page and Alt+↓ the next folder since M26.5 (M26.5-02).
     const auto panel = MakePanel(QSize(320, 240));
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
@@ -1305,7 +1305,7 @@ void TestPreviewPanel::readingDirection_actions_followAndSetItButNotTheKeys()
         QCOMPARE(panel->GetAction(KeyAction::TurnPageLeft)->shortcut(), QKeySequence(Qt::Key_Left));
         QCOMPARE(panel->GetAction(KeyAction::NextFolder)->text(), QStringLiteral("Next F&older"));
         QCOMPARE(panel->GetAction(KeyAction::NextFolder)->shortcut(),
-                 QKeySequence(Qt::CTRL | Qt::Key_Down));
+                 QKeySequence(Qt::ALT | Qt::Key_Down));
     };
     check_keys();
 
@@ -1742,8 +1742,8 @@ void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage_data()
 void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage()
 {
     // → is the next page whatever the reading direction (M7-02), as the
-    // arrow keys turn by default (M26.5); Ctrl+↓ the next folder (Ctrl+→
-    // before M26.5).
+    // arrow keys turn by default (M26.5); Alt+↓ the next folder (M26.5-02;
+    // Ctrl+→ in 1.1.0).
     QFETCH(bool, right_to_left);
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(320, 240));
@@ -1763,10 +1763,10 @@ void TestPreviewPanel::keys_eitherDirection_rightIsTheNextPage()
     QTest::keyClick(panel.get(), Qt::Key_Home);
     QCOMPARE(panel->GetPageIndex(), 0);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QTest::keyClick(panel.get(), Qt::Key_Down, Qt::ControlModifier);  // the next folder
+    QTest::keyClick(panel.get(), Qt::Key_Down, Qt::AltModifier);  // the next folder
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kVolume2);
-    QTest::keyClick(panel.get(), Qt::Key_Up, Qt::ControlModifier);  // and back
+    QTest::keyClick(panel.get(), Qt::Key_Up, Qt::AltModifier);  // and back
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kFolder);
 }

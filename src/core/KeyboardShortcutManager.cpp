@@ -55,10 +55,11 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::GoForward, "Alt+Right"},
     {KeyContext::Global, KeyAction::GoUp, "Backspace"},
     // The folders beside, of the three modes (M9.5 the thumbnail mode's too;
-    // global since M26.5, with Ctrl+↓ and Ctrl+↑: Ctrl+→ and Ctrl+← before,
-    // which in the thumbnails are the list's again).
-    {KeyContext::Global, KeyAction::NextFolder, "Ctrl+Down"},
-    {KeyContext::Global, KeyAction::PreviousFolder, "Ctrl+Up"},
+    // global since M26.5, with Alt+↓ and Alt+↑ as Back and Forward have Alt,
+    // M26.5-02: Ctrl+→ and Ctrl+← before, which in the thumbnails are the
+    // list's again, as Ctrl+↓ and Ctrl+↑ are).
+    {KeyContext::Global, KeyAction::NextFolder, "Alt+Down"},
+    {KeyContext::Global, KeyAction::PreviousFolder, "Alt+Up"},
     {KeyContext::Global, KeyAction::Refresh, "F5"},
     {KeyContext::Global, KeyAction::ShowImageInfo, "Ctrl+I"},
     {KeyContext::Global, KeyAction::ShowErrorList, "Ctrl+E"},

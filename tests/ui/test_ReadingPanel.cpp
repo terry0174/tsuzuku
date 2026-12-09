@@ -2579,9 +2579,8 @@ void TestReadingPanel::shortcuts_nextFolderKey_shownInTheEndBlock()
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
     QVERIFY(ShowAndSettle(*panel, 0));
-    // Ctrl+↓ (Ctrl+→ before M26.5).
-    const QString key =
-        QKeySequence(QStringLiteral("Ctrl+Down")).toString(QKeySequence::NativeText);
+    // Alt+↓ (M26.5-02; Ctrl+→ in 1.1.0).
+    const QString key = QKeySequence(QStringLiteral("Alt+Down")).toString(QKeySequence::NativeText);
     QTRY_COMPARE_WITH_TIMEOUT(
         panel->GetEndText(),
         QStringLiteral("This is the last page\nNext: other (%1, or keep scrolling down)").arg(key),
