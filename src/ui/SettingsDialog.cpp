@@ -1362,13 +1362,17 @@ QWidget* SettingsDialog::CreatePreviewPage()
                                      "each spread's first page is"),
                                   page)}));
 
-    // Which way → and ← turn the pages (M26.5, 圖 2): what Turn Page Right
-    // and Left do, whatever their keys are; the note says the keys as they
-    // are now.
+    // Which way → and ← turn the pages (M26.5, 圖 2): which of Turn Page
+    // Left to Right and Right to Left is the next page, whatever their keys
+    // are; the note says the keys as they are now. The way the next page is
+    // turned, as the owner named them (M26.5-01): the reading direction's
+    // words in English, but not in Chinese (由右向左, not 由右至左).
     auto* arrows = new QComboBox(page);
     arrows->setObjectName(QStringLiteral("arrowKeysCombo"));
-    arrows->addItem(tr("Right for the Next Page"), static_cast<int>(ArrowKeyTurn::RightNext));
-    arrows->addItem(tr("Left for the Next Page"), static_cast<int>(ArrowKeyTurn::LeftNext));
+    arrows->addItem(tr("Left to Right", "the way the next page is turned"),
+                    static_cast<int>(ArrowKeyTurn::RightNext));
+    arrows->addItem(tr("Right to Left", "the way the next page is turned"),
+                    static_cast<int>(ArrowKeyTurn::LeftNext));
     arrows->addItem(tr("By Reading Direction"), static_cast<int>(ArrowKeyTurn::ByReadingDirection));
     arrows->setCurrentIndex(arrows->findData(static_cast<int>(settings_.GetArrowKeyTurn())));
     connect(arrows, &QComboBox::currentIndexChanged, this, [this, arrows] {
@@ -1377,7 +1381,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
     });
     arrow_keys_note_ = Note(GetArrowKeysNote(), page);
     arrow_keys_note_->setObjectName(QStringLiteral("arrowKeysNote"));
-    AddRow(form, tr("Arro&w keys:"), arrows, Stack({arrows, arrow_keys_note_}));
+    AddRow(form, tr("Page turn dire&ction:"), arrows, Stack({arrows, arrow_keys_note_}));
 
     // The double page (docs/milestones/M13-double-page.md, 圖 6): D, and its
     // rules under it, which can be set in the single page too (M13: not

@@ -12,9 +12,10 @@ enum class ReadingDirection { RightToLeft, LeftToRight };
 
 // Which way the preview mode's → and ← turn the pages (viewer.arrow_keys;
 // M26.5, M26-10): → the next page (the default, as since 1.0), ← the next
-// page, or by the reading direction (right to left: ← the next page). They
-// are its "Turn Page Right" and "Turn Page Left", whatever their keys; the
-// reading mode's → and ← are the next and the previous page.
+// page, or by the reading direction as a book's pages are turned (right to
+// left: the left page over to the right, → the next page; M26.5-01). They
+// are its "Turn Page Left to Right" and "Turn Page Right to Left", whatever
+// their keys; the reading mode's → and ← are the next and the previous page.
 enum class ArrowKeyTurn { RightNext, LeftNext, ByReadingDirection };
 
 }  // namespace tsuzuku

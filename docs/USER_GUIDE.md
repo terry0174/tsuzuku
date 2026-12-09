@@ -105,7 +105,7 @@ Browse as in a file manager: folders and archives show their covers (their first
 
 One page, or two side by side, at a time.
 
-- **Turning pages**: → next page, ← previous page, PageDown and PageUp too; Space, the mouse wheel; a click on the half of the page the reading goes to turns forward, on the other half back: right to left, the left half (see [The mouse](#the-mouse)); Home and End go to the first and last page. Settings → Preview Mode → Arrow keys can make ← the next page, or have → and ← follow the reading direction (right to left, ← is the next page); the other keys turn the same way whatever the reading direction
+- **Turning pages**: → next page, ← previous page, PageDown and PageUp too; Space, the mouse wheel; a click on the half of the page the reading goes to turns forward, on the other half back: right to left, the left half (see [The mouse](#the-mouse)); Home and End go to the first and last page. Settings → Preview Mode → Page turn direction can make ← the next page (Right to Left), or follow the reading direction as a book's pages turn (right to left, the left page is turned over to the right: → is the next page); the other keys turn the same way whatever the reading direction
 - **The next volume**: turning past the last page goes on to the next folder or archive beside this one (or back to the first page, or nowhere, as set in the settings); Ctrl+↓ and Ctrl+↑ go there at once
 - **Going to a page**: drag the page slider at the bottom, which shows the pages around; or press Ctrl+G, type the page number and press Enter
 - **Display mode** (M, or View → Display Mode): fit to window, fit to width, fit to height, original size, or a size of your own. Ctrl+= and Ctrl+- zoom, Ctrl+0 fits to the window, Ctrl+1 shows the original size
@@ -119,7 +119,7 @@ One page, or two side by side, at a time.
 
 All the pages, one below the other, for webtoons.
 
-- The wheel, ↓ and ↑ scroll; Space and Shift+Space (or PageDown and PageUp) scroll a screen; → and ← always go to the next and previous page (Arrow keys is a setting of the preview mode); Home and End to the start and end; you can also drag
+- The wheel, ↓ and ↑ scroll; Space and Shift+Space (or PageDown and PageUp) scroll a screen; → and ← always go to the next and previous page (Page turn direction is a setting of the preview mode); Home and End to the start and end; you can also drag
 - **Page width**: Ctrl+=, Ctrl+- or Ctrl+wheel changes it, Ctrl+0 goes back to 100%; M switches between a percentage of the window's width and the original size; click the width in the status bar to type it
 - Scrolling on past the end of the last page goes on to the next folder (as set for the preview mode)
 
@@ -135,7 +135,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | Keys | What they do |
 |------|--------------|
 | 1, 2, 3 | Thumbnail, preview, reading mode |
-| → ← | Next, previous page (preview mode: as Arrow keys is set; thumbnail mode: select the next, previous item) |
+| → ← | Next, previous page (preview mode: as Page turn direction is set; thumbnail mode: select the next, previous item) |
 | PageDown, PageUp | Next, previous page (reading mode: a screen down, up) |
 | Space, Shift+Space | A screen down, up |
 | Home, End | First, last page |
@@ -177,7 +177,7 @@ Settings → Mouse changes them for each mode: the double-click and the middle, 
 File → Settings (Ctrl+,):
 
 - **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, interpolation, what turning past the last page does
-- **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the arrow keys, hiding the bars, the gap between pages
+- **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, hiding the bars, the gap between pages
 - **Animation**: playback speed, autoplay, looping
 - **File Operations**: whether to ask before deleting, an external program
 - **Keyboard Shortcuts**: the keys of each action, up to three; Show All lists every action

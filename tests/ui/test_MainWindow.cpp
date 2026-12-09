@@ -4258,7 +4258,8 @@ void TestMainWindow::menus_nextAndPreviousPage_sayPageDownAndUp()
 {
     // M26.5 (設計重點 3.1): the Go menu's and the context menu's next and
     // previous page are the actions they were, with PageDown and PageUp:
-    // → and ← are "Turn Page Right" and "Turn Page Left", in no menu.
+    // → and ← are "Turn Page Left to Right" and "Turn Page Right to Left",
+    // in no menu.
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
     QCOMPARE(Action(window, "action_preview_mode_next_image")->shortcut(),

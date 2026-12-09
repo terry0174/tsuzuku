@@ -103,8 +103,9 @@ public:
     void SetReadingDirection(ReadingDirection direction);
     ReadingDirection GetReadingDirection() const { return geometry_.GetReadingDirection(); }
     // Which way → and ← turn the pages (viewer.arrow_keys; M26.5): the
-    // actions "Turn Page Right" and "Turn Page Left", whatever their keys,
-    // also for a mouse button. → the next page unless set.
+    // actions "Turn Page Left to Right" and "Turn Page Right to Left",
+    // whatever their keys, also for a mouse button. → the next page unless
+    // set.
     void SetArrowKeyTurn(ArrowKeyTurn turn) { arrow_key_turn_ = turn; }
     ArrowKeyTurn GetArrowKeyTurn() const { return arrow_key_turn_; }
 
@@ -456,8 +457,9 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
 
 private:
-    // →, ← ("Turn Page Right", "Turn Page Left"; M26.5): the next or the
-    // previous page, as the arrow keys turn (SetArrowKeyTurn()).
+    // →, ← ("Turn Page Left to Right", "Turn Page Right to Left"; M26.5):
+    // the next or the previous page, as the arrow keys turn
+    // (SetArrowKeyTurn()).
     void TurnPageTowards(bool right);
     void OnLocationChanged();
     void OnItemsReady();

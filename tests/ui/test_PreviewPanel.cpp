@@ -1828,17 +1828,19 @@ void TestPreviewPanel::arrowKeys_eachSettingAndDirection_turnAsSet_data()
         row("right next, left to right", ArrowKeyTurn::RightNext, false, true);
         row("left next, right to left", ArrowKeyTurn::LeftNext, true, false);
         row("left next, left to right", ArrowKeyTurn::LeftNext, false, false);
-        // By the reading direction: right to left, ← is the next page.
-        row("by the direction, right to left", ArrowKeyTurn::ByReadingDirection, true, false);
-        row("by the direction, left to right", ArrowKeyTurn::ByReadingDirection, false, true);
+        // By the reading direction, as a book's pages are turned (M26.5-01):
+        // right to left, the left page over to the right, → is the next page.
+        row("by the direction, right to left", ArrowKeyTurn::ByReadingDirection, true, true);
+        row("by the direction, left to right", ArrowKeyTurn::ByReadingDirection, false, false);
     }
 }
 
 void TestPreviewPanel::arrowKeys_eachSettingAndDirection_turnAsSet()
 {
-    // M26.5 (設計重點 3, M26-10): → and ← are "Turn Page Right" and "Turn
-    // Page Left", which turn as the setting says, by other keys too;
-    // PageDown and PageUp are the next and the previous page whatever it is.
+    // M26.5 (設計重點 3, M26-10): → and ← are "Turn Page Left to Right" and
+    // "Turn Page Right to Left", which turn as the setting says, by other keys
+    // too; PageDown and PageUp are the next and the previous page whatever it
+    // is.
     QFETCH(ArrowKeyTurn, turn);
     QFETCH(bool, right_to_left);
     QFETCH(bool, double_page);

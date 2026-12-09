@@ -579,10 +579,11 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Next Page");
         case KeyAction::PreviousImage:
             return tr("Previous Page");
+        // As a book's page is turned over (M26.5-01): → and ← unless set.
         case KeyAction::TurnPageRight:
-            return tr("Turn Page Right");
+            return tr("Turn Page Left to Right");
         case KeyAction::TurnPageLeft:
-            return tr("Turn Page Left");
+            return tr("Turn Page Right to Left");
         case KeyAction::FirstImage:
         case KeyAction::ScrollToTop:  // the reading mode's, as its menu names it (M26.5)
             return tr("First Page");

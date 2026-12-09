@@ -2495,8 +2495,8 @@ void TestReadingPanel::shortcuts_keysOfTheReadingMode_scrollAndTurn()
 void TestReadingPanel::arrowKeys_nextAndPreviousPage_notTurnedRightOrLeft()
 {
     // M26.5 (設計重點 3.2): → and ← are the next and the previous page, as
-    // before. "Turn Page Right" and "Turn Page Left", and the setting of
-    // which way they turn, are the preview mode's only.
+    // before. "Turn Page Left to Right" and "Turn Page Right to Left", and
+    // the setting of which way they turn, are the preview mode's only.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);

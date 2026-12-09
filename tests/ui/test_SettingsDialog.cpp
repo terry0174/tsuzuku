@@ -96,6 +96,7 @@ private slots:
     void animation_tab_hasTheAnimationSettingsAndAppliesThem();
     void preview_doublePage_showsAndWritesItsSettingsAfterTheReadingDirection();
     void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
+    void preview_arrowKeys_chineseNames_asTheOwnerNamedThem();
     void animation_doublePage_choosesHowTwoAnimationsSideBySidePlay();
     void preview_pageMemory_hasThreeGigabytes();
     void fileOperations_changes_areWrittenAndSignalled();
@@ -1478,8 +1479,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     for (int i = 0; i < preview->childCount(); ++i) {
         actions << preview->child(i)->text(0);
     }
-    QCOMPARE(actions, (QStringList{"Turn Page Right",
-                                   "Turn Page Left",
+    QCOMPARE(actions, (QStringList{"Turn Page Left to Right",
+                                   "Turn Page Right to Left",
                                    "Next Page",
                                    "Previous Page",
                                    "First Page",
@@ -1513,9 +1514,9 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Play the Animation Slower", "Reset the Playback Speed",
                                    "Autoplay Animations", "Loop Animations"}));
     // M26.5: the arrow keys on their own actions, the next page PageDown.
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Turn Page Right"))->text(1),
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Turn Page Left to Right"))->text(1),
              Native(QKeySequence(Qt::Key_Right)));
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Turn Page Left"))->text(1),
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Turn Page Right to Left"))->text(1),
              Native(QKeySequence(Qt::Key_Left)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Next Page"))->text(1),
              Native(QKeySequence(Qt::Key_PageDown)));
@@ -1593,8 +1594,8 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
               {"Open File", "Open Folder", "Thumbnail Mode", "Preview Mode", "Reading Mode",
                "Zoom In", "Zoom Out", "Toggle Full Screen", "Next Folder", "Previous Folder"}),
         group(QStringLiteral("Preview Mode"),
-              {"Turn Page Right", "Turn Page Left", "Next Page", "Previous Page", "Scroll Down",
-               "Scroll Up", "Page Down", "Page Up", "Fit in Window", "Original Size",
+              {"Turn Page Left to Right", "Turn Page Right to Left", "Next Page", "Previous Page",
+               "Scroll Down", "Scroll Up", "Page Down", "Page Up", "Fit in Window", "Original Size",
                "Switch the Display Mode", "Double Page"}),
         group(QStringLiteral("Reading Mode"),
               {"Next Page", "Previous Page", "Scroll Down", "Scroll Up", "Page Down", "Page Up",
@@ -1619,8 +1620,8 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                "Loop Animations"}),
         group(QStringLiteral("Thumbnail Mode"), {"Open", "Select All", "Search", "Select Next",
                                                  "Select Previous", "Select Up", "Select Down"}),
-        group(QStringLiteral("Preview Mode"), {"Turn Page Right",
-                                               "Turn Page Left",
+        group(QStringLiteral("Preview Mode"), {"Turn Page Left to Right",
+                                               "Turn Page Right to Left",
                                                "Next Page",
                                                "Previous Page",
                                                "First Page",
@@ -3160,8 +3161,9 @@ void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRes
     for (int i = 0; i < arrows->count(); ++i) {
         items << arrows->itemText(i);
     }
-    QCOMPARE(items, (QStringList{QStringLiteral("Right for the Next Page"),
-                                 QStringLiteral("Left for the Next Page"),
+    // The way the next page is turned, as the owner named them in the
+    // acceptance (M26.5-01).
+    QCOMPARE(items, (QStringList{QStringLiteral("Left to Right"), QStringLiteral("Right to Left"),
                                  QStringLiteral("By Reading Direction")}));
     QCOMPARE(arrows->currentData().toInt(), static_cast<int>(ArrowKeyTurn::LeftNext));
 
@@ -3171,7 +3173,7 @@ void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRes
     QCOMPARE(row, FormRow(form, Find<QComboBox>(dialog, "readingDirectionCombo")) + 1);
     const auto* label = qobject_cast<QLabel*>(form->itemAt(row, QFormLayout::LabelRole)->widget());
     QVERIFY(label != nullptr);
-    QCOMPARE(label->text(), QStringLiteral("Arro&w keys:"));
+    QCOMPARE(label->text(), QStringLiteral("Page turn dire&ction:"));
     QCOMPARE(label->buddy(), arrows);
 
     for (const ArrowKeyTurn turn :
@@ -3183,6 +3185,37 @@ void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRes
     Find<QPushButton>(dialog, "previewDefaults")->click();
     QCOMPARE(settings_->GetArrowKeyTurn(), ArrowKeyTurn::RightNext);
     QCOMPARE(arrows->currentData().toInt(), static_cast<int>(ArrowKeyTurn::RightNext));
+}
+
+void TestSettingsDialog::preview_arrowKeys_chineseNames_asTheOwnerNamedThem()
+{
+    // M26.5-01: in Chinese as the owner named them in the acceptance: the
+    // setting and its three, the way the next page is turned; the actions
+    // it is for, on the shortcuts' and the mouse's tabs and in its note.
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    const auto remove =
+        qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QComboBox* arrows = Find<QComboBox>(dialog, "arrowKeysCombo");
+    QVERIFY(arrows != nullptr);
+    QStringList items;
+    for (int i = 0; i < arrows->count(); ++i) {
+        items << arrows->itemText(i);
+    }
+    QCOMPARE(items, (QStringList{QStringLiteral("由左向右"), QStringLiteral("由右向左"),
+                                 QStringLiteral("依閱讀方向")}));
+    const QFormLayout* form = FormOf(arrows);
+    QVERIFY(form != nullptr);
+    const auto* label = qobject_cast<QLabel*>(
+        form->itemAt(FormRow(form, arrows), QFormLayout::LabelRole)->widget());
+    QVERIFY(label != nullptr);
+    QCOMPARE(label->text(), QStringLiteral("翻頁方向(&C)："));
+    QCOMPARE(ShortcutsPage::ActionText(KeyContext::PreviewMode, KeyAction::TurnPageRight),
+             QStringLiteral("由左向右翻頁"));
+    QCOMPARE(ShortcutsPage::ActionText(KeyContext::PreviewMode, KeyAction::TurnPageLeft),
+             QStringLiteral("由右向左翻頁"));
 }
 
 void TestSettingsDialog::animation_doublePage_choosesHowTwoAnimationsSideBySidePlay()
@@ -3590,7 +3623,8 @@ void TestSettingsDialog::notes_arrowKeysChanged_sayTheFirstKeysOfTheirActions()
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QLabel* note = Find<QLabel>(dialog, "arrowKeysNote");
     QVERIFY(note != nullptr);
-    const QString names = QStringLiteral("Applies to “Turn Page Right” and “Turn Page Left”");
+    const QString names =
+        QStringLiteral("Applies to “Turn Page Left to Right” and “Turn Page Right to Left”");
     const auto with_keys = [&names](const QString& right, const QString& left) {
         return names + QStringLiteral(" (%1, %2)").arg(right, left);
     };
@@ -3599,7 +3633,7 @@ void TestSettingsDialog::notes_arrowKeysChanged_sayTheFirstKeysOfTheirActions()
     QCOMPARE(note->text(), with_keys(right, left));
 
     SelectShortcut(dialog, ShortcutItemIn(dialog, QStringLiteral("Preview Mode"),
-                                          QStringLiteral("Turn Page Right")));
+                                          QStringLiteral("Turn Page Left to Right")));
     Record(dialog, QKeySequence(Qt::Key_J));  // over its only key
     QCOMPARE(note->text(), with_keys(QStringLiteral("J"), left));
     Record(dialog, QKeySequence(Qt::Key_K), 2);  // a second key: the first said
