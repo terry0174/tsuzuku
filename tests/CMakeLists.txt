@@ -98,6 +98,10 @@ tsuzuku_add_test(test_PagePairing
     SOURCES core/test_PagePairing.cpp
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_PullMeter
+    SOURCES core/test_PullMeter.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_ReadingLayout
     SOURCES core/test_ReadingLayout.cpp
     LIBRARIES tsuzuku_core
