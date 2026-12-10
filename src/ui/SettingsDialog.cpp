@@ -55,12 +55,14 @@
 #include "core/KeyboardShortcutManager.h"
 #include "core/MemoryEstimate.h"
 #include "core/MouseInput.h"
+#include "core/ReadingDirection.h"
 #include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
 #include "diagnostics/LogCategories.h"
 #include "image/AnimationPlayer.h"
 #include "ui/AnimationText.h"
+#include "ui/DirectionPicture.h"
 #include "ui/InterpolationText.h"
 #include "ui/MemoryUsageView.h"
 #include "ui/ShortcutsPage.h"
@@ -1357,10 +1359,15 @@ QWidget* SettingsDialog::CreatePreviewPage()
             static_cast<ReadingDirection>(direction->currentData().toInt()));
         Changed("viewer.reading_direction");
     });
+    // Under each of the two, a picture of it as chosen (M26.5-03).
+    auto* reading_picture = new DirectionPicture(DirectionPicture::Kind::Reading, page);
+    reading_picture->setObjectName(QStringLiteral("readingDirectionPicture"));
     AddRow(form, tr("Reading dir&ection:"), direction,
-           Stack({direction, Note(tr("Where pages wider than the window start, and on which side "
-                                     "each spread's first page is"),
-                                  page)}));
+           Stack({direction,
+                  Note(tr("Where pages wider than the window start, and on which side each "
+                          "spread's first page is"),
+                       page),
+                  reading_picture}));
 
     // Which way → and ← turn the pages (M26.5, 圖 2): which of Turn Page
     // Left to Right and Right to Left is the next page, whatever their keys
@@ -1381,7 +1388,20 @@ QWidget* SettingsDialog::CreatePreviewPage()
     });
     arrow_keys_note_ = Note(GetArrowKeysNote(), page);
     arrow_keys_note_->setObjectName(QStringLiteral("arrowKeysNote"));
-    AddRow(form, tr("Page turn dire&ction:"), arrows, Stack({arrows, arrow_keys_note_}));
+    auto* turn_picture = new DirectionPicture(DirectionPicture::Kind::PageTurn, page);
+    turn_picture->setObjectName(QStringLiteral("pageTurnPicture"));
+    AddRow(form, tr("Page turn dire&ction:"), arrows,
+           Stack({arrows, arrow_keys_note_, turn_picture}));
+    // By the reading direction, the page turned as the preview mode turns it.
+    const auto show_directions = [direction, arrows, reading_picture, turn_picture] {
+        const auto reading = static_cast<ReadingDirection>(direction->currentData().toInt());
+        reading_picture->SetLeftToRight(reading == ReadingDirection::LeftToRight);
+        turn_picture->SetLeftToRight(
+            IsRightNext(static_cast<ArrowKeyTurn>(arrows->currentData().toInt()), reading));
+    };
+    show_directions();
+    connect(direction, &QComboBox::currentIndexChanged, this, show_directions);
+    connect(arrows, &QComboBox::currentIndexChanged, this, show_directions);
 
     // The double page (docs/milestones/M13-double-page.md, 圖 6): D, and its
     // rules under it, which can be set in the single page too (M13: not

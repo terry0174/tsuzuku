@@ -18,4 +18,22 @@ enum class ReadingDirection { RightToLeft, LeftToRight };
 // their keys; the reading mode's → and ← are the next and the previous page.
 enum class ArrowKeyTurn { RightNext, LeftNext, ByReadingDirection };
 
+// Whether → ("Turn Page Left to Right") turns to the next page, with turn
+// and the book's reading direction: the page turned over from the left to
+// the right. The preview mode's, and the settings' picture of it (M26.5-03).
+constexpr bool IsRightNext(ArrowKeyTurn turn, ReadingDirection direction)
+{
+    switch (turn) {
+        case ArrowKeyTurn::RightNext:
+            return true;
+        case ArrowKeyTurn::LeftNext:
+            return false;
+        case ArrowKeyTurn::ByReadingDirection:
+            break;
+    }
+    // As a book's pages are turned: right to left, the left page over to
+    // the right (M26.5-01).
+    return direction == ReadingDirection::RightToLeft;
+}
+
 }  // namespace tsuzuku

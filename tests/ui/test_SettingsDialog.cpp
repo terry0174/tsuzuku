@@ -52,6 +52,7 @@
 #include "core/ShortcutFile.h"
 #include "image/AnimationPlayer.h"
 #include "ui/Appearance.h"
+#include "ui/DirectionPicture.h"
 #include "ui/MemoryUsageView.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ShortcutsPage.h"
@@ -97,6 +98,8 @@ private slots:
     void preview_doublePage_showsAndWritesItsSettingsAfterTheReadingDirection();
     void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
     void preview_arrowKeys_chineseNames_asTheOwnerNamedThem();
+    void preview_directionPictures_followTheReadingAndPageTurnDirections();
+    void directionPicture_eachWay_fromThePageFirstToTheOther();
     void animation_doublePage_choosesHowTwoAnimationsSideBySidePlay();
     void preview_pageMemory_hasThreeGigabytes();
     void fileOperations_changes_areWrittenAndSignalled();
@@ -3216,6 +3219,89 @@ void TestSettingsDialog::preview_arrowKeys_chineseNames_asTheOwnerNamedThem()
              QStringLiteral("由左向右翻頁"));
     QCOMPARE(ShortcutsPage::ActionText(KeyContext::PreviewMode, KeyAction::TurnPageLeft),
              QStringLiteral("由右向左翻頁"));
+}
+
+void TestSettingsDialog::preview_directionPictures_followTheReadingAndPageTurnDirections()
+{
+    // M26.5-03: a picture under the reading direction's note and one under
+    // the page turn direction's, each as chosen; by the reading direction,
+    // the page turned as the preview mode turns it (IsRightNext()), again
+    // when the reading direction changes; with the tab's defaults restored.
+    settings_->SetReadingDirection(ReadingDirection::LeftToRight);
+    settings_->SetArrowKeyTurn(ArrowKeyTurn::ByReadingDirection);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QComboBox* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
+    QComboBox* arrows = Find<QComboBox>(dialog, "arrowKeysCombo");
+    auto* reading = Find<DirectionPicture>(dialog, "readingDirectionPicture");
+    auto* turn = Find<DirectionPicture>(dialog, "pageTurnPicture");
+    QVERIFY(reading != nullptr);
+    QVERIFY(turn != nullptr);
+    QCOMPARE(reading->GetKind(), DirectionPicture::Kind::Reading);
+    QCOMPARE(turn->GetKind(), DirectionPicture::Kind::PageTurn);
+    // Each under its setting's note.
+    QCOMPARE(direction->parentWidget()->layout()->indexOf(reading), 2);
+    QCOMPARE(arrows->parentWidget()->layout()->indexOf(turn), 2);
+    QCOMPARE(turn->parentWidget()->layout()->indexOf(Find<QLabel>(dialog, "arrowKeysNote")), 1);
+
+    QVERIFY(reading->IsLeftToRight());
+    QVERIFY(!turn->IsLeftToRight());  // left to right: a right page over to the left
+    Choose(direction, static_cast<int>(ReadingDirection::RightToLeft));
+    QVERIFY(!reading->IsLeftToRight());
+    QVERIFY(turn->IsLeftToRight());  // right to left: the left page over to the right
+    Choose(arrows, static_cast<int>(ArrowKeyTurn::LeftNext));
+    QVERIFY(!turn->IsLeftToRight());
+    Choose(direction, static_cast<int>(ReadingDirection::LeftToRight));
+    QVERIFY(reading->IsLeftToRight());
+    QVERIFY(!turn->IsLeftToRight());  // not by the reading direction
+    Choose(arrows, static_cast<int>(ArrowKeyTurn::RightNext));
+    QVERIFY(turn->IsLeftToRight());
+    Choose(direction, static_cast<int>(ReadingDirection::RightToLeft));
+    QVERIFY(turn->IsLeftToRight());
+
+    Choose(direction, static_cast<int>(ReadingDirection::LeftToRight));
+    Choose(arrows, static_cast<int>(ArrowKeyTurn::LeftNext));
+    Find<QPushButton>(dialog, "previewDefaults")->click();
+    QVERIFY(!reading->IsLeftToRight());  // right to left
+    QVERIFY(turn->IsLeftToRight());      // → the next page
+}
+
+void TestSettingsDialog::directionPicture_eachWay_fromThePageFirstToTheOther()
+{
+    // M26.5-03: two pages side by side; the reading direction's line starts
+    // at the top of the page read first and its arrow points at the bottom
+    // of the other, the page turn's arc starts on the page turned and its
+    // arrow points on the side it is turned over to. As tall as a few lines
+    // of the font, the pages in it.
+    for (const auto kind : {DirectionPicture::Kind::Reading, DirectionPicture::Kind::PageTurn}) {
+        for (const bool left_to_right : {false, true}) {
+            DirectionPicture picture(kind);
+            picture.SetLeftToRight(left_to_right);
+            QCOMPARE(picture.IsLeftToRight(), left_to_right);
+            const int lines = picture.fontMetrics().height();
+            QVERIFY(picture.sizeHint().height() >= lines * 3);
+            QVERIFY(picture.sizeHint().height() <= lines * 4);
+            picture.resize(picture.sizeHint());
+            const QRectF left = picture.GetPage(true);
+            const QRectF right = picture.GetPage(false);
+            QVERIFY(QRectF(picture.rect()).contains(left.united(right)));
+            QCOMPARE(left.right(), right.left());
+            QCOMPARE(left.size(), right.size());
+            QVERIFY(left.height() > left.width());
+
+            const QRectF first = left_to_right ? left : right;
+            const QRectF other = left_to_right ? right : left;
+            const QPointF start = picture.GetStart();
+            const QPointF end = picture.GetEnd();
+            QVERIFY2(first.contains(start),
+                     qPrintable(QStringLiteral("%1, %2").arg(start.x()).arg(start.y())));
+            QVERIFY2(other.contains(end),
+                     qPrintable(QStringLiteral("%1, %2").arg(end.x()).arg(end.y())));
+            if (kind == DirectionPicture::Kind::Reading) {
+                QVERIFY(start.y() < first.center().y());
+                QVERIFY(end.y() > other.center().y());
+            }
+        }
+    }
 }
 
 void TestSettingsDialog::animation_doublePage_choosesHowTwoAnimationsSideBySidePlay()

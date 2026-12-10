@@ -762,20 +762,7 @@ void PreviewPanel::PreviousPage()
 
 void PreviewPanel::TurnPageTowards(bool right)
 {
-    bool right_is_next = true;
-    switch (arrow_key_turn_) {
-        case ArrowKeyTurn::RightNext:
-            break;
-        case ArrowKeyTurn::LeftNext:
-            right_is_next = false;
-            break;
-        case ArrowKeyTurn::ByReadingDirection:
-            // As a book's: right to left, the left page is turned over to
-            // the right (M26.5-01).
-            right_is_next = GetReadingDirection() == ReadingDirection::RightToLeft;
-            break;
-    }
-    if (right == right_is_next) {
+    if (right == IsRightNext(arrow_key_turn_, GetReadingDirection())) {
         NextPage();
     } else {
         PreviousPage();
