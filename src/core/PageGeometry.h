@@ -59,7 +59,7 @@ public:
     void SetViewport(QSize size, qreal device_pixel_ratio);
     // A new page of image_size pixels: turned only as SetAutoRotation() says,
     // as the display mode shows it (a manual zoom ends), scrolled to its
-    // start. An empty size: no page.
+    // start, or to its end as SetNewPageAtEnd() says. An empty size: no page.
     void SetPage(QSize image_size);
     // Pages shown together (docs/milestones/M13-double-page.md, 排版), as
     // SetPage() shows one: their image sizes in the reading order, one or two
@@ -95,6 +95,13 @@ public:
     void FixScale();
     // Where ScrollToStart() goes; the page does not move.
     void SetReadingDirection(ReadingDirection direction);
+    // Whether SetPage() and SetPages() show the new pages at their end
+    // (ScrollToEnd()), not at their start: the page before, turned back to
+    // (viewer.preview_mode.previous_page_at_end; docs/milestones/
+    // M27-display-and-switching.md, 設計重點 5). The page shown does not
+    // move; SetDisplayMode() still shows it from its start. Not unless set.
+    void SetNewPageAtEnd(bool at_end);
+    bool IsNewPageAtEnd() const { return new_page_at_end_; }
     // Turns a page wider than high, shown alone, a quarter as rotation says
     // when the viewport is higher than wide (viewer.preview_mode.auto_rotate;
     // docs/milestones/M27-display-and-switching.md, 設計重點 3); not two pages
@@ -121,6 +128,12 @@ public:
     // Scrolls to the start of the page: the top, at the right edge when the
     // pages go right to left.
     void ScrollToStart();
+    // Scrolls to the end of the page, where going on a screen at a time (as
+    // Space does) last stops: the bottom of a page higher than the viewport,
+    // at the side it starts at; the end of the reading direction of a page
+    // only wider (the left edge when the pages go right to left). A page
+    // within the viewport does not move.
+    void ScrollToEnd();
     // Scrolls to scroll, clamped to 0–GetMaxScroll().
     void SetScroll(QPointF scroll);
 
@@ -224,6 +237,7 @@ private:
     double custom_scale_ = 1.0;
     bool shrink_only_ = false;
     ReadingDirection direction_ = ReadingDirection::RightToLeft;
+    bool new_page_at_end_ = false;
     AutoRotation auto_rotation_ = AutoRotation::None;
     int rotation_ = 0;
     bool rotated_by_hand_ = false;  // the page shown, since it was set

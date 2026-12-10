@@ -216,6 +216,10 @@ public:
     // "none" (the default), "clockwise" or "counterclockwise"
     AutoRotation GetAutoRotation() const;
     void SetAutoRotation(AutoRotation rotation);
+    // viewer.preview_mode.previous_page_at_end: whether turning back shows
+    // the page before at its end, not at its start (M27); default false
+    bool GetPreviousPageAtEnd() const;
+    void SetPreviousPageAtEnd(bool at_end);
 
     // viewer.double_page.enabled: whether the preview mode shows two pages
     // side by side (D), default false. first_page_single, wide_page_single:

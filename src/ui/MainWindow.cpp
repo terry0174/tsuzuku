@@ -2202,6 +2202,7 @@ void MainWindow::ApplyPreviewSettings()
     preview_->SetAnimationDoublePage(settings_.GetPreviewAnimationDoublePage());
     preview_->SetDoublePage(settings_.GetDoublePage());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
+    preview_->SetPreviousPageAtEnd(settings_.GetPreviousPageAtEnd());  // M27
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
     preview_->SetClickLayout(settings_.GetPreviewClickLayout());
     preview_->SetRightButtonOpensMenu(

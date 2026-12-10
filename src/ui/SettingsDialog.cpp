@@ -1600,6 +1600,13 @@ QWidget* SettingsDialog::CreatePreviewPage()
     connect(direction, &QComboBox::currentIndexChanged, this, show_directions);
     connect(arrows, &QComboBox::currentIndexChanged, this, show_directions);
 
+    // Where the page before is shown from (M27, 圖 9: 4, 5; 設計重點 5).
+    QCheckBox* at_end = check("previousPageAtEndCheck", tr("Stop at the end of the pre&vious page"),
+                              settings_.GetPreviousPageAtEnd(), &Settings::SetPreviousPageAtEnd,
+                              "viewer.preview_mode.previous_page_at_end");
+    AddRow(form, tr("Turning back:"), at_end,
+           Stack({at_end, Note(tr("Pages larger than the window start at their end"), page)}));
+
     // The wheel and the click on the mouse's tab since M26.
 
     // What each bar is in the option's words (M15: in a note under it before).
@@ -1614,7 +1621,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
     connect(
         AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
         [display, custom_scale, direction, arrows, double_page, first_page_single, wide_page_single,
-         wide_page_ratio, auto_rotate, top, bottom] {
+         wide_page_ratio, auto_rotate, at_end, top, bottom] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             display->setCurrentIndex(
                 display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
@@ -1628,6 +1635,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
             wide_page_ratio->setValue(defaults.GetDoublePageWidePageRatio());
             auto_rotate->setCurrentIndex(
                 auto_rotate->findData(static_cast<int>(defaults.GetAutoRotation())));
+            at_end->setChecked(defaults.GetPreviousPageAtEnd());
             top->setChecked(defaults.GetAutoHideTopBar());
             bottom->setChecked(defaults.GetAutoHideBottomBar());
         });

@@ -113,6 +113,9 @@ private slots:
     void getMaxScroll_fitWidthAtFractionalDevicePixelRatio_noSidewaysScroll();
     void setScroll_outOfRange_clamped();
     void scrollToStart_afterScrolling_backToTheReadingStart();
+    void scrollToEnd_afterScrolling_whereTheScreensLastStop_data();
+    void scrollToEnd_afterScrolling_whereTheScreensLastStop();
+    void setNewPageAtEnd_set_newPagesShownFromTheirEnd();
 
     void zoomTo_offCentreAnchor_keepsThePointUnderTheAnchor();
     void zoomTo_beyondTheLimits_clamped();
@@ -466,6 +469,61 @@ void TestPageGeometry::scrollToStart_afterScrolling_backToTheReadingStart()
     QCOMPARE(geometry.GetScroll(), QPointF(1200, 0));  // the page does not move
     geometry.ScrollToStart();
     QCOMPARE(geometry.GetScroll(), QPointF(0, 0));
+}
+
+void TestPageGeometry::scrollToEnd_afterScrolling_whereTheScreensLastStop_data()
+{
+    // M27 (設計重點 5): where scrolling a screen at a time (Space) last stops.
+    // A page taller than the view: its bottom, at the side it starts at. One
+    // only wider: the end of the reading direction. One within the view:
+    // where it is. In 800×600 at 100%.
+    QTest::addColumn<QSize>("page");
+    QTest::addColumn<bool>("right_to_left");
+    QTest::addColumn<QPointF>("end");
+    QTest::newRow("taller, right to left") << QSize(500, 1500) << true << QPointF(0, 900);
+    QTest::newRow("taller, left to right") << QSize(500, 1500) << false << QPointF(0, 900);
+    QTest::newRow("only wider, right to left") << QSize(2000, 500) << true << QPointF(0, 0);
+    QTest::newRow("only wider, left to right") << QSize(2000, 500) << false << QPointF(1200, 0);
+    QTest::newRow("both, right to left") << QSize(2000, 1500) << true << QPointF(1200, 900);
+    QTest::newRow("both, left to right") << QSize(2000, 1500) << false << QPointF(0, 900);
+    QTest::newRow("within, right to left") << QSize(400, 300) << true << QPointF(0, 0);
+    QTest::newRow("within, left to right") << QSize(400, 300) << false << QPointF(0, 0);
+}
+
+void TestPageGeometry::scrollToEnd_afterScrolling_whereTheScreensLastStop()
+{
+    QFETCH(QSize, page);
+    QFETCH(bool, right_to_left);
+    QFETCH(QPointF, end);
+    PageGeometry geometry =
+        Make(QSize(800, 600), page, DisplayMode::OriginalSize, Direction(right_to_left));
+    geometry.SetScroll(QPointF(300, 400));  // as far as it scrolls
+    geometry.ScrollToEnd();
+    QCOMPARE(geometry.GetScroll(), end);
+}
+
+void TestPageGeometry::setNewPageAtEnd_set_newPagesShownFromTheirEnd()
+{
+    // M27 (設計重點 5): for a page turned back to. The page shown does not
+    // move; the next ones, alone or two together, are shown from their end
+    // until it is unset. Another display mode still shows the page from its
+    // start, as before.
+    PageGeometry geometry = Make(QSize(800, 600), QSize(2000, 1500), DisplayMode::OriginalSize);
+    QVERIFY(!geometry.IsNewPageAtEnd());
+    geometry.SetNewPageAtEnd(true);
+    QVERIFY(geometry.IsNewPageAtEnd());
+    QCOMPARE(geometry.GetScroll(), QPointF(1200, 0));
+    geometry.SetPage(QSize(2000, 1500));
+    QCOMPARE(geometry.GetScroll(), QPointF(1200, 900));
+    geometry.SetPages({QSize(1000, 1500), QSize(1000, 1500)});
+    QCOMPARE(geometry.GetScroll(), QPointF(1200, 900));
+    geometry.SetDisplayMode(DisplayMode::OriginalSize);
+    QCOMPARE(geometry.GetScroll(), QPointF(1200, 0));
+
+    geometry.SetNewPageAtEnd(false);
+    QVERIFY(!geometry.IsNewPageAtEnd());
+    geometry.SetPage(QSize(2000, 1500));
+    QCOMPARE(geometry.GetScroll(), QPointF(1200, 0));
 }
 
 void TestPageGeometry::zoomTo_offCentreAnchor_keepsThePointUnderTheAnchor()

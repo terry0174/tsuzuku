@@ -127,6 +127,14 @@ public:
     // at_last_page): going to the next folder unless set.
     void SetAtLastPage(AtLastPage at_last_page) { at_last_page_ = at_last_page; }
     AtLastPage GetAtLastPage() const { return at_last_page_; }
+    // Whether turning back (PreviousPage(), however it is asked for) shows
+    // the page before, the spread before in the double page, at its end
+    // (viewer.preview_mode.previous_page_at_end; docs/milestones/
+    // M27-display-and-switching.md, 設計重點 5): where ScreenDown() last
+    // stops on it. Going to a page and to the first one, and the previous
+    // folder's first page, are still shown from their start. Not unless set.
+    void SetPreviousPageAtEnd(bool at_end) { previous_page_at_end_ = at_end; }
+    bool IsPreviousPageAtEnd() const { return previous_page_at_end_; }
     // The page of index, from 0 (the page slider, the go-to-page dialog);
     // nothing when it is the page asked for already, or out of range.
     void GoToPage(int index);
@@ -246,8 +254,9 @@ public:
     // Shows the image at path, of the current location; which page it is is
     // known once the location is listed (IsSameLocation(): on Windows, in any
     // case), and GetPagePath() is then as listed. The page shown stays until
-    // it is ready.
-    void ShowPage(const VfsPath& path);
+    // it is ready. From its start, or at its end when at_end: also when it
+    // is shown again (paired otherwise, reloaded).
+    void ShowPage(const VfsPath& path, bool at_end = false);
     // Loads the page shown again (refreshing, which clears the error list):
     // the pages that fail are reported again.
     void Reload();
@@ -505,7 +514,7 @@ private:
     void OnFolderSearchCanceled();
     // The page at path, shown once ready: ShowPage() without a turn of its
     // own (a folder gone to is timed from when it was asked for).
-    void LoadPage(const VfsPath& path);
+    void LoadPage(const VfsPath& path, bool at_end = false);
     // A turn starts: timed until the page loaded for it is drawn.
     void StartTurn();
     void FinishTurn();
@@ -775,6 +784,7 @@ private:
     bool wheel_zooms_ = false;
     ClickLayout click_layout_ = ClickLayout::ByReadingDirection;
     ArrowKeyTurn arrow_key_turn_ = ArrowKeyTurn::RightNext;  // M26.5
+    bool previous_page_at_end_ = false;                      // M27
     bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
     PageBackground background_;

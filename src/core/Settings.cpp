@@ -46,6 +46,7 @@ const QString kAutoHideTopBar = QStringLiteral("viewer.preview_mode.auto_hide_to
 const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide_bottom_bar");
 const QString kPreviewDisplayMode = QStringLiteral("viewer.preview_mode.display_mode");
 const QString kAutoRotate = QStringLiteral("viewer.preview_mode.auto_rotate");  // M27
+const QString kPreviousPageAtEnd = QStringLiteral("viewer.preview_mode.previous_page_at_end");
 const QString kAtLastPage = QStringLiteral("viewer.preview_mode.at_last_page");
 const QString kPreviewInterpolation = QStringLiteral("viewer.preview_mode.interpolation");
 const QString kPreviewAnimationAutoplay = QStringLiteral("viewer.preview_mode.animation_autoplay");
@@ -556,6 +557,7 @@ QList<KnownKey> MakeKnownKeys()
         {kShrinkOnly, false, IsBool},
         {kPageBackground, QStringLiteral("theme"), IsPageBackground},
         {kAutoRotate, QStringLiteral("none"), IsAutoRotation},
+        {kPreviousPageAtEnd, false, IsBool},
         {kDoublePage, false, IsBool},
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
@@ -1244,6 +1246,16 @@ void Settings::SetAutoRotation(AutoRotation rotation)
             SetValueAt(root_, kAutoRotate, QLatin1String(name));
         }
     }
+}
+
+bool Settings::GetPreviousPageAtEnd() const
+{
+    return ValidValue(root_, kPreviousPageAtEnd).toBool();
+}
+
+void Settings::SetPreviousPageAtEnd(bool at_end)
+{
+    SetValueAt(root_, kPreviousPageAtEnd, at_end);
 }
 
 bool Settings::GetDoublePage() const

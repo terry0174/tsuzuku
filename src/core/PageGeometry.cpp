@@ -178,7 +178,11 @@ void PageGeometry::SetPages(const QList<QSize>& image_sizes)
     rotation_ = GetJudgedRotation();
     manual_ = false;
     UpdateScale();
-    ScrollToStart();
+    if (new_page_at_end_) {
+        ScrollToEnd();
+    } else {
+        ScrollToStart();
+    }
 }
 
 void PageGeometry::SetDisplayMode(DisplayMode mode)
@@ -235,6 +239,11 @@ void PageGeometry::SetReadingDirection(ReadingDirection direction)
     direction_ = direction;
 }
 
+void PageGeometry::SetNewPageAtEnd(bool at_end)
+{
+    new_page_at_end_ = at_end;
+}
+
 void PageGeometry::SetAutoRotation(AutoRotation rotation)
 {
     auto_rotation_ = rotation;
@@ -284,6 +293,20 @@ void PageGeometry::ScrollToStart()
 {
     const QPointF max_scroll = GetMaxScroll();
     scroll_ = QPointF(direction_ == ReadingDirection::RightToLeft ? max_scroll.x() : 0.0, 0.0);
+}
+
+void PageGeometry::ScrollToEnd()
+{
+    // As the preview panel goes on a screen at a time: down a page higher
+    // than the viewport, not sideways (also when it is wider too); along one
+    // only wider, in the reading direction.
+    const QPointF max_scroll = GetMaxScroll();
+    const bool right_to_left = direction_ == ReadingDirection::RightToLeft;
+    if (max_scroll.y() > 0) {
+        scroll_ = QPointF(right_to_left ? max_scroll.x() : 0.0, max_scroll.y());
+    } else {
+        scroll_ = QPointF(right_to_left ? 0.0 : max_scroll.x(), 0.0);
+    }
 }
 
 void PageGeometry::SetScroll(QPointF scroll)

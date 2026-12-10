@@ -259,6 +259,7 @@ private slots:
     void applySettings_shrinkOnly_reachesBothModes();
     void applySettings_autoRotation_reachesThePreviewMode();
     void applySettings_widePageRatio_reachesThePreviewModeInHundredths();
+    void applySettings_previousPageAtEnd_reachesThePreviewMode();
     void applySettings_pageBackground_reachesBothModesAndTheErrorText();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
@@ -3023,6 +3024,18 @@ void TestMainWindow::applySettings_widePageRatio_reachesThePreviewModeInHundredt
     settings_->SetDoublePageWidePageRatio(2.0);
     window.ApplySettings();
     QCOMPARE(Preview(window)->GetPairingOptions().wide_page_percent, 200);
+}
+
+void TestMainWindow::applySettings_previousPageAtEnd_reachesThePreviewMode()
+{
+    // M27 (設計重點 5): viewer.preview_mode.previous_page_at_end, when the
+    // window starts and when it is applied.
+    settings_->SetPreviousPageAtEnd(true);
+    MainWindow window(*settings_, paths_);
+    QVERIFY(Preview(window)->IsPreviousPageAtEnd());
+    settings_->SetPreviousPageAtEnd(false);
+    window.ApplySettings();
+    QVERIFY(!Preview(window)->IsPreviousPageAtEnd());
 }
 
 void TestMainWindow::applySettings_pageBackground_reachesBothModesAndTheErrorText()

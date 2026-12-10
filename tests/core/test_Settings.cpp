@@ -126,6 +126,8 @@ private slots:
     void widePageRatio_outOfRangeInTheFile_theNearestBound_data();
     void widePageRatio_outOfRangeInTheFile_theNearestBound();
     void widePageRatio_notANumber_usesTheDefault();
+    void previousPageAtEnd_set_savedAndLoaded();
+    void previousPageAtEnd_notABool_usesTheDefault();
     void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
     void mouseAction_globalAndAnimationActions_stayTheModes();
     void setMouseAction_actionOfAnotherMode_setsTheDefault();
@@ -212,6 +214,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!settings.GetShrinkOnly());                        // M27
     QCOMPARE(settings.GetPageBackground(), PageBackground{});  // the theme's
     QCOMPARE(settings.GetAutoRotation(), AutoRotation::None);
+    QVERIFY(!settings.GetPreviousPageAtEnd());
     QVERIFY(!settings.GetDoublePage());  // M13
     QVERIFY(settings.GetDoublePageFirstPageSingle());
     QVERIFY(settings.GetDoublePageWidePageSingle());
@@ -2125,6 +2128,46 @@ void TestSettings::widePageRatio_notANumber_usesTheDefault()
         QVERIFY2(
             result.warnings.first().contains(QStringLiteral("viewer.double_page.wide_page_ratio")),
             qPrintable(result.warnings.first()));
+    }
+}
+
+void TestSettings::previousPageAtEnd_set_savedAndLoaded()
+{
+    // M27 (設計重點 5): the preview mode's.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPreviousPageAtEnd(true);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject preview = ReadSettingsFile()
+                                    .value(QStringLiteral("viewer"))
+                                    .toObject()
+                                    .value(QStringLiteral("preview_mode"))
+                                    .toObject();
+    QCOMPARE(preview.value(QStringLiteral("previous_page_at_end")), QJsonValue(true));
+
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QVERIFY(settings.GetPreviousPageAtEnd());
+    settings.SetPreviousPageAtEnd(false);
+    QVERIFY(!settings.GetPreviousPageAtEnd());
+}
+
+void TestSettings::previousPageAtEnd_notABool_usesTheDefault()
+{
+    // Not true or false: the default, with a warning that names it.
+    for (const QByteArray& value : {QByteArray(R"("yes")"), QByteArray("1"), QByteArray("null")}) {
+        WriteSettingsFile(R"({"viewer": {"preview_mode": {"previous_page_at_end": )" + value +
+                          "}}}");
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QVERIFY(!settings.GetPreviousPageAtEnd());
+        QCOMPARE(result.warnings.size(), 1);
+        QVERIFY2(result.warnings.first().contains(
+                     QStringLiteral("viewer.preview_mode.previous_page_at_end")),
+                 qPrintable(result.warnings.first()));
     }
 }
 

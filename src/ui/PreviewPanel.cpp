@@ -753,7 +753,8 @@ void PreviewPanel::PreviousPage()
     }
     const int spread = GetSpreadIndex();
     if (double_page_ ? spread > 0 : index_ > 0) {
-        ShowPage(pages_.at(double_page_ ? spreads_.at(spread - 1).first_page : index_ - 1).path);
+        ShowPage(pages_.at(double_page_ ? spreads_.at(spread - 1).first_page : index_ - 1).path,
+                 previous_page_at_end_);
     } else if (at_last_page_ == AtLastPage::NextFolder) {
         GoToFolder(-1);  // at its first page too (M7-03)
     } else {
@@ -1269,13 +1270,13 @@ void PreviewPanel::ScreenUp()
     }
 }
 
-void PreviewPanel::ShowPage(const VfsPath& path)
+void PreviewPanel::ShowPage(const VfsPath& path, bool at_end)
 {
     StartTurn();
-    LoadPage(path);
+    LoadPage(path, at_end);
 }
 
-void PreviewPanel::LoadPage(const VfsPath& path)
+void PreviewPanel::LoadPage(const VfsPath& path, bool at_end)
 {
     // This page, not the first of a folder gone to by turning pages, once it
     // is found and listed. Not waited for first: the turn to this page stays
@@ -1284,6 +1285,10 @@ void PreviewPanel::LoadPage(const VfsPath& path)
     navigator_.CancelFolderSearch();
     index_ = IndexOf(path);
     path_ = index_ >= 0 ? pages_.at(index_).path : path;  // named as listed
+    // Where it is shown from (M27): also as loaded, so that the part of a
+    // page enlarged beyond the view is scaled where it is shown, and as it
+    // is shown again until another page is gone to.
+    geometry_.SetNewPageAtEnd(at_end);
     Load();
     emit PageChanged();
 }
@@ -1322,6 +1327,7 @@ void PreviewPanel::Clear()
     cache_->SetKept({});  // no page is shown
     UpdateShownBytes();
     geometry_.SetPage(QSize());
+    geometry_.SetNewPageAtEnd(false);
     error_view_->hide();
     turn_pending_ = false;
     turn_page_shown_ = false;

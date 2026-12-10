@@ -109,6 +109,8 @@ private slots:
     void preview_directionPictures_followTheReadingAndPageTurnDirections();
     void preview_widePageRatio_besideTheWidePagesEditableOnlyWhenChecked();
     void preview_widePageRatio_chineseWords_asThePlanHasThem();
+    void preview_previousPageAtEnd_underThePageTurnDirectionWrittenAndRestored();
+    void preview_previousPageAtEnd_chineseWords_asThePlanHasThem();
     void preview_autoRotate_underTheDoublePageWrittenAndRestored();
     void preview_autoRotate_chineseNames_asTheOwnerNamedThem();
     void directionPicture_eachWay_fromThePageFirstToTheOther();
@@ -992,7 +994,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "doublePageCheck", "firstPageSingleCheck",
                 "widePageSingleCheck", "widePageRatioSpin", "autoRotateCombo",
-                "readingDirectionCombo", "arrowKeysCombo"}},
+                "readingDirectionCombo", "arrowKeysCombo", "previousPageAtEndCheck"}},
               // The mouse's group on the mouse's own tab since M26.
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
             {QStringLiteral("&Reading Mode"),
@@ -3357,19 +3359,20 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     QCOMPARE(changed.count(), 3);
 
     // Tab as they are laid out: from the display mode to the double page's,
-    // then the auto-rotation, the reading and the page turn directions.
+    // then the auto-rotation, the reading and the page turn directions, and
+    // turning back (M27).
     ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
     Find<QComboBox>(dialog, "displayModeCombo")->setFocus();
     QStringList order;
-    for (int step = 0; step < 6; ++step) {
+    for (int step = 0; step < 7; ++step) {
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
         order << dialog.focusWidget()->objectName();
     }
-    QCOMPARE(
-        order,
-        (QStringList{QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
-                     QStringLiteral("widePageSingleCheck"), QStringLiteral("autoRotateCombo"),
-                     QStringLiteral("readingDirectionCombo"), QStringLiteral("arrowKeysCombo")}));
+    QCOMPARE(order,
+             (QStringList{QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
+                          QStringLiteral("widePageSingleCheck"), QStringLiteral("autoRotateCombo"),
+                          QStringLiteral("readingDirectionCombo"), QStringLiteral("arrowKeysCombo"),
+                          QStringLiteral("previousPageAtEndCheck")}));
 }
 
 void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRestored()
@@ -3537,6 +3540,76 @@ void TestSettingsDialog::preview_widePageRatio_besideTheWidePagesEditableOnlyWhe
     SettingsDialog paired(*settings_, QStringLiteral("zh-TW"));
     QVERIFY(!Find<QDoubleSpinBox>(paired, "widePageRatioSpin")->isEnabled());
     QVERIFY(!Find<QLabel>(paired, "widePageRatioLabel")->isEnabled());
+}
+
+void TestSettingsDialog::preview_previousPageAtEnd_underThePageTurnDirectionWrittenAndRestored()
+{
+    // M27, 圖 9 (4, 5): in the row after the page turn direction's, the
+    // check box with a letter of its own (mnemonics_eachTab_eachLetterOnce())
+    // and its note under it; the row's label without one. The setting shown,
+    // written at once, restored to not set (設計重點 5).
+    settings_->SetPreviousPageAtEnd(true);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QCheckBox* at_end = Find<QCheckBox>(dialog, "previousPageAtEndCheck");
+    QVERIFY(at_end != nullptr);
+    QCOMPARE(at_end->text(), QStringLiteral("Stop at the end of the pre&vious page"));
+    QVERIFY(at_end->isChecked());
+    const QFormLayout* form = FormOf(at_end);
+    QVERIFY(form != nullptr);
+    const int row = FormRow(form, at_end);
+    QCOMPARE(row, FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")) + 1);
+    const auto* label = qobject_cast<QLabel*>(form->itemAt(row, QFormLayout::LabelRole)->widget());
+    QVERIFY(label != nullptr);
+    QCOMPARE(label->text(), QStringLiteral("Turning back:"));
+    const QLayout* stack = at_end->parentWidget()->layout();
+    QCOMPARE(stack->count(), 2);
+    const auto* note = qobject_cast<QLabel*>(stack->itemAt(1)->widget());
+    QVERIFY(note != nullptr);
+    QCOMPARE(note->text(), QStringLiteral("Pages larger than the window start at their end"));
+
+    QTest::ignoreMessage(QtInfoMsg,
+                         "Setting changed: viewer.preview_mode.previous_page_at_end = false");
+    at_end->setChecked(false);
+    QVERIFY(!settings_->GetPreviousPageAtEnd());
+    at_end->setChecked(true);
+    QVERIFY(settings_->GetPreviousPageAtEnd());
+    QCOMPARE(changed.count(), 2);
+
+    // Tab from the page turn direction to it, then to the control bars.
+    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    Find<QComboBox>(dialog, "arrowKeysCombo")->setFocus();
+    QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), at_end);
+    QTest::keyClick(at_end, Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), Find<QCheckBox>(dialog, "autoHideTopBarCheck"));
+
+    Find<QPushButton>(dialog, "previewDefaults")->click();
+    QVERIFY(!settings_->GetPreviousPageAtEnd());
+    QVERIFY(!at_end->isChecked());
+}
+
+void TestSettingsDialog::preview_previousPageAtEnd_chineseWords_asThePlanHasThem()
+{
+    // M27, 圖 9 (4, 5): 往回翻頁： [ ] 停在上一頁的結尾, and its note.
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    const auto remove =
+        qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QCheckBox* at_end = Find<QCheckBox>(dialog, "previousPageAtEndCheck");
+    QVERIFY(at_end != nullptr);
+    QCOMPARE(at_end->text(), QStringLiteral("停在上一頁的結尾(&V)"));
+    const QFormLayout* form = FormOf(at_end);
+    QVERIFY(form != nullptr);
+    const auto* label = qobject_cast<QLabel*>(
+        form->itemAt(FormRow(form, at_end), QFormLayout::LabelRole)->widget());
+    QVERIFY(label != nullptr);
+    QCOMPARE(label->text(), QStringLiteral("往回翻頁："));
+    const auto* note = qobject_cast<QLabel*>(at_end->parentWidget()->layout()->itemAt(1)->widget());
+    QVERIFY(note != nullptr);
+    QCOMPARE(note->text(), QStringLiteral("比視窗大的頁面從結尾開始"));
 }
 
 void TestSettingsDialog::preview_widePageRatio_chineseWords_asThePlanHasThem()
@@ -4520,6 +4593,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetShrinkOnly(true);                                // M27
     settings_->SetAutoRotation(AutoRotation::Counterclockwise);
     settings_->SetDoublePageWidePageRatio(1.75);
+    settings_->SetPreviousPageAtEnd(true);
     settings_->SetPageBackground(
         PageBackground{.kind = PageBackground::Kind::Custom, .custom = QColor(0x33, 0x66, 0x99)});
     settings_->SetPreviewWheelZooms(true);
@@ -4596,6 +4670,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
     QCOMPARE(settings_->GetArrowKeyTurn(), defaults.GetArrowKeyTurn());
     QCOMPARE(settings_->GetAutoRotation(), defaults.GetAutoRotation());  // M27
+    QCOMPARE(settings_->GetPreviousPageAtEnd(), defaults.GetPreviousPageAtEnd());
     // The wheel and the click on the mouse's tab since M26.
     QVERIFY(settings_->GetPreviewWheelZooms());
     QCOMPARE(settings_->GetPreviewClickLayout(), ClickLayout::None);
