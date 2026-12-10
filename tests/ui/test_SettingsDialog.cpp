@@ -95,7 +95,7 @@ private slots:
     void general_sliderThumbnails_areNamedForGoingToAPage();
     void general_interpolation_isListedWithSpeedAndQualityAndApplied();
     void animation_tab_hasTheAnimationSettingsAndAppliesThem();
-    void preview_doublePage_showsAndWritesItsSettingsAfterTheReadingDirection();
+    void preview_doublePage_showsAndWritesItsSettingsAboveTheReadingDirection();
     void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
     void preview_arrowKeys_chineseNames_asTheOwnerNamedThem();
     void preview_directionPictures_followTheReadingAndPageTurnDirections();
@@ -965,8 +965,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
                {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
             {QStringLiteral("&Preview Mode"),
              {{QStringLiteral("Display"),
-               {"displayModeCombo", "customScaleSpin", "readingDirectionCombo", "arrowKeysCombo",
-                "doublePageCheck", "firstPageSingleCheck", "widePageSingleCheck"}},
+               {"displayModeCombo", "customScaleSpin", "doublePageCheck", "firstPageSingleCheck",
+                "widePageSingleCheck", "readingDirectionCombo", "arrowKeysCombo"}},
               // The mouse's group on the mouse's own tab since M26.
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
             {QStringLiteral("&Reading Mode"),
@@ -3096,11 +3096,12 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QCOMPARE(changed.count(), 7);
 }
 
-void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheReadingDirection()
+void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheReadingDirection()
 {
-    // docs/milestones/M13-double-page.md, 圖 6: after the reading direction,
-    // whose note says the side of each spread's first page too; the cover
-    // and the wide pages alone can be set in the single page as well.
+    // docs/milestones/M13-double-page.md, 圖 6, above the reading direction
+    // since M26.5-04, whose note says the side of each spread's first page
+    // too; the cover and the wide pages alone can be set in the single page
+    // as well.
     settings_->SetDoublePageFirstPageSingle(false);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
@@ -3118,9 +3119,9 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheRea
     QVERIFY(first_page->isEnabled());
     QVERIFY(wide_page->isEnabled());
 
-    // The reading direction's note right under it; the double page after
-    // the arrow keys' row (M26.5, 圖 2), its two rules under it with the
-    // note saying so (M15).
+    // The double page right after the display mode, above the reading and
+    // the page turn directions (M26.5-04, 圖 2), its two rules under it with
+    // the note saying so (M15); the reading direction's note right under it.
     QComboBox* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
     const QFormLayout* form = FormOf(direction);
     QVERIFY(form != nullptr);
@@ -3129,11 +3130,12 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheRea
     QVERIFY(note != nullptr);
     QCOMPARE(note->text(), QStringLiteral("Where pages wider than the window start, and on which "
                                           "side each spread's first page is"));
-    const int row = FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo"));
-    QCOMPARE(row, FormRow(form, direction) + 1);
+    const int row = FormRow(form, Find<QComboBox>(dialog, "displayModeCombo")) + 1;
     for (QCheckBox* box : {double_page, first_page, wide_page}) {
-        QCOMPARE(FormRow(form, box), row + 1);
+        QCOMPARE(FormRow(form, box), row);
     }
+    QCOMPARE(FormRow(form, direction), row + 1);
+    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")), row + 2);
     const QLayout* stack = double_page->parentWidget()->layout();
     QCOMPARE(stack->count(), 4);
     const auto* rules = stack->itemAt(3)->widget()->findChild<QLabel*>();
@@ -3147,6 +3149,21 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAfterTheRea
     wide_page->setChecked(false);
     QVERIFY(!settings_->GetDoublePageWidePageSingle());
     QCOMPARE(changed.count(), 3);
+
+    // Tab as they are laid out: from the display mode to the double page's,
+    // then the reading and the page turn directions.
+    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    Find<QComboBox>(dialog, "displayModeCombo")->setFocus();
+    QStringList order;
+    for (int step = 0; step < 5; ++step) {
+        QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
+        order << dialog.focusWidget()->objectName();
+    }
+    QCOMPARE(
+        order,
+        (QStringList{QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
+                     QStringLiteral("widePageSingleCheck"), QStringLiteral("readingDirectionCombo"),
+                     QStringLiteral("arrowKeysCombo")}));
 }
 
 void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRestored()

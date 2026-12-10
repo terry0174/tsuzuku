@@ -1348,6 +1348,25 @@ QWidget* SettingsDialog::CreatePreviewPage()
     display_layout->addWidget(custom_scale);
     AddRow(form, tr("D&isplay mode:"), display, display_row);
 
+    // The double page (docs/milestones/M13-double-page.md, 圖 6): D, and its
+    // rules under it, which can be set in the single page too (M13: not
+    // greyed out). Above the reading and the page turn directions
+    // (M26.5-04).
+    QCheckBox* double_page =
+        check("doublePageCheck", tr("Show two pages &side by side"), settings_.GetDoublePage(),
+              &Settings::SetDoublePage, "viewer.double_page.enabled");
+    QCheckBox* first_page_single =
+        check("firstPageSingleCheck", tr("Show the first page &alone (the cover)"),
+              settings_.GetDoublePageFirstPageSingle(), &Settings::SetDoublePageFirstPageSingle,
+              "viewer.double_page.first_page_single");
+    QCheckBox* wide_page_single =
+        check("widePageSingleCheck", tr("Show wide pages a&lone"),
+              settings_.GetDoublePageWidePageSingle(), &Settings::SetDoublePageWidePageSingle,
+              "viewer.double_page.wide_page_single");
+    AddRow(form, tr("Double page:"), double_page,
+           Stack({double_page, Indented(first_page_single), Indented(wide_page_single),
+                  Indented(Note(tr("These two are for the double page."), page))}));
+
     auto* direction = new QComboBox(page);
     direction->setObjectName(QStringLiteral("readingDirectionCombo"));
     direction->addItem(tr("Right to Left"), static_cast<int>(ReadingDirection::RightToLeft));
@@ -1402,24 +1421,6 @@ QWidget* SettingsDialog::CreatePreviewPage()
     show_directions();
     connect(direction, &QComboBox::currentIndexChanged, this, show_directions);
     connect(arrows, &QComboBox::currentIndexChanged, this, show_directions);
-
-    // The double page (docs/milestones/M13-double-page.md, 圖 6): D, and its
-    // rules under it, which can be set in the single page too (M13: not
-    // greyed out).
-    QCheckBox* double_page =
-        check("doublePageCheck", tr("Show two pages &side by side"), settings_.GetDoublePage(),
-              &Settings::SetDoublePage, "viewer.double_page.enabled");
-    QCheckBox* first_page_single =
-        check("firstPageSingleCheck", tr("Show the first page &alone (the cover)"),
-              settings_.GetDoublePageFirstPageSingle(), &Settings::SetDoublePageFirstPageSingle,
-              "viewer.double_page.first_page_single");
-    QCheckBox* wide_page_single =
-        check("widePageSingleCheck", tr("Show wide pages a&lone"),
-              settings_.GetDoublePageWidePageSingle(), &Settings::SetDoublePageWidePageSingle,
-              "viewer.double_page.wide_page_single");
-    AddRow(form, tr("Double page:"), double_page,
-           Stack({double_page, Indented(first_page_single), Indented(wide_page_single),
-                  Indented(Note(tr("These two are for the double page."), page))}));
 
     // The wheel and the click on the mouse's tab since M26.
 
