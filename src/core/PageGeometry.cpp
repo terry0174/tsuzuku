@@ -110,9 +110,15 @@ void PageGeometry::SetViewport(QSize size, qreal device_pixel_ratio)
     if (size == viewport_ && qFuzzyCompare(device_pixel_ratio, device_pixel_ratio_)) {
         return;
     }
+    Refit(size, device_pixel_ratio, shrink_only_);
+}
+
+void PageGeometry::Refit(QSize viewport, qreal device_pixel_ratio, bool shrink_only)
+{
     if (!HasPage()) {
-        viewport_ = size;
+        viewport_ = viewport;
         device_pixel_ratio_ = device_pixel_ratio;
+        shrink_only_ = shrink_only;
         UpdateScale();
         return;
     }
@@ -123,8 +129,9 @@ void PageGeometry::SetViewport(QSize size, qreal device_pixel_ratio)
     const Edge edge_x = EdgeOf(scroll_.x(), old_max_scroll.x());
     const Edge edge_y = EdgeOf(scroll_.y(), old_max_scroll.y());
 
-    viewport_ = size;
+    viewport_ = viewport;
     device_pixel_ratio_ = device_pixel_ratio;
+    shrink_only_ = shrink_only;
     UpdateScale();
     PlaceFractionAt(fraction, GetViewportCentre());
     const QPointF max_scroll = GetMaxScroll();
@@ -158,6 +165,13 @@ void PageGeometry::SetDisplayMode(DisplayMode mode)
     manual_ = false;
     UpdateScale();
     ScrollToStart();
+}
+
+void PageGeometry::SetShrinkOnly(bool shrink_only)
+{
+    if (shrink_only != shrink_only_) {
+        Refit(viewport_, device_pixel_ratio_, shrink_only);
+    }
 }
 
 void PageGeometry::SetCustomScale(double scale, QPointF anchor)
@@ -345,19 +359,24 @@ double PageGeometry::GetFitScale() const
     }
     const double width_scale = viewport.width() / page.width();
     const double height_scale = viewport.height() / page.height();
+    double scale = 1.0;
     switch (mode_) {
         case DisplayMode::OriginalSize:
             return 1.0;
         case DisplayMode::FitWidth:
-            return width_scale;
+            scale = width_scale;
+            break;
         case DisplayMode::FitHeight:
-            return height_scale;
+            scale = height_scale;
+            break;
         case DisplayMode::FitWindow:
-            return std::min(width_scale, height_scale);
+            scale = std::min(width_scale, height_scale);
+            break;
         case DisplayMode::CustomScale:
             break;  // above
     }
-    return 1.0;
+    // Only shrinking: a page smaller than the viewport at its original size.
+    return shrink_only_ ? std::min(scale, 1.0) : scale;
 }
 
 void PageGeometry::UpdateScale()

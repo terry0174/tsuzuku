@@ -1078,6 +1078,16 @@ void PreviewPanel::SetDisplayMode(DisplayMode mode)
     }
 }
 
+void PreviewPanel::SetShrinkOnly(bool shrink_only)
+{
+    if (shrink_only == IsShrinkOnly()) {
+        return;
+    }
+    geometry_.SetShrinkOnly(shrink_only);
+    OnGeometryChanged();
+    preload_delay_.start();  // the pages around, as they are shown now
+}
+
 void PreviewPanel::CycleDisplayMode()
 {
     switch (GetDisplayMode()) {

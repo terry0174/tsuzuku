@@ -122,6 +122,12 @@ public:
     bool IsOriginalSize() const { return original_size_; }
     void ChooseOriginalSize();
     void ToggleOriginalSize();
+    // Only shrinking (只縮小，不放大; docs/milestones/M27-display-and-
+    // switching.md, 設計重點 1): in the width's percent, a page narrower than
+    // the column as large as it is, not enlarged; not unless set. The top of
+    // the view stays on what it shows.
+    void SetShrinkOnly(bool shrink_only);
+    bool IsShrinkOnly() const { return shrink_only_; }
     // The percent the pages are shown at: the width's; in the original size,
     // the page at the middle's (its width in that of the width that fits),
     // where Ctrl+= and Ctrl+- and the width typed in go on from.
@@ -595,6 +601,7 @@ private:
     QSet<VfsPath> reported_;  // the pages that failed at this location, reported once
     int width_percent_ = 100;
     bool original_size_ = false;
+    bool shrink_only_ = false;
     int max_width_ = 0;
     int gap_ = 0;
     int preload_pages_ = 0;

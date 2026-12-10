@@ -94,6 +94,7 @@ private slots:
     void preview_changes_areWrittenAndSignalled();
     void general_sliderThumbnails_areNamedForGoingToAPage();
     void general_interpolation_isListedWithSpeedAndQualityAndApplied();
+    void general_shrinkOnly_underTheInterpolationAppliedAtOnce();
     void animation_tab_hasTheAnimationSettingsAndAppliesThem();
     void preview_doublePage_showsAndWritesItsSettingsAboveTheReadingDirection();
     void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
@@ -959,7 +960,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
          {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
           {QStringLiteral("Opening"), {"openFolderModeCombo", "openImageModeCombo"}},
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
-           {"interpolationCombo", "atLastPageCombo", "sliderThumbnailsCheck"}}}},
+           {"interpolationCombo", "shrinkOnlyCheck", "atLastPageCombo", "sliderThumbnailsCheck"}}}},
             {QStringLiteral("&Thumbnail Mode"),
              {{QStringLiteral("Thumbnails"),
                {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
@@ -2727,7 +2728,8 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
           "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}) {
         QVERIFY2(on(name, QStringLiteral("Memor&y")), name);
     }
-    for (const char* name : {"interpolationCombo", "atLastPageCombo", "sliderThumbnailsCheck"}) {
+    for (const char* name :
+         {"interpolationCombo", "shrinkOnlyCheck", "atLastPageCombo", "sliderThumbnailsCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&General")), name);
     }
     QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
@@ -3006,6 +3008,34 @@ void TestSettingsDialog::general_interpolation_isListedWithSpeedAndQualityAndApp
         interpolation->findData(static_cast<int>(Interpolation::Lanczos)));
     QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Lanczos);
     QCOMPARE(changed.count(), 1);
+}
+
+void TestSettingsDialog::general_shrinkOnly_underTheInterpolationAppliedAtOnce()
+{
+    // docs/milestones/M27-display-and-switching.md, 圖 8: the row says what,
+    // the box how, its note where; under the interpolation.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QCheckBox* box = Find<QCheckBox>(dialog, "shrinkOnlyCheck");
+    QCOMPARE(box->text(), QStringLiteral("Shrink only, ne&ver enlarge"));
+    QCOMPARE(LabelOf(box), QStringLiteral("Image size:"));
+    QVERIFY(!box->isChecked());
+    QCOMPARE(GroupOf(box), QStringLiteral("Viewing (Preview and Reading Modes)"));
+    const QFormLayout* form = FormOf(box);
+    QCOMPARE(FormRow(form, box), FormRow(form, Find<QComboBox>(dialog, "interpolationCombo")) + 1);
+    const QLayout* stack = box->parentWidget()->layout();
+    QCOMPARE(stack->indexOf(box), 0);
+    const auto* note = qobject_cast<QLabel*>(stack->itemAt(1)->widget());
+    QVERIFY(note != nullptr);
+    QCOMPARE(note->text(),
+             QStringLiteral("Fit window, width and height, and the reading mode's page width"));
+
+    box->setChecked(true);
+    QVERIFY(settings_->GetShrinkOnly());
+    QCOMPARE(changed.count(), 1);
+    box->setChecked(false);
+    QVERIFY(!settings_->GetShrinkOnly());
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
@@ -4136,6 +4166,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetAtLastPage(AtLastPage::Stay);
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetArrowKeyTurn(ArrowKeyTurn::ByReadingDirection);  // M26.5
+    settings_->SetShrinkOnly(true);                                // M27
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
     for (const MouseList& list : MouseLists()) {
@@ -4184,6 +4215,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetOpenFolderMode(), defaults.GetOpenFolderMode());  // M14-07
     // What both page modes share, on General since M15.
     QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
+    QCOMPARE(settings_->GetShrinkOnly(), defaults.GetShrinkOnly());  // M27
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
     QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs

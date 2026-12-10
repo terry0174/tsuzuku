@@ -11,9 +11,11 @@ namespace tsuzuku {
 
 // The pages of the reading mode one under another in a column
 // (docs/milestones/M14-reading-mode.md, 版面): every page as wide as the
-// column, narrower ones enlarged; or, in the original size, each as large as
-// it is (M14-01). Each page in the middle of the content, the content in the
-// middle of the view; wider than the view, it scrolls across.
+// column, narrower ones enlarged; only shrinking, narrower ones as large as
+// they are (docs/milestones/M27-display-and-switching.md, 設計重點 1); or, in
+// the original size, each as large as it is (M14-01). Each page in the
+// middle of the content, the content in the middle of the view; wider than
+// the view, it scrolls across.
 // Where each page is, which ones are in view, which one is current, and
 // where to scroll to keep the view still when the layout changes. Pure
 // computation, for the reading panel, in pixels of the screen (physical),
@@ -33,6 +35,7 @@ public:
         int width_percent = 100;     // the column: this much of the width that fits (20-400)
         int max_width = 0;           // the width that fits no wider than this; 0: no limit
         bool original_size = false;  // each page as large as it is (M14-01)
+        bool shrink_only = false;    // a page narrower than the column as large as it is (M27)
         int gap = 0;                 // between two pages
         int end_height = 0;          // the block after the last page (一本的結尾)
 
@@ -72,12 +75,16 @@ public:
     // The column: width_percent of the width that fits (at least 1); also in
     // the original size, to go back to.
     int GetColumnWidth() const { return width_; }
-    // The pages' widest: the column, or in the original size the widest page.
+    // The pages' widest: the column; in the original size or only
+    // shrinking, the widest page (or block), without pages the width a block
+    // has.
     int GetContentWidth() const { return content_width_; }
+    // The width of a block (SetBlocks()): the column's; in the original size
+    // the width that fits, only shrinking no wider than it.
+    int GetBlockWidth() const { return block_width_; }
     // A page's width, and its left in the content (in its middle, rounded
-    // down); 0 outside. In the original size, a page not known yet is as
-    // large as the nearest known one before it, a block as wide as the width
-    // that fits.
+    // down); 0 outside. In the original size or only shrinking, a page not
+    // known yet is as large as the nearest known one before it.
     int GetPageWidth(int page) const;
     int GetPageLeft(int page) const;
     // The content's left in the view, scrolled across by scroll_x: in the
@@ -132,6 +139,7 @@ private:
     QList<int> widths_;
     int fit_width_ = 1;
     int width_ = 1;
+    int block_width_ = 1;
     int content_width_ = 1;
 };
 

@@ -43,6 +43,19 @@ PageGeometry MakeGroup(QSize viewport, const QList<QSize>& image_sizes,
     return geometry;
 }
 
+// As Make(), only shrinking (M27): a fitting display mode at most at the
+// original size.
+PageGeometry MakeShrinking(QSize viewport, QSize page, DisplayMode mode = DisplayMode::FitWindow,
+                           qreal device_pixel_ratio = 1.0)
+{
+    PageGeometry geometry;
+    geometry.SetShrinkOnly(true);
+    geometry.SetViewport(viewport, device_pixel_ratio);
+    geometry.SetDisplayMode(mode);
+    geometry.SetPage(page);
+    return geometry;
+}
+
 ReadingDirection Direction(bool right_to_left)
 {
     return right_to_left ? ReadingDirection::RightToLeft : ReadingDirection::LeftToRight;
@@ -133,6 +146,20 @@ private slots:
     void setCustomScale_beyondTheLimits_clamped();
     void fixScale_fittedOrZoomed_theScaleShownWithoutMoving();
     void fixScale_noPage_keepsTheCustomScale();
+
+    // Only shrinking (docs/milestones/M27-display-and-switching.md, 設計重點 1)
+    void shrinkOnly_fitModesSmallPage_originalSizeCentred_data();
+    void shrinkOnly_fitModesSmallPage_originalSizeCentred();
+    void shrinkOnly_fitModesLargePage_fittedAsBefore_data();
+    void shrinkOnly_fitModesLargePage_fittedAsBefore();
+    void shrinkOnly_fitWidthNarrowTallPage_originalSizeFromTheTop();
+    void shrinkOnly_originalSizeAndCustomScale_unchanged();
+    void shrinkOnly_zoomIn_goesBeyondTheOriginalSize();
+    void shrinkOnly_twoPages_togetherAtMostTheOriginalSize();
+    void shrinkOnly_turned_judgedAsTurned();
+    void shrinkOnly_highDpi_countsPhysicalPixels();
+    void setShrinkOnly_changed_fitsAgainKeepingTheCentre();
+    void setShrinkOnly_zoomedManually_keepsTheScale();
 };
 
 void TestPageGeometry::nextZoomStep_scales_giveTheStepAbove_data()
@@ -937,6 +964,149 @@ void TestPageGeometry::getPartInView_twoPagesZoomedIn_eachPartInItsPage()
     QCOMPARE(second.width(), 500);
     QCOMPARE(second.top(), first.top());
     QVERIFY(QRect(QPoint(0, 0), geometry.GetSlotScaledSize(0)).contains(first));
+}
+
+void TestPageGeometry::shrinkOnly_fitModesSmallPage_originalSizeCentred_data()
+{
+    QTest::addColumn<int>("mode");
+    QTest::newRow("fit window") << static_cast<int>(DisplayMode::FitWindow);
+    QTest::newRow("fit width") << static_cast<int>(DisplayMode::FitWidth);
+    QTest::newRow("fit height") << static_cast<int>(DisplayMode::FitHeight);
+}
+
+void TestPageGeometry::shrinkOnly_fitModesSmallPage_originalSizeCentred()
+{
+    // 400×300 in 800×600: each fitting mode would show it at 200%.
+    QFETCH(int, mode);
+    const PageGeometry geometry =
+        MakeShrinking(QSize(800, 600), QSize(400, 300), static_cast<DisplayMode>(mode));
+    QVERIFY(geometry.IsShrinkOnly());
+    QCOMPARE(geometry.GetScale(), 1.0);
+    QCOMPARE(geometry.GetPageRect(), QRectF(200, 150, 400, 300));
+    QCOMPARE(geometry.GetMaxScroll(), QPointF(0, 0));
+    QVERIFY(!geometry.IsZoomedManually());
+}
+
+void TestPageGeometry::shrinkOnly_fitModesLargePage_fittedAsBefore_data()
+{
+    QTest::addColumn<int>("mode");
+    QTest::addColumn<double>("scale");
+    QTest::newRow("fit window") << static_cast<int>(DisplayMode::FitWindow) << 0.3;
+    QTest::newRow("fit width") << static_cast<int>(DisplayMode::FitWidth) << 0.8;
+    QTest::newRow("fit height") << static_cast<int>(DisplayMode::FitHeight) << 0.3;
+}
+
+void TestPageGeometry::shrinkOnly_fitModesLargePage_fittedAsBefore()
+{
+    QFETCH(int, mode);
+    QFETCH(double, scale);
+    const QSize viewport(800, 600);
+    const QSize page(1000, 2000);
+    const DisplayMode display_mode = static_cast<DisplayMode>(mode);
+    QCOMPARE(MakeShrinking(viewport, page, display_mode).GetScale(), scale);
+    QCOMPARE(Make(viewport, page, display_mode).GetScale(), scale);
+}
+
+void TestPageGeometry::shrinkOnly_fitWidthNarrowTallPage_originalSizeFromTheTop()
+{
+    // Narrower than the view, higher: fit width would show it at 200%.
+    const PageGeometry geometry =
+        MakeShrinking(QSize(800, 600), QSize(400, 1200), DisplayMode::FitWidth);
+    QCOMPARE(geometry.GetScale(), 1.0);
+    QCOMPARE(geometry.GetPageRect(), QRectF(200, 0, 400, 1200));
+    QCOMPARE(geometry.GetMaxScroll(), QPointF(0, 600));
+    QCOMPARE(geometry.GetScroll(), QPointF(0, 0));
+}
+
+void TestPageGeometry::shrinkOnly_originalSizeAndCustomScale_unchanged()
+{
+    const PageGeometry original =
+        MakeShrinking(QSize(800, 600), QSize(400, 300), DisplayMode::OriginalSize);
+    QCOMPARE(original.GetScale(), 1.0);
+
+    PageGeometry custom;
+    custom.SetShrinkOnly(true);
+    custom.SetViewport(QSize(800, 600), 1.0);
+    custom.SetCustomScale(2.0, QPointF());
+    custom.SetDisplayMode(DisplayMode::CustomScale);
+    custom.SetPage(QSize(400, 300));
+    QCOMPARE(custom.GetScale(), 2.0);
+}
+
+void TestPageGeometry::shrinkOnly_zoomIn_goesBeyondTheOriginalSize()
+{
+    // Zooming by hand is not limited: from 100% to the next step.
+    PageGeometry geometry = MakeShrinking(QSize(800, 600), QSize(400, 300));
+    QCOMPARE(geometry.GetScale(), 1.0);
+    geometry.ZoomIn(QPointF(400, 300));
+    QCOMPARE(geometry.GetScale(), 1.25);
+    QVERIFY(geometry.IsZoomedManually());
+}
+
+void TestPageGeometry::shrinkOnly_twoPages_togetherAtMostTheOriginalSize()
+{
+    // 300×400 and a page of half its resolution, 150×200, as high as the
+    // first: 600×400 together, which 1000×700 would fit at 5/3. At 100%, the
+    // second page as high as the first, at twice its size.
+    PageGeometry geometry;
+    geometry.SetShrinkOnly(true);
+    geometry.SetViewport(QSize(1000, 700), 1.0);
+    geometry.SetPages({QSize(300, 400), QSize(150, 200)});
+    QCOMPARE(geometry.GetScale(), 1.0);
+    QCOMPARE(geometry.GetScaledSize(), QSize(600, 400));
+    QCOMPARE(geometry.GetPageRect(), QRectF(200, 150, 600, 400));
+    QCOMPARE(geometry.GetSlotScale(1), 2.0);
+}
+
+void TestPageGeometry::shrinkOnly_turned_judgedAsTurned()
+{
+    // 300×700 fits 800×600 at 6/7 upright; turned, 700×300 would fit at
+    // 8/7, more than its size.
+    PageGeometry geometry = MakeShrinking(QSize(800, 600), QSize(300, 700));
+    QVERIFY(qAbs(geometry.GetScale() - 6.0 / 7) < 1e-9);
+    geometry.Rotate(1);
+    QCOMPARE(geometry.GetScale(), 1.0);
+    QCOMPARE(geometry.GetPageRect(), QRectF(50, 150, 700, 300));
+}
+
+void TestPageGeometry::shrinkOnly_highDpi_countsPhysicalPixels()
+{
+    // At 200%, 800×600 is 1600×1200 physical pixels, which would fit
+    // 1000×500 at 160%. At 100% a pixel of it for each physical one: 500×250
+    // logical pixels.
+    const PageGeometry geometry =
+        MakeShrinking(QSize(800, 600), QSize(1000, 500), DisplayMode::FitWindow, 2.0);
+    QCOMPARE(geometry.GetScale(), 1.0);
+    QCOMPARE(geometry.GetPageRect(), QRectF(150, 175, 500, 250));
+}
+
+void TestPageGeometry::setShrinkOnly_changed_fitsAgainKeepingTheCentre()
+{
+    // Fit width: 400×1200 at 200% in 800×600, its middle (1200 of 2400) at
+    // the centre of the view; as it shrinks, its middle (600 of 1200) stays
+    // there.
+    PageGeometry geometry = Make(QSize(800, 600), QSize(400, 1200), DisplayMode::FitWidth);
+    QVERIFY(!geometry.IsShrinkOnly());
+    QCOMPARE(geometry.GetScale(), 2.0);
+    geometry.SetScroll(QPointF(0, 900));
+    geometry.SetShrinkOnly(true);
+    QCOMPARE(geometry.GetScale(), 1.0);
+    QCOMPARE(geometry.GetScroll(), QPointF(0, 300));
+    geometry.SetShrinkOnly(false);
+    QCOMPARE(geometry.GetScale(), 2.0);
+    QCOMPARE(geometry.GetScroll(), QPointF(0, 900));
+}
+
+void TestPageGeometry::setShrinkOnly_zoomedManually_keepsTheScale()
+{
+    PageGeometry geometry = Make(QSize(800, 600), QSize(400, 300));  // fits at 200%
+    geometry.ZoomTo(3.0, QPointF(400, 300));
+    geometry.SetShrinkOnly(true);
+    QVERIFY(geometry.IsZoomedManually());
+    QCOMPARE(geometry.GetScale(), 3.0);
+    // Back to the display mode: at most the page's size now.
+    geometry.SetDisplayMode(DisplayMode::FitWindow);
+    QCOMPARE(geometry.GetScale(), 1.0);
 }
 
 }  // namespace tsuzuku

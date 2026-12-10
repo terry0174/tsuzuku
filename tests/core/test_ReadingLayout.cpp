@@ -49,6 +49,12 @@ private slots:
     void anchor_inTheGapAndPastTheEnd_keptThere();
     void noPages_nothingToShow();
     void blocks_anyWidth_theirOwnHeightNotEstimated();
+
+    // Only shrinking (docs/milestones/M27-display-and-switching.md, 設計重點 1)
+    void shrinkOnly_narrowerPages_asLargeAsTheyAreInTheMiddle();
+    void shrinkOnly_widerColumn_pagesNoLargerThanTheyAre();
+    void shrinkOnly_allNarrowerThanTheColumn_contentAsWideAsTheWidest();
+    void shrinkOnly_originalSize_unchanged();
 };
 
 void TestReadingLayout::columnWidth_options_theWidthThatFitsTimesThePercent_data()
@@ -396,6 +402,80 @@ void TestReadingLayout::blocks_anyWidth_theirOwnHeightNotEstimated()
     QCOMPARE(layout.GetPageHeight(1), 300);
     layout.SetBlocks({});
     QCOMPARE(layout.GetPageHeight(1), 1000);
+}
+
+void TestReadingLayout::shrinkOnly_narrowerPages_asLargeAsTheyAreInTheMiddle()
+{
+    // In the percent, a page narrower than the column as large as it is, in
+    // the column's middle; a wider one as wide as the column. One not known
+    // yet as the nearest known page before it; a block as wide as the column.
+    ReadingLayout layout =
+        Layout({QSize(500, 1000), QSize(1000, 500), QSize(100, 200), QSize(), QSize()},
+               QSize(800, 600), {.shrink_only = true});
+    layout.SetBlocks({{4, 300}});
+    QCOMPARE(layout.GetColumnWidth(), 800);
+    QCOMPARE(layout.GetContentWidth(), 800);
+    QCOMPARE(layout.GetMaxScrollX(), 0);
+    const QList<int> widths{500, 800, 100, 100, 800};
+    const QList<qint64> heights{1000, 400, 200, 200, 300};
+    for (int page = 0; page < 5; ++page) {
+        QCOMPARE(layout.GetPageWidth(page), widths.at(page));
+        QCOMPARE(layout.GetPageHeight(page), heights.at(page));
+        QCOMPARE(layout.GetPageLeft(page), (800 - widths.at(page)) / 2);
+    }
+    QVERIFY(layout.IsEstimated(3));
+}
+
+void TestReadingLayout::shrinkOnly_widerColumn_pagesNoLargerThanTheyAre()
+{
+    // At 150% the column is 1200 wide: a page 1000 wide stays so, one 1600
+    // wide is 1200; the content scrolls across.
+    const ReadingLayout layout = Layout({QSize(1000, 1500), QSize(1600, 800)}, QSize(800, 600),
+                                        {.width_percent = 150, .shrink_only = true});
+    QCOMPARE(layout.GetColumnWidth(), 1200);
+    QCOMPARE(layout.GetPageWidth(0), 1000);
+    QCOMPARE(layout.GetPageHeight(0), 1500);
+    QCOMPARE(layout.GetPageWidth(1), 1200);
+    QCOMPARE(layout.GetPageHeight(1), 600);
+    QCOMPARE(layout.GetContentWidth(), 1200);
+    QCOMPARE(layout.GetMaxScrollX(), 400);
+}
+
+void TestReadingLayout::shrinkOnly_allNarrowerThanTheColumn_contentAsWideAsTheWidest()
+{
+    // At 150% the column is 1200 wide, wider than the view, the pages
+    // narrower: the content as wide as the widest, not scrolled across for
+    // nothing. A block no wider than the view; without pages, the content
+    // as wide as a block.
+    ReadingLayout layout = Layout({QSize(500, 700), QSize(600, 800), QSize()}, QSize(800, 600),
+                                  {.width_percent = 150, .shrink_only = true});
+    QCOMPARE(layout.GetColumnWidth(), 1200);
+    QCOMPARE(layout.GetContentWidth(), 600);
+    QCOMPARE(layout.GetMaxScrollX(), 0);
+    QCOMPARE(layout.GetContentLeft(0), 100);
+    QCOMPARE(layout.GetPageLeft(0), 50);
+    QCOMPARE(layout.GetPageWidth(2), 600);  // estimated as the page before
+    layout.SetBlocks({{2, 300}});
+    QCOMPARE(layout.GetBlockWidth(), 800);
+    QCOMPARE(layout.GetPageWidth(2), 800);
+    QCOMPARE(layout.GetPageHeight(2), 300);
+    QCOMPARE(layout.GetContentWidth(), 800);
+    QCOMPARE(layout.GetMaxScrollX(), 0);
+    const ReadingLayout empty =
+        Layout({}, QSize(800, 600), {.width_percent = 150, .shrink_only = true});
+    QCOMPARE(empty.GetContentWidth(), 800);
+    QCOMPARE(empty.GetMaxScrollX(), 0);
+}
+
+void TestReadingLayout::shrinkOnly_originalSize_unchanged()
+{
+    // The original size shows each page as large as it is anyway, a wider
+    // one too.
+    const ReadingLayout layout = Layout({QSize(1600, 800), QSize(400, 600)}, QSize(800, 600),
+                                        {.original_size = true, .shrink_only = true});
+    QCOMPARE(layout.GetPageWidth(0), 1600);
+    QCOMPARE(layout.GetPageWidth(1), 400);
+    QCOMPARE(layout.GetContentWidth(), 1600);
 }
 
 }  // namespace tsuzuku

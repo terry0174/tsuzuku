@@ -30,7 +30,8 @@ public:
     static constexpr std::array<int, 14> kZoomStepPercents{10,  25,  33,  50,  67,  75,  100,
                                                            125, 150, 200, 300, 400, 600, 800};
     // The scales a manual zoom stays within: the smallest and largest steps.
-    // A fitting display mode is not limited (a small page is enlarged further).
+    // A fitting display mode is not limited (a small page is enlarged
+    // further), unless it only shrinks (SetShrinkOnly()).
     static constexpr double kMinScale = 0.1;
     static constexpr double kMaxScale = 8.0;
 
@@ -68,6 +69,15 @@ public:
     void SetPages(const QList<QSize>& image_sizes);
     // Shows the page as mode does, ending a manual zoom, from its start.
     void SetDisplayMode(DisplayMode mode);
+    // Whether the fitting display modes only shrink the page (viewer.
+    // shrink_only; docs/milestones/M27-display-and-switching.md, 設計重點 1):
+    // at most at its original size (judged by the pages together, turned as
+    // they are), so that a page smaller than the viewport is shown at it,
+    // centred. Original size, the custom scale and a manual zoom are not
+    // limited. Not unless set. A fitting display mode fits the page again,
+    // keeping its place as SetViewport() does.
+    void SetShrinkOnly(bool shrink_only);
+    bool IsShrinkOnly() const { return shrink_only_; }
     // The scale of the display mode CustomScale (1 is 100%), clamped to
     // kMinScale–kMaxScale; 1 unless set. In that mode the page is shown at it
     // at once, keeping the point of the page at anchor (in the viewport)
@@ -156,6 +166,8 @@ private:
     double GetFitScale() const;
     // Follows the display mode, unless zoomed manually.
     void UpdateScale();
+    // Sets what the page is fitted to, keeping its place (SetViewport()).
+    void Refit(QSize viewport, qreal device_pixel_ratio, bool shrink_only);
     QPointF GetViewportCentre() const;
     // The top left of the page in the viewport, not on whole physical pixels.
     QPointF GetOrigin() const;
@@ -190,6 +202,7 @@ private:
     qreal device_pixel_ratio_ = 1.0;
     DisplayMode mode_ = DisplayMode::FitWindow;
     double custom_scale_ = 1.0;
+    bool shrink_only_ = false;
     ReadingDirection direction_ = ReadingDirection::RightToLeft;
     int rotation_ = 0;
     bool manual_ = false;

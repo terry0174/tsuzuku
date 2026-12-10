@@ -200,6 +200,7 @@ private slots:
     void wheel_shiftNotWiderThanTheView_scrollsAsWithoutIt();
     void originalSize_pagesAsLargeAsTheyAre_loadedWhole();
     void originalSize_zoomInAndOut_fromThePageShown();
+    void setShrinkOnly_narrowPages_asLargeAsTheyAreAtOnce();
     void ctrlWheel_widerAndNarrower_notScrolled();
     void animation_pageLoaded_isItsFirstFrame();
     void animation_middlePage_playsAlone();
@@ -1656,6 +1657,42 @@ void TestReadingPanel::originalSize_zoomInAndOut_fromThePageShown()
     panel->ChooseOriginalSize();
     panel->ZoomOut();
     QCOMPARE(panel->GetWidthPercent(), 150);
+}
+
+void TestReadingPanel::setShrinkOnly_narrowPages_asLargeAsTheyAreAtOnce()
+{
+    // M27 (設計重點 1): the pages 200×300 enlarged to a column 400 wide;
+    // only shrinking, each as large as it is in the middle of the view at
+    // once, the view still at the top of the page shown; not told (from the
+    // settings). Not set, as wide as the column again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 2));
+    const ReadingLayout& layout = panel->GetLayout();
+    const int view = panel->viewport()->width();
+    QCOMPARE(layout.GetPageWidth(2), view);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), layout.GetPageTop(2), kTimeoutMs);
+    QSignalSpy view_changed(panel.get(), &ReadingPanel::ViewChanged);
+    QSignalSpy width_changed(panel.get(), &ReadingPanel::WidthPercentChanged);
+    panel->SetShrinkOnly(true);
+    QVERIFY(panel->IsShrinkOnly());
+    QCOMPARE(layout.GetPageWidth(2), 200);
+    QCOMPARE(layout.GetPageHeight(2), 300);
+    QCOMPARE(panel->GetScroll(), 600);  // page 2's top, 2 x 300
+    QCOMPARE(panel->GetCurrentPage(), 2);
+    QVERIFY(view_changed.count() > 0);
+    QCOMPARE(width_changed.count(), 0);
+    QCOMPARE(panel->GetWidthPercent(), 100);
+    // In the middle across: nothing beside it (its edges count as on it).
+    const int left = (view - 200) / 2;
+    QCOMPARE(panel->GetPageAt(QPoint(left - 1, 10)), -1);
+    QCOMPARE(panel->GetPageAt(QPoint(left, 10)), 2);
+    QCOMPARE(panel->GetPageAt(QPoint(left + 200, 10)), 2);
+    QCOMPARE(panel->GetPageAt(QPoint(left + 201, 10)), -1);
+    panel->SetShrinkOnly(false);
+    QCOMPARE(layout.GetPageWidth(2), view);
+    QCOMPARE(panel->GetScroll(), layout.GetPageTop(2));
 }
 
 void TestReadingPanel::wheel_shiftNotWiderThanTheView_scrollsAsWithoutIt()

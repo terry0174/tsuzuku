@@ -1189,6 +1189,21 @@ QWidget* SettingsDialog::CreateGeneralPage()
            Stack({interpolation,
                   Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page)}));
 
+    // Only shrinking (docs/milestones/M27-display-and-switching.md, 設計重點
+    // 1, 圖 8): the row says what, the box how. "Shrink Only" as the menus
+    // name it would have no letter of its own here (實作時的決定 1).
+    auto* shrink_only = new QCheckBox(tr("Shrink only, ne&ver enlarge"), page);
+    shrink_only->setObjectName(QStringLiteral("shrinkOnlyCheck"));
+    shrink_only->setChecked(settings_.GetShrinkOnly());
+    connect(shrink_only, &QCheckBox::toggled, this, [this](bool shrink) {
+        settings_.SetShrinkOnly(shrink);
+        Changed("viewer.shrink_only");
+    });
+    AddRow(
+        form, tr("Image size:"), shrink_only,
+        Stack({shrink_only,
+               Note(tr("Fit window, width and height, and the reading mode's page width"), page)}));
+
     auto* at_last_page = new QComboBox(page);
     at_last_page->setObjectName(QStringLiteral("atLastPageCombo"));
     at_last_page->addItem(tr("Go to the Next Folder"), static_cast<int>(AtLastPage::NextFolder));
@@ -1214,23 +1229,25 @@ QWidget* SettingsDialog::CreateGeneralPage()
     AddRow(form, tr("Going to a page:"), thumbnails, thumbnails);
 
     // Through the controls, which apply and log each change.
-    connect(
-        AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, open_folder, open_image, interpolation, at_last_page, thumbnails] {
-            const Settings defaults{QString()};  // never loaded: every value is the default
-            language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
-            theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
-            font->SetValue(defaults.GetFontSize());
-            open_folder->setCurrentIndex(
-                open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
-            open_image->setCurrentIndex(
-                open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
-            interpolation->setCurrentIndex(
-                interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
-            at_last_page->setCurrentIndex(
-                at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
-            thumbnails->setChecked(defaults.GetSliderThumbnails());
-        });
+    connect(AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked,
+            this,
+            [language, theme, font, open_folder, open_image, interpolation, shrink_only,
+             at_last_page, thumbnails] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
+                theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
+                font->SetValue(defaults.GetFontSize());
+                open_folder->setCurrentIndex(
+                    open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
+                open_image->setCurrentIndex(
+                    open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
+                interpolation->setCurrentIndex(
+                    interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
+                shrink_only->setChecked(defaults.GetShrinkOnly());
+                at_last_page->setCurrentIndex(
+                    at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
+                thumbnails->setChecked(defaults.GetSliderThumbnails());
+            });
     return page;
 }
 

@@ -112,6 +112,8 @@ private slots:
     void arrowKeys_eachSetting_savedAndLoaded_data();
     void arrowKeys_eachSetting_savedAndLoaded();
     void arrowKeys_unknownValue_usesTheDefault();
+    void shrinkOnly_set_savedAndLoaded();
+    void shrinkOnly_notABool_usesTheDefault();
     void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
     void mouseAction_globalAndAnimationActions_stayTheModes();
     void setMouseAction_actionOfAnotherMode_setsTheDefault();
@@ -195,6 +197,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetPreviewAnimationStopWhenTooSlow());   // M12-08
     QCOMPARE(settings.GetPreviewAnimationDoublePage(), DoublePageAnimation::PlayBoth);  // M13
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
+    QVERIFY(!settings.GetShrinkOnly());  // M27
     QVERIFY(!settings.GetDoublePage());  // M13
     QVERIFY(settings.GetDoublePageFirstPageSingle());
     QVERIFY(settings.GetDoublePageWidePageSingle());
@@ -1859,6 +1862,40 @@ void TestSettings::arrowKeys_unknownValue_usesTheDefault()
         QCOMPARE(settings.GetArrowKeyTurn(), ArrowKeyTurn::RightNext);
         QCOMPARE(result.warnings.size(), 1);
         QVERIFY2(result.warnings.first().contains(QStringLiteral("viewer.arrow_keys")),
+                 qPrintable(result.warnings.first()));
+    }
+}
+
+void TestSettings::shrinkOnly_set_savedAndLoaded()
+{
+    // M27 (設計重點 1): in viewer, as the preview and reading modes share it.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetShrinkOnly(true);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject viewer = ReadSettingsFile().value(QStringLiteral("viewer")).toObject();
+    QCOMPARE(viewer.value(QStringLiteral("shrink_only")), QJsonValue(true));
+
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QVERIFY(settings.GetShrinkOnly());
+    settings.SetShrinkOnly(false);
+    QVERIFY(!settings.GetShrinkOnly());
+}
+
+void TestSettings::shrinkOnly_notABool_usesTheDefault()
+{
+    // Not true or false: the default, with a warning that names it.
+    for (const QByteArray& value : {QByteArray(R"("yes")"), QByteArray("1"), QByteArray("null")}) {
+        WriteSettingsFile(R"({"viewer": {"shrink_only": )" + value + "}}");
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QVERIFY(!settings.GetShrinkOnly());
+        QCOMPARE(result.warnings.size(), 1);
+        QVERIFY2(result.warnings.first().contains(QStringLiteral("viewer.shrink_only")),
                  qPrintable(result.warnings.first()));
     }
 }

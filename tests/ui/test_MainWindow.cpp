@@ -255,6 +255,7 @@ private slots:
     void readingMode_animationPausedAndScrolledBack_copiesTheFrameShown();
     void readingMode_contextMenuWhileAnAnimationPlays_hasPlayOrPause();
     void applySettings_animationSettings_theReadingModesToo();
+    void applySettings_shrinkOnly_reachesBothModes();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -2977,6 +2978,20 @@ void TestMainWindow::applySettings_animationSettings_theReadingModesToo()
     window.ApplySettings();
     QVERIFY(reading->GetAnimationAutoplay());
     QCOMPARE(reading->GetAnimationSpeed(), 0.5);
+}
+
+void TestMainWindow::applySettings_shrinkOnly_reachesBothModes()
+{
+    // M27 (設計重點 1): viewer.shrink_only is the preview and reading modes',
+    // when the window starts and when it is applied.
+    settings_->SetShrinkOnly(true);
+    MainWindow window(*settings_, paths_);
+    QVERIFY(Preview(window)->IsShrinkOnly());
+    QVERIFY(Reading(window)->IsShrinkOnly());
+    settings_->SetShrinkOnly(false);
+    window.ApplySettings();
+    QVERIFY(!Preview(window)->IsShrinkOnly());
+    QVERIFY(!Reading(window)->IsShrinkOnly());
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()

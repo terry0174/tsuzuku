@@ -324,6 +324,7 @@ private slots:
     void customScaleAction_fitted_fixesTheScaleShownForTheNextPages();
     void zoomKeys_customScale_changeTheScaleAndAreSaid();
     void setCustomScale_fromTheSettings_shownAtOnceAndNotSaid();
+    void setShrinkOnly_smallPage_originalSizeAtOnceAndForTheNextPages();
     void zoomKeys_stepAndBackToTheDisplayMode();
     void zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals();
     void zoomKeys_plusAndMinusAlone_doNothing();
@@ -2007,6 +2008,35 @@ void TestPreviewPanel::setCustomScale_fromTheSettings_shownAtOnceAndNotSaid()
     // Out of range: clamped, as the settings are.
     panel->SetCustomScale(5000);
     QCOMPARE(panel->GetCustomScale(), 800);
+}
+
+void TestPreviewPanel::setShrinkOnly_smallPage_originalSizeAtOnceAndForTheNextPages()
+{
+    // M27 (設計重點 1): the pages 64×48 fit a view of 128×96 at 200%; only
+    // shrinking, at 100% in the middle at once, drawn 1:1, and the next page
+    // so; not set, fitted again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(128, 96));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(!panel->IsShrinkOnly());
+    QCOMPARE(panel->GetGeometry().GetScale(), 2.0);
+    QSignalSpy view_changed(panel.get(), &PreviewPanel::ViewChanged);
+    QSignalSpy mode_changed(panel.get(), &PreviewPanel::DisplayModeChanged);
+    panel->SetShrinkOnly(true);
+    QVERIFY(panel->IsShrinkOnly());
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    QCOMPARE(panel->GetGeometry().GetPageRect(), QRectF(32, 24, 64, 48));
+    QVERIFY(view_changed.count() > 0);
+    QCOMPARE(mode_changed.count(), 0);
+    QCOMPARE(panel->GetDisplayMode(), DisplayMode::FitWindow);
+    const QString difference = PixelDifference(Pixels(*panel->viewport()).copy(32, 24, 64, 48),
+                                               panel->GetPage().image->image);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    panel->SetShrinkOnly(false);
+    QCOMPARE(panel->GetGeometry().GetScale(), 2.0);
 }
 
 void TestPreviewPanel::zoomKeys_stepAndBackToTheDisplayMode()

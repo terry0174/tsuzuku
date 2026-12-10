@@ -209,9 +209,17 @@ void ReadingLayout::Update()
     tops_.resize(count);
     heights_.resize(count);
     widths_.resize(count);
-    content_width_ = options_.original_size && count > 0 ? 1 : width_;
-    if (options_.original_size && count == 0) {
-        content_width_ = fit_width_;
+    // Pages as large as they are: the content as wide as the widest, a block
+    // no wider than the width that fits, so that neither scrolls across for
+    // nothing.
+    const bool own_widths = options_.original_size || options_.shrink_only;
+    block_width_ = options_.original_size ? fit_width_
+                   : options_.shrink_only ? std::min(width_, fit_width_)
+                                          : width_;
+    if (!own_widths) {
+        content_width_ = width_;
+    } else {
+        content_width_ = count > 0 ? 1 : block_width_;
     }
     qint64 top = 0;
     for (qsizetype page = 0; page < count; ++page) {
@@ -220,13 +228,16 @@ void ReadingLayout::Update()
         int width = width_;
         qint64 height = 0;
         if (block != blocks_.cend()) {
-            width = options_.original_size ? fit_width_ : width_;
+            width = block_width_;
             height = std::max<qint64>(1, *block);
         } else if (options_.original_size) {
             width = std::max(1, size.width());  // a pixel of the image for each of the screen
             height = std::max(1, size.height());
         } else {
-            height = std::max<qint64>(1, std::llround(static_cast<double>(width_) * size.height() /
+            if (options_.shrink_only) {
+                width = std::min(width_, std::max(1, size.width()));  // not enlarged
+            }
+            height = std::max<qint64>(1, std::llround(static_cast<double>(width) * size.height() /
                                                       static_cast<double>(size.width())));
         }
         tops_[page] = top;

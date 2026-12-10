@@ -176,6 +176,12 @@ public:
     DisplayMode GetDisplayMode() const { return geometry_.GetDisplayMode(); }
     // M: the next display mode, in the order of the menu.
     void CycleDisplayMode();
+    // Only shrinking (只縮小，不放大; docs/milestones/M27-display-and-
+    // switching.md, 設計重點 1): the fitting display modes show a page at most
+    // at its original size, a smaller one at it, centred; not unless set.
+    // Shown at once, the place on the page kept, and the next pages so.
+    void SetShrinkOnly(bool shrink_only);
+    bool IsShrinkOnly() const { return geometry_.IsShrinkOnly(); }
     // The scale of the display mode CustomScale in percent (docs/milestones/
     // M14-reading-mode.md, 預覽模式的指定比例), clamped to 10–800, 100 unless
     // set: from the settings, shown at once in that mode, not told

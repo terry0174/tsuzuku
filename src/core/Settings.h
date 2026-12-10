@@ -198,6 +198,11 @@ public:
     // (ArrowKeyTurn; M26.5)
     ArrowKeyTurn GetArrowKeyTurn() const;
     void SetArrowKeyTurn(ArrowKeyTurn turn);
+    // viewer.shrink_only: the fitting display modes of the preview mode and
+    // the reading mode's width in percent show a page at most at its
+    // original size, a smaller one at it (M27); default false
+    bool GetShrinkOnly() const;
+    void SetShrinkOnly(bool shrink_only);
 
     // viewer.double_page.enabled: whether the preview mode shows two pages
     // side by side (D), default false. first_page_single, wide_page_single:

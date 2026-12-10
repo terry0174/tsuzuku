@@ -56,7 +56,8 @@ const QString kPreviewAnimationTooSlow = QStringLiteral("viewer.preview_mode.ani
 const QString kPreviewAnimationDoublePage =
     QStringLiteral("viewer.preview_mode.animation_double_page");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
-const QString kArrowKeys = QStringLiteral("viewer.arrow_keys");  // M26.5
+const QString kArrowKeys = QStringLiteral("viewer.arrow_keys");    // M26.5
+const QString kShrinkOnly = QStringLiteral("viewer.shrink_only");  // M27
 const QString kDoublePage = QStringLiteral("viewer.double_page.enabled");
 const QString kDoublePageFirstPageSingle = QStringLiteral("viewer.double_page.first_page_single");
 const QString kDoublePageWidePageSingle = QStringLiteral("viewer.double_page.wide_page_single");
@@ -487,6 +488,7 @@ QList<KnownKey> MakeKnownKeys()
         {kPreviewAnimationDoublePage, QStringLiteral("play_both"), IsDoublePageAnimation},
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
         {kArrowKeys, QStringLiteral("right_next"), IsArrowKeyTurn},
+        {kShrinkOnly, false, IsBool},
         {kDoublePage, false, IsBool},
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
@@ -1113,6 +1115,16 @@ void Settings::SetArrowKeyTurn(ArrowKeyTurn turn)
             SetValueAt(root_, kArrowKeys, QLatin1String(name));
         }
     }
+}
+
+bool Settings::GetShrinkOnly() const
+{
+    return ValidValue(root_, kShrinkOnly).toBool();
+}
+
+void Settings::SetShrinkOnly(bool shrink_only)
+{
+    SetValueAt(root_, kShrinkOnly, shrink_only);
 }
 
 bool Settings::GetDoublePage() const

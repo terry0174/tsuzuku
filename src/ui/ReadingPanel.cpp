@@ -403,6 +403,16 @@ void ReadingPanel::ToggleOriginalSize()
     }
 }
 
+void ReadingPanel::SetShrinkOnly(bool shrink_only)
+{
+    if (shrink_only == shrink_only_) {
+        return;
+    }
+    shrink_only_ = shrink_only;
+    UpdateLayoutOptions();
+    UpdateView();
+}
+
 int ReadingPanel::GetShownWidthPercent() const
 {
     if (!original_size_) {
@@ -1781,6 +1791,7 @@ void ReadingPanel::UpdateLayoutOptions()
     ReadingLayout::Options options;
     options.width_percent = width_percent_;
     options.original_size = original_size_;
+    options.shrink_only = shrink_only_;
     options.max_width = max_width_ > 0 ? std::max(1, qRound(max_width_ * ratio)) : 0;
     options.gap = qRound(gap_ * ratio);
     options.end_height = GetEndHeight();
@@ -1816,7 +1827,7 @@ void ReadingPanel::UpdateLayout()
     // The view kept on what it shows, the pages above it read: not a move
     // (M23: at the end, it said to pause again while a book's sizes came).
     last_scroll_ += scroll_ - scroll_before;
-    SetMiddleAcross(across);  // the widest may be another in the original size
+    SetMiddleAcross(across);  // the widest may be another (original size, only shrinking)
     KeepJump(at_jump);
 }
 
@@ -2063,10 +2074,9 @@ QHash<int, qint64> ReadingPanel::GetErrorBlocks() const
 {
     QHash<int, qint64> blocks;
     const qreal ratio = GetRatio();
-    // As wide as the column; in the original size, the width that fits.
-    const int width = std::max(
-        1, static_cast<int>((original_size_ ? layout_.GetFitWidth() : layout_.GetColumnWidth()) /
-                            ratio));
+    // As wide as a block is laid out (the column's; in the original size,
+    // the width that fits).
+    const int width = std::max(1, static_cast<int>(layout_.GetBlockWidth() / ratio));
     const int line = QFontMetrics(font()).height();
     for (int index = 0; index < GetPageCount(); ++index) {
         const auto loaded = loaded_.constFind(index);
