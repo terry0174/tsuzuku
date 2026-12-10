@@ -325,6 +325,8 @@ QSize InterfaceStyle::sizeFromContents(ContentsType type, const QStyleOption* op
     QSize fusion = QProxyStyle::sizeFromContents(type, option, size, widget);
     // A list's arrow wider (subControlRect()): the list as much wider, its
     // text with the room Fusion gives it (M16 code review: a value was cut).
+    // A number box's buttons too (M27: "1.00", the double page's threshold,
+    // was cut from 16 points).
     const qreal scale = Scale(widget);
     if (type == CT_ComboBox && scale > 1.0) {
         if (const auto* combo = qstyleoption_cast<const QStyleOptionComboBox*>(option)) {
@@ -333,6 +335,14 @@ QSize InterfaceStyle::sizeFromContents(ContentsType type, const QStyleOption* op
             const int arrow =
                 QProxyStyle::subControlRect(CC_ComboBox, &sized, SC_ComboBoxArrow, widget).width();
             fusion.rwidth() += std::max(0, int(std::lround(arrow * scale)) - arrow);
+        }
+    } else if (type == CT_SpinBox && scale > 1.0) {
+        if (const auto* spin = qstyleoption_cast<const QStyleOptionSpinBox*>(option)) {
+            QStyleOptionSpinBox sized(*spin);
+            sized.rect = QRect(QPoint(), fusion);
+            const int up =
+                QProxyStyle::subControlRect(CC_SpinBox, &sized, SC_SpinBoxUp, widget).width();
+            fusion.rwidth() += std::max(0, int(std::lround(up * scale)) - up);
         }
     }
     return fusion;

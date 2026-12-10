@@ -5,6 +5,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QImage>
 #include <QLineEdit>
 #include <QMenu>
@@ -107,6 +108,7 @@ private slots:
     void applyTheme_largerFontSize_treesIndentedInProportion();
     void applyTheme_largerFontSize_menusMakeRoomForTheCheckMarks();
     void sizeFromContents_largerFont_comboBoxKeepsTheRoomForItsText();
+    void sizeFromContents_largerFont_spinBoxKeepsTheRoomForItsText();
     void applyTheme_largerFontSize_toolButtonMenuArrowGrows();
     void spinBox_largerFontPressed_theButtonShowsIt();
     void applyTheme_eachFontSize_menuCheckMarkInTheMiddleOfItsRoom();
@@ -424,6 +426,37 @@ void TestInterfaceStyle::sizeFromContents_largerFont_comboBoxKeepsTheRoomForItsT
     };
     const int fusion = room(fusion_.get());
     QCOMPARE(room(style_.get()), fusion);
+}
+
+void TestInterfaceStyle::sizeFromContents_largerFont_spinBoxKeepsTheRoomForItsText()
+{
+    // M27: a number box's buttons as the list's arrow (above): its value
+    // ("1.00", the double page's threshold) was cut off from 16 points. The
+    // box as much wider: the text has the room Fusion gives it.
+    QDoubleSpinBox spin;
+    spin.setRange(1.0, 2.0);
+    spin.setDecimals(2);
+    spin.setFont(Larger(3));
+    const auto room = [&spin](QStyle* style) {
+        spin.setStyle(style);
+        QStyleOptionSpinBox option;
+        option.initFrom(&spin);
+        option.frame = true;
+        option.subControls = QStyle::SC_All;
+        option.buttonSymbols = QAbstractSpinBox::UpDownArrows;
+        option.rect = QRect(QPoint(), spin.sizeHint());
+        return style
+            ->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxEditField, &spin)
+            .width();
+    };
+    const int fusion = room(fusion_.get());
+    QCOMPARE(room(style_.get()), fusion);
+    // Without buttons, as Fusion has it.
+    spin.setButtonSymbols(QAbstractSpinBox::NoButtons);
+    spin.setStyle(fusion_.get());
+    const int fusion_width = spin.sizeHint().width();
+    spin.setStyle(style_.get());
+    QCOMPARE(spin.sizeHint().width(), fusion_width);
 }
 
 void TestInterfaceStyle::applyTheme_largerFontSize_toolButtonMenuArrowGrows()
