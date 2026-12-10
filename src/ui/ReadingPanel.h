@@ -10,6 +10,7 @@
 #include <QSize>
 #include <QTimer>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -20,6 +21,7 @@
 #include "core/KeyAction.h"
 #include "core/MouseInput.h"
 #include "core/PageBackground.h"
+#include "core/PullMeter.h"
 #include "core/ReadingLayout.h"
 #include "diagnostics/LoadError.h"
 #include "image/AnimationFrames.h"
@@ -234,22 +236,39 @@ public:
 
     // The end of a book (docs/milestones/M14-reading-mode.md, 一本的結尾): a
     // block after the last page says what comes next. Scrolling on past the
-    // end (↓, Space, →, the wheel) with the view at rest there does what
-    // at_last_page says (viewer.preview_mode.at_last_page, shared with the
-    // preview mode): the next folder or archive at the top of its first page
-    // (unless set), back to the first page, or nothing. Scrolling on before
-    // the top of the first page goes to the previous folder, at its first
-    // page too (as in the preview mode), with the next folder; otherwise
-    // nothing.
+    // end (↓, Space, →, the wheel) pulls the pages up (docs/milestones/
+    // M27-display-and-switching.md, 設計重點 7, 圖 1), and pulled full does
+    // what at_last_page says (viewer.preview_mode.at_last_page, shared with
+    // the preview mode): the next folder or archive at the top of its first
+    // page (unless set), or back to the first page; staying at the last
+    // page, nothing pulls. Scrolling on before the top of the first page
+    // pulls it down (圖 2), to the previous folder, at its first page too (as
+    // in the preview mode), with the next folder only. With no folder there
+    // (known), nothing pulls: the end block says why, before the first page a
+    // notice.
     void SetAtLastPage(AtLastPage at_last_page);
     // The key of NextFolder(), as the end block shows it; none unless set.
     void SetNextFolderKey(const QString& key);
     // The end block's text.
     QString GetEndText() const;
-    // Whether the view has rested where it is for a moment: only then does
-    // scrolling on past an end do anything. What comes sooner (the wheel
-    // spun on, a touchpad's inertia, a key held) waits again.
+    // Over the first page pulled down: the previous folder's name, once
+    // found.
+    QString GetStartText() const;
+    // Whether scrolling on past an end now pulls: the view not gliding, and
+    // no input and no move for a moment (PullMeter::kRunGapMs). What comes
+    // sooner (the wheel spun on, a touchpad's inertia, a key held) is of the
+    // run that got there, which pulls nothing.
     bool IsResting() const;
+    // The pull on past an end: how far, which way.
+    const PullMeter& GetPull() const { return pull_; }
+    // How far the pages are moved by it, in physical pixels: up, pulled past
+    // the end (above 0); down, before the start (below 0). Let go (0.5 s
+    // without input, scrolled the other way), on the way back to 0.
+    qint64 GetPullShift() const { return pull_shown_.shift; }
+    // For tests: the time from now(), in milliseconds, in place of the
+    // steady clock (the pull's runs, springing back), the timers running as
+    // they do.
+    void SetClockForTesting(std::function<qint64()> now) { clock_for_testing_ = std::move(now); }
     // Alt+↓ and Alt+↑ (Ctrl+→ and Ctrl+← before M26.5): the next and
     // previous folder or archive, at the top of its first page; a notice when
     // there is none.
@@ -370,16 +389,30 @@ private:
     // The navigator dropped the search (the encoding of names changed): no
     // folder comes, and the next search can start (M24).
     void OnFolderSearchCanceled();
-    // Scrolling on towards an end (direction 1 down, -1 up) with the view
-    // there: past it once it rested (at_last_page). Whether the view is at
-    // that end: then there is nothing to scroll.
-    bool GoOnPastEnd(int direction);
+    // Scrolling on towards an end (direction 1 down, -1 up), by amount
+    // (logical pixels), with the view there: pulls on past it, and pulled
+    // full, goes on (at_last_page). Whether the view is at that end: then
+    // there is nothing to scroll.
+    bool GoOnPastEnd(int direction, double amount);
     // To the next (step 1) or previous folder, at its first page once listed.
     void GoToFolder(int step);
-    // Going on past an end (direction 1 down, -1 up) held back, the view
-    // not having rested: says to pause and scroll again, when it would go
-    // somewhere (M14-03).
-    void TellToRest(int direction);
+    // The pull's time: the steady clock's, or the test's (ms).
+    qint64 Now() const;
+    // How far the pages are moved by the pull and how far it is pulled (0 to
+    // 1), as shown: pulled, or springing back.
+    struct PullShown {
+        qint64 shift = 0;  // as GetPullShift()
+        double progress = 0.0;
+    };
+    PullShown GetPullShown() const;
+    // Let go: back from what was shown (from), over a moment.
+    void SpringBack(const PullShown& from);
+    // A tick of the pull's timer: springs back once due, a step of it.
+    void OnPullTick();
+    // The pull shown as it is now: the pages, the error views over them.
+    void UpdatePullView();
+    // The top of the view in the column as drawn: moved by the pull.
+    qint64 GetDrawnScroll() const { return scroll_ + pull_shown_.shift; }
     // The next folder's name for the end block: found in the background.
     void LookUpNextFolder();
     bool IsGliding() const { return scroll_timer_.isActive(); }
@@ -509,6 +542,9 @@ private:
     // again around them.
     int GetEndHeight() const;
     void DrawEnd(QPainter& painter, const PageColors& colors) const;
+    // What the pull exposes (圖 1, 圖 2), on the background: its progress,
+    // and before the first page, where it goes.
+    void DrawPull(QPainter& painter, const PageColors& colors) const;
     // The text colour of the error placeholders: on a background of its
     // own, one clear on it; not valid, the theme's.
     QColor GetErrorTextColor() const;
@@ -549,14 +585,23 @@ private:
     double drag_x_ = 0;       // across, the same
     double drag_rest_x_ = 0;
     int zoom_delta_ = 0;  // a touchpad's small steps with Ctrl, until they make one
-    // Since the view last moved, or scrolling on at an end waited again.
-    QElapsedTimer quiet_clock_;
+    // Where the view was when it last moved: a move is an input of a run
+    // (the pull).
     qint64 last_scroll_ = 0;
+    // The pull on past an end, on its clock (Now()); the timer ticks while
+    // it is pulled or springs back.
+    PullMeter pull_;
+    QElapsedTimer pull_clock_;
+    std::function<qint64()> clock_for_testing_;
+    QTimer pull_timer_;
+    PullShown pull_shown_;      // GetPullShown() when last shown
+    PullShown spring_from_;     // springing back: what was shown when let go
+    qint64 spring_start_ = -1;  // and when (Now()); -1 when not
     AtLastPage at_last_page_ = AtLastPage::NextFolder;
     QString next_folder_key_;
     std::optional<SiblingResult> next_folder_;  // beside the location, once found
-    // Before it, looked up after next_folder_: whether scrolling up goes
-    // anywhere (TellToRest(), code review).
+    // Before it, looked up after next_folder_: whether scrolling up pulls,
+    // its name over the first page.
     std::optional<SiblingResult> previous_folder_;
     bool opening_folder_ = false;      // a folder gone to: at its first page once listed
     bool loading_ = false;             // IsLoading() as last checked

@@ -37,6 +37,9 @@ public:
     // run pulls nothing.
     void Reset();
 
+    // Whether an input at now would begin a run: none came for kRunGapMs
+    // before it, or none ever.
+    bool IsPaused(qint64 now) const { return !any_input_ || now - last_input_ >= kRunGapMs; }
     // Whether it is pulled and had no input for kSpringBackMs before now:
     // time to spring back (Reset()).
     bool IsDueToSpringBack(qint64 now) const;

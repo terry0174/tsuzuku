@@ -20,6 +20,7 @@ private slots:
     void pull_otherWay_springsBackAtOnce();
     void scrolled_whilePulled_springsBackAtOnce();
     void reset_pulled_nothingPulledUntilAPause();
+    void isPaused_aTenthOfASecondWithoutInput_true();
 };
 
 void TestPullMeter::pull_runThatGotToTheEnd_pullsNothing()
@@ -200,6 +201,21 @@ void TestPullMeter::reset_pulled_nothingPulledUntilAPause()
     QCOMPARE(meter.GetProgress(), 0.0);
     QVERIFY(!meter.Pull(1, 100, 200));
     QCOMPARE(meter.GetProgress(), 100.0 / PullMeter::kFullPull);
+}
+
+void TestPullMeter::isPaused_aTenthOfASecondWithoutInput_true()
+{
+    // Whether the next input begins a run: before any, and 0.1 s after the
+    // last one, whether it scrolled, pulled or not (nothing to pull).
+    PullMeter meter;
+    QVERIFY(meter.IsPaused(0));
+    meter.Scrolled(1000);
+    QVERIFY(!meter.IsPaused(1099));
+    QVERIFY(meter.IsPaused(1100));
+    QVERIFY(!meter.Pull(1, 0, 1100));
+    QCOMPARE(meter.GetProgress(), 0.0);
+    QVERIFY(!meter.IsPaused(1199));
+    QVERIFY(meter.IsPaused(1200));
 }
 
 }  // namespace tsuzuku

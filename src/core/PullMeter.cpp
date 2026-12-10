@@ -55,7 +55,7 @@ double PullMeter::GetShift(double view_height) const
 
 bool PullMeter::BeginsRun(qint64 now)
 {
-    const bool begins = !any_input_ || now - last_input_ >= kRunGapMs;
+    const bool begins = IsPaused(now);
     any_input_ = true;
     last_input_ = now;
     return begins;
