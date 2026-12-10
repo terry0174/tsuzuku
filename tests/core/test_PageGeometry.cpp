@@ -56,6 +56,20 @@ PageGeometry MakeShrinking(QSize viewport, QSize page, DisplayMode mode = Displa
     return geometry;
 }
 
+// As Make(), turning a page wider than high, alone, a quarter as rotation
+// says when the viewport is higher than wide (M27).
+PageGeometry MakeAutoRotating(QSize viewport, QSize page,
+                              AutoRotation rotation = AutoRotation::Clockwise,
+                              DisplayMode mode = DisplayMode::FitWindow)
+{
+    PageGeometry geometry;
+    geometry.SetAutoRotation(rotation);
+    geometry.SetViewport(viewport, 1.0);
+    geometry.SetDisplayMode(mode);
+    geometry.SetPage(page);
+    return geometry;
+}
+
 ReadingDirection Direction(bool right_to_left)
 {
     return right_to_left ? ReadingDirection::RightToLeft : ReadingDirection::LeftToRight;
@@ -160,6 +174,19 @@ private slots:
     void shrinkOnly_highDpi_countsPhysicalPixels();
     void setShrinkOnly_changed_fitsAgainKeepingTheCentre();
     void setShrinkOnly_zoomedManually_keepsTheScale();
+
+    // Auto-rotation (docs/milestones/M27-display-and-switching.md, 設計重點 3)
+    void autoRotation_widePageInATallViewport_turnedTheWaySet_data();
+    void autoRotation_widePageInATallViewport_turnedTheWaySet();
+    void autoRotation_otherwise_notTurned_data();
+    void autoRotation_otherwise_notTurned();
+    void autoRotation_twoPagesSideBySide_notTurned();
+    void autoRotation_viewportChanged_judgedAgain();
+    void autoRotation_turnedAsTheViewportChanged_keepsThePointAtTheCentre();
+    void autoRotation_rotatedByHand_fromTheAutoAngleAndStaysUntilTheNextPage();
+    void autoRotation_nextPage_judgedForIt();
+    void setAutoRotation_changed_turnsThePageShownAtOnce();
+    void setAutoRotation_rotatedByHand_thePageStaysAsItIs();
 };
 
 void TestPageGeometry::nextZoomStep_scales_giveTheStepAbove_data()
@@ -1107,6 +1134,164 @@ void TestPageGeometry::setShrinkOnly_zoomedManually_keepsTheScale()
     // Back to the display mode: at most the page's size now.
     geometry.SetDisplayMode(DisplayMode::FitWindow);
     QCOMPARE(geometry.GetScale(), 1.0);
+}
+
+void TestPageGeometry::autoRotation_widePageInATallViewport_turnedTheWaySet_data()
+{
+    QTest::addColumn<AutoRotation>("rotation");
+    QTest::addColumn<int>("expected");
+
+    QTest::newRow("clockwise") << AutoRotation::Clockwise << 1;
+    QTest::newRow("counterclockwise") << AutoRotation::Counterclockwise << 3;
+}
+
+void TestPageGeometry::autoRotation_widePageInATallViewport_turnedTheWaySet()
+{
+    // 1000×500 in 600×800: turned, 500×1000 fits at 80%, as high as the
+    // viewport.
+    QFETCH(AutoRotation, rotation);
+    QFETCH(int, expected);
+    const PageGeometry geometry = MakeAutoRotating(QSize(600, 800), QSize(1000, 500), rotation);
+    QCOMPARE(geometry.GetRotation(), expected);
+    QCOMPARE(geometry.GetScale(), 0.8);
+    QCOMPARE(geometry.GetScaledSize(), QSize(400, 800));
+    QCOMPARE(geometry.GetPageRect(), QRectF(100, 0, 400, 800));
+}
+
+void TestPageGeometry::autoRotation_otherwise_notTurned_data()
+{
+    QTest::addColumn<QSize>("viewport");
+    QTest::addColumn<QSize>("page");
+    QTest::addColumn<AutoRotation>("rotation");
+
+    QTest::newRow("viewport wider than high")
+        << QSize(800, 600) << QSize(1000, 500) << AutoRotation::Clockwise;
+    QTest::newRow("square viewport")
+        << QSize(700, 700) << QSize(1000, 500) << AutoRotation::Clockwise;
+    QTest::newRow("no viewport yet") << QSize(0, 0) << QSize(1000, 500) << AutoRotation::Clockwise;
+    QTest::newRow("page higher than wide")
+        << QSize(600, 800) << QSize(500, 1000) << AutoRotation::Clockwise;
+    QTest::newRow("square page") << QSize(600, 800) << QSize(500, 500)
+                                 << AutoRotation::Counterclockwise;
+    QTest::newRow("not set") << QSize(600, 800) << QSize(1000, 500) << AutoRotation::None;
+}
+
+void TestPageGeometry::autoRotation_otherwise_notTurned()
+{
+    QFETCH(QSize, viewport);
+    QFETCH(QSize, page);
+    QFETCH(AutoRotation, rotation);
+    const PageGeometry geometry = MakeAutoRotating(viewport, page, rotation);
+    QCOMPARE(geometry.GetRotation(), 0);
+}
+
+void TestPageGeometry::autoRotation_twoPagesSideBySide_notTurned()
+{
+    // The double page turns a page shown alone (the cover, a wide page, the
+    // last one), not two side by side, wide as they are together, nor one
+    // beside the blank page (Shift+D).
+    PageGeometry geometry;
+    geometry.SetAutoRotation(AutoRotation::Clockwise);
+    geometry.SetViewport(QSize(600, 800), 1.0);
+    geometry.SetPages({QSize(400, 500), QSize(400, 500)});
+    QCOMPARE(geometry.GetRotation(), 0);
+    geometry.SetPages({QSize(), QSize(1000, 500)});
+    QCOMPARE(geometry.GetRotation(), 0);
+    geometry.SetPages({QSize(1000, 500)});
+    QCOMPARE(geometry.GetRotation(), 1);
+}
+
+void TestPageGeometry::autoRotation_viewportChanged_judgedAgain()
+{
+    // The screen turned, or the window made full screen: turned, and back.
+    PageGeometry geometry = MakeAutoRotating(QSize(800, 600), QSize(1000, 500));
+    QCOMPARE(geometry.GetRotation(), 0);
+    QCOMPARE(geometry.GetScaledSize(), QSize(800, 400));
+    geometry.SetViewport(QSize(600, 800), 1.0);
+    QCOMPARE(geometry.GetRotation(), 1);
+    QCOMPARE(geometry.GetScaledSize(), QSize(400, 800));
+    geometry.SetViewport(QSize(800, 600), 1.0);
+    QCOMPARE(geometry.GetRotation(), 0);
+    QCOMPARE(geometry.GetScaledSize(), QSize(800, 400));
+}
+
+void TestPageGeometry::autoRotation_turnedAsTheViewportChanged_keepsThePointAtTheCentre()
+{
+    // As R turns it: at original size, the point 300, 50 of the 400×200 page
+    // at the centre of 120×100, the top of the page in view; turned
+    // clockwise in 100×120, that point is at 150, 300 of the 200×400 page,
+    // at the centre still (the top is another side of the page now).
+    PageGeometry geometry;
+    geometry.SetAutoRotation(AutoRotation::Clockwise);
+    geometry.SetReadingDirection(ReadingDirection::LeftToRight);
+    geometry.SetViewport(QSize(120, 100), 1.0);
+    geometry.SetDisplayMode(DisplayMode::OriginalSize);
+    geometry.SetPage(QSize(400, 200));
+    geometry.SetScroll(QPointF(240, 0));
+    geometry.SetViewport(QSize(100, 120), 1.0);
+    QCOMPARE(geometry.GetRotation(), 1);
+    QCOMPARE(geometry.GetScroll(), QPointF(100, 240));
+}
+
+void TestPageGeometry::autoRotation_rotatedByHand_fromTheAutoAngleAndStaysUntilTheNextPage()
+{
+    // R from the angle turned automatically; turned by hand, the page stays
+    // as it is as the viewport changes, until the next page.
+    PageGeometry geometry = MakeAutoRotating(QSize(600, 800), QSize(1000, 500));
+    QCOMPARE(geometry.GetRotation(), 1);
+    geometry.Rotate(1);
+    QCOMPARE(geometry.GetRotation(), 2);
+    geometry.SetViewport(QSize(800, 600), 1.0);
+    QCOMPARE(geometry.GetRotation(), 2);
+    geometry.SetViewport(QSize(600, 900), 1.0);
+    QCOMPARE(geometry.GetRotation(), 2);
+    geometry.SetPage(QSize(1200, 600));
+    QCOMPARE(geometry.GetRotation(), 1);
+    // Back upright by hand (Shift+R): it stays so.
+    geometry.Rotate(-1);
+    QCOMPARE(geometry.GetRotation(), 0);
+    geometry.SetViewport(QSize(600, 800), 1.0);
+    QCOMPARE(geometry.GetRotation(), 0);
+}
+
+void TestPageGeometry::autoRotation_nextPage_judgedForIt()
+{
+    PageGeometry geometry =
+        MakeAutoRotating(QSize(600, 800), QSize(1000, 500), AutoRotation::Counterclockwise);
+    QCOMPARE(geometry.GetRotation(), 3);
+    geometry.SetPage(QSize(500, 1000));
+    QCOMPARE(geometry.GetRotation(), 0);
+    geometry.SetPage(QSize(1000, 500));
+    QCOMPARE(geometry.GetRotation(), 3);
+    geometry.SetPage(QSize());  // no page
+    QCOMPARE(geometry.GetRotation(), 0);
+}
+
+void TestPageGeometry::setAutoRotation_changed_turnsThePageShownAtOnce()
+{
+    // From the settings or the menu.
+    PageGeometry geometry = MakeAutoRotating(QSize(600, 800), QSize(1000, 500), AutoRotation::None);
+    QCOMPARE(geometry.GetRotation(), 0);
+    QCOMPARE(geometry.GetScaledSize(), QSize(600, 300));
+    geometry.SetAutoRotation(AutoRotation::Clockwise);
+    QCOMPARE(geometry.GetAutoRotation(), AutoRotation::Clockwise);
+    QCOMPARE(geometry.GetRotation(), 1);
+    QCOMPARE(geometry.GetScaledSize(), QSize(400, 800));
+    geometry.SetAutoRotation(AutoRotation::Counterclockwise);
+    QCOMPARE(geometry.GetRotation(), 3);
+    geometry.SetAutoRotation(AutoRotation::None);
+    QCOMPARE(geometry.GetRotation(), 0);
+    QCOMPARE(geometry.GetScaledSize(), QSize(600, 300));
+}
+
+void TestPageGeometry::setAutoRotation_rotatedByHand_thePageStaysAsItIs()
+{
+    PageGeometry geometry = MakeAutoRotating(QSize(600, 800), QSize(1000, 500), AutoRotation::None);
+    geometry.Rotate(1);
+    geometry.SetAutoRotation(AutoRotation::Counterclockwise);
+    QCOMPARE(geometry.GetRotation(), 1);
+    geometry.SetPage(QSize(1000, 500));  // the next page
+    QCOMPARE(geometry.GetRotation(), 3);
 }
 
 }  // namespace tsuzuku

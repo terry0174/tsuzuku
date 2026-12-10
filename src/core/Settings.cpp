@@ -45,6 +45,7 @@ const QString kSliderThumbnails = QStringLiteral("viewer.preview_mode.slider_thu
 const QString kAutoHideTopBar = QStringLiteral("viewer.preview_mode.auto_hide_top_bar");
 const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide_bottom_bar");
 const QString kPreviewDisplayMode = QStringLiteral("viewer.preview_mode.display_mode");
+const QString kAutoRotate = QStringLiteral("viewer.preview_mode.auto_rotate");  // M27
 const QString kAtLastPage = QStringLiteral("viewer.preview_mode.at_last_page");
 const QString kPreviewInterpolation = QStringLiteral("viewer.preview_mode.interpolation");
 const QString kPreviewAnimationAutoplay = QStringLiteral("viewer.preview_mode.animation_autoplay");
@@ -120,6 +121,12 @@ constexpr std::pair<PageBackground::Kind, const char*> kPageBackgroundNames[] = 
     {PageBackground::Kind::Black, "black"},
     {PageBackground::Kind::White, "white"},
     {PageBackground::Kind::Gray, "gray"},
+};
+// Which way the preview turns a wide page in a tall view (M27).
+constexpr std::pair<AutoRotation, const char*> kAutoRotationNames[] = {
+    {AutoRotation::None, "none"},
+    {AutoRotation::Clockwise, "clockwise"},
+    {AutoRotation::Counterclockwise, "counterclockwise"},
 };
 constexpr std::pair<DoublePageAnimation, const char*> kDoublePageAnimationNames[] = {
     {DoublePageAnimation::PlayBoth, "play_both"},
@@ -385,6 +392,11 @@ bool IsPageBackground(const QJsonValue& value)
            (value.isString() && IsHexColor(value.toString()));
 }
 
+bool IsAutoRotation(const QJsonValue& value)
+{
+    return IsOneOf(value, {"none", "clockwise", "counterclockwise"});
+}
+
 bool IsDoublePageAnimation(const QJsonValue& value)
 {
     return IsOneOf(value, {"play_both", "in_order", "single"});
@@ -519,6 +531,7 @@ QList<KnownKey> MakeKnownKeys()
         {kArrowKeys, QStringLiteral("right_next"), IsArrowKeyTurn},
         {kShrinkOnly, false, IsBool},
         {kPageBackground, QStringLiteral("theme"), IsPageBackground},
+        {kAutoRotate, QStringLiteral("none"), IsAutoRotation},
         {kDoublePage, false, IsBool},
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
@@ -1184,6 +1197,26 @@ void Settings::SetPageBackground(const PageBackground& background)
     for (const auto& [kind, name] : kPageBackgroundNames) {
         if (kind == background.kind) {
             SetValueAt(root_, kPageBackground, QLatin1String(name));
+        }
+    }
+}
+
+AutoRotation Settings::GetAutoRotation() const
+{
+    const QString name = ValidValue(root_, kAutoRotate).toString();
+    for (const auto& [rotation, rotation_name] : kAutoRotationNames) {
+        if (name == QLatin1String(rotation_name)) {
+            return rotation;
+        }
+    }
+    return AutoRotation::None;
+}
+
+void Settings::SetAutoRotation(AutoRotation rotation)
+{
+    for (const auto& [each, name] : kAutoRotationNames) {
+        if (each == rotation) {
+            SetValueAt(root_, kAutoRotate, QLatin1String(name));
         }
     }
 }

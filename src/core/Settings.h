@@ -9,6 +9,7 @@
 
 #include "archive/FilenameDecoder.h"
 #include "core/AtLastPage.h"
+#include "core/AutoRotation.h"
 #include "core/DisplayMode.h"
 #include "core/DoublePageAnimation.h"
 #include "core/Interpolation.h"
@@ -210,6 +211,11 @@ public:
     // lower case, read in either)
     PageBackground GetPageBackground() const;
     void SetPageBackground(const PageBackground& background);
+    // viewer.preview_mode.auto_rotate: which way the preview mode turns a
+    // page wider than high, shown alone, in a view higher than wide (M27),
+    // "none" (the default), "clockwise" or "counterclockwise"
+    AutoRotation GetAutoRotation() const;
+    void SetAutoRotation(AutoRotation rotation);
 
     // viewer.double_page.enabled: whether the preview mode shows two pages
     // side by side (D), default false. first_page_single, wide_page_single:

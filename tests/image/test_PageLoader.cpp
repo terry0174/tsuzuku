@@ -267,6 +267,9 @@ private slots:
     void load_pageBeingPreloadedForTheSamePlace_arrivesAsThePageOnce();
     void load_pageBeingPreloadedBesideAnotherPage_isLoadedAgain();
 
+    // Turned automatically (M27).
+    void load_turnedAutomatically_scaledTurnedAndSaysSo();
+
 private:
     // Waits until the tasks finish, then hands over what they posted.
     bool Settle();
@@ -1452,6 +1455,26 @@ void TestPageLoader::load_pageBeingPreloadedBesideAnotherPage_isLoadedAgain()
     QVERIFY(Settle());
     QCOMPARE(loaded.count(), 1);
     QCOMPARE(backend_->GetReadCount(path.host), 2);
+}
+
+void TestPageLoader::load_turnedAutomatically_scaledTurnedAndSaysSo()
+{
+    // M27 (設計重點 3): the 64×48 page in 24×32, turned clockwise as the
+    // geometry turns it, at 50%; the page says how its scaled image is
+    // turned, which its size alone may not tell.
+    PageGeometry geometry = Preview(QSize(24, 32));
+    geometry.SetAutoRotation(AutoRotation::Clockwise);
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), geometry);
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage page = FirstPage(loaded);
+    QCOMPARE(page.scaled_turns, 1);
+    QCOMPARE(page.scaled_size, QSize(24, 32));
+    QCOMPARE(
+        page.scaled,
+        page.image->image.scaled(QSize(32, 24), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+            .transformed(QTransform().rotate(90)));
 }
 
 }  // namespace tsuzuku

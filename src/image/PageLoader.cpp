@@ -411,6 +411,7 @@ void PageLoader::ScaleAsShown(const QImage& image, const PageGeometry& shown, in
     page.scaled.setDevicePixelRatio(shown.GetDevicePixelRatio());
     page.scaled_size = size;
     page.scaled_part = part;
+    page.scaled_turns = shown.GetRotation();
     page.interpolation = used;
     page.scale_ms = Milliseconds(timer);
     if (page.scaled.isNull()) {
@@ -441,6 +442,7 @@ bool PageLoader::NeedsScaling(const LoadedPage& page, const PageGeometry& geomet
     const QRect needed = shrinking ? QRect(QPoint(0, 0), size) : shown.GetSlotPartInView(slot, 0.0);
     const bool scaled_already =
         !page.scaled.isNull() && page.scaled_size == size &&
+        page.scaled_turns == shown.GetRotation() &&
         page.interpolation == Resampler::Resolve(interpolation, shrinking) &&
         page.scaled_part.contains(needed);
     return !needed.isEmpty() && !scaled_already;

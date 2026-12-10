@@ -84,6 +84,7 @@ bool IsUsable(const LoadedPage& page, const PageGeometry& geometry, int slot,
         shrinking || (scale > 1.0 && Resampler::EnlargesBeforehand(interpolation));
     return beforehand && page.IsScaledWhole() &&
            page.scaled_size == shown.GetSlotScaledSize(slot) &&
+           page.scaled_turns == shown.GetRotation() &&
            page.interpolation == Resampler::Resolve(interpolation, shrinking);
 }
 
@@ -1088,6 +1089,16 @@ void PreviewPanel::SetShrinkOnly(bool shrink_only)
     preload_delay_.start();  // the pages around, as they are shown now
 }
 
+void PreviewPanel::SetAutoRotation(AutoRotation rotation)
+{
+    if (rotation == GetAutoRotation()) {
+        return;
+    }
+    geometry_.SetAutoRotation(rotation);
+    OnGeometryChanged();
+    preload_delay_.start();  // the pages around, as they are shown now
+}
+
 void PreviewPanel::SetPageBackground(const PageBackground& background)
 {
     if (background == background_) {
@@ -1733,6 +1744,7 @@ void PreviewPanel::ShowPending()
         const LoadedPage& page = *pending_.pages[slot];
         shown.page = page;
         shown.scaled = page.scaled;
+        shown.scaled_turns = page.scaled_turns;  // turned as loaded (M27)
         shown.scaled_size = page.scaled_size;
         shown.scaled_part = page.scaled_part;
         shown.scaled_interpolation = page.interpolation;
@@ -1745,8 +1757,9 @@ void PreviewPanel::ShowPending()
     // is read once it is needed (RequestOriginal()). Those of the pages
     // before are not needed any more.
     loader_.CancelOriginal();
-    // Not turned, as the display mode shows them (a manual zoom ends), from
-    // their start; scaled again if the window changed while they loaded.
+    // Turned only as the auto-rotation says (M27), as the display mode shows
+    // them (a manual zoom ends), from their start; scaled again if the
+    // window changed while they loaded.
     if (count < 2) {
         geometry_.SetPage(sizes.value(0));
     } else {
@@ -2367,6 +2380,7 @@ void PreviewPanel::CachePage(const LoadedPage& page)
         kept.scaled = QImage();
         kept.scaled_size = QSize();
         kept.scaled_part = QRect();
+        kept.scaled_turns = 0;
     }
     KeepOnlyWhatIsDrawn(kept);
     cache_->Insert(ImageCache::KeyFor(pages_.at(index)), std::move(kept));

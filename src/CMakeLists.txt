@@ -24,6 +24,7 @@ qt_add_library(tsuzuku_core STATIC
     core/AtLastPage.h
     core/Application.cpp
     core/Application.h
+    core/AutoRotation.h
     core/CommandLine.cpp
     core/CommandLine.h
     core/DisplayMode.h

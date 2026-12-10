@@ -2181,6 +2181,7 @@ void MainWindow::ApplyPreviewSettings()
     }
     preview_->SetShrinkOnly(settings_.GetShrinkOnly());  // M27
     preview_->SetPageBackground(settings_.GetPageBackground());
+    preview_->SetAutoRotation(settings_.GetAutoRotation());
     preview_->SetInterpolation(settings_.GetPreviewInterpolation());
     preview_->SetAnimationAutoplay(settings_.GetPreviewAnimationAutoplay());
     preview_->SetAnimationLoop(settings_.GetPreviewAnimationLoop());

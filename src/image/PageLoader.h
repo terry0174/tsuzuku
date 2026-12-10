@@ -46,6 +46,9 @@ struct LoadedPage {
     QImage scaled;
     QSize scaled_size;  // the whole page as shown: what scaled is part of
     QRect scaled_part;  // where scaled is in it
+    // The quarter turns clockwise scaled is turned by, as the geometry turned
+    // the page, also automatically (M27): what its size may not tell.
+    int scaled_turns = 0;
     // What scaled was scaled with, resolved for the direction
     // (Resampler::Resolve()).
     Interpolation interpolation = Interpolation::Bilinear;

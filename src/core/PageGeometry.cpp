@@ -55,6 +55,19 @@ double KeepEdge(double scroll, double max_scroll, Edge edge)
     return scroll;
 }
 
+// Where the point at fraction of a page is once the page is turned by
+// quarter_turns quarters (clockwise when positive), in fractions of the
+// turned page.
+QPointF TurnedFraction(QPointF fraction, int quarter_turns)
+{
+    for (int i = 0; i < (quarter_turns % 4 + 4) % 4; ++i) {
+        // A quarter turn clockwise takes the point at (u, v) of the page to
+        // (1 - v, u) of the turned page.
+        fraction = QPointF(1.0 - fraction.y(), fraction.x());
+    }
+    return fraction;
+}
+
 }  // namespace
 
 double PageGeometry::NextZoomStep(double scale)
@@ -124,14 +137,22 @@ void PageGeometry::Refit(QSize viewport, qreal device_pixel_ratio, bool shrink_o
     }
 
     // Where the page is: the point at the centre, and the edges it is at.
-    const QPointF fraction = GetFractionAt(GetViewportCentre());
+    QPointF fraction = GetFractionAt(GetViewportCentre());
     const QPointF old_max_scroll = GetMaxScroll();
-    const Edge edge_x = EdgeOf(scroll_.x(), old_max_scroll.x());
-    const Edge edge_y = EdgeOf(scroll_.y(), old_max_scroll.y());
+    Edge edge_x = EdgeOf(scroll_.x(), old_max_scroll.x());
+    Edge edge_y = EdgeOf(scroll_.y(), old_max_scroll.y());
 
     viewport_ = viewport;
     device_pixel_ratio_ = device_pixel_ratio;
     shrink_only_ = shrink_only;
+    // Turned automatically another way: the point at the centre stays, as
+    // Rotate() keeps it; the edges it was at are other sides of it now.
+    if (const int rotation = GetJudgedRotation(); rotation != rotation_) {
+        fraction = TurnedFraction(fraction, rotation - rotation_);
+        rotation_ = rotation;
+        edge_x = Edge::None;
+        edge_y = Edge::None;
+    }
     UpdateScale();
     PlaceFractionAt(fraction, GetViewportCentre());
     const QPointF max_scroll = GetMaxScroll();
@@ -153,7 +174,8 @@ void PageGeometry::SetPages(const QList<QSize>& image_sizes)
             slots_.append(size.isEmpty() ? QSize() : size);
         }
     }
-    rotation_ = 0;
+    rotated_by_hand_ = false;
+    rotation_ = GetJudgedRotation();
     manual_ = false;
     UpdateScale();
     ScrollToStart();
@@ -213,21 +235,22 @@ void PageGeometry::SetReadingDirection(ReadingDirection direction)
     direction_ = direction;
 }
 
+void PageGeometry::SetAutoRotation(AutoRotation rotation)
+{
+    auto_rotation_ = rotation;
+    if (HasPage()) {
+        TurnTo(GetJudgedRotation());
+    }
+}
+
 void PageGeometry::Rotate(int quarter_turns)
 {
     const int turns = (quarter_turns % 4 + 4) % 4;  // clockwise
     if (!HasPage() || turns == 0) {
         return;
     }
-    QPointF fraction = GetFractionAt(GetViewportCentre());
-    for (int i = 0; i < turns; ++i) {
-        // A quarter turn clockwise takes the point at (u, v) of the page to
-        // (1 - v, u) of the turned page.
-        fraction = QPointF(1.0 - fraction.y(), fraction.x());
-    }
-    rotation_ = (rotation_ + turns) % 4;
-    UpdateScale();
-    PlaceFractionAt(fraction, GetViewportCentre());
+    rotated_by_hand_ = true;
+    TurnTo((rotation_ + turns) % 4);
 }
 
 void PageGeometry::ZoomTo(double scale, QPointF anchor)
@@ -384,6 +407,32 @@ void PageGeometry::UpdateScale()
     if (!manual_) {
         scale_ = GetFitScale();
     }
+}
+
+int PageGeometry::GetJudgedRotation() const
+{
+    if (rotated_by_hand_) {
+        return rotation_;
+    }
+    // A page alone, wider than high (as it is shown, its orientation
+    // applied), in a viewport higher than wide.
+    if (auto_rotation_ == AutoRotation::None || GetSlotCount() != 1 ||
+        viewport_.height() <= viewport_.width() || slots_[0].width() <= slots_[0].height()) {
+        return 0;
+    }
+    return auto_rotation_ == AutoRotation::Clockwise ? 1 : 3;
+}
+
+void PageGeometry::TurnTo(int rotation)
+{
+    if (rotation == rotation_) {
+        return;
+    }
+    const QPointF fraction =
+        TurnedFraction(GetFractionAt(GetViewportCentre()), rotation - rotation_);
+    rotation_ = rotation;
+    UpdateScale();
+    PlaceFractionAt(fraction, GetViewportCentre());
 }
 
 QPointF PageGeometry::GetViewportCentre() const

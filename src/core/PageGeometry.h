@@ -9,6 +9,7 @@
 
 #include <array>
 
+#include "core/AutoRotation.h"
 #include "core/DisplayMode.h"
 #include "core/ReadingDirection.h"
 
@@ -53,9 +54,12 @@ public:
     // keeps its scale. The point of the page at the centre of the viewport
     // stays at the centre, except that an axis scrolled to its start or end
     // stays there: at the top of a page, a taller window still shows the top.
+    // A page not turned by hand is turned again as SetAutoRotation() says;
+    // turned so, only the point at the centre stays.
     void SetViewport(QSize size, qreal device_pixel_ratio);
-    // A new page of image_size pixels: not turned, as the display mode shows
-    // it (a manual zoom ends), scrolled to its start. An empty size: no page.
+    // A new page of image_size pixels: turned only as SetAutoRotation() says,
+    // as the display mode shows it (a manual zoom ends), scrolled to its
+    // start. An empty size: no page.
     void SetPage(QSize image_size);
     // Pages shown together (docs/milestones/M13-double-page.md, 排版), as
     // SetPage() shows one: their image sizes in the reading order, one or two
@@ -91,10 +95,21 @@ public:
     void FixScale();
     // Where ScrollToStart() goes; the page does not move.
     void SetReadingDirection(ReadingDirection direction);
+    // Turns a page wider than high, shown alone, a quarter as rotation says
+    // when the viewport is higher than wide (viewer.preview_mode.auto_rotate;
+    // docs/milestones/M27-display-and-switching.md, 設計重點 3); not two pages
+    // side by side, nor a page beside the blank page. Judged for each page,
+    // and again as the viewport changes, until the page is turned by hand
+    // (Rotate()). The page shown is judged at once, turned as Rotate() turns
+    // it. None unless set.
+    void SetAutoRotation(AutoRotation rotation);
+    AutoRotation GetAutoRotation() const { return auto_rotation_; }
 
-    // Turns the page by quarter_turns quarters (clockwise when positive),
-    // keeping the point of the page at the centre of the viewport there; a
-    // fitting display mode fits the turned page. Nothing without a page.
+    // Turns the page by quarter_turns quarters (clockwise when positive) from
+    // where it is, turned automatically or not, keeping the point of the page
+    // at the centre of the viewport there; a fitting display mode fits the
+    // turned page. Turned by hand, it is not turned automatically again
+    // until the next page. Nothing without a page.
     void Rotate(int quarter_turns);
     // Zooms to scale, clamped to kMinScale–kMaxScale, keeping the point of
     // the page at anchor (in the viewport) under it. Nothing without a page.
@@ -168,6 +183,11 @@ private:
     void UpdateScale();
     // Sets what the page is fitted to, keeping its place (SetViewport()).
     void Refit(QSize viewport, qreal device_pixel_ratio, bool shrink_only);
+    // The quarter turns the page is to be at: as it is once turned by hand,
+    // otherwise as SetAutoRotation() says for it in the viewport.
+    int GetJudgedRotation() const;
+    // Turns the page to rotation, keeping the point at the centre there.
+    void TurnTo(int rotation);
     QPointF GetViewportCentre() const;
     // The top left of the page in the viewport, not on whole physical pixels.
     QPointF GetOrigin() const;
@@ -204,7 +224,9 @@ private:
     double custom_scale_ = 1.0;
     bool shrink_only_ = false;
     ReadingDirection direction_ = ReadingDirection::RightToLeft;
+    AutoRotation auto_rotation_ = AutoRotation::None;
     int rotation_ = 0;
+    bool rotated_by_hand_ = false;  // the page shown, since it was set
     bool manual_ = false;
     double scale_ = 1.0;
     QPointF scroll_;

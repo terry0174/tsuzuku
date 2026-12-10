@@ -118,6 +118,9 @@ private slots:
     void pageBackground_each_savedAndLoaded();
     void pageBackground_upperCaseColour_readAsTheColour();
     void pageBackground_unknownValue_usesTheDefault();
+    void autoRotation_each_savedAndLoaded_data();
+    void autoRotation_each_savedAndLoaded();
+    void autoRotation_unknownValue_usesTheDefault();
     void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
     void mouseAction_globalAndAnimationActions_stayTheModes();
     void setMouseAction_actionOfAnotherMode_setsTheDefault();
@@ -203,7 +206,8 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
     QVERIFY(!settings.GetShrinkOnly());                        // M27
     QCOMPARE(settings.GetPageBackground(), PageBackground{});  // the theme's
-    QVERIFY(!settings.GetDoublePage());                        // M13
+    QCOMPARE(settings.GetAutoRotation(), AutoRotation::None);
+    QVERIFY(!settings.GetDoublePage());  // M13
     QVERIFY(settings.GetDoublePageFirstPageSingle());
     QVERIFY(settings.GetDoublePageWidePageSingle());
     QCOMPARE(settings.GetPreviewCustomScale(), 100);  // M14
@@ -1972,6 +1976,59 @@ void TestSettings::pageBackground_unknownValue_usesTheDefault()
         QCOMPARE(result.warnings.size(), 1);
         QVERIFY2(result.warnings.first().contains(QStringLiteral("viewer.background")),
                  qPrintable(result.warnings.first()));
+    }
+}
+
+void TestSettings::autoRotation_each_savedAndLoaded_data()
+{
+    QTest::addColumn<AutoRotation>("rotation");
+    QTest::addColumn<QString>("written");
+
+    QTest::newRow("none") << AutoRotation::None << QStringLiteral("none");
+    QTest::newRow("clockwise") << AutoRotation::Clockwise << QStringLiteral("clockwise");
+    QTest::newRow("counterclockwise")
+        << AutoRotation::Counterclockwise << QStringLiteral("counterclockwise");
+}
+
+void TestSettings::autoRotation_each_savedAndLoaded()
+{
+    // M27 (設計重點 3): the preview mode's.
+    QFETCH(AutoRotation, rotation);
+    QFETCH(QString, written);
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetAutoRotation(AutoRotation::Counterclockwise);  // another one first
+        settings.SetAutoRotation(rotation);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject preview = ReadSettingsFile()
+                                    .value(QStringLiteral("viewer"))
+                                    .toObject()
+                                    .value(QStringLiteral("preview_mode"))
+                                    .toObject();
+    QCOMPARE(preview.value(QStringLiteral("auto_rotate")).toString(), written);
+
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetAutoRotation(), rotation);
+}
+
+void TestSettings::autoRotation_unknownValue_usesTheDefault()
+{
+    // Not one of the three (a typo, an angle, not a name): not turned, with
+    // a warning that names it.
+    for (const QByteArray& value :
+         {QByteArray(R"("right")"), QByteArray(R"("")"), QByteArray("90"), QByteArray("null")}) {
+        WriteSettingsFile(R"({"viewer": {"preview_mode": {"auto_rotate": )" + value + "}}}");
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QCOMPARE(settings.GetAutoRotation(), AutoRotation::None);
+        QCOMPARE(result.warnings.size(), 1);
+        QVERIFY2(
+            result.warnings.first().contains(QStringLiteral("viewer.preview_mode.auto_rotate")),
+            qPrintable(result.warnings.first()));
     }
 }
 

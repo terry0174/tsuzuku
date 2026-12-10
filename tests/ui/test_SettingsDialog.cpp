@@ -106,6 +106,8 @@ private slots:
     void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
     void preview_arrowKeys_chineseNames_asTheOwnerNamedThem();
     void preview_directionPictures_followTheReadingAndPageTurnDirections();
+    void preview_autoRotate_underTheDoublePageWrittenAndRestored();
+    void preview_autoRotate_chineseNames_asTheOwnerNamedThem();
     void directionPicture_eachWay_fromThePageFirstToTheOther();
     void animation_doublePage_choosesHowTwoAnimationsSideBySidePlay();
     void preview_pageMemory_hasThreeGigabytes();
@@ -981,7 +983,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
             {QStringLiteral("&Preview Mode"),
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "doublePageCheck", "firstPageSingleCheck",
-                "widePageSingleCheck", "readingDirectionCombo", "arrowKeysCombo"}},
+                "widePageSingleCheck", "autoRotateCombo", "readingDirectionCombo",
+                "arrowKeysCombo"}},
               // The mouse's group on the mouse's own tab since M26.
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
             {QStringLiteral("&Reading Mode"),
@@ -3312,9 +3315,10 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     QVERIFY(first_page->isEnabled());
     QVERIFY(wide_page->isEnabled());
 
-    // The double page right after the display mode, above the reading and
-    // the page turn directions (M26.5-04, 圖 2), its two rules under it with
-    // the note saying so (M15); the reading direction's note right under it.
+    // The double page right after the display mode, above the auto-rotation
+    // (M27, 圖 9), the reading and the page turn directions (M26.5-04, 圖 2),
+    // its two rules under it with the note saying so (M15); the reading
+    // direction's note right under it.
     QComboBox* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
     const QFormLayout* form = FormOf(direction);
     QVERIFY(form != nullptr);
@@ -3327,8 +3331,9 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     for (QCheckBox* box : {double_page, first_page, wide_page}) {
         QCOMPARE(FormRow(form, box), row);
     }
-    QCOMPARE(FormRow(form, direction), row + 1);
-    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")), row + 2);
+    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "autoRotateCombo")), row + 1);
+    QCOMPARE(FormRow(form, direction), row + 2);
+    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")), row + 3);
     const QLayout* stack = double_page->parentWidget()->layout();
     QCOMPARE(stack->count(), 4);
     const auto* rules = stack->itemAt(3)->widget()->findChild<QLabel*>();
@@ -3344,19 +3349,19 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     QCOMPARE(changed.count(), 3);
 
     // Tab as they are laid out: from the display mode to the double page's,
-    // then the reading and the page turn directions.
+    // then the auto-rotation, the reading and the page turn directions.
     ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
     Find<QComboBox>(dialog, "displayModeCombo")->setFocus();
     QStringList order;
-    for (int step = 0; step < 5; ++step) {
+    for (int step = 0; step < 6; ++step) {
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
         order << dialog.focusWidget()->objectName();
     }
     QCOMPARE(
         order,
         (QStringList{QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
-                     QStringLiteral("widePageSingleCheck"), QStringLiteral("readingDirectionCombo"),
-                     QStringLiteral("arrowKeysCombo")}));
+                     QStringLiteral("widePageSingleCheck"), QStringLiteral("autoRotateCombo"),
+                     QStringLiteral("readingDirectionCombo"), QStringLiteral("arrowKeysCombo")}));
 }
 
 void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRestored()
@@ -3429,6 +3434,67 @@ void TestSettingsDialog::preview_arrowKeys_chineseNames_asTheOwnerNamedThem()
              QStringLiteral("由左向右翻頁"));
     QCOMPARE(ShortcutsPage::ActionText(KeyContext::PreviewMode, KeyAction::TurnPageLeft),
              QStringLiteral("由右向左翻頁"));
+}
+
+void TestSettingsDialog::preview_autoRotate_underTheDoublePageWrittenAndRestored()
+{
+    // M27, 圖 9 (2, 3): the three ways, in the row under the double page's,
+    // above the reading direction, with its note and a letter of its own
+    // (mnemonics_eachTab_eachLetterOnce()); written at once, restored to
+    // not turning.
+    settings_->SetAutoRotation(AutoRotation::Counterclockwise);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* rotate = Find<QComboBox>(dialog, "autoRotateCombo");
+    QStringList items;
+    for (int i = 0; i < rotate->count(); ++i) {
+        items << rotate->itemText(i);
+    }
+    QCOMPARE(items, (QStringList{QStringLiteral("Don't Rotate"), QStringLiteral("Rotate Right 90°"),
+                                 QStringLiteral("Rotate Left 90°")}));
+    QCOMPARE(rotate->currentData().toInt(), static_cast<int>(AutoRotation::Counterclockwise));
+    QCOMPARE(LabelOf(rotate), QStringLiteral("Auto-rotate &wide pages:"));
+    const QFormLayout* form = FormOf(rotate);
+    QVERIFY(form != nullptr);
+    const int row = FormRow(form, Find<QCheckBox>(dialog, "doublePageCheck")) + 1;
+    QCOMPARE(FormRow(form, rotate), row);
+    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "readingDirectionCombo")), row + 1);
+    const auto* note = qobject_cast<QLabel*>(rotate->parentWidget()->layout()->itemAt(1)->widget());
+    QVERIFY(note != nullptr);
+    QCOMPARE(
+        note->text(),
+        QStringLiteral("In a portrait window, a landscape page shown alone is turned to portrait"));
+
+    rotate->setCurrentIndex(rotate->findData(static_cast<int>(AutoRotation::Clockwise)));
+    QCOMPARE(settings_->GetAutoRotation(), AutoRotation::Clockwise);
+    QCOMPARE(changed.count(), 1);
+    Find<QPushButton>(dialog, "previewDefaults")->click();
+    QCOMPARE(settings_->GetAutoRotation(), AutoRotation::None);
+    QCOMPARE(rotate->currentData().toInt(), static_cast<int>(AutoRotation::None));
+}
+
+void TestSettingsDialog::preview_autoRotate_chineseNames_asTheOwnerNamedThem()
+{
+    // M27 (2026-12-10): in Chinese as the owner named the three, and the
+    // note of 圖 9.
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    const auto remove =
+        qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QComboBox* rotate = Find<QComboBox>(dialog, "autoRotateCombo");
+    QVERIFY(rotate != nullptr);
+    QStringList items;
+    for (int i = 0; i < rotate->count(); ++i) {
+        items << rotate->itemText(i);
+    }
+    QCOMPARE(items, (QStringList{QStringLiteral("不旋轉"), QStringLiteral("向右旋轉 90°"),
+                                 QStringLiteral("向左旋轉 90°")}));
+    QCOMPARE(LabelOf(rotate), QStringLiteral("自動旋轉(&W)："));
+    const auto* note = qobject_cast<QLabel*>(rotate->parentWidget()->layout()->itemAt(1)->widget());
+    QVERIFY(note != nullptr);
+    QCOMPARE(note->text(), QStringLiteral("直立的視窗中，單獨顯示的橫向頁面轉成直的"));
 }
 
 void TestSettingsDialog::preview_directionPictures_followTheReadingAndPageTurnDirections()
@@ -3613,6 +3679,8 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
          static_cast<int>(ReadingDirection::LeftToRight), "left_to_right"},
         {"arrowKeysCombo", "viewer.arrow_keys", static_cast<int>(ArrowKeyTurn::ByReadingDirection),
          "by_reading_direction"},  // M26.5
+        {"autoRotateCombo", "viewer.preview_mode.auto_rotate",
+         static_cast<int>(AutoRotation::Clockwise), "clockwise"},  // M27
         {"atLastPageCombo", "viewer.preview_mode.at_last_page", static_cast<int>(AtLastPage::Stay),
          "stay"},
         {"backgroundCombo", "viewer.background", static_cast<int>(PageBackground::Kind::Gray),
@@ -4332,6 +4400,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetArrowKeyTurn(ArrowKeyTurn::ByReadingDirection);  // M26.5
     settings_->SetShrinkOnly(true);                                // M27
+    settings_->SetAutoRotation(AutoRotation::Counterclockwise);
     settings_->SetPageBackground(
         PageBackground{.kind = PageBackground::Kind::Custom, .custom = QColor(0x33, 0x66, 0x99)});
     settings_->SetPreviewWheelZooms(true);
@@ -4407,6 +4476,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewCustomScale(), defaults.GetPreviewCustomScale());
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
     QCOMPARE(settings_->GetArrowKeyTurn(), defaults.GetArrowKeyTurn());
+    QCOMPARE(settings_->GetAutoRotation(), defaults.GetAutoRotation());  // M27
     // The wheel and the click on the mouse's tab since M26.
     QVERIFY(settings_->GetPreviewWheelZooms());
     QCOMPARE(settings_->GetPreviewClickLayout(), ClickLayout::None);

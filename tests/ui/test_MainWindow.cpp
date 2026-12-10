@@ -257,6 +257,7 @@ private slots:
     void readingMode_contextMenuWhileAnAnimationPlays_hasPlayOrPause();
     void applySettings_animationSettings_theReadingModesToo();
     void applySettings_shrinkOnly_reachesBothModes();
+    void applySettings_autoRotation_reachesThePreviewMode();
     void applySettings_pageBackground_reachesBothModesAndTheErrorText();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
@@ -2994,6 +2995,18 @@ void TestMainWindow::applySettings_shrinkOnly_reachesBothModes()
     window.ApplySettings();
     QVERIFY(!Preview(window)->IsShrinkOnly());
     QVERIFY(!Reading(window)->IsShrinkOnly());
+}
+
+void TestMainWindow::applySettings_autoRotation_reachesThePreviewMode()
+{
+    // M27 (設計重點 3): viewer.preview_mode.auto_rotate, when the window
+    // starts and when it is applied; the reading mode does not turn pages.
+    settings_->SetAutoRotation(AutoRotation::Clockwise);
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(Preview(window)->GetAutoRotation(), AutoRotation::Clockwise);
+    settings_->SetAutoRotation(AutoRotation::Counterclockwise);
+    window.ApplySettings();
+    QCOMPARE(Preview(window)->GetAutoRotation(), AutoRotation::Counterclockwise);
 }
 
 void TestMainWindow::applySettings_pageBackground_reachesBothModesAndTheErrorText()

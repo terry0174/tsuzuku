@@ -17,6 +17,7 @@
 #include <optional>
 
 #include "core/AtLastPage.h"
+#include "core/AutoRotation.h"
 #include "core/DoublePageAnimation.h"
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
@@ -184,6 +185,13 @@ public:
     // Shown at once, the place on the page kept, and the next pages so.
     void SetShrinkOnly(bool shrink_only);
     bool IsShrinkOnly() const { return geometry_.IsShrinkOnly(); }
+    // Turning a page wider than high, shown alone, a quarter in a view higher
+    // than wide (viewer.preview_mode.auto_rotate; docs/milestones/M27-display-
+    // and-switching.md, 設計重點 3), not unless set: judged for each page and
+    // as the view changes, until the page is turned by hand (R, Shift+R).
+    // The page shown at once, and the next pages so.
+    void SetAutoRotation(AutoRotation rotation);
+    AutoRotation GetAutoRotation() const { return geometry_.GetAutoRotation(); }
     // The colour beside the pages and through their translucent parts
     // (viewer.background; docs/milestones/M27-display-and-switching.md,
     // 設計重點 2), the theme's unless set: drawn at once, why a page failed
@@ -223,8 +231,8 @@ public:
     // custom scale, the custom scale itself steps (CustomScaleChanged()).
     void ZoomIn();
     void ZoomOut();
-    // Turns the page by quarter_turns quarters (clockwise when positive),
-    // until it is turned (旋轉).
+    // Turns the page by quarter_turns quarters (clockwise when positive) from
+    // where it is, turned automatically or not, until it is turned (旋轉).
     void Rotate(int quarter_turns);
     // ↓, ↑: scrolls a page larger than the view a little.
     void ScrollDown();

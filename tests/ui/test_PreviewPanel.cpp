@@ -26,6 +26,7 @@
 #include "../image/TestImages.h"
 #include "../image/WholeFrames.h"
 #include "../vfs/FakeBackend.h"
+#include "core/AutoRotation.h"
 #include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
 #include "core/MouseInput.h"
@@ -330,6 +331,16 @@ private slots:
     void pageBackground_eachColour_besideAndThroughThePageAtOnce_data();
     void pageBackground_eachColour_besideAndThroughThePageAtOnce();
     void pageBackground_aColour_errorTextByItsLightness();
+    // Auto-rotation (docs/milestones/M27-display-and-switching.md, 設計重點 3)
+    void autoRotation_tallView_widePageTurnedTheWaySet_data();
+    void autoRotation_tallView_widePageTurnedTheWaySet();
+    void autoRotation_tallPage_notTurnedTheWidePageBeforeIs();
+    void autoRotation_shrunk_scaledTurnedAsLoadedNotAgain();
+    void autoRotation_preloadedPage_fromTheCacheAsItWasLoaded();
+    void autoRotation_doublePage_pagesAloneTurnedTwoSideBySideNot();
+    void autoRotation_resized_judgedAgain();
+    void autoRotation_rotatedByHand_staysUntilTheNextPage();
+    void setAutoRotation_changed_thePageShownTurnsAtOnce();
     void zoomKeys_stepAndBackToTheDisplayMode();
     void zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals();
     void zoomKeys_plusAndMinusAlone_doNothing();
@@ -2116,6 +2127,171 @@ void TestPreviewPanel::pageBackground_aColour_errorTextByItsLightness()
     panel->SetPageBackground(PageBackground{});
     QCOMPARE(reason->palette().color(QPalette::WindowText), theirs);
     QCOMPARE(title->palette().color(QPalette::WindowText), theirs);
+}
+
+void TestPreviewPanel::autoRotation_tallView_widePageTurnedTheWaySet_data()
+{
+    QTest::addColumn<AutoRotation>("rotation");
+    QTest::addColumn<int>("turns");
+
+    QTest::newRow("clockwise") << AutoRotation::Clockwise << 1;
+    QTest::newRow("counterclockwise") << AutoRotation::Counterclockwise << 3;
+}
+
+void TestPreviewPanel::autoRotation_tallView_widePageTurnedTheWaySet()
+{
+    // The 64×48 page in a view of 48×64: turned, it fits at 100%, drawn
+    // turned the way set.
+    QFETCH(AutoRotation, rotation);
+    QFETCH(int, turns);
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(48, 64));
+    QVERIFY(panel);
+    QCOMPARE(panel->GetAutoRotation(), AutoRotation::None);
+    panel->SetAutoRotation(rotation);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetGeometry().GetRotation(), turns);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    const QImage turned =
+        panel->GetPage().image->image.transformed(QTransform().rotate(90.0 * turns));
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), turned);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::autoRotation_tallPage_notTurnedTheWidePageBeforeIs()
+{
+    // Judged for each page: the page higher than wide stays as it is, the
+    // one before, wider than high, is turned.
+    QVERIFY(NavigateToDoubleFolder({QSize(64, 48), QSize(48, 64)}));
+    const auto panel = MakePanel(QSize(48, 64));
+    QVERIFY(panel);
+    panel->SetAutoRotation(AutoRotation::Clockwise);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QCOMPARE(panel->GetGeometry().GetRotation(), 0);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
+}
+
+void TestPreviewPanel::autoRotation_shrunk_scaledTurnedAsLoadedNotAgain()
+{
+    // In 24×32 the page, turned, fits at 50%: scaled turned as it is
+    // loaded, and shown with that, not scaled again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(24, 32));
+    QVERIFY(panel);
+    panel->SetAutoRotation(AutoRotation::Clockwise);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
+    QCOMPARE(panel->GetScaledImage().size(), QSize(24, 32));
+    QVERIFY(!panel->GetRequestedScaleSize().isValid());
+}
+
+void TestPreviewPanel::autoRotation_preloadedPage_fromTheCacheAsItWasLoaded()
+{
+    // Preloaded turned and scaled as it is to be shown: from the cache, not
+    // read or scaled again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(24, 32));
+    QVERIFY(panel);
+    panel->SetAutoRotation(AutoRotation::Clockwise);
+    panel->SetPreloadPages(1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    QTRY_VERIFY(panel->GetCache().Contains(KeyOf(QStringLiteral("002.png"))));
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
+    QCOMPARE(panel->GetScaledImage().size(), QSize(24, 32));
+    QVERIFY(!panel->GetRequestedScaleSize().isValid());
+    QCOMPARE(backend_->GetReadCount(PathOf(QStringLiteral("002.png")).host), 1);
+}
+
+void TestPreviewPanel::autoRotation_doublePage_pagesAloneTurnedTwoSideBySideNot()
+{
+    // [1] the cover, higher than wide; [2] wide; [3 4]; [5] wide, the last:
+    // in a tall view the wide pages alone are turned, not the cover, nor the
+    // two side by side.
+    QVERIFY(NavigateToDoubleFolder(
+        {QSize(48, 64), QSize(64, 48), QSize(48, 64), QSize(48, 64), QSize(64, 48)}));
+    const auto panel = MakePanel(QSize(48, 64));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    panel->SetAutoRotation(AutoRotation::Clockwise);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QTRY_COMPARE(panel->GetSpreads().size(), 4);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 0);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->GoToPage(1); }));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->GoToPage(2); }));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 0);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->GoToPage(4); }));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
+}
+
+void TestPreviewPanel::autoRotation_resized_judgedAgain()
+{
+    // Not turned in a view wider than high; the view made higher than wide
+    // (the screen turned, full screen), the page is turned and drawn so;
+    // wider again, upright again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    panel->SetAutoRotation(AutoRotation::Clockwise);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetGeometry().GetRotation(), 0);
+    panel->resize(48, 64);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    const QImage turned = panel->GetPage().image->image.transformed(QTransform().rotate(90));
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), turned);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+    panel->resize(64, 48);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 0);
+}
+
+void TestPreviewPanel::autoRotation_rotatedByHand_staysUntilTheNextPage()
+{
+    // R from the angle turned automatically; the page then stays as it is
+    // as the view changes, until the next page, judged again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(48, 64));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetAutoRotation(AutoRotation::Clockwise);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
+    QVERIFY(Focus(*panel));
+    QTest::keyClick(panel.get(), Qt::Key_R);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 2);
+    panel->resize(64, 48);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 2);
+    panel->resize(48, 64);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 2);
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);  // 003.png, as wide
+}
+
+void TestPreviewPanel::setAutoRotation_changed_thePageShownTurnsAtOnce()
+{
+    // From the settings or the menu: the page shown turns at once, and back.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(48, 64));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetGeometry().GetRotation(), 0);
+    QSignalSpy view_changed(panel.get(), &PreviewPanel::ViewChanged);
+    panel->SetAutoRotation(AutoRotation::Counterclockwise);
+    QCOMPARE(panel->GetAutoRotation(), AutoRotation::Counterclockwise);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 3);
+    QVERIFY(view_changed.count() > 0);
+    const QImage turned = panel->GetPage().image->image.transformed(QTransform().rotate(270));
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), turned);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+    panel->SetAutoRotation(AutoRotation::None);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 0);
 }
 
 void TestPreviewPanel::zoomKeys_stepAndBackToTheDisplayMode()
