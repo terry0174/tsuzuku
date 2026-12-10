@@ -341,6 +341,7 @@ private slots:
     void autoRotation_resized_judgedAgain();
     void autoRotation_rotatedByHand_staysUntilTheNextPage();
     void setAutoRotation_changed_thePageShownTurnsAtOnce();
+    void autoRotation_widePageRatio_onlyForThePairing();
     void zoomKeys_stepAndBackToTheDisplayMode();
     void zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals();
     void zoomKeys_plusAndMinusAlone_doNothing();
@@ -517,6 +518,7 @@ private slots:
     void doublePage_shiftBeforeWithTheBlankAfterThePageBefore_notAvailable();
     void doublePage_shiftAfterWithTheBlankBeforeTheNextPage_notAvailable();
     void doublePage_coverAndWidePageActions_toggleTheRules();
+    void doublePage_widePageRatioChanged_pairedAgainAtOnce();
     void setPairingOptions_singlePageSortedAgain_pageNotLoadedAgain();
     void animationAutoplayAndLoopActions_keysCanBeSet();
     void animationAutoplayAndLoopActions_triggered_sayWhetherOn();
@@ -2292,6 +2294,25 @@ void TestPreviewPanel::setAutoRotation_changed_thePageShownTurnsAtOnce()
     QVERIFY2(difference.isEmpty(), qPrintable(difference));
     panel->SetAutoRotation(AutoRotation::None);
     QCOMPARE(panel->GetGeometry().GetRotation(), 0);
+}
+
+void TestPreviewPanel::autoRotation_widePageRatio_onlyForThePairing()
+{
+    // M27 (設計重點 3.5): the threshold is the double page's; turning looks
+    // only at the page being wider than high. The cover, alone, 1.10 wide,
+    // below the threshold of 1.30: turned in a tall view.
+    QList<QSize> sizes(4, QSize(30, 40));
+    sizes[0] = QSize(44, 40);
+    QVERIFY(NavigateToDoubleFolder(sizes));
+    const auto panel = MakePanel(QSize(48, 64));
+    QVERIFY(panel);
+    panel->SetAutoRotation(AutoRotation::Clockwise);
+    panel->SetPairingOptions(PairingOptions{.wide_page_percent = 130});
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QCOMPARE(panel->GetSpreadPages(), QList<int>{0});
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetGeometry().GetRotation(), 1);
 }
 
 void TestPreviewPanel::zoomKeys_stepAndBackToTheDisplayMode()
@@ -6181,6 +6202,51 @@ void TestPreviewPanel::doublePage_coverAndWidePageActions_toggleTheRules()
     panel->SetDoublePage(false);
     QVERIFY(cover->isEnabled());
     QVERIFY(wide->isEnabled());
+}
+
+void TestPreviewPanel::doublePage_widePageRatioChanged_pairedAgainAtOnce()
+{
+    // M27 (設計重點 4): the threshold set (from the settings), the pages are
+    // paired again by it at once, and the spread now holding the page gone
+    // to is shown; W keeps it. Page 3 is 1.10 wide: alone at 1.00, beside
+    // page 2 at 1.30, and at 1.10 (as wide as it, not wider).
+    QList<QSize> sizes(6, QSize(30, 40));
+    sizes[2] = QSize(44, 40);
+    QVERIFY(NavigateToDoubleFolder(sizes));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreads().size(), 5, kTimeoutMs);  // [1] [2] [3] [4 5] [6]
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetGeometry().GetSlotCount(), 1, kTimeoutMs);
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QTRY_VERIFY(!panel->IsLoading());
+
+    QVERIFY(TurnAndWait(
+        *panel, [&panel] { panel->SetPairingOptions(PairingOptions{.wide_page_percent = 130}); }));
+    QCOMPARE(panel->GetSpreads().size(), 4);  // [1] [2 3] [4 5] [6]
+    QCOMPARE(panel->GetSpreadPages(), (QList<int>{1, 2}));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    panel->SetPairingOptions(PairingOptions{.wide_page_percent = 110});
+    QCOMPARE(panel->GetSpreads().size(), 4);
+    QVERIFY(!panel->IsLoading());
+
+    // W: the wide pages paired, and alone again, at the threshold set.
+    QAction* wide = panel->GetAction(KeyAction::ToggleWidePageSingle);
+    wide->trigger();
+    QCOMPARE(panel->GetPairingOptions().wide_page_percent, 110);
+    wide->trigger();
+    QVERIFY(panel->GetPairingOptions().wide_page_single);
+    QCOMPARE(panel->GetPairingOptions().wide_page_percent, 110);
+    QCOMPARE(panel->GetSpreads().size(), 4);
+
+    // Back to 1.00: alone again.
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->SetPairingOptions({}); }));
+    QCOMPARE(panel->GetSpreads().size(), 5);
+    QCOMPARE(panel->GetSpreadPages(), QList<int>{1});
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
 }
 
 void TestPreviewPanel::setPairingOptions_singlePageSortedAgain_pageNotLoadedAgain()

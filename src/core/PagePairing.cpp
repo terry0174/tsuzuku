@@ -10,9 +10,11 @@ namespace {
 // In the order of a book with its blank pages: the place of a blank page.
 constexpr int kBlankPage = -1;
 
-bool IsWide(QSize size)
+// Width more than percent of the height (M27, 設計重點 4). In whole numbers:
+// a page as wide as the threshold is not wide, whatever the threshold.
+bool IsWide(QSize size, int percent)
 {
-    return size.isValid() && size.width() > size.height();
+    return size.isValid() && qint64{size.width()} * 100 > qint64{size.height()} * percent;
 }
 
 }  // namespace
@@ -34,7 +36,7 @@ int Spread::GetPageAt(int slot) const
 bool PagePairing::IsAlone(int page, const PageShape& shape, const PairingOptions& options)
 {
     return (page == 0 && options.first_page_single) ||
-           (options.wide_page_single && IsWide(shape.size)) ||
+           (options.wide_page_single && IsWide(shape.size, options.wide_page_percent)) ||
            (options.animation_single && shape.animated);
 }
 

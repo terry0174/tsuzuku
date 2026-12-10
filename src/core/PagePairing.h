@@ -11,6 +11,10 @@ namespace tsuzuku {
 struct PairingOptions {
     bool first_page_single = true;  // the first page alone: the cover
     bool wide_page_single = true;   // a wide page alone: a spread
+    // Wide: width more than this percent of the height (M27:
+    // viewer.double_page.wide_page_ratio in hundredths, 100-200). 100 is
+    // wider than high, as before.
+    int wide_page_percent = 100;
     bool animation_single = false;  // an animation alone ("single")
 };
 
@@ -53,8 +57,9 @@ struct Spread {
 class PagePairing {
 public:
     // Whether page is shown alone whatever comes next: the first page with
-    // first_page_single, a wide page (wider than high) with wide_page_single,
-    // an animation with animation_single.
+    // first_page_single, a wide page (its width more than wide_page_percent
+    // of its height) with wide_page_single, an animation with
+    // animation_single.
     static bool IsAlone(int page, const PageShape& shape, const PairingOptions& options);
 
     // The spreads of pages, in order; every page is in exactly one.

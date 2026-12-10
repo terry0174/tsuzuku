@@ -2196,6 +2196,7 @@ void MainWindow::ApplyPreviewSettings()
     preview_->SetPairingOptions(PairingOptions{
         .first_page_single = settings_.GetDoublePageFirstPageSingle(),
         .wide_page_single = settings_.GetDoublePageWidePageSingle(),
+        .wide_page_percent = qRound(settings_.GetDoublePageWidePageRatio() * 100),  // M27
         .animation_single =
             settings_.GetPreviewAnimationDoublePage() == DoublePageAnimation::Single});
     preview_->SetAnimationDoublePage(settings_.GetPreviewAnimationDoublePage());

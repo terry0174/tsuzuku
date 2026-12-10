@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QFont>
 #include <QFormLayout>
@@ -106,6 +107,8 @@ private slots:
     void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
     void preview_arrowKeys_chineseNames_asTheOwnerNamedThem();
     void preview_directionPictures_followTheReadingAndPageTurnDirections();
+    void preview_widePageRatio_besideTheWidePagesEditableOnlyWhenChecked();
+    void preview_widePageRatio_chineseWords_asThePlanHasThem();
     void preview_autoRotate_underTheDoublePageWrittenAndRestored();
     void preview_autoRotate_chineseNames_asTheOwnerNamedThem();
     void directionPicture_eachWay_fromThePageFirstToTheOther();
@@ -467,6 +470,11 @@ private:
              70},
             {"readingPageGapSpin", QStringLiteral("37"),
              [](const Settings& settings) { return QVariant(settings.GetReadingPageGap()); }, 37},
+            {"widePageRatioSpin", QStringLiteral("1.3"),
+             [](const Settings& settings) {
+                 return QVariant(settings.GetDoublePageWidePageRatio());
+             },
+             1.3},  // M27
             {"externalProgramEdit", QStringLiteral("viewer.exe"),
              [](const Settings& settings) { return QVariant(settings.GetExternalProgram()); },
              QStringLiteral("viewer.exe")},
@@ -983,8 +991,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
             {QStringLiteral("&Preview Mode"),
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "doublePageCheck", "firstPageSingleCheck",
-                "widePageSingleCheck", "autoRotateCombo", "readingDirectionCombo",
-                "arrowKeysCombo"}},
+                "widePageSingleCheck", "widePageRatioSpin", "autoRotateCombo",
+                "readingDirectionCombo", "arrowKeysCombo"}},
               // The mouse's group on the mouse's own tab since M26.
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
             {QStringLiteral("&Reading Mode"),
@@ -3436,6 +3444,116 @@ void TestSettingsDialog::preview_arrowKeys_chineseNames_asTheOwnerNamedThem()
              QStringLiteral("由右向左翻頁"));
 }
 
+void TestSettingsDialog::preview_widePageRatio_besideTheWidePagesEditableOnlyWhenChecked()
+{
+    // M27, 圖 9 (1): the threshold in the row of the wide pages alone, after
+    // its words, 1.00-2.00 to two decimals, 0.05 a step; only while the
+    // wide pages are alone (設計重點 4). Written at once, kept while they are
+    // paired, restored to 1.00.
+    settings_->SetDoublePageWidePageRatio(1.3);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QCheckBox* wide_page = Find<QCheckBox>(dialog, "widePageSingleCheck");
+    auto* ratio = Find<QDoubleSpinBox>(dialog, "widePageRatioSpin");
+    QVERIFY(ratio != nullptr);
+    QCOMPARE(ratio->minimum(), 1.0);
+    QCOMPARE(ratio->maximum(), 2.0);
+    QCOMPARE(ratio->decimals(), 2);
+    QCOMPARE(ratio->singleStep(), 0.05);
+    QCOMPARE(ratio->text(), QStringLiteral("1.30"));
+    auto* words = Find<QLabel>(dialog, "widePageRatioLabel");
+    QVERIFY(words != nullptr);
+    QCOMPARE(words->text(), QStringLiteral("Width ÷ height greater than"));
+    QCOMPARE(words->buddy(), ratio);
+    const QFormLayout* form = FormOf(ratio);
+    QVERIFY(form != nullptr);
+    QCOMPARE(FormRow(form, ratio), FormRow(form, wide_page));
+    QCOMPARE(wide_page->parentWidget(), ratio->parentWidget());  // in the check box's line
+    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    const auto left = [&dialog](const QWidget* widget) {
+        return widget->mapTo(&dialog, QPoint()).x();
+    };
+    const auto middle = [&dialog](const QWidget* widget) {
+        return widget->mapTo(&dialog, QPoint(0, widget->height() / 2)).y();
+    };
+    QTRY_VERIFY(left(words) >= left(wide_page) + wide_page->width());
+    QVERIFY(left(ratio) >= left(words) + words->width());
+    QVERIFY2(qAbs(middle(words) - middle(wide_page)) <= 1,
+             qPrintable(QStringLiteral("%1, %2").arg(middle(words)).arg(middle(wide_page))));
+    QVERIFY2(qAbs(middle(ratio) - middle(wide_page)) <= 1,
+             qPrintable(QStringLiteral("%1, %2").arg(middle(ratio)).arg(middle(wide_page))));
+
+    // Only while the wide pages are alone; kept while they are paired.
+    QVERIFY(ratio->isEnabled());
+    QVERIFY(words->isEnabled());
+    wide_page->setChecked(false);
+    QVERIFY(!ratio->isEnabled());
+    QVERIFY(!words->isEnabled());
+    QCOMPARE(settings_->GetDoublePageWidePageRatio(), 1.3);
+    wide_page->setChecked(true);
+    QVERIFY(ratio->isEnabled());
+    QVERIFY(words->isEnabled());
+    QCOMPARE(changed.count(), 2);
+
+    // Written at once, logged as settings.json has it; 0.05 a step.
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: viewer.double_page.wide_page_ratio = 1.45");
+    ratio->setValue(1.45);
+    QCOMPARE(settings_->GetDoublePageWidePageRatio(), 1.45);
+    QCOMPARE(changed.count(), 3);
+    QTest::keyClick(ratio, Qt::Key_Up);
+    QCOMPARE(settings_->GetDoublePageWidePageRatio(), 1.5);
+    QTest::keyClick(ratio, Qt::Key_Down);
+    QTest::keyClick(ratio, Qt::Key_Down);
+    QCOMPARE(settings_->GetDoublePageWidePageRatio(), 1.4);
+    QCOMPARE(ratio->text(), QStringLiteral("1.40"));
+    QCOMPARE(changed.count(), 6);
+    // From a value typed, a step from it (as Qt's number boxes step).
+    ratio->selectAll();
+    QTest::keyClicks(ratio, QStringLiteral("1.03"));
+    QTest::keyClick(ratio, Qt::Key_Up);
+    QCOMPARE(settings_->GetDoublePageWidePageRatio(), 1.08);
+    QCOMPARE(ratio->text(), QStringLiteral("1.08"));
+
+    // Tab from the check box to it, then to the auto-rotation; past it
+    // while it cannot be changed.
+    wide_page->setFocus();
+    QTest::keyClick(wide_page, Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), ratio);
+    QTest::keyClick(ratio, Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "autoRotateCombo"));
+    wide_page->setChecked(false);
+    wide_page->setFocus();
+    QTest::keyClick(wide_page, Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "autoRotateCombo"));
+
+    // Restored with the tab's defaults: 1.00, the wide pages alone.
+    Find<QPushButton>(dialog, "previewDefaults")->click();
+    QCOMPARE(settings_->GetDoublePageWidePageRatio(), 1.0);
+    QCOMPARE(ratio->text(), QStringLiteral("1.00"));
+    QVERIFY(ratio->isEnabled());
+
+    // Opened with the wide pages paired: not to be changed from the start.
+    settings_->SetDoublePageWidePageSingle(false);
+    SettingsDialog paired(*settings_, QStringLiteral("zh-TW"));
+    QVERIFY(!Find<QDoubleSpinBox>(paired, "widePageRatioSpin")->isEnabled());
+    QVERIFY(!Find<QLabel>(paired, "widePageRatioLabel")->isEnabled());
+}
+
+void TestSettingsDialog::preview_widePageRatio_chineseWords_asThePlanHasThem()
+{
+    // M27, 圖 9: 寬 ÷ 高 大於 [1.00].
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    const auto remove =
+        qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    auto* words = Find<QLabel>(dialog, "widePageRatioLabel");
+    QVERIFY(words != nullptr);
+    QCOMPARE(words->text(), QStringLiteral("寬 ÷ 高 大於"));
+    QCOMPARE(Find<QDoubleSpinBox>(dialog, "widePageRatioSpin")->text(), QStringLiteral("1.00"));
+}
+
 void TestSettingsDialog::preview_autoRotate_underTheDoublePageWrittenAndRestored()
 {
     // M27, 圖 9 (2, 3): the three ways, in the row under the double page's,
@@ -4401,6 +4519,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetArrowKeyTurn(ArrowKeyTurn::ByReadingDirection);  // M26.5
     settings_->SetShrinkOnly(true);                                // M27
     settings_->SetAutoRotation(AutoRotation::Counterclockwise);
+    settings_->SetDoublePageWidePageRatio(1.75);
     settings_->SetPageBackground(
         PageBackground{.kind = PageBackground::Kind::Custom, .custom = QColor(0x33, 0x66, 0x99)});
     settings_->SetPreviewWheelZooms(true);
@@ -4487,6 +4606,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetDoublePage(), defaults.GetDoublePage());
     QCOMPARE(settings_->GetDoublePageFirstPageSingle(), defaults.GetDoublePageFirstPageSingle());
     QCOMPARE(settings_->GetDoublePageWidePageSingle(), defaults.GetDoublePageWidePageSingle());
+    QCOMPARE(settings_->GetDoublePageWidePageRatio(), defaults.GetDoublePageWidePageRatio());
     QCOMPARE(settings_->GetPreviewAnimationDoublePage(), DoublePageAnimation::InOrder);
     QVERIFY(!settings_->GetPreviewAnimationAutoplay());  // on the animations' tab (M12-06)
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);

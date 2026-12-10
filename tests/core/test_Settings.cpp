@@ -121,6 +121,11 @@ private slots:
     void autoRotation_each_savedAndLoaded_data();
     void autoRotation_each_savedAndLoaded();
     void autoRotation_unknownValue_usesTheDefault();
+    void widePageRatio_set_savedInHundredthsInTheRange_data();
+    void widePageRatio_set_savedInHundredthsInTheRange();
+    void widePageRatio_outOfRangeInTheFile_theNearestBound_data();
+    void widePageRatio_outOfRangeInTheFile_theNearestBound();
+    void widePageRatio_notANumber_usesTheDefault();
     void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
     void mouseAction_globalAndAnimationActions_stayTheModes();
     void setMouseAction_actionOfAnotherMode_setsTheDefault();
@@ -210,7 +215,8 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!settings.GetDoublePage());  // M13
     QVERIFY(settings.GetDoublePageFirstPageSingle());
     QVERIFY(settings.GetDoublePageWidePageSingle());
-    QCOMPARE(settings.GetPreviewCustomScale(), 100);  // M14
+    QCOMPARE(settings.GetDoublePageWidePageRatio(), 1.0);  // M27
+    QCOMPARE(settings.GetPreviewCustomScale(), 100);       // M14
     QCOMPARE(settings.GetReadingWidthPercent(), 100);
     QVERIFY(!settings.GetReadingOriginalSize());  // M14-01
     QCOMPARE(settings.GetReadingMaxWidth(), 0);
@@ -2028,6 +2034,96 @@ void TestSettings::autoRotation_unknownValue_usesTheDefault()
         QCOMPARE(result.warnings.size(), 1);
         QVERIFY2(
             result.warnings.first().contains(QStringLiteral("viewer.preview_mode.auto_rotate")),
+            qPrintable(result.warnings.first()));
+    }
+}
+
+void TestSettings::widePageRatio_set_savedInHundredthsInTheRange_data()
+{
+    QTest::addColumn<double>("ratio");
+    QTest::addColumn<double>("saved");
+
+    QTest::newRow("1.30") << 1.3 << 1.3;
+    QTest::newRow("lowest") << 1.0 << 1.0;
+    QTest::newRow("highest") << 2.0 << 2.0;
+    QTest::newRow("1.234") << 1.234 << 1.23;
+    QTest::newRow("1.236") << 1.236 << 1.24;
+    QTest::newRow("1.999") << 1.999 << 2.0;
+    QTest::newRow("below") << 0.5 << 1.0;
+    QTest::newRow("negative") << -1.0 << 1.0;
+    QTest::newRow("above") << 2.5 << 2.0;
+    QTest::newRow("huge") << 1e300 << 2.0;
+    QTest::newRow("infinite") << qInf() << 2.0;
+    QTest::newRow("not a number") << qQNaN() << 1.0;  // the default
+}
+
+void TestSettings::widePageRatio_set_savedInHundredthsInTheRange()
+{
+    // M27 (設計重點 4): viewer.double_page.wide_page_ratio, width ÷ height,
+    // 1.00-2.00 to two decimals: out of the range, the nearest bound.
+    QFETCH(double, ratio);
+    QFETCH(double, saved);
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetDoublePageWidePageRatio(1.5);  // another one first
+        settings.SetDoublePageWidePageRatio(ratio);
+        QCOMPARE(settings.GetDoublePageWidePageRatio(), saved);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject double_page = ReadSettingsFile()
+                                        .value(QStringLiteral("viewer"))
+                                        .toObject()
+                                        .value(QStringLiteral("double_page"))
+                                        .toObject();
+    QCOMPARE(double_page.value(QStringLiteral("wide_page_ratio")), QJsonValue(saved));
+
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetDoublePageWidePageRatio(), saved);
+}
+
+void TestSettings::widePageRatio_outOfRangeInTheFile_theNearestBound_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<double>("ratio");
+
+    QTest::newRow("in the range") << QByteArray("1.25") << 1.25;
+    QTest::newRow("whole") << QByteArray("2") << 2.0;
+    QTest::newRow("three decimals") << QByteArray("1.234") << 1.23;
+    QTest::newRow("below") << QByteArray("0.5") << 1.0;
+    QTest::newRow("zero") << QByteArray("0") << 1.0;
+    QTest::newRow("negative") << QByteArray("-3") << 1.0;
+    QTest::newRow("above") << QByteArray("2.5") << 2.0;
+    QTest::newRow("huge") << QByteArray("1e300") << 2.0;
+}
+
+void TestSettings::widePageRatio_outOfRangeInTheFile_theNearestBound()
+{
+    // M27 (設計重點 4): a number out of the range, typed in settings.json, is
+    // taken as the nearest bound, not the default: no warning.
+    QFETCH(QByteArray, value);
+    QFETCH(double, ratio);
+    WriteSettingsFile(R"({"viewer": {"double_page": {"wide_page_ratio": )" + value + "}}}");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetDoublePageWidePageRatio(), ratio);
+}
+
+void TestSettings::widePageRatio_notANumber_usesTheDefault()
+{
+    // Not a number: 1.00, with a warning that names it.
+    for (const QByteArray& value :
+         {QByteArray(R"("1.5")"), QByteArray("true"), QByteArray("null"), QByteArray("[1.5]")}) {
+        WriteSettingsFile(R"({"viewer": {"double_page": {"wide_page_ratio": )" + value + "}}}");
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QCOMPARE(settings.GetDoublePageWidePageRatio(), 1.0);
+        QCOMPARE(result.warnings.size(), 1);
+        QVERIFY2(
+            result.warnings.first().contains(QStringLiteral("viewer.double_page.wide_page_ratio")),
             qPrintable(result.warnings.first()));
     }
 }

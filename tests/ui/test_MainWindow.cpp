@@ -258,6 +258,7 @@ private slots:
     void applySettings_animationSettings_theReadingModesToo();
     void applySettings_shrinkOnly_reachesBothModes();
     void applySettings_autoRotation_reachesThePreviewMode();
+    void applySettings_widePageRatio_reachesThePreviewModeInHundredths();
     void applySettings_pageBackground_reachesBothModesAndTheErrorText();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
@@ -3007,6 +3008,21 @@ void TestMainWindow::applySettings_autoRotation_reachesThePreviewMode()
     settings_->SetAutoRotation(AutoRotation::Counterclockwise);
     window.ApplySettings();
     QCOMPARE(Preview(window)->GetAutoRotation(), AutoRotation::Counterclockwise);
+}
+
+void TestMainWindow::applySettings_widePageRatio_reachesThePreviewModeInHundredths()
+{
+    // M27 (設計重點 4): viewer.double_page.wide_page_ratio, when the window
+    // starts and when it is applied, in whole hundredths.
+    settings_->SetDoublePageWidePageRatio(1.3);
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(Preview(window)->GetPairingOptions().wide_page_percent, 130);
+    settings_->SetDoublePageWidePageRatio(1.15);
+    window.ApplySettings();
+    QCOMPARE(Preview(window)->GetPairingOptions().wide_page_percent, 115);
+    settings_->SetDoublePageWidePageRatio(2.0);
+    window.ApplySettings();
+    QCOMPARE(Preview(window)->GetPairingOptions().wide_page_percent, 200);
 }
 
 void TestMainWindow::applySettings_pageBackground_reachesBothModesAndTheErrorText()

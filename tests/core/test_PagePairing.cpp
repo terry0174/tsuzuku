@@ -12,7 +12,8 @@ namespace tsuzuku {
 namespace {
 
 // The pages from one letter each: p upright, W wide (a spread), S square,
-// A an upright animation, ? not known yet (no size).
+// A an upright animation, ? not known yet (no size). For the threshold
+// (M27), width ÷ height: w 1.10, E 1.30, X 1.40, M 2.00, L 3.00.
 QList<PageShape> Pages(const QString& kinds)
 {
     QList<PageShape> pages;
@@ -23,6 +24,21 @@ QList<PageShape> Pages(const QString& kinds)
                 break;
             case 'W':
                 pages.append(PageShape{QSize(2000, 1500)});
+                break;
+            case 'w':
+                pages.append(PageShape{QSize(1100, 1000)});
+                break;
+            case 'E':
+                pages.append(PageShape{QSize(1300, 1000)});
+                break;
+            case 'X':
+                pages.append(PageShape{QSize(1400, 1000)});
+                break;
+            case 'M':
+                pages.append(PageShape{QSize(2000, 1000)});
+                break;
+            case 'L':
+                pages.append(PageShape{QSize(3000, 1000)});
                 break;
             case 'S':
                 pages.append(PageShape{QSize(1500, 1500)});
@@ -171,9 +187,14 @@ private slots:
     void pair_animation_aloneOnlyWhenSet_data();
     void pair_animation_aloneOnlyWhenSet();
     void pair_anyBook_everyPageOnceInOrder();
+    void pair_widePageRatio_eachThreshold_widerPagesAlone_data();
+    void pair_widePageRatio_eachThreshold_widerPagesAlone();
 
     void isAlone_options_coverWidePageAndAnimation_data();
     void isAlone_options_coverWidePageAndAnimation();
+    void isAlone_defaultThreshold_wideAsIn1_2_0();
+    void isAlone_widePageRatio_onlyAboveTheThreshold_data();
+    void isAlone_widePageRatio_onlyAboveTheThreshold();
 
     void spread_slots_pagesInReadingOrderWithTheBlankPage();
 
@@ -474,6 +495,34 @@ void TestPagePairing::pair_anyBook_everyPageOnceInOrder()
     }
 }
 
+void TestPagePairing::pair_widePageRatio_eachThreshold_widerPagesAlone_data()
+{
+    QTest::addColumn<QString>("kinds");
+    QTest::addColumn<int>("percent");
+    QTest::addColumn<QString>("expected");
+
+    // M27 (設計重點 4): the same book at each threshold, paired again by it;
+    // a page as wide as the threshold is paired.
+    QTest::newRow("1.00: wider than high") << "ppwpXpp" << 100 << "[1] [2] [3] [4] [5] [6 7]";
+    QTest::newRow("1.30") << "ppwpXpp" << 130 << "[1] [2 3] [4] [5] [6 7]";
+    QTest::newRow("1.50") << "ppwpXpp" << 150 << "[1] [2 3] [4 5] [6 7]";
+    QTest::newRow("as wide as 1.30") << "ppEpp" << 130 << "[1] [2 3] [4 5]";
+    QTest::newRow("wider than 1.29") << "ppEpp" << 129 << "[1] [2] [3] [4 5]";
+    QTest::newRow("as wide as 2.00") << "ppMpp" << 200 << "[1] [2 3] [4 5]";
+    QTest::newRow("wider than 2.00") << "ppLpp" << 200 << "[1] [2] [3] [4 5]";
+    QTest::newRow("a spread at 1.30") << "pppWppp" << 130 << "[1] [2 3] [4] [5 6] [7]";
+    QTest::newRow("a spread at 1.40") << "pppWppp" << 140 << "[1] [2 3] [4 5] [6 7]";
+}
+
+void TestPagePairing::pair_widePageRatio_eachThreshold_widerPagesAlone()
+{
+    QFETCH(QString, kinds);
+    QFETCH(int, percent);
+    QFETCH(QString, expected);
+
+    QCOMPARE(Pair(kinds, {.wide_page_percent = percent}), expected);
+}
+
 void TestPagePairing::isAlone_options_coverWidePageAndAnimation_data()
 {
     QTest::addColumn<int>("page");
@@ -507,6 +556,65 @@ void TestPagePairing::isAlone_options_coverWidePageAndAnimation()
                                  .wide_page_single = wide_page_single,
                                  .animation_single = animation_single};
     QCOMPARE(PagePairing::IsAlone(page, Pages(kind).first(), options), expected);
+}
+
+void TestPagePairing::isAlone_defaultThreshold_wideAsIn1_2_0()
+{
+    // M27 (設計重點 4): the threshold 1.00 by default, wide as 1.2.0 had it
+    // (a valid size, wider than high), whatever the sizes.
+    QCOMPARE(PairingOptions{}.wide_page_percent, 100);
+    const QList<int> lengths{-1,  0,    1,    2,    3,    99,    100,       101,
+                             999, 1000, 1001, 1500, 3000, 65535, 2147483647};
+    for (const int width : lengths) {
+        for (const int height : lengths) {
+            const QSize size(width, height);
+            const bool wide = size.isValid() && width > height;  // 1.2.0's
+            QVERIFY2(PagePairing::IsAlone(3, PageShape{size}, {}) == wide,
+                     qPrintable(QStringLiteral("%1 x %2").arg(width).arg(height)));
+        }
+    }
+}
+
+void TestPagePairing::isAlone_widePageRatio_onlyAboveTheThreshold_data()
+{
+    QTest::addColumn<QSize>("size");
+    QTest::addColumn<int>("percent");
+    QTest::addColumn<bool>("wide_page_single");
+    QTest::addColumn<bool>("expected");
+
+    // Width ÷ height above the threshold, not at it: compared in whole
+    // numbers, not rounded.
+    QTest::newRow("1.30 at 1.30") << QSize(1300, 1000) << 130 << true << false;
+    QTest::newRow("1.301 at 1.30") << QSize(1301, 1000) << 130 << true << true;
+    QTest::newRow("1.299 at 1.30") << QSize(1299, 1000) << 130 << true << false;
+    QTest::newRow("23 x 20 at 1.15") << QSize(23, 20) << 115 << true << false;
+    QTest::newRow("24 x 20 at 1.15") << QSize(24, 20) << 115 << true << true;
+    QTest::newRow("1.10 at 1.05") << QSize(1100, 1000) << 105 << true << true;
+    QTest::newRow("2.00 at 2.00") << QSize(2000, 1000) << 200 << true << false;
+    QTest::newRow("2.001 at 2.00") << QSize(2001, 1000) << 200 << true << true;
+    QTest::newRow("upright at 1.00") << QSize(1000, 1500) << 100 << true << false;
+    // As large as a size can be: not overflowing.
+    QTest::newRow("largest, 2.00 at 2.00") << QSize(2000000000, 1000000000) << 200 << true << false;
+    QTest::newRow("largest, above 2.00") << QSize(2000000001, 1000000000) << 200 << true << true;
+    QTest::newRow("largest at 1.00") << QSize(2147483647, 2147483646) << 100 << true << true;
+    // Wide pages paired: the threshold does nothing.
+    QTest::newRow("3.00, off") << QSize(3000, 1000) << 100 << false << false;
+    QTest::newRow("3.00 at 2.00, off") << QSize(3000, 1000) << 200 << false << false;
+    // Not known yet: upright, at any threshold.
+    QTest::newRow("not known") << QSize() << 100 << true << false;
+}
+
+void TestPagePairing::isAlone_widePageRatio_onlyAboveTheThreshold()
+{
+    QFETCH(QSize, size);
+    QFETCH(int, percent);
+    QFETCH(bool, wide_page_single);
+    QFETCH(bool, expected);
+
+    const PairingOptions options{.first_page_single = false,
+                                 .wide_page_single = wide_page_single,
+                                 .wide_page_percent = percent};
+    QCOMPARE(PagePairing::IsAlone(3, PageShape{size}, options), expected);
 }
 
 void TestPagePairing::spread_slots_pagesInReadingOrderWithTheBlankPage()

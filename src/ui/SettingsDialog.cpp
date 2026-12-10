@@ -5,6 +5,7 @@
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -92,6 +93,10 @@ constexpr int kLargestCustomScale = 800;
 constexpr int kSmallestReadingMaxWidth = 100;
 constexpr int kLargestReadingMaxWidth = 20000;
 constexpr int kLargestReadingPageGap = 100;
+// The double page's threshold of wide pages, width ÷ height, as the settings
+// clamp it (M27).
+constexpr double kSmallestWidePageRatio = 1.0;
+constexpr double kLargestWidePageRatio = 2.0;
 
 // A number chosen among steps: a slider with the value next to it. Dragging
 // shows the value only; it is applied when the slider is released, or at
@@ -1486,8 +1491,38 @@ QWidget* SettingsDialog::CreatePreviewPage()
         check("widePageSingleCheck", tr("Show wide pages a&lone"),
               settings_.GetDoublePageWidePageSingle(), &Settings::SetDoublePageWidePageSingle,
               "viewer.double_page.wide_page_single");
+    // The threshold of a wide page after it, in its line (M27, 設計重點 4,
+    // 圖 9); only while wide pages are alone, kept while they are paired.
+    auto* wide_page_ratio = new QDoubleSpinBox(page);
+    wide_page_ratio->setObjectName(QStringLiteral("widePageRatioSpin"));
+    wide_page_ratio->setRange(kSmallestWidePageRatio, kLargestWidePageRatio);
+    wide_page_ratio->setDecimals(2);
+    wide_page_ratio->setSingleStep(0.05);
+    wide_page_ratio->setKeyboardTracking(false);  // not while the digits are typed
+    wide_page_ratio->setValue(settings_.GetDoublePageWidePageRatio());
+    connect(wide_page_ratio, &QDoubleSpinBox::valueChanged, this, [this](double ratio) {
+        settings_.SetDoublePageWidePageRatio(ratio);
+        Changed("viewer.double_page.wide_page_ratio");
+    });
+    auto* wide_page_ratio_words = new QLabel(tr("Width ÷ height greater than"), page);
+    wide_page_ratio_words->setObjectName(QStringLiteral("widePageRatioLabel"));
+    wide_page_ratio_words->setBuddy(wide_page_ratio);
+    const auto enable_wide_page_ratio = [wide_page_single, wide_page_ratio, wide_page_ratio_words] {
+        wide_page_ratio->setEnabled(wide_page_single->isChecked());
+        wide_page_ratio_words->setEnabled(wide_page_single->isChecked());
+    };
+    enable_wide_page_ratio();
+    connect(wide_page_single, &QCheckBox::toggled, this, enable_wide_page_ratio);
+    auto* wide_page_row = new QWidget(page);
+    wide_page_row->setObjectName(QStringLiteral("widePageRow"));
+    auto* wide_page_layout = new QHBoxLayout(wide_page_row);
+    wide_page_layout->setContentsMargins(0, 0, 0, 0);
+    wide_page_layout->addWidget(wide_page_single);
+    wide_page_layout->addWidget(wide_page_ratio_words);
+    wide_page_layout->addWidget(wide_page_ratio);
+    wide_page_layout->addStretch(1);
     AddRow(form, tr("Double page:"), double_page,
-           Stack({double_page, Indented(first_page_single), Indented(wide_page_single),
+           Stack({double_page, Indented(first_page_single), Indented(wide_page_row),
                   Indented(Note(tr("These two are for the double page."), page))}));
 
     // Turning wide pages in a tall window (docs/milestones/M27-display-and-
@@ -1579,7 +1614,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
     connect(
         AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
         [display, custom_scale, direction, arrows, double_page, first_page_single, wide_page_single,
-         auto_rotate, top, bottom] {
+         wide_page_ratio, auto_rotate, top, bottom] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             display->setCurrentIndex(
                 display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
@@ -1590,6 +1625,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
             double_page->setChecked(defaults.GetDoublePage());
             first_page_single->setChecked(defaults.GetDoublePageFirstPageSingle());
             wide_page_single->setChecked(defaults.GetDoublePageWidePageSingle());
+            wide_page_ratio->setValue(defaults.GetDoublePageWidePageRatio());
             auto_rotate->setCurrentIndex(
                 auto_rotate->findData(static_cast<int>(defaults.GetAutoRotation())));
             top->setChecked(defaults.GetAutoHideTopBar());
@@ -2557,6 +2593,11 @@ bool SettingsDialog::DropTyped(QWidget* field)
     if (auto* spin = qobject_cast<QSpinBox*>(field)) {
         const QString typed = spin->text();
         spin->setValue(spin->value());  // its text again, nothing pending
+        return spin->text() != typed;
+    }
+    if (auto* spin = qobject_cast<QDoubleSpinBox*>(field)) {  // M27
+        const QString typed = spin->text();
+        spin->setValue(spin->value());
         return spin->text() != typed;
     }
     if (field == external_program_) {

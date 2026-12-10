@@ -220,13 +220,19 @@ public:
     // viewer.double_page.enabled: whether the preview mode shows two pages
     // side by side (D), default false. first_page_single, wide_page_single:
     // whether the first page and a wide page (a spread) are shown alone, both
-    // default true (docs/milestones/M13-double-page.md).
+    // default true (docs/milestones/M13-double-page.md). wide_page_ratio: a
+    // page is wide when its width ÷ height is above it (M27), 1.00-2.00 to
+    // two decimals, default 1.00 (wider than high); a number out of the
+    // range, also one in the file, is taken as the nearest bound (設計重點
+    // 4); the setter rounds to two decimals.
     bool GetDoublePage() const;
     void SetDoublePage(bool enabled);
     bool GetDoublePageFirstPageSingle() const;
     void SetDoublePageFirstPageSingle(bool single);
     bool GetDoublePageWidePageSingle() const;
     void SetDoublePageWidePageSingle(bool single);
+    double GetDoublePageWidePageRatio() const;
+    void SetDoublePageWidePageRatio(double ratio);
 
     // viewer.preview_mode.custom_scale: the scale of the display mode
     // "custom_scale" in percent, 10-800, default 100 (M14, M12-R2). The

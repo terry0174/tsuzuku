@@ -63,6 +63,7 @@ const QString kPageBackground = QStringLiteral("viewer.background");  // M27
 const QString kDoublePage = QStringLiteral("viewer.double_page.enabled");
 const QString kDoublePageFirstPageSingle = QStringLiteral("viewer.double_page.first_page_single");
 const QString kDoublePageWidePageSingle = QStringLiteral("viewer.double_page.wide_page_single");
+const QString kDoublePageWidePageRatio = QStringLiteral("viewer.double_page.wide_page_ratio");
 const QString kPreviewCustomScale = QStringLiteral("viewer.preview_mode.custom_scale");
 const QString kReadingWidthPercent = QStringLiteral("viewer.reading_mode.max_width_percent");
 const QString kReadingWidthMode = QStringLiteral("viewer.reading_mode.width_mode");  // M14-01
@@ -217,6 +218,10 @@ constexpr int kDefaultReadingWidthPercent = 100;
 constexpr int kSmallestReadingMaxWidth = 100;
 constexpr int kLargestReadingMaxWidth = 20000;
 constexpr int kLargestReadingPageGap = 100;
+// The double page's threshold of wide pages, width ÷ height (M27).
+constexpr double kDefaultWidePageRatio = 1.0;
+constexpr double kSmallestWidePageRatio = 1.0;
+constexpr double kLargestWidePageRatio = 2.0;
 
 bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed)
 {
@@ -402,6 +407,25 @@ bool IsDoublePageAnimation(const QJsonValue& value)
     return IsOneOf(value, {"play_both", "in_order", "single"});
 }
 
+// Any number: one out of the range is taken as the nearest bound
+// (NearestWidePageRatio()).
+bool IsWidePageRatio(const QJsonValue& value)
+{
+    return value.isDouble();
+}
+
+// The threshold of wide pages as used: in the range, to two decimals (M27,
+// 設計重點 4). Not a number (only from a caller: JSON has none): the default.
+double NearestWidePageRatio(double ratio)
+{
+    if (std::isnan(ratio)) {
+        return kDefaultWidePageRatio;
+    }
+    return std::clamp(std::round(ratio * 100), kSmallestWidePageRatio * 100,
+                      kLargestWidePageRatio * 100) /
+           100;
+}
+
 bool IsCustomScale(const QJsonValue& value)
 {
     return IsWholeNumber(value, kSmallestCustomScale, kLargestCustomScale);
@@ -535,6 +559,7 @@ QList<KnownKey> MakeKnownKeys()
         {kDoublePage, false, IsBool},
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
+        {kDoublePageWidePageRatio, kDefaultWidePageRatio, IsWidePageRatio},
         {kPreviewCustomScale, kDefaultCustomScale, IsCustomScale},
         {kReadingWidthPercent, kDefaultReadingWidthPercent, IsReadingWidthPercent},
         {kReadingWidthMode, QStringLiteral("fit_width"), IsReadingWidthMode},
@@ -1249,6 +1274,16 @@ bool Settings::GetDoublePageWidePageSingle() const
 void Settings::SetDoublePageWidePageSingle(bool single)
 {
     SetValueAt(root_, kDoublePageWidePageSingle, single);
+}
+
+double Settings::GetDoublePageWidePageRatio() const
+{
+    return NearestWidePageRatio(ValidValue(root_, kDoublePageWidePageRatio).toDouble());
+}
+
+void Settings::SetDoublePageWidePageRatio(double ratio)
+{
+    SetValueAt(root_, kDoublePageWidePageRatio, NearestWidePageRatio(ratio));
 }
 
 int Settings::GetPreviewCustomScale() const
