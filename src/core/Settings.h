@@ -14,6 +14,7 @@
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
 #include "core/MouseInput.h"
+#include "core/PageBackground.h"
 #include "core/ReadingDirection.h"
 #include "core/ThemePreference.h"
 #include "core/ViewMode.h"
@@ -203,6 +204,12 @@ public:
     // original size, a smaller one at it (M27); default false
     bool GetShrinkOnly() const;
     void SetShrinkOnly(bool shrink_only);
+    // viewer.background: the colour beside and under the pages of the
+    // preview and reading modes (M27), "theme" (the default), "black",
+    // "white", "gray", or a colour of the user's as "#rrggbb" (written in
+    // lower case, read in either)
+    PageBackground GetPageBackground() const;
+    void SetPageBackground(const PageBackground& background);
 
     // viewer.double_page.enabled: whether the preview mode shows two pages
     // side by side (D), default false. first_page_single, wide_page_single:

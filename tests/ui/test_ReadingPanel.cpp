@@ -23,11 +23,13 @@
 #include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
 #include "core/MouseInput.h"
+#include "core/PageBackground.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
 #include "ui/DebugOverlay.h"
 #include "ui/PageErrorView.h"
 #include "ui/ReadingPanel.h"
+#include "ui/Theme.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/Vfs.h"
@@ -201,6 +203,8 @@ private slots:
     void originalSize_pagesAsLargeAsTheyAre_loadedWhole();
     void originalSize_zoomInAndOut_fromThePageShown();
     void setShrinkOnly_narrowPages_asLargeAsTheyAreAtOnce();
+    void pageBackground_eachColour_besideBetweenUnderAndAfterThePages_data();
+    void pageBackground_eachColour_besideBetweenUnderAndAfterThePages();
     void ctrlWheel_widerAndNarrower_notScrolled();
     void animation_pageLoaded_isItsFirstFrame();
     void animation_middlePage_playsAlone();
@@ -1693,6 +1697,79 @@ void TestReadingPanel::setShrinkOnly_narrowPages_asLargeAsTheyAreAtOnce()
     panel->SetShrinkOnly(false);
     QCOMPARE(layout.GetPageWidth(2), view);
     QCOMPARE(panel->GetScroll(), layout.GetPageTop(2));
+}
+
+void TestReadingPanel::pageBackground_eachColour_besideBetweenUnderAndAfterThePages_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::addColumn<QColor>("custom");
+    QTest::addColumn<QColor>("text");   // none: the palette's
+    QTest::addColumn<QColor>("block");  // none: the palette's
+
+    using Kind = PageBackground::Kind;
+    QTest::newRow("theme") << static_cast<int>(Kind::Theme) << QColor() << QColor() << QColor();
+    QTest::newRow("black") << static_cast<int>(Kind::Black) << QColor() << DarkTheme().text
+                           << QColor(0x07, 0x07, 0x07);
+    QTest::newRow("white") << static_cast<int>(Kind::White) << QColor() << LightTheme().text
+                           << QColor(0xF8, 0xF8, 0xF8);
+    QTest::newRow("gray") << static_cast<int>(Kind::Gray) << QColor() << QColor(0x00, 0x00, 0x00)
+                          << QColor(0x79, 0x79, 0x79);
+    QTest::newRow("custom") << static_cast<int>(Kind::Custom) << QColor(0x33, 0x66, 0x99)
+                            << QColor(0xFF, 0xFF, 0xFF) << QColor(0x3A, 0x6D, 0xA0);
+}
+
+void TestReadingPanel::pageBackground_eachColour_besideBetweenUnderAndAfterThePages()
+{
+    // M27 (設計重點 2): beside the column, between the pages and in the end
+    // block; under the page that failed a little lighter or darker, its
+    // error and the end's text by the colour's lightness. At once; the
+    // theme's as before.
+    QFETCH(int, kind);
+    QFETCH(QColor, custom);
+    QFETCH(QColor, text);
+    QFETCH(QColor, block);
+    const PageBackground background{.kind = static_cast<PageBackground::Kind>(kind),
+                                    .custom = custom};
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(200, 400));
+    QVERIFY(panel);
+    panel->SetWidthPercent(50);  // 100 wide, from 50 to 150; the pages 150 high
+    panel->SetPageGap(10);
+    QVERIFY(ShowAndSettle(*panel, 3));  // 480 at the top, the failed page's block from 640
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), 480, kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(ErrorViews(*panel).size(), 1, kTimeoutMs);
+    panel->SetPageBackground(background);
+    QCOMPARE(panel->GetPageBackground(), background);
+    const QPalette& palette = panel->palette();
+    const std::optional<QColor> set = background.GetColor();
+    const QColor colour = set ? *set : palette.color(QPalette::Base);
+    if (!text.isValid()) {
+        text = palette.color(QPalette::Text);
+        block = palette.color(QPalette::AlternateBase);
+    }
+    const PageColors colors = panel->GetPageColors();
+    QCOMPARE(colors.background, colour);
+    QCOMPARE(colors.text, text);
+    QCOMPARE(colors.block, block);
+
+    QImage shown = panel->viewport()->grab().toImage();
+    const auto at = [&shown](int x, int y) {
+        const qreal ratio = shown.devicePixelRatio();
+        return shown.pixelColor(qRound(x * ratio), qRound(y * ratio)).rgb();
+    };
+    QCOMPARE(at(10, 60), colour.rgb());    // beside the column
+    QCOMPARE(at(100, 155), colour.rgb());  // between pages 3 and 4
+    QCOMPARE(at(52, 162), block.rgb());    // under the error, at its corner
+    const auto* reason =
+        ErrorViews(*panel).first()->findChild<QLabel*>(QStringLiteral("errorReason"));
+    QVERIFY(reason != nullptr);
+    QCOMPARE(reason->palette().color(QPalette::WindowText), text);
+
+    QVERIFY(ScrollToTheEnd(*panel));
+    const ReadingLayout& layout = panel->GetLayout();
+    const int end_top = static_cast<int>(layout.GetEndTop() - panel->GetScroll());
+    shown = panel->viewport()->grab().toImage();
+    QCOMPARE(at(2, end_top + 1), colour.rgb());  // the end block, above its text
 }
 
 void TestReadingPanel::wheel_shiftNotWiderThanTheView_scrollsAsWithoutIt()

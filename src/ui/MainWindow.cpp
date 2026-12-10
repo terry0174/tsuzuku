@@ -2180,6 +2180,7 @@ void MainWindow::ApplyPreviewSettings()
         preview_->SetDisplayMode(settings_.GetPreviewDisplayMode());
     }
     preview_->SetShrinkOnly(settings_.GetShrinkOnly());  // M27
+    preview_->SetPageBackground(settings_.GetPageBackground());
     preview_->SetInterpolation(settings_.GetPreviewInterpolation());
     preview_->SetAnimationAutoplay(settings_.GetPreviewAnimationAutoplay());
     preview_->SetAnimationLoop(settings_.GetPreviewAnimationLoop());
@@ -2211,7 +2212,8 @@ void MainWindow::ApplyReadingSettings()
         !settings_.GetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick).has_value());
     reading_->SetWidthPercent(settings_.GetReadingWidthPercent());
     reading_->SetOriginalSize(settings_.GetReadingOriginalSize());
-    reading_->SetShrinkOnly(settings_.GetShrinkOnly());  // M27, the preview mode's
+    reading_->SetShrinkOnly(settings_.GetShrinkOnly());          // M27, the preview mode's
+    reading_->SetPageBackground(settings_.GetPageBackground());  // M27, the same
     reading_->SetMaxWidth(settings_.GetReadingMaxWidth());
     reading_->SetPageGap(settings_.GetReadingPageGap());
     reading_->SetSmoothScrolling(settings_.GetReadingSmoothScrolling());

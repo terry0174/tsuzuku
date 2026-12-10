@@ -49,6 +49,11 @@ private slots:
     void makePalette_disabled_isFainterThanText();
     void textColors_onTheirBackgrounds_haveEnoughContrast_data();
     void textColors_onTheirBackgrounds_haveEnoughContrast();
+    void colorsOfPages_theTheme_thePalettes_data();
+    void colorsOfPages_theTheme_thePalettes();
+    void colorsOfPages_aColour_textAndBlockByItsLightness_data();
+    void colorsOfPages_aColour_textAndBlockByItsLightness();
+    void colorsOfPages_anyGray_textClearAndBlockBeside();
 };
 
 void TestTheme::themes_darkAndLight_followVsCodeModern()
@@ -197,6 +202,83 @@ void TestTheme::textColors_onTheirBackgrounds_haveEnoughContrast()
     QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1 on %2: %3")
                                           .arg(text.name(), background.name())
                                           .arg(ratio, 0, 'f', 2)));
+}
+
+void TestTheme::colorsOfPages_theTheme_thePalettes_data()
+{
+    makePalette_theme_setsTheRoles_data();
+}
+
+void TestTheme::colorsOfPages_theTheme_thePalettes()
+{
+    // M27 (設計重點 2): the pages' background as before, the theme's
+    // content colour, its text, and its chrome for a page being loaded or
+    // that failed.
+    QFETCH(QByteArray, theme);
+    const ThemeColors& colors = ThemeByName(theme);
+    const PageColors pages = ColorsOfPages(std::nullopt, MakePalette(colors));
+    QCOMPARE(pages.background, colors.content);
+    QCOMPARE(pages.text, colors.text);
+    QCOMPARE(pages.block, colors.chrome);
+}
+
+void TestTheme::colorsOfPages_aColour_textAndBlockByItsLightness_data()
+{
+    QTest::addColumn<QColor>("background");
+    QTest::addColumn<QColor>("text");
+    QTest::addColumn<QColor>("block");
+
+    // The themes' text on a dark and on a light colour; black or white where
+    // that is not clear enough. Pages being loaded or that failed lighter on
+    // a dark colour, darker on a light one.
+    QTest::newRow("black") << QColor(0x00, 0x00, 0x00) << DarkTheme().text
+                           << QColor(0x07, 0x07, 0x07);
+    QTest::newRow("white") << QColor(0xFF, 0xFF, 0xFF) << LightTheme().text
+                           << QColor(0xF8, 0xF8, 0xF8);
+    QTest::newRow("gray") << QColor(0x80, 0x80, 0x80) << QColor(0x00, 0x00, 0x00)
+                          << QColor(0x79, 0x79, 0x79);
+    QTest::newRow("dark gray") << QColor(0x60, 0x60, 0x60) << QColor(0xFF, 0xFF, 0xFF)
+                               << QColor(0x67, 0x67, 0x67);
+    QTest::newRow("dark blue") << QColor(0x1E, 0x3A, 0x5F) << DarkTheme().text
+                               << QColor(0x25, 0x41, 0x66);
+    QTest::newRow("light yellow") << QColor(0xFF, 0xF5, 0xCC) << LightTheme().text
+                                  << QColor(0xF8, 0xEE, 0xC5);
+    QTest::newRow("blue") << QColor(0x00, 0x00, 0xFF) << DarkTheme().text
+                          << QColor(0x07, 0x07, 0xFF);
+}
+
+void TestTheme::colorsOfPages_aColour_textAndBlockByItsLightness()
+{
+    QFETCH(QColor, background);
+    QFETCH(QColor, text);
+    QFETCH(QColor, block);
+    // As far as the themes' chrome is from their content.
+    QCOMPARE(DarkTheme().content.red() - DarkTheme().chrome.red(), 7);
+    QCOMPARE(LightTheme().content.red() - LightTheme().chrome.red(), 7);
+    // Whatever the theme.
+    for (const ThemeColors* theme : {&DarkTheme(), &LightTheme()}) {
+        const PageColors pages = ColorsOfPages(background, MakePalette(*theme));
+        QCOMPARE(pages.background, background);
+        QCOMPARE(pages.text, text);
+        QCOMPARE(pages.block, block);
+    }
+}
+
+void TestTheme::colorsOfPages_anyGray_textClearAndBlockBeside()
+{
+    // Every gray: text that WCAG AA finds clear, and pages being loaded 7
+    // levels beside it.
+    for (int level = 0; level <= 255; ++level) {
+        const QColor background(level, level, level);
+        const PageColors pages = ColorsOfPages(background, MakePalette(DarkTheme()));
+        const double ratio = ContrastRatio(pages.text, background);
+        QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1 on %2: %3")
+                                              .arg(pages.text.name(), background.name())
+                                              .arg(ratio, 0, 'f', 2)));
+        QCOMPARE(std::abs(pages.block.red() - level), 7);
+        QCOMPARE(pages.block.green(), pages.block.red());
+        QCOMPARE(pages.block.blue(), pages.block.red());
+    }
 }
 
 }  // namespace tsuzuku

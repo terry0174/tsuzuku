@@ -56,6 +56,7 @@
 #include "ui/MemoryUsageView.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ShortcutsPage.h"
+#include "ui/Theme.h"
 
 namespace tsuzuku {
 
@@ -95,6 +96,11 @@ private slots:
     void general_sliderThumbnails_areNamedForGoingToAPage();
     void general_interpolation_isListedWithSpeedAndQualityAndApplied();
     void general_shrinkOnly_underTheInterpolationAppliedAtOnce();
+    void general_background_underTheShrinkOnlyWithItsSwatch();
+    void general_background_aColourOfTheList_writtenAtOnce();
+    void general_background_custom_pickedFromTheColourNow();
+    void general_background_pickCancelled_staysAsItWas();
+    void general_background_swatch_picksAColourOfItsOwn();
     void animation_tab_hasTheAnimationSettingsAndAppliesThem();
     void preview_doublePage_showsAndWritesItsSettingsAboveTheReadingDirection();
     void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
@@ -561,6 +567,13 @@ private:
     {
         combo->setCurrentIndex(combo->findData(data));
     }
+    // The colour the swatch of the pages' background shows (M27), in its
+    // middle, as #rrggbb.
+    static QString SwatchColour(QWidget& swatch)
+    {
+        const QImage image = swatch.grab().toImage();
+        return image.pixelColor(image.width() / 2, image.height() / 2).name();
+    }
     // A mouse input's action in settings as its list keeps it (M26): -1 for
     // none, or the right button's context menu.
     static int MouseActionData(const Settings& settings, KeyContext mode, MouseInput input)
@@ -960,7 +973,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
          {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
           {QStringLiteral("Opening"), {"openFolderModeCombo", "openImageModeCombo"}},
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
-           {"interpolationCombo", "shrinkOnlyCheck", "atLastPageCombo", "sliderThumbnailsCheck"}}}},
+           {"interpolationCombo", "shrinkOnlyCheck", "backgroundCombo", "atLastPageCombo",
+            "sliderThumbnailsCheck"}}}},
             {QStringLiteral("&Thumbnail Mode"),
              {{QStringLiteral("Thumbnails"),
                {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
@@ -2728,8 +2742,8 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
           "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}) {
         QVERIFY2(on(name, QStringLiteral("Memor&y")), name);
     }
-    for (const char* name :
-         {"interpolationCombo", "shrinkOnlyCheck", "atLastPageCombo", "sliderThumbnailsCheck"}) {
+    for (const char* name : {"interpolationCombo", "shrinkOnlyCheck", "backgroundCombo",
+                             "atLastPageCombo", "sliderThumbnailsCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&General")), name);
     }
     QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
@@ -3035,6 +3049,155 @@ void TestSettingsDialog::general_shrinkOnly_underTheInterpolationAppliedAtOnce()
     QCOMPARE(changed.count(), 1);
     box->setChecked(false);
     QVERIFY(!settings_->GetShrinkOnly());
+    QCOMPARE(changed.count(), 2);
+}
+
+void TestSettingsDialog::general_background_underTheShrinkOnlyWithItsSwatch()
+{
+    // docs/milestones/M27-display-and-switching.md, 圖 8: under the shrink
+    // only, the colours of 設計重點 2 in order, the theme's first; on the
+    // right of the list and as high as it, its swatch shows the colour, the
+    // theme's own for the theme's.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QComboBox* combo = Find<QComboBox>(dialog, "backgroundCombo");
+    QPushButton* swatch = Find<QPushButton>(dialog, "backgroundSwatch");
+    QCOMPARE(LabelOf(combo), QStringLiteral("&Background:"));
+    QCOMPARE(GroupOf(combo), QStringLiteral("Viewing (Preview and Reading Modes)"));
+    const QFormLayout* form = FormOf(combo);
+    QCOMPARE(FormRow(form, combo), FormRow(form, Find<QCheckBox>(dialog, "shrinkOnlyCheck")) + 1);
+    QCOMPARE(FormRow(form, swatch), FormRow(form, combo));
+    QCOMPARE(swatch->parentWidget(), combo->parentWidget());
+    QVERIFY(swatch->geometry().left() > combo->geometry().right());
+    QCOMPARE(swatch->geometry().top(), combo->geometry().top());
+    QCOMPARE(swatch->height(), combo->height());
+
+    using Kind = PageBackground::Kind;
+    const QList<std::pair<QString, Kind>> items{{QStringLiteral("Same as the Theme"), Kind::Theme},
+                                                {QStringLiteral("Black"), Kind::Black},
+                                                {QStringLiteral("White"), Kind::White},
+                                                {QStringLiteral("Gray"), Kind::Gray},
+                                                {QStringLiteral("Custom…"), Kind::Custom}};
+    QCOMPARE(combo->count(), items.size());
+    for (int i = 0; i < items.size(); ++i) {
+        QCOMPARE(combo->itemText(i), items.at(i).first);
+        QCOMPARE(combo->itemData(i).toInt(), static_cast<int>(items.at(i).second));
+    }
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(Kind::Theme));
+    QCOMPARE(SwatchColour(*swatch), CurrentTheme().content.name());
+    QCOMPARE(swatch->toolTip(), QStringLiteral("Choose a colour"));
+}
+
+void TestSettingsDialog::general_background_aColourOfTheList_writtenAtOnce()
+{
+    // Black, white, gray and the theme's again: written and shown in the
+    // swatch at once, without the colour picker.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    int picked = 0;
+    dialog.SetColorPicker([&picked](const QColor& /*now*/) -> std::optional<QColor> {
+        ++picked;
+        return std::nullopt;
+    });
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* combo = Find<QComboBox>(dialog, "backgroundCombo");
+    QPushButton* swatch = Find<QPushButton>(dialog, "backgroundSwatch");
+    using Kind = PageBackground::Kind;
+    const QList<std::pair<Kind, QString>> colours{{Kind::Black, QStringLiteral("#000000")},
+                                                  {Kind::White, QStringLiteral("#ffffff")},
+                                                  {Kind::Gray, QStringLiteral("#808080")},
+                                                  {Kind::Theme, CurrentTheme().content.name()}};
+    for (const auto& [kind, colour] : colours) {
+        Choose(combo, static_cast<int>(kind));
+        QCOMPARE(settings_->GetPageBackground(), PageBackground{.kind = kind});
+        QCOMPARE(SwatchColour(*swatch), colour);
+    }
+    QCOMPARE(changed.count(), colours.size());
+    QCOMPARE(picked, 0);
+}
+
+void TestSettingsDialog::general_background_custom_pickedFromTheColourNow()
+{
+    // "Custom…" opens the colour picker at the colour the pages have now;
+    // the colour picked is written as the pages' own, and shown.
+    settings_->SetPageBackground(PageBackground{.kind = PageBackground::Kind::Gray});
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QStringList asked;
+    dialog.SetColorPicker([&asked](const QColor& now) -> std::optional<QColor> {
+        asked << now.name();
+        return QColor(0x33, 0x66, 0x99);
+    });
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* combo = Find<QComboBox>(dialog, "backgroundCombo");
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(PageBackground::Kind::Gray));
+    Choose(combo, static_cast<int>(PageBackground::Kind::Custom));
+    QCOMPARE(asked, QStringList{QStringLiteral("#808080")});
+    QCOMPARE(settings_->GetPageBackground(), (PageBackground{.kind = PageBackground::Kind::Custom,
+                                                             .custom = QColor(0x33, 0x66, 0x99)}));
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(PageBackground::Kind::Custom));
+    QCOMPARE(SwatchColour(*Find<QPushButton>(dialog, "backgroundSwatch")),
+             QStringLiteral("#336699"));
+    QCOMPARE(changed.count(), 1);
+}
+
+void TestSettingsDialog::general_background_pickCancelled_staysAsItWas()
+{
+    // The colour picker cancelled, from "Custom…" or the swatch: the list
+    // back on the colour the pages have, nothing written.
+    settings_->SetPageBackground(PageBackground{.kind = PageBackground::Kind::White});
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    int asked = 0;
+    dialog.SetColorPicker([&asked](const QColor& /*now*/) -> std::optional<QColor> {
+        ++asked;
+        return std::nullopt;
+    });
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* combo = Find<QComboBox>(dialog, "backgroundCombo");
+    QPushButton* swatch = Find<QPushButton>(dialog, "backgroundSwatch");
+    Choose(combo, static_cast<int>(PageBackground::Kind::Custom));
+    QCOMPARE(asked, 1);
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(PageBackground::Kind::White));
+    swatch->click();
+    QCOMPARE(asked, 2);
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(PageBackground::Kind::White));
+    QCOMPARE(settings_->GetPageBackground(), PageBackground{.kind = PageBackground::Kind::White});
+    QCOMPARE(SwatchColour(*swatch), QStringLiteral("#ffffff"));
+    QCOMPARE(changed.count(), 0);
+}
+
+void TestSettingsDialog::general_background_swatch_picksAColourOfItsOwn()
+{
+    // The swatch opens the colour picker at the colour the pages have, the
+    // theme's too; the colour picked is the pages' own, the list says so.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QStringList asked;
+    QColor next(0xFF, 0xF5, 0xCC);
+    dialog.SetColorPicker([&asked, &next](const QColor& now) -> std::optional<QColor> {
+        asked << now.name();
+        return next;
+    });
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* combo = Find<QComboBox>(dialog, "backgroundCombo");
+    QPushButton* swatch = Find<QPushButton>(dialog, "backgroundSwatch");
+    swatch->click();
+    QCOMPARE(asked, QStringList{CurrentTheme().content.name()});
+    QCOMPARE(settings_->GetPageBackground(),
+             (PageBackground{.kind = PageBackground::Kind::Custom, .custom = next}));
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(PageBackground::Kind::Custom));
+    QCOMPARE(SwatchColour(*swatch), QStringLiteral("#fff5cc"));
+    next = QColor(0x1E, 0x3A, 0x5F);
+    swatch->click();
+    QCOMPARE(asked.last(), QStringLiteral("#fff5cc"));
+    QCOMPARE(SwatchColour(*swatch), QStringLiteral("#1e3a5f"));
+    QCOMPARE(settings_->GetPageBackground().custom, next);
     QCOMPARE(changed.count(), 2);
 }
 
@@ -3452,6 +3615,8 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
          "by_reading_direction"},  // M26.5
         {"atLastPageCombo", "viewer.preview_mode.at_last_page", static_cast<int>(AtLastPage::Stay),
          "stay"},
+        {"backgroundCombo", "viewer.background", static_cast<int>(PageBackground::Kind::Gray),
+         "gray"},  // M27
         {"wheelCombo", "mouse.preview_wheel", true, "zoom"},
         {"animationDoublePageCombo", "viewer.preview_mode.animation_double_page",
          static_cast<int>(DoublePageAnimation::InOrder), "in_order"},
@@ -4167,6 +4332,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingDirection(ReadingDirection::LeftToRight);
     settings_->SetArrowKeyTurn(ArrowKeyTurn::ByReadingDirection);  // M26.5
     settings_->SetShrinkOnly(true);                                // M27
+    settings_->SetPageBackground(
+        PageBackground{.kind = PageBackground::Kind::Custom, .custom = QColor(0x33, 0x66, 0x99)});
     settings_->SetPreviewWheelZooms(true);
     settings_->SetPreviewClickToTurn(false);
     for (const MouseList& list : MouseLists()) {
@@ -4216,6 +4383,11 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     // What both page modes share, on General since M15.
     QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
     QCOMPARE(settings_->GetShrinkOnly(), defaults.GetShrinkOnly());  // M27
+    QCOMPARE(settings_->GetPageBackground(), defaults.GetPageBackground());
+    QCOMPARE(Find<QComboBox>(dialog, "backgroundCombo")->currentData().toInt(),
+             static_cast<int>(PageBackground::Kind::Theme));
+    QCOMPARE(SwatchColour(*Find<QPushButton>(dialog, "backgroundSwatch")),
+             CurrentTheme().content.name());
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
     QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs

@@ -1088,6 +1088,21 @@ void PreviewPanel::SetShrinkOnly(bool shrink_only)
     preload_delay_.start();  // the pages around, as they are shown now
 }
 
+void PreviewPanel::SetPageBackground(const PageBackground& background)
+{
+    if (background == background_) {
+        return;
+    }
+    background_ = background;
+    error_view_->SetTextColor(background_.GetColor() ? GetPageColors().text : QColor());
+    viewport()->update();
+}
+
+PageColors PreviewPanel::GetPageColors() const
+{
+    return ColorsOfPages(background_.GetColor(), palette());
+}
+
 void PreviewPanel::CycleDisplayMode()
 {
     switch (GetDisplayMode()) {
@@ -1571,7 +1586,7 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
 void PreviewPanel::paintEvent(QPaintEvent* /*event*/)
 {
     QPainter painter(viewport());
-    painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
+    painter.fillRect(viewport()->rect(), GetPageColors().background);
     painter.translate(GetViewRect().topLeft());
     DrawPage(painter);
     if (!view_painted_) {

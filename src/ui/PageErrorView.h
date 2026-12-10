@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QWidget>
 
 #include "diagnostics/LoadError.h"
@@ -40,6 +41,11 @@ public:
     // and the path, then detail (the library's or system's message) when not
     // empty; no format.
     void SetListingError(const QString& title, const VfsError& error, const QString& detail);
+
+    // The colour of the text: on a page background of its own (M27,
+    // ColorsOfPages()), one that is clear on it; not valid, the theme's.
+    // The icons keep theirs.
+    void SetTextColor(const QColor& color);
 
 private:
     // The lines from reason on; empty ones hidden. Draws the icon, of

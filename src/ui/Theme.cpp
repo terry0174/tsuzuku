@@ -1,5 +1,6 @@
 #include "ui/Theme.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -13,6 +14,30 @@ QColor Hex(QRgb rgb, int alpha = 0xFF)
     QColor color(rgb);
     color.setAlpha(alpha);
     return color;
+}
+
+// Text clear enough on its background: WCAG AA for normal text.
+constexpr double kClearContrast = 4.5;
+// How far the reading mode's blocks are from the pages' background, in each
+// channel: as far as the themes' chrome is from their content.
+constexpr int kBlockStep = 7;
+
+// Relative luminance of an opaque sRGB colour (WCAG 2.x).
+double Luminance(const QColor& color)
+{
+    const auto linear = [](double channel) {
+        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) +
+           0.0722 * linear(color.blueF());
+}
+
+// WCAG contrast ratio between two opaque colours: 1 (none) to 21.
+double ContrastRatio(const QColor& a, const QColor& b)
+{
+    const double la = Luminance(a);
+    const double lb = Luminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
 }
 
 }  // namespace
@@ -169,6 +194,26 @@ QPalette MakePalette(const ThemeColors& colors)
         palette.setColor(QPalette::Disabled, role, disabled);
     }
     return palette;
+}
+
+PageColors ColorsOfPages(const std::optional<QColor>& background, const QPalette& palette)
+{
+    if (!background) {
+        return {palette.color(QPalette::Base), palette.color(QPalette::Text),
+                palette.color(QPalette::AlternateBase)};
+    }
+    const QColor& color = *background;
+    const QColor white(0xFF, 0xFF, 0xFF);
+    const QColor black(0x00, 0x00, 0x00);
+    const bool dark = ContrastRatio(white, color) >= ContrastRatio(black, color);
+    const QColor& theirs = dark ? DarkTheme().text : LightTheme().text;
+    const QColor text =
+        ContrastRatio(theirs, color) >= kClearContrast ? theirs : (dark ? white : black);
+    const int step = dark ? kBlockStep : -kBlockStep;
+    const auto beside = [step](int channel) {
+        return std::clamp(channel + step, 0, 0xFF);
+    };
+    return {color, text, QColor(beside(color.red()), beside(color.green()), beside(color.blue()))};
 }
 
 QString MakeStyleSheet(const ThemeColors& colors)

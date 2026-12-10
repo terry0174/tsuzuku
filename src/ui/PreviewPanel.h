@@ -21,6 +21,7 @@
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
 #include "core/MouseInput.h"
+#include "core/PageBackground.h"
 #include "core/PageGeometry.h"
 #include "core/PagePairing.h"
 #include "core/ReadingDirection.h"
@@ -29,6 +30,7 @@
 #include "image/PageLoader.h"
 #include "image/PageSizeScanner.h"
 #include "ui/DebugOverlay.h"
+#include "ui/Theme.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
 
@@ -182,6 +184,14 @@ public:
     // Shown at once, the place on the page kept, and the next pages so.
     void SetShrinkOnly(bool shrink_only);
     bool IsShrinkOnly() const { return geometry_.IsShrinkOnly(); }
+    // The colour beside the pages and through their translucent parts
+    // (viewer.background; docs/milestones/M27-display-and-switching.md,
+    // 設計重點 2), the theme's unless set: drawn at once, why a page failed
+    // in a text colour clear on it.
+    void SetPageBackground(const PageBackground& background);
+    const PageBackground& GetPageBackground() const { return background_; }
+    // The colours the page is drawn on: the background's, or the theme's.
+    PageColors GetPageColors() const;
     // The scale of the display mode CustomScale in percent (docs/milestones/
     // M14-reading-mode.md, 預覽模式的指定比例), clamped to 10–800, 100 unless
     // set: from the settings, shown at once in that mode, not told
@@ -759,9 +769,10 @@ private:
     ArrowKeyTurn arrow_key_turn_ = ArrowKeyTurn::RightNext;  // M26.5
     bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
-    QSet<VfsPath> reported_;               // the pages that failed at this location, reported once
-    std::optional<QRect> kept_place_;      // KeepPagePlace(), in the window's coordinates
-    std::shared_ptr<ImageCache> cache_;    // shared with the reading mode (M14)
+    PageBackground background_;
+    QSet<VfsPath> reported_;             // the pages that failed at this location, reported once
+    std::optional<QRect> kept_place_;    // KeepPagePlace(), in the window's coordinates
+    std::shared_ptr<ImageCache> cache_;  // shared with the reading mode (M14)
     int preload_pages_ = 0;
     QList<int> preloaded_;             // the pages around the page shown that the cache keeps
     QTimer preload_delay_;             // the viewport or the display mode changed

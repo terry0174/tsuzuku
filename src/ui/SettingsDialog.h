@@ -1,11 +1,13 @@
 #pragma once
 
+#include <QColor>
 #include <QDialog>
 #include <QList>
 #include <QString>
 
 #include <functional>
 #include <initializer_list>
+#include <optional>
 
 #include "core/KeyAction.h"
 
@@ -42,6 +44,13 @@ public:
     void SetRestoreAllQuestion(std::function<bool()> ask)
     {
         restore_all_question_ = std::move(ask);
+    }
+    // What picks the pages' background colour (M27), from the colour they
+    // have now: the colour, or none when cancelled. The colour dialog unless
+    // set (tests pick it).
+    void SetColorPicker(std::function<std::optional<QColor>(const QColor&)> pick)
+    {
+        color_picker_ = std::move(pick);
     }
 
     // The title bar's × drops what is being typed and not yet applied (the
@@ -96,6 +105,8 @@ private:
     // shortcuts' Reset All, as if each were pressed.
     void OnRestoreAll();
     bool AskRestoreAll();
+    // The pages' background colour picked (SetColorPicker()); none, cancelled.
+    std::optional<QColor> PickBackgroundColor();
     // The first key of action in context, the one menus show: the manager's,
     // the default without it. The notes that say keys, as the shortcuts are
     // now (M23: they said those when the dialog opened, or the defaults).
@@ -119,6 +130,7 @@ private:
     QList<std::function<void()>> align_values_;
     bool fitted_ = false;  // FitTheTallestPage() done
     std::function<bool()> restore_all_question_;
+    std::function<std::optional<QColor>(const QColor&)> color_picker_;
 };
 
 }  // namespace tsuzuku

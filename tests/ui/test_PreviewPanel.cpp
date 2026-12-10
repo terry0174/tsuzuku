@@ -29,6 +29,7 @@
 #include "core/KeyAction.h"
 #include "core/KeyboardShortcutManager.h"
 #include "core/MouseInput.h"
+#include "core/PageBackground.h"
 #include "image/ImageCache.h"
 #include "image/ImageDecoder.h"
 #include "image/ImageLoader.h"
@@ -38,6 +39,7 @@
 #include "ui/ErrorText.h"
 #include "ui/InterpolationText.h"
 #include "ui/PreviewPanel.h"
+#include "ui/Theme.h"
 #include "utils/Paths.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
@@ -325,6 +327,9 @@ private slots:
     void zoomKeys_customScale_changeTheScaleAndAreSaid();
     void setCustomScale_fromTheSettings_shownAtOnceAndNotSaid();
     void setShrinkOnly_smallPage_originalSizeAtOnceAndForTheNextPages();
+    void pageBackground_eachColour_besideAndThroughThePageAtOnce_data();
+    void pageBackground_eachColour_besideAndThroughThePageAtOnce();
+    void pageBackground_aColour_errorTextByItsLightness();
     void zoomKeys_stepAndBackToTheDisplayMode();
     void zoomKeys_ctrlAndKeypadPlus_zoomInAsCtrlEquals();
     void zoomKeys_plusAndMinusAlone_doNothing();
@@ -2037,6 +2042,80 @@ void TestPreviewPanel::setShrinkOnly_smallPage_originalSizeAtOnceAndForTheNextPa
     QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
     panel->SetShrinkOnly(false);
     QCOMPARE(panel->GetGeometry().GetScale(), 2.0);
+}
+
+void TestPreviewPanel::pageBackground_eachColour_besideAndThroughThePageAtOnce_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::addColumn<QColor>("custom");
+
+    using Kind = PageBackground::Kind;
+    QTest::newRow("theme") << static_cast<int>(Kind::Theme) << QColor();
+    QTest::newRow("black") << static_cast<int>(Kind::Black) << QColor();
+    QTest::newRow("white") << static_cast<int>(Kind::White) << QColor();
+    QTest::newRow("gray") << static_cast<int>(Kind::Gray) << QColor();
+    QTest::newRow("custom") << static_cast<int>(Kind::Custom) << QColor(0x33, 0x66, 0x99);
+}
+
+void TestPreviewPanel::pageBackground_eachColour_besideAndThroughThePageAtOnce()
+{
+    // M27 (設計重點 2): beside the page and through its translucent parts
+    // (alpha 64 to 255 here), at once; the theme's content colour as before.
+    QFETCH(int, kind);
+    QFETCH(QColor, custom);
+    const PageBackground background{.kind = static_cast<PageBackground::Kind>(kind),
+                                    .custom = custom};
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 64));  // the page at 100%, from 8 to 56
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    panel->SetPageBackground(background);
+    QCOMPARE(panel->GetPageBackground(), background);
+    const std::optional<QColor> set = background.GetColor();
+    const QColor colour = set ? *set : panel->palette().color(QPalette::Base);
+    QCOMPARE(panel->GetPageColors().background, colour);
+    QImage expected(panel->viewport()->size(), QImage::Format_RGB32);
+    expected.fill(colour);
+    QPainter painter(&expected);
+    painter.drawImage(QPointF(0, 8), panel->GetPage().image->image);
+    painter.end();
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), expected);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::pageBackground_aColour_errorTextByItsLightness()
+{
+    // Why a page cannot be shown (設計重點 2.3): on a colour, in a text
+    // colour by its lightness; on the theme's, the panel's as before.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));  // broken
+    const QWidget* view = panel->findChild<QWidget*>(QStringLiteral("errorView"));
+    QVERIFY(view != nullptr && view->isVisible());
+    const auto* title = view->findChild<QLabel*>(QStringLiteral("errorTitle"));
+    const auto* reason = view->findChild<QLabel*>(QStringLiteral("errorReason"));
+    QVERIFY(title != nullptr && reason != nullptr);
+    const QColor theirs = panel->palette().color(QPalette::WindowText);
+    QCOMPARE(reason->palette().color(QPalette::WindowText), theirs);
+
+    using Kind = PageBackground::Kind;
+    const QList<std::pair<PageBackground, QColor>> texts{
+        {PageBackground{.kind = Kind::Black}, DarkTheme().text},
+        {PageBackground{.kind = Kind::White}, LightTheme().text},
+        {PageBackground{.kind = Kind::Gray}, QColor(0x00, 0x00, 0x00)},
+        {PageBackground{.kind = Kind::Custom, .custom = QColor(0x1E, 0x3A, 0x5F)},
+         DarkTheme().text}};
+    for (const auto& [background, text] : texts) {
+        panel->SetPageBackground(background);
+        QCOMPARE(panel->GetPageColors().text, text);
+        QCOMPARE(title->palette().color(QPalette::WindowText), text);
+        QCOMPARE(reason->palette().color(QPalette::WindowText), text);
+    }
+    panel->SetPageBackground(PageBackground{});
+    QCOMPARE(reason->palette().color(QPalette::WindowText), theirs);
+    QCOMPARE(title->palette().color(QPalette::WindowText), theirs);
 }
 
 void TestPreviewPanel::zoomKeys_stepAndBackToTheDisplayMode()

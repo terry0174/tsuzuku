@@ -413,6 +413,31 @@ void ReadingPanel::SetShrinkOnly(bool shrink_only)
     UpdateView();
 }
 
+void ReadingPanel::SetPageBackground(const PageBackground& background)
+{
+    if (background == background_) {
+        return;
+    }
+    background_ = background;
+    // Those shown, those kept to be shown again, and the one that measures.
+    const QColor text = GetErrorTextColor();
+    for (PageErrorView* view :
+         viewport()->findChildren<PageErrorView*>(Qt::FindDirectChildrenOnly)) {
+        view->SetTextColor(text);
+    }
+    viewport()->update();
+}
+
+PageColors ReadingPanel::GetPageColors() const
+{
+    return ColorsOfPages(background_.GetColor(), palette());
+}
+
+QColor ReadingPanel::GetErrorTextColor() const
+{
+    return background_.GetColor() ? GetPageColors().text : QColor();
+}
+
 int ReadingPanel::GetShownWidthPercent() const
 {
     if (!original_size_) {
@@ -935,7 +960,8 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
 void ReadingPanel::paintEvent(QPaintEvent* event)
 {
     QPainter painter(viewport());
-    painter.fillRect(event->rect(), palette().color(QPalette::Base));
+    const PageColors colors = GetPageColors();
+    painter.fillRect(event->rect(), colors.background);
     if (scroll_ != last_painted_scroll_) {
         // Drawn having moved: a frame of the scrolling, for the debug overlay
         // while it is shown (code review: not kept without end meanwhile).
@@ -953,10 +979,10 @@ void ReadingPanel::paintEvent(QPaintEvent* event)
     for (int page = first; first >= 0 && page <= last; ++page) {
         const QRectF rect = GetPageRect(page);
         if (rect.intersects(exposed)) {
-            DrawPage(painter, page, rect);
+            DrawPage(painter, page, rect, colors);
         }
     }
-    DrawEnd(painter);
+    DrawEnd(painter, colors);
 }
 
 void ReadingPanel::resizeEvent(QResizeEvent* event)
@@ -1754,8 +1780,12 @@ void ReadingPanel::UpdateErrorViews()
         }
         PageErrorView* view = error_views_.take(page);
         if (view == nullptr) {
-            view = spare_error_views_.isEmpty() ? new PageErrorView(viewport())
-                                                : spare_error_views_.takeLast();
+            if (spare_error_views_.isEmpty()) {
+                view = new PageErrorView(viewport());
+                view->SetTextColor(GetErrorTextColor());
+            } else {
+                view = spare_error_views_.takeLast();
+            }
             view->SetError(*loaded->error);
         } else if (view->GetError().path != loaded->path) {
             view->SetError(*loaded->error);
@@ -2172,17 +2202,18 @@ QRectF ReadingPanel::GetPageRect(int index) const
                   static_cast<qreal>(layout_.GetPageHeight(index)) / ratio);
 }
 
-void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) const
+void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect,
+                            const PageColors& colors) const
 {
     const auto it = loaded_.constFind(index);
     if (it == loaded_.cend()) {
-        DrawBlock(painter, index, rect);
+        DrawBlock(painter, index, rect, colors);
         return;
     }
     const LoadedPage& page = *it;
     if (page.error) {
         // Its error placeholder over it says why.
-        painter.fillRect(rect, palette().color(QPalette::AlternateBase));
+        painter.fillRect(rect, colors.block);
         return;
     }
     if (index == animation_page_) {
@@ -2209,7 +2240,7 @@ void ReadingPanel::DrawPage(QPainter& painter, int index, const QRectF& rect) co
         DrawImage(painter, index, page.image->image, rect);
         return;
     }
-    DrawBlock(painter, index, rect);
+    DrawBlock(painter, index, rect, colors);
 }
 
 void ReadingPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
@@ -2294,7 +2325,7 @@ int ReadingPanel::GetEndHeight() const
     return qRound(QFontMetricsF(font()).height() * kEndLines * GetRatio());
 }
 
-void ReadingPanel::DrawEnd(QPainter& painter) const
+void ReadingPanel::DrawEnd(QPainter& painter, const PageColors& colors) const
 {
     if (pages_.isEmpty()) {
         return;
@@ -2306,16 +2337,17 @@ void ReadingPanel::DrawEnd(QPainter& painter) const
         return;
     }
     painter.save();
-    painter.setPen(palette().color(QPalette::Text));
+    painter.setPen(colors.text);
     painter.drawText(rect, Qt::AlignCenter | Qt::TextWordWrap, GetEndText());
     painter.restore();
 }
 
-void ReadingPanel::DrawBlock(QPainter& painter, int index, const QRectF& rect) const
+void ReadingPanel::DrawBlock(QPainter& painter, int index, const QRectF& rect,
+                             const PageColors& colors) const
 {
     painter.save();
-    painter.fillRect(rect, palette().color(QPalette::AlternateBase));
-    QColor ink = palette().color(QPalette::Text);
+    painter.fillRect(rect, colors.block);
+    QColor ink = colors.text;
     ink.setAlphaF(0.5);
     painter.setPen(ink);
     QFont font = painter.font();

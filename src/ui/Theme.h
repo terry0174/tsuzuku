@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <QColor>
 #include <QPalette>
 #include <QString>
@@ -77,6 +79,22 @@ QColor BlendOver(const QColor& color, const QColor& background);
 // text selection, focus frames. The highlight is the accent colour; the
 // thumbnail cells use the list colours themselves.
 QPalette MakePalette(const ThemeColors& colors);
+
+// The colours of the preview and reading modes' pages (viewer.background,
+// docs/milestones/M27-display-and-switching.md, 設計重點 2).
+struct PageColors {
+    QColor background;  // beside and under the pages, through their translucent parts
+    QColor text;        // on it: why a page failed, the reading mode's end
+    QColor block;       // the reading mode's pages being loaded or that failed
+};
+
+// The pages' colours on background; the theme's (palette's Base, Text and
+// AlternateBase) without one. On a colour, the text of the theme as dark
+// or light as the colour is not (the one white or black is clearer on), or
+// white or black where that is not clear enough (WCAG AA, 4.5:1); the
+// blocks as far from the colour as the themes' chrome is from their
+// content, lighter on a dark colour and darker on a light one.
+PageColors ColorsOfPages(const std::optional<QColor>& background, const QPalette& palette);
 
 // The application style sheet: the VS Code look of the menus, toolbar,
 // fields, status bar, scroll bars, tooltips and buttons. Colours and spacing

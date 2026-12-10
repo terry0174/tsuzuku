@@ -113,6 +113,19 @@ void PageErrorView::SetListingError(const QString& title, const VfsError& error,
     SetLines(FailureIconName(error), ListingErrorText(error), error.path, QString(), detail);
 }
 
+void PageErrorView::SetTextColor(const QColor& color)
+{
+    // In a style sheet of its own: under the application's (the theme's), a
+    // palette is not to be used (Qt's documentation of QWidget::palette),
+    // the style sheet's colour instead.
+    const QString sheet =
+        color.isValid() ? QStringLiteral("QLabel { color: %1; }").arg(color.name(QColor::HexRgb))
+                        : QString();
+    if (sheet != styleSheet()) {
+        setStyleSheet(sheet);
+    }
+}
+
 void PageErrorView::SetLines(const QString& icon, const QString& reason, const VfsPath& path,
                              const QString& format, const QString& detail)
 {

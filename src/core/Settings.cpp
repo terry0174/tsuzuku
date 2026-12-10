@@ -56,8 +56,9 @@ const QString kPreviewAnimationTooSlow = QStringLiteral("viewer.preview_mode.ani
 const QString kPreviewAnimationDoublePage =
     QStringLiteral("viewer.preview_mode.animation_double_page");
 const QString kReadingDirection = QStringLiteral("viewer.reading_direction");
-const QString kArrowKeys = QStringLiteral("viewer.arrow_keys");    // M26.5
-const QString kShrinkOnly = QStringLiteral("viewer.shrink_only");  // M27
+const QString kArrowKeys = QStringLiteral("viewer.arrow_keys");       // M26.5
+const QString kShrinkOnly = QStringLiteral("viewer.shrink_only");     // M27
+const QString kPageBackground = QStringLiteral("viewer.background");  // M27
 const QString kDoublePage = QStringLiteral("viewer.double_page.enabled");
 const QString kDoublePageFirstPageSingle = QStringLiteral("viewer.double_page.first_page_single");
 const QString kDoublePageWidePageSingle = QStringLiteral("viewer.double_page.wide_page_single");
@@ -111,6 +112,14 @@ constexpr std::pair<ArrowKeyTurn, const char*> kArrowKeyTurnNames[] = {
     {ArrowKeyTurn::RightNext, "right_next"},
     {ArrowKeyTurn::LeftNext, "left_next"},
     {ArrowKeyTurn::ByReadingDirection, "by_reading_direction"},
+};
+// The pages' backgrounds with a name (M27); a colour of the user's is
+// written as #rrggbb.
+constexpr std::pair<PageBackground::Kind, const char*> kPageBackgroundNames[] = {
+    {PageBackground::Kind::Theme, "theme"},
+    {PageBackground::Kind::Black, "black"},
+    {PageBackground::Kind::White, "white"},
+    {PageBackground::Kind::Gray, "gray"},
 };
 constexpr std::pair<DoublePageAnimation, const char*> kDoublePageAnimationNames[] = {
     {DoublePageAnimation::PlayBoth, "play_both"},
@@ -356,6 +365,26 @@ bool IsArrowKeyTurn(const QJsonValue& value)
     return IsOneOf(value, {"right_next", "left_next", "by_reading_direction"});
 }
 
+// #rrggbb, the digits in either case.
+bool IsHexColor(const QString& text)
+{
+    constexpr qsizetype kLength = 7;
+    if (text.size() != kLength || text.front() != QLatin1Char('#')) {
+        return false;
+    }
+    return std::all_of(text.cbegin() + 1, text.cend(), [](QChar digit) {
+        return (digit >= QLatin1Char('0') && digit <= QLatin1Char('9')) ||
+               (digit >= QLatin1Char('a') && digit <= QLatin1Char('f')) ||
+               (digit >= QLatin1Char('A') && digit <= QLatin1Char('F'));
+    });
+}
+
+bool IsPageBackground(const QJsonValue& value)
+{
+    return IsOneOf(value, {"theme", "black", "white", "gray"}) ||
+           (value.isString() && IsHexColor(value.toString()));
+}
+
 bool IsDoublePageAnimation(const QJsonValue& value)
 {
     return IsOneOf(value, {"play_both", "in_order", "single"});
@@ -489,6 +518,7 @@ QList<KnownKey> MakeKnownKeys()
         {kReadingDirection, QStringLiteral("right_to_left"), IsReadingDirection},
         {kArrowKeys, QStringLiteral("right_next"), IsArrowKeyTurn},
         {kShrinkOnly, false, IsBool},
+        {kPageBackground, QStringLiteral("theme"), IsPageBackground},
         {kDoublePage, false, IsBool},
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
@@ -1125,6 +1155,37 @@ bool Settings::GetShrinkOnly() const
 void Settings::SetShrinkOnly(bool shrink_only)
 {
     SetValueAt(root_, kShrinkOnly, shrink_only);
+}
+
+PageBackground Settings::GetPageBackground() const
+{
+    const QString value = ValidValue(root_, kPageBackground).toString();
+    for (const auto& [kind, name] : kPageBackgroundNames) {
+        if (value == QLatin1String(name)) {
+            return PageBackground{.kind = kind};
+        }
+    }
+    if (IsHexColor(value)) {
+        return PageBackground{.kind = PageBackground::Kind::Custom,
+                              .custom = QColor::fromString(value)};
+    }
+    return {};
+}
+
+void Settings::SetPageBackground(const PageBackground& background)
+{
+    if (background.kind == PageBackground::Kind::Custom) {
+        // Without a colour, the theme's.
+        const std::optional<QColor> color = background.GetColor();
+        SetValueAt(root_, kPageBackground,
+                   color ? color->name(QColor::HexRgb) : QStringLiteral("theme"));
+        return;
+    }
+    for (const auto& [kind, name] : kPageBackgroundNames) {
+        if (kind == background.kind) {
+            SetValueAt(root_, kPageBackground, QLatin1String(name));
+        }
+    }
 }
 
 bool Settings::GetDoublePage() const

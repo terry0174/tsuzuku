@@ -47,6 +47,8 @@ qt_add_library(tsuzuku_core STATIC
     core/MouseInput.h
     core/NameFilter.cpp
     core/NameFilter.h
+    core/PageBackground.cpp
+    core/PageBackground.h
     core/PageGeometry.cpp
     core/PageGeometry.h
     core/PagePairing.cpp

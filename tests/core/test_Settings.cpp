@@ -114,6 +114,10 @@ private slots:
     void arrowKeys_unknownValue_usesTheDefault();
     void shrinkOnly_set_savedAndLoaded();
     void shrinkOnly_notABool_usesTheDefault();
+    void pageBackground_each_savedAndLoaded_data();
+    void pageBackground_each_savedAndLoaded();
+    void pageBackground_upperCaseColour_readAsTheColour();
+    void pageBackground_unknownValue_usesTheDefault();
     void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
     void mouseAction_globalAndAnimationActions_stayTheModes();
     void setMouseAction_actionOfAnotherMode_setsTheDefault();
@@ -197,8 +201,9 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetPreviewAnimationStopWhenTooSlow());   // M12-08
     QCOMPARE(settings.GetPreviewAnimationDoublePage(), DoublePageAnimation::PlayBoth);  // M13
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
-    QVERIFY(!settings.GetShrinkOnly());  // M27
-    QVERIFY(!settings.GetDoublePage());  // M13
+    QVERIFY(!settings.GetShrinkOnly());                        // M27
+    QCOMPARE(settings.GetPageBackground(), PageBackground{});  // the theme's
+    QVERIFY(!settings.GetDoublePage());                        // M13
     QVERIFY(settings.GetDoublePageFirstPageSingle());
     QVERIFY(settings.GetDoublePageWidePageSingle());
     QCOMPARE(settings.GetPreviewCustomScale(), 100);  // M14
@@ -1896,6 +1901,76 @@ void TestSettings::shrinkOnly_notABool_usesTheDefault()
         QVERIFY(!settings.GetShrinkOnly());
         QCOMPARE(result.warnings.size(), 1);
         QVERIFY2(result.warnings.first().contains(QStringLiteral("viewer.shrink_only")),
+                 qPrintable(result.warnings.first()));
+    }
+}
+
+void TestSettings::pageBackground_each_savedAndLoaded_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::addColumn<QColor>("custom");
+    QTest::addColumn<QString>("written");
+
+    using Kind = PageBackground::Kind;
+    QTest::newRow("theme") << static_cast<int>(Kind::Theme) << QColor() << QStringLiteral("theme");
+    QTest::newRow("black") << static_cast<int>(Kind::Black) << QColor() << QStringLiteral("black");
+    QTest::newRow("white") << static_cast<int>(Kind::White) << QColor() << QStringLiteral("white");
+    QTest::newRow("gray") << static_cast<int>(Kind::Gray) << QColor() << QStringLiteral("gray");
+    QTest::newRow("custom") << static_cast<int>(Kind::Custom) << QColor(0x33, 0x66, 0x99)
+                            << QStringLiteral("#336699");
+}
+
+void TestSettings::pageBackground_each_savedAndLoaded()
+{
+    // M27 (設計重點 2): in viewer, as the preview and reading modes share
+    // it; a colour of its own as #rrggbb.
+    QFETCH(int, kind);
+    QFETCH(QColor, custom);
+    QFETCH(QString, written);
+    const PageBackground background{.kind = static_cast<PageBackground::Kind>(kind),
+                                    .custom = custom};
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetPageBackground(PageBackground{.kind = PageBackground::Kind::White});
+        settings.SetPageBackground(background);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject viewer = ReadSettingsFile().value(QStringLiteral("viewer")).toObject();
+    QCOMPARE(viewer.value(QStringLiteral("background")).toString(), written);
+
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetPageBackground(), background);
+}
+
+void TestSettings::pageBackground_upperCaseColour_readAsTheColour()
+{
+    // Typed in the file by hand.
+    WriteSettingsFile(R"({"viewer": {"background": "#33AA99"}})");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetPageBackground(), (PageBackground{.kind = PageBackground::Kind::Custom,
+                                                           .custom = QColor(0x33, 0xAA, 0x99)}));
+}
+
+void TestSettings::pageBackground_unknownValue_usesTheDefault()
+{
+    // Not a name or #rrggbb (another colour name, too few or many digits,
+    // not hexadecimal, not a string): the theme's, with a warning that names
+    // it.
+    for (const QByteArray& value :
+         {QByteArray(R"("blue")"), QByteArray(R"("#12345")"), QByteArray(R"("#1234567")"),
+          QByteArray(R"("#GG0000")"), QByteArray(R"("336699")"), QByteArray(R"("")"),
+          QByteArray("1"), QByteArray("null")}) {
+        WriteSettingsFile(R"({"viewer": {"background": )" + value + "}}");
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QCOMPARE(settings.GetPageBackground(), PageBackground{});
+        QCOMPARE(result.warnings.size(), 1);
+        QVERIFY2(result.warnings.first().contains(QStringLiteral("viewer.background")),
                  qPrintable(result.warnings.first()));
     }
 }

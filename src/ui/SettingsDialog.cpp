@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -18,6 +19,7 @@
 #include <QLineEdit>
 #include <QMargins>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPushButton>
 #include <QRect>
 #include <QRegularExpression>
@@ -25,6 +27,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStyle>
@@ -55,6 +58,7 @@
 #include "core/KeyboardShortcutManager.h"
 #include "core/MemoryEstimate.h"
 #include "core/MouseInput.h"
+#include "core/PageBackground.h"
 #include "core/ReadingDirection.h"
 #include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
@@ -62,10 +66,12 @@
 #include "diagnostics/LogCategories.h"
 #include "image/AnimationPlayer.h"
 #include "ui/AnimationText.h"
+#include "ui/Appearance.h"
 #include "ui/DirectionPicture.h"
 #include "ui/InterpolationText.h"
 #include "ui/MemoryUsageView.h"
 #include "ui/ShortcutsPage.h"
+#include "ui/Theme.h"
 
 namespace tsuzuku {
 
@@ -976,6 +982,47 @@ std::function<void()> LineUp(const QList<StepSlider*>& sliders)
     return align;
 }
 
+// The pages' background colour beside its list (M27, 圖 8): a button, as it
+// opens the colour picker, the colour in it framed as the fields are, so
+// that a colour as the button's stands apart from it; the theme's own colour
+// for the theme's. As high as the list, which its row gives it.
+class ColorSwatch : public QPushButton {
+public:
+    explicit ColorSwatch(QWidget* parent) : QPushButton(parent)
+    {
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    }
+
+    void SetColor(const std::optional<QColor>& color)
+    {
+        color_ = color;
+        update();
+    }
+    QColor GetShownColor() const { return color_.value_or(CurrentTheme().content); }
+
+    QSize sizeHint() const override
+    {
+        const int line = fontMetrics().height();
+        return {line * 5 / 2, line};
+    }
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        QPushButton::paintEvent(event);  // hovered, pressed, with the focus
+        QPainter painter(this);
+        const int margin = std::max(fontMetrics().height() / 4, 3);
+        const QRect swatch = rect().adjusted(margin, margin, -margin, -margin);
+        painter.fillRect(swatch, GetShownColor());
+        painter.setPen(CurrentTheme().input_border);
+        painter.drawRect(swatch.adjusted(0, 0, -1, -1));
+    }
+
+private:
+    std::optional<QColor> color_;
+};
+
 }  // namespace
 
 SettingsDialog::SettingsDialog(Settings& settings, const QString& running_language,
@@ -1204,6 +1251,64 @@ QWidget* SettingsDialog::CreateGeneralPage()
         Stack({shrink_only,
                Note(tr("Fit window, width and height, and the reading mode's page width"), page)}));
 
+    // The pages' background (設計重點 2, 圖 8): a colour of the list, or one
+    // picked from "Custom…" or the swatch beside it, which shows the colour.
+    // The row made first, before the list in the Tab order: made after it,
+    // the row came after the swatch, and Tab from the swatch went to the
+    // list again (the row's focus proxy).
+    using Kind = PageBackground::Kind;
+    auto* background_row = new QWidget(page);
+    auto* background = new QComboBox(background_row);
+    background->setObjectName(QStringLiteral("backgroundCombo"));
+    background->addItem(tr("Same as the Theme"), static_cast<int>(Kind::Theme));
+    background->addItem(tr("Black"), static_cast<int>(Kind::Black));
+    background->addItem(tr("White"), static_cast<int>(Kind::White));
+    background->addItem(tr("Gray"), static_cast<int>(Kind::Gray));
+    background->addItem(tr("Custom…"), static_cast<int>(Kind::Custom));
+    auto* swatch = new ColorSwatch(background_row);
+    swatch->setObjectName(QStringLiteral("backgroundSwatch"));
+    swatch->setToolTip(tr("Choose a colour"));
+    swatch->setAccessibleName(tr("Choose a colour"));
+    // The list (without applying it again) and the swatch as background is.
+    const auto show_background = [background, swatch](const PageBackground& value) {
+        const QSignalBlocker blocker(background);
+        background->setCurrentIndex(background->findData(static_cast<int>(value.kind)));
+        swatch->SetColor(value.GetColor());
+    };
+    show_background(settings_.GetPageBackground());
+    const auto set_background = [this, show_background](const PageBackground& value) {
+        show_background(value);
+        if (value != settings_.GetPageBackground()) {
+            settings_.SetPageBackground(value);
+            Changed("viewer.background");
+        }
+    };
+    connect(background, &QComboBox::currentIndexChanged, this,
+            [this, background, show_background, set_background] {
+                const auto kind = static_cast<Kind>(background->currentData().toInt());
+                if (kind != Kind::Custom) {
+                    set_background(PageBackground{.kind = kind});
+                    return;
+                }
+                // Cancelled: the list back to the background as it is.
+                if (const std::optional<QColor> color = PickBackgroundColor()) {
+                    set_background(PageBackground{.kind = kind, .custom = *color});
+                } else {
+                    show_background(settings_.GetPageBackground());
+                }
+            });
+    connect(swatch, &QPushButton::clicked, this, [this, set_background] {
+        if (const std::optional<QColor> color = PickBackgroundColor()) {
+            set_background(PageBackground{.kind = Kind::Custom, .custom = *color});
+        }
+    });
+    background_row->setFocusProxy(background);
+    auto* background_layout = new QHBoxLayout(background_row);
+    background_layout->setContentsMargins(0, 0, 0, 0);
+    background_layout->addWidget(background, 1);
+    background_layout->addWidget(swatch);
+    AddRow(form, tr("&Background:"), background, background_row);
+
     auto* at_last_page = new QComboBox(page);
     at_last_page->setObjectName(QStringLiteral("atLastPageCombo"));
     at_last_page->addItem(tr("Go to the Next Folder"), static_cast<int>(AtLastPage::NextFolder));
@@ -1232,7 +1337,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     connect(AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked,
             this,
             [language, theme, font, open_folder, open_image, interpolation, shrink_only,
-             at_last_page, thumbnails] {
+             set_background, at_last_page, thumbnails] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
                 theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
@@ -1244,6 +1349,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
                 interpolation->setCurrentIndex(
                     interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
                 shrink_only->setChecked(defaults.GetShrinkOnly());
+                set_background(defaults.GetPageBackground());
                 at_last_page->setCurrentIndex(
                     at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
                 thumbnails->setChecked(defaults.GetSliderThumbnails());
@@ -2365,6 +2471,20 @@ void SettingsDialog::OnRestoreAll()
     if (auto* reset = findChild<QPushButton*>(QStringLiteral("shortcutResetAll"))) {
         reset->click();
     }
+}
+
+std::optional<QColor> SettingsDialog::PickBackgroundColor()
+{
+    // From the colour the pages have now, the theme's too.
+    const QColor now = settings_.GetPageBackground().GetColor().value_or(CurrentTheme().content);
+    if (color_picker_) {
+        return color_picker_(now);
+    }
+    const QColor color = QColorDialog::getColor(now, this, tr("Background Colour"));
+    if (!color.isValid()) {
+        return std::nullopt;  // cancelled
+    }
+    return color;
 }
 
 bool SettingsDialog::AskRestoreAll()

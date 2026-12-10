@@ -19,6 +19,7 @@
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
 #include "core/MouseInput.h"
+#include "core/PageBackground.h"
 #include "core/ReadingLayout.h"
 #include "diagnostics/LoadError.h"
 #include "image/AnimationFrames.h"
@@ -28,6 +29,7 @@
 #include "image/PageSizeScanner.h"
 #include "image/ReadingLoader.h"
 #include "ui/DebugOverlay.h"
+#include "ui/Theme.h"
 #include "vfs/Vfs.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
@@ -128,6 +130,15 @@ public:
     // the view stays on what it shows.
     void SetShrinkOnly(bool shrink_only);
     bool IsShrinkOnly() const { return shrink_only_; }
+    // The colour beside the pages, between them and in the end block
+    // (viewer.background; docs/milestones/M27-display-and-switching.md,
+    // 設計重點 2), the theme's unless set: drawn at once; the pages being
+    // loaded or that failed a little lighter or darker, the text on it in a
+    // colour clear on it.
+    void SetPageBackground(const PageBackground& background);
+    const PageBackground& GetPageBackground() const { return background_; }
+    // The colours the pages are drawn on: the background's, or the theme's.
+    PageColors GetPageColors() const;
     // The percent the pages are shown at: the width's; in the original size,
     // the page at the middle's (its width in that of the width that fits),
     // where Ctrl+= and Ctrl+- and the width typed in go on from.
@@ -457,7 +468,7 @@ private:
     // Where the page of index is in the view (GetViewRect()), in logical
     // pixels from its top left.
     QRectF GetPageRect(int index) const;
-    void DrawPage(QPainter& painter, int index, const QRectF& rect) const;
+    void DrawPage(QPainter& painter, int index, const QRectF& rect, const PageColors& colors) const;
     // The part in view of image, shown at rect: its bands scaled where they
     // are, enlarged as it is drawn elsewhere.
     void DrawImage(QPainter& painter, int index, const QImage& image, const QRectF& rect) const;
@@ -492,11 +503,15 @@ private:
     void DrawPart(QPainter& painter, const QImage& image, const QRectF& rect,
                   const QRectF& part) const;
     // A page not loaded yet: a block with its number.
-    void DrawBlock(QPainter& painter, int index, const QRectF& rect) const;
+    void DrawBlock(QPainter& painter, int index, const QRectF& rect,
+                   const PageColors& colors) const;
     // The end block, in physical pixels: room for its two lines and as much
     // again around them.
     int GetEndHeight() const;
-    void DrawEnd(QPainter& painter) const;
+    void DrawEnd(QPainter& painter, const PageColors& colors) const;
+    // The text colour of the error placeholders: on a background of its
+    // own, one clear on it; not valid, the theme's.
+    QColor GetErrorTextColor() const;
 
     ContentNavigator& navigator_;
     std::map<KeyAction, QAction*> actions_;
@@ -602,6 +617,7 @@ private:
     int width_percent_ = 100;
     bool original_size_ = false;
     bool shrink_only_ = false;
+    PageBackground background_;
     int max_width_ = 0;
     int gap_ = 0;
     int preload_pages_ = 0;

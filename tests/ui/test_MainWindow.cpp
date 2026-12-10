@@ -79,6 +79,7 @@
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
 #include "ui/SystemOpen.h"
+#include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
@@ -256,6 +257,7 @@ private slots:
     void readingMode_contextMenuWhileAnAnimationPlays_hasPlayOrPause();
     void applySettings_animationSettings_theReadingModesToo();
     void applySettings_shrinkOnly_reachesBothModes();
+    void applySettings_pageBackground_reachesBothModesAndTheErrorText();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
     void previewMode_leavingAPageInAnArchive_selectsIt();
@@ -2992,6 +2994,39 @@ void TestMainWindow::applySettings_shrinkOnly_reachesBothModes()
     window.ApplySettings();
     QVERIFY(!Preview(window)->IsShrinkOnly());
     QVERIFY(!Reading(window)->IsShrinkOnly());
+}
+
+void TestMainWindow::applySettings_pageBackground_reachesBothModesAndTheErrorText()
+{
+    // M27 (設計重點 2): viewer.background is the preview and reading modes',
+    // when the window starts and when it is applied. Under the theme's style
+    // sheet, why a page failed in a text colour clear on it, also after the
+    // theme changed; the theme's again with the theme's background.
+    ApplyTheme(ThemePreference::Dark);
+    const QString album = Data(QStringLiteral("畫冊"));
+    QVERIFY(QDir().mkpath(album));
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("broken/jpeg-corrupt.jpg")),
+                        album + QStringLiteral("/001.jpg")));
+    const PageBackground white{.kind = PageBackground::Kind::White};
+    settings_->SetPageBackground(white);
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(Preview(window)->GetPageBackground(), white);
+    QCOMPARE(Reading(window)->GetPageBackground(), white);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    const auto* reason = Preview(window)->findChild<QLabel*>(QStringLiteral("errorReason"));
+    QVERIFY(reason != nullptr);
+    QTRY_VERIFY(reason->isVisible());
+    QCOMPARE(reason->palette().color(QPalette::WindowText), LightTheme().text);
+    ApplyTheme(ThemePreference::Light);  // the theme's style sheet again
+    ApplyTheme(ThemePreference::Dark);
+    QCOMPARE(reason->palette().color(QPalette::WindowText), LightTheme().text);
+
+    settings_->SetPageBackground(PageBackground{});
+    window.ApplySettings();
+    QCOMPARE(Preview(window)->GetPageBackground(), PageBackground{});
+    QCOMPARE(Reading(window)->GetPageBackground(), PageBackground{});
+    QCOMPARE(reason->palette().color(QPalette::WindowText), DarkTheme().text);
 }
 
 void TestMainWindow::thumbnailMode_noFolderOpen_folderItemsAreDisabled()
