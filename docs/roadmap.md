@@ -9,7 +9,7 @@
 ## 目前進度
 
 - **之後**：v1 的後續依序 M27～M32（見「之後的節點」；負責人 2026-12-04）；v2 另行規劃
-- **最近完成**：M26.5 共用的動作與方向鍵翻頁（2026-12-10，見 [M26.5-shared-actions.md](milestones/M26.5-shared-actions.md)）：tag `v1.2.0`，發布流程建立 Release 的草稿，負責人發布。之前是 M26 快速鍵與滑鼠，1.1.0 已發布（2026-12-08，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.1.0)）；M25 修正與發布流程，1.0.5 已發布（2026-12-06，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.5)）；M24 核心這一側的修正，1.0.4 已發布（2026-12-04，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.4)）；M23 介面這一側的修正，1.0.3 已發布（2026-12-03，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.3)）；M22 嚴重問題的修正，1.0.2 已發布（2026-12-02，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.2)）；M21 1.0 之後的修正，1.0.1 已發布（2026-12-01，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.1)）；M20 打包與發布（1.0），1.0.0 已發布（[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.0)）
+- **最近完成**：M26.5 共用的動作與方向鍵翻頁（2026-12-10，見 [M26.5-shared-actions.md](milestones/M26.5-shared-actions.md)）：tag `v1.2.0`，**1.2.0 已發布**（2026-12-10，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.2.0)）。之前是 M26 快速鍵與滑鼠，1.1.0 已發布（2026-12-08，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.1.0)）；M25 修正與發布流程，1.0.5 已發布（2026-12-06，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.5)）；M24 核心這一側的修正，1.0.4 已發布（2026-12-04，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.4)）；M23 介面這一側的修正，1.0.3 已發布（2026-12-03，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.3)）；M22 嚴重問題的修正，1.0.2 已發布（2026-12-02，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.2)）；M21 1.0 之後的修正，1.0.1 已發布（2026-12-01，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.1)）；M20 打包與發布（1.0），1.0.0 已發布（[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.0.0)）
 
 ## 節點總覽
 
@@ -632,12 +632,15 @@ v1 的後續（2026-12-04 負責人）：先做 v1 必做的修正與功能（M2
 
 ---
 
-**文件版本**：2.68
+**文件版本**：2.69
 **最後更新**：2026-12-10
 
 **更新說明**：
 
-**v2.68（本次更新）**：
+**v2.69（本次更新）**：
+- 1.2.0 已發布（2026-12-10，負責人確認發布流程建立的草稿後發布）
+
+**v2.68**：
 - M26.5 驗收通過（2026-12-10，第三次交付之後；驗收時的 M26.5-01～M26.5-04）：目前進度的最近完成改為 M26.5（tag v1.2.0，發布流程建立 Release 的草稿，負責人發布）；M26.5 由「之後的節點」移到「1.0 之後」，狀態完成
 - 待處理清單：M26-04、M26-10、M26-R1 在 M26.5 完成，移除
 
