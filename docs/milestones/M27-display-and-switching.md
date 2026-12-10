@@ -450,7 +450,7 @@
     - 開頭往上拉到上一個資料夾，露出名稱；沒有上一個資料夾時不拉動
     - 回到第一頁；停在最後一頁不拉動；Alt+↓ 照舊；End、Home、拖曳不拉動；平滑捲動
     - 露出的部分是背景色
-- [ ] 9. 工具列的換資料夾按鈕（設計重點 8，圖 3）：兩個圖示、按鈕、提示。要加的測試：
+- [x] 9. 工具列的換資料夾按鈕（設計重點 8，圖 3）：兩個圖示、按鈕、提示。要加的測試：
   - `test_Icons`：兩個新的圖示（`themedIcon_everyToolBarIcon_exists` 的清單）
   - `test_MainWindow`：
     - 按鈕在重新整理之後的分隔線與路徑列之間，三個模式都顯示
@@ -564,6 +564,7 @@
 37. **露出的部分**：進度條寬為字高的 12 倍（最多畫面寬度的 60%），高為字高的 1/5（至少 4 像素），圓角；底是文字色的 25%，進度是主題的強調色。進度條在露出的部分的中央；開頭時上一個資料夾的提示在進度條之上（自動換行，與進度條之間半行）。只畫在露出的部分之內，所以剛開始拉時只看到一部分。上一個資料夾還沒找到時，提示是「繼續往上捲動，前往上一個資料夾」，沒有名稱
 38. **跟著移動的**：頁面、結尾區塊、讀不出的頁的說明、動畫的影格。目前的頁與讀取的範圍照捲動的位置，拉動時不變
 39. **測試的時間**：`ReadingPanel::SetClockForTesting()`（同 `AnimationPlayer`），測試直接給時間，不用固定的等待。`PullMeter` 加上 `IsPaused()`：下一個輸入是不是新的一次（`IsResting()` 改用它，測試等待用）
+40. **工具列的換資料夾按鈕**：按下時觸發目前模式的「下一個（上一個）資料夾」的動作（同「前往」選單、Alt+↓、Alt+↑），與縮放按鈕共用做法（`MainWindow::GetShownAction()`）；提示的名稱與按鍵取自那個動作，三個模式的按鍵相同（通用的）。停用同縮圖模式的「前往」選單：沒有開啟位置時。圖示是負責人選的 A2（`folder-previous.svg`、`folder-next.svg`）
 
 ## 工作紀錄
 
@@ -588,3 +589,6 @@
 - 工作項目 7 的 commit `65d4ffe`；工作項目 8（彈性拉動的畫面）完成（實作時的決定 33～39）。拿掉「停一下再往下（上）捲動…」的 toast 與 0.3 秒的規則（翻譯少了 3 句，多了開頭的提示 2 句）
 - 改寫的既有測試（`test_ReadingPanel`，交付時列出）：`goingOnPastTheEnd_atRest_nextFolderAtItsFirstPage` → `goingOnPastTheEnd_pulledFull_nextFolderAtItsFirstPage`；`goingOnPastTheEnd_notRested_saysToPauseFirst` → `goingOnPastTheEnd_runThatGotThere_neitherPullsNorGoes` 與 `goingOnPastTheEnd_lastFolder_noPullTheEndBlockSaysWhy`；`goingOnBeforeTheStart_noFolderBefore_nothingToSay` → `goingOnBeforeTheStart_noFolderBefore_noPullAndToldWhy`；`goingOnBeforeTheStart_previousFolderAtItsFirstPage` → `goingOnBeforeTheStart_pulledFull_previousFolderAtItsFirstPage`；`goingOnPastTheEnd_pathsResetWhileFinding_findsAgain`、`_wheelWithPixels_nextFolder`、`_touchpad_nextFolder`、`_firstPage_backToIt`、`_stay_staysThere` 改為拉滿（停 0.1 秒）。情境照舊，「停一下」的 toast 改為檢查進度與頁面的移動
 - 截圖（`build/scratch/m27-w8`）：結尾拉 1/3、2/3，開頭拉 2/3；深色、淺色主題，系統的字體、32 點、英文的介面、灰色的背景
+- 工作項目 8 的 commit `7b7d92b`；工作項目 9（工具列的換資料夾按鈕）完成（實作時的決定 40）。改的既有測試（`test_MainWindow`，交付時列出）：`toolBar_viewingButtons_followTheMode`、`animation_page_showsItsControlsInTheBars`、`readingMode_toolBar_hasThePageWidth` 列出的工具列項目多了兩個按鈕
+- 截圖（`build/scratch/m27-w9`）：縮圖、預覽、閱讀模式的工具列；系統的字體、32 點、英文的介面。預設的視窗寬 1200 都放得下（32 點、英文的介面的預覽模式，路徑列還有 293）。工具列放得下的最小視窗寬（量的）：32 點時英文的介面 1040～1050、正體中文 985～995，系統的字體 440～480；兩個按鈕在 32 點時共 122 像素，所以 1.2.0 在窄 122 的視窗就放得下
+- 看到的其他問題（不在本節點的範圍）：視窗比工具列窄時，放不下的按鈕照 Qt 收進延伸按鈕（»），但 32 點時這個按鈕只畫出一個小點，幾乎看不到（`build/scratch/m27-w9/w1000-p32-en-preview-right.png`；1.2.0 在更窄的視窗也是）。建議放到之後介面相關的節點

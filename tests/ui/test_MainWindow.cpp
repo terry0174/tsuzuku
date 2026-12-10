@@ -165,6 +165,10 @@ private slots:
     void toolBar_tooltips_theNamesWithTheirFirstKeys();
     void toolBar_tooltips_shortcutChanged_sayTheNewFirstKey();
     void toolBar_zoomTooltips_followTheMode();
+    void toolBar_folderButtons_afterTheSeparatorInEachMode();
+    void toolBar_folderButtons_noFolderOpen_disabled();
+    void toolBar_folderButtons_eachMode_goToTheFoldersBeside();
+    void toolBar_folderTooltips_theKeysAsSet();
     void close_savesWindowGeometry();
     void exitKeys_altF4OrCtrlQ_closeTheWindowAndSave_data();
     void exitKeys_altF4OrCtrlQ_closeTheWindowAndSave();
@@ -929,18 +933,19 @@ void TestMainWindow::toolBar_viewingButtons_followTheMode()
     MainWindow window(*settings_, paths_);
     QCOMPARE(ShownToolBarItems(window),
              (QStringList{"action_global_go_back", "action_global_go_forward",
-                          "action_global_go_up", "action_global_refresh", "locationEdit",
-                          "actionZoomOut", "actionZoomIn", "action_global_toggle_fullscreen"}));
+                          "action_global_go_up", "action_global_refresh", "actionPreviousFolder",
+                          "actionNextFolder", "locationEdit", "actionZoomOut", "actionZoomIn",
+                          "action_global_toggle_fullscreen"}));
     QCOMPARE(Action(window, "actionZoomOut")->icon().name(), QStringLiteral("zoom-out"));
     QCOMPARE(Action(window, "actionZoomIn")->icon().name(), QStringLiteral("zoom-in"));
     QCOMPARE(Action(window, "action_global_toggle_fullscreen")->icon().name(),
              QStringLiteral("full-screen"));
     EnterPreviewAt(window, 2);
-    QCOMPARE(
-        ShownToolBarItems(window),
-        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
-                     "action_global_refresh", "locationEdit", "displayModeButton", "actionZoomOut",
-                     "actionZoomIn", "action_global_toggle_fullscreen"}));
+    QCOMPARE(ShownToolBarItems(window),
+             (QStringList{"action_global_go_back", "action_global_go_forward",
+                          "action_global_go_up", "action_global_refresh", "actionPreviousFolder",
+                          "actionNextFolder", "locationEdit", "displayModeButton", "actionZoomOut",
+                          "actionZoomIn", "action_global_toggle_fullscreen"}));
     // The keys stay with the page.
     QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->focusPolicy(),
              Qt::NoFocus);
@@ -1026,6 +1031,154 @@ void TestMainWindow::toolBar_zoomTooltips_followTheMode()
     QCOMPARE(zoom_out->toolTip(),
              NameAndKey(QStringLiteral("Smaller Thumbnails"), "Ctrl+Shift+F7"));
     QCOMPARE(zoom_in->toolTip(), NameAndKey(QStringLiteral("Larger Thumbnails"), "Ctrl+Shift+F10"));
+}
+
+void TestMainWindow::toolBar_folderButtons_afterTheSeparatorInEachMode()
+{
+    // docs/milestones/M27-display-and-switching.md, 圖 3: the previous and
+    // the next folder between the separator after Refresh and the location,
+    // in the three modes; folders with chevrons up and down.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    // The items shown up to the location, a separator as "|".
+    const auto start = [&window] {
+        QToolBar* toolbar = ToolBar(window);
+        QStringList names;
+        for (QAction* action : toolbar->actions()) {
+            if (!action->isVisible()) {
+                continue;
+            }
+            if (action->isSeparator()) {
+                names << QStringLiteral("|");
+                continue;
+            }
+            names << (action->objectName().isEmpty()
+                          ? toolbar->widgetForAction(action)->objectName()
+                          : action->objectName());
+            if (names.last() == QStringLiteral("locationEdit")) {
+                break;
+            }
+        }
+        return names;
+    };
+    const QStringList expected{"action_global_go_back",
+                               "action_global_go_forward",
+                               "action_global_go_up",
+                               "action_global_refresh",
+                               "|",
+                               "actionPreviousFolder",
+                               "actionNextFolder",
+                               "locationEdit"};
+    QCOMPARE(start(), expected);
+    EnterPreviewIn(window, album, 0);
+    QCOMPARE(start(), expected);
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QCOMPARE(start(), expected);
+    QCOMPARE(Action(window, "actionPreviousFolder")->icon().name(),
+             QStringLiteral("folder-previous"));
+    QCOMPARE(Action(window, "actionNextFolder")->icon().name(), QStringLiteral("folder-next"));
+}
+
+void TestMainWindow::toolBar_folderButtons_noFolderOpen_disabled()
+{
+    // No folders beside before one is open: as the Go menu's items
+    // (thumbnailMode_noFolderOpen_folderItemsAreDisabled).
+    MainWindow window(*settings_, paths_);
+    QVERIFY(!Action(window, "actionPreviousFolder")->isEnabled());
+    QVERIFY(!Action(window, "actionNextFolder")->isEnabled());
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QVERIFY(Action(window, "actionPreviousFolder")->isEnabled());
+    QVERIFY(Action(window, "actionNextFolder")->isEnabled());
+}
+
+void TestMainWindow::toolBar_folderButtons_eachMode_goToTheFoldersBeside()
+{
+    // 設計重點 8.2: what the Go menu's items of the mode shown do (Alt+↓ and
+    // Alt+↑), the mode staying; at the last folder, the toast says why.
+    const QString series = Data(QStringLiteral("系列"));
+    const QString first = series + QStringLiteral("/第1卷");
+    const QString second = series + QStringLiteral("/第2卷");
+    CreateImages(first, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const auto click = [&window](const char* name) {
+        QTest::mouseClick(ToolBar(window)->widgetForAction(Action(window, name)), Qt::LeftButton);
+    };
+    // The buttons clicked in the mode whose actions are named with mode.
+    const auto check = [&window, &click, &first, &second](const QByteArray& mode) {
+        QSignalSpy next(Action(window, ("action_" + mode + "_next_folder").constData()),
+                        &QAction::triggered);
+        QSignalSpy previous(Action(window, ("action_" + mode + "_previous_folder").constData()),
+                            &QAction::triggered);
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        click("actionNextFolder");
+        QCOMPARE(next.count(), 1);
+        QVERIFY(ready.wait());
+        QCOMPARE(window.GetNavigator().GetLocation().host, second);
+        window.findChild<ToastStack*>()->ClearHints();
+        click("actionNextFolder");
+        QTRY_VERIFY2(Toasts(window).contains(QStringLiteral("This is the last folder")),
+                     qPrintable(Toasts(window).join(u'|')));
+        QCOMPARE(window.GetNavigator().GetLocation().host, second);
+        click("actionPreviousFolder");
+        QCOMPARE(previous.count(), 1);
+        QVERIFY(ready.wait());
+        QCOMPARE(window.GetNavigator().GetLocation().host, first);
+    };
+
+    NavigateAndWait(window, first);
+    ShowWithFocusInList(window);
+    check("thumbnail_mode");
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    EnterPreviewIn(window, first, 0);
+    check("preview_mode");
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(window.IsPreviewMode());
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    check("reading_mode");
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(window.IsReadingMode());
+}
+
+void TestMainWindow::toolBar_folderTooltips_theKeysAsSet()
+{
+    // 設計重點 8.4: the names with their first keys, as the other buttons';
+    // a key changed, the tooltip follows, in each mode.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const QAction* previous = Action(window, "actionPreviousFolder");
+    const QAction* next = Action(window, "actionNextFolder");
+    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Alt+Down"));
+    KeyboardShortcutManager& shortcuts = window.GetShortcuts();
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F8"))}));
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Ctrl+Shift+F8"));
+    EnterPreviewIn(window, album, 0);
+    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Ctrl+Shift+F8"));
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::PreviousFolder, {}));
+    QCOMPARE(previous->toolTip(), QStringLiteral("Previous Folder"));  // without keys, the name
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Ctrl+Shift+F8"));
+    shortcuts.ResetToDefaults();
+    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Alt+Down"));
 }
 
 void TestMainWindow::toolBar_zoomInTheThumbnailMode_changesTheThumbnailSize()
@@ -4736,12 +4889,13 @@ void TestMainWindow::animation_page_showsItsControlsInTheBars()
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, album, 0);
     QVERIFY(Preview(window)->IsAnimated());
-    QCOMPARE(ShownToolBarItems(window),
-             (QStringList{"action_global_go_back", "action_global_go_forward",
-                          "action_global_go_up", "action_global_refresh", "locationEdit",
-                          "animationAutoplayButton", "animationLoopButton", "animationButton",
-                          "animationSpeedButton", "displayModeButton", "actionZoomOut",
-                          "actionZoomIn", "action_global_toggle_fullscreen"}));
+    QCOMPARE(
+        ShownToolBarItems(window),
+        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
+                     "action_global_refresh", "actionPreviousFolder", "actionNextFolder",
+                     "locationEdit", "animationAutoplayButton", "animationLoopButton",
+                     "animationButton", "animationSpeedButton", "displayModeButton",
+                     "actionZoomOut", "actionZoomIn", "action_global_toggle_fullscreen"}));
     auto* button = window.findChild<QToolButton*>(QStringLiteral("animationButton"));
     QCOMPARE(button->defaultAction(), Action(window, "action_preview_mode_toggle_animation"));
     QCOMPARE(button->focusPolicy(), Qt::NoFocus);  // the keys stay with the page
@@ -8769,11 +8923,11 @@ void TestMainWindow::readingMode_toolBar_hasThePageWidth()
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     EnterReadingIn(window, album, 0);
-    QCOMPARE(
-        ShownToolBarItems(window),
-        (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
-                     "action_global_refresh", "locationEdit", "pageWidthButton", "actionZoomOut",
-                     "actionZoomIn", "action_global_toggle_fullscreen"}));
+    QCOMPARE(ShownToolBarItems(window),
+             (QStringList{"action_global_go_back", "action_global_go_forward",
+                          "action_global_go_up", "action_global_refresh", "actionPreviousFolder",
+                          "actionNextFolder", "locationEdit", "pageWidthButton", "actionZoomOut",
+                          "actionZoomIn", "action_global_toggle_fullscreen"}));
     auto* button = window.findChild<QToolButton*>(QStringLiteral("pageWidthButton"));
     QCOMPARE(button->text(), QStringLiteral("100%"));
     QCOMPARE(button->focusPolicy(), Qt::NoFocus);  // the keys stay with the pages

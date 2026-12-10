@@ -1466,6 +1466,23 @@ void MainWindow::CreateToolBar()
         toolbar_->addAction(action);
     }
     toolbar_->addSeparator();
+    // Buttons of what the three modes each do by the same keys: the action of
+    // the mode shown.
+    const auto mode_button = [this](const char* name, const char* icon, KeyAction key_action) {
+        auto* action = new QAction(ThemedIcon(QLatin1String(icon)),
+                                   WithoutMnemonic(preview_->GetAction(key_action)->text()), this);
+        action->setObjectName(QLatin1String(name));
+        connect(action, &QAction::triggered, this,
+                [this, key_action] { GetShownAction(key_action)->trigger(); });
+        toolbar_->addAction(action);
+        return action;
+    };
+    // The folders beside (docs/milestones/M27-display-and-switching.md, 圖 3),
+    // as the Go menu's items, Alt+Up and Alt+Down: folders with chevrons up
+    // and down, as the list of folders goes, not turning the pages.
+    previous_folder_ =
+        mode_button("actionPreviousFolder", "folder-previous", KeyAction::PreviousFolder);
+    next_folder_ = mode_button("actionNextFolder", "folder-next", KeyAction::NextFolder);
     // The location: shown, selected and copied; or a path typed, opened with
     // Enter (M14-10; only shown before). A click gives it the keys.
     location_ = new QLineEdit(toolbar_);
@@ -1546,24 +1563,8 @@ void MainWindow::CreateToolBar()
     page_width_button_->setMenu(widths);
     reading_only_ << toolbar_->addWidget(page_width_button_);
     // Each mode's zooming: the thumbnail size, the scale, the page width.
-    const auto zoom = [this](const char* name, const char* icon, KeyAction zoom_action) {
-        auto* action = new QAction(ThemedIcon(QLatin1String(icon)),
-                                   WithoutMnemonic(preview_->GetAction(zoom_action)->text()), this);
-        action->setObjectName(QLatin1String(name));
-        connect(action, &QAction::triggered, this, [this, zoom_action] {
-            if (IsPreviewMode()) {
-                preview_->GetAction(zoom_action)->trigger();
-            } else if (IsReadingMode()) {
-                reading_->GetAction(zoom_action)->trigger();
-            } else {
-                thumbnails_->GetAction(zoom_action)->trigger();
-            }
-        });
-        toolbar_->addAction(action);
-        return action;
-    };
-    zoom_out_ = zoom("actionZoomOut", "zoom-out", KeyAction::ZoomOut);
-    zoom_in_ = zoom("actionZoomIn", "zoom-in", KeyAction::ZoomIn);
+    zoom_out_ = mode_button("actionZoomOut", "zoom-out", KeyAction::ZoomOut);
+    zoom_in_ = mode_button("actionZoomIn", "zoom-in", KeyAction::ZoomIn);
     full_screen_->setIcon(ThemedIcon(QStringLiteral("full-screen")));
     toolbar_->addAction(full_screen_);
     UpdateIconSizes();
@@ -1581,11 +1582,15 @@ void MainWindow::UpdateToolBarTips()
         action->setToolTip(WithKey(WithoutMnemonic(action->text()), action->shortcut()));
     }
     // Named as the mode shown has them, with the global keys (M26.5).
-    const auto zoom_tip = [this](KeyAction zoom_action) {
+    const auto shown_tip = [this](KeyAction key_action) {
+        const QAction* action = GetShownAction(key_action);
+        return WithKey(WithoutMnemonic(action->text()), action->shortcut());
+    };
+    previous_folder_->setToolTip(shown_tip(KeyAction::PreviousFolder));
+    next_folder_->setToolTip(shown_tip(KeyAction::NextFolder));
+    const auto zoom_tip = [this, &shown_tip](KeyAction zoom_action) {
         if (IsViewerMode()) {
-            const QAction* action = IsPreviewMode() ? preview_->GetAction(zoom_action)
-                                                    : reading_->GetAction(zoom_action);
-            return WithKey(WithoutMnemonic(action->text()), action->shortcut());
+            return shown_tip(zoom_action);
         }
         // Its menu item is only "Larger" (in "Thumbnail Size"): the
         // thumbnail mode's name of it.
@@ -1594,6 +1599,17 @@ void MainWindow::UpdateToolBarTips()
     };
     zoom_out_->setToolTip(zoom_tip(KeyAction::ZoomOut));
     zoom_in_->setToolTip(zoom_tip(KeyAction::ZoomIn));
+}
+
+QAction* MainWindow::GetShownAction(KeyAction action) const
+{
+    if (IsPreviewMode()) {
+        return preview_->GetAction(action);
+    }
+    if (IsReadingMode()) {
+        return reading_->GetAction(action);
+    }
+    return thumbnails_->GetAction(action);
 }
 
 void MainWindow::UpdateIconSizes()
@@ -3599,6 +3615,9 @@ void MainWindow::UpdateNavigationActions()
     for (const KeyAction action : {KeyAction::NextFolder, KeyAction::PreviousFolder}) {
         thumbnails_->GetAction(action)->setEnabled(open);
     }
+    // The toolbar's too: the modes of pages have one open (M27).
+    previous_folder_->setEnabled(open);
+    next_folder_->setEnabled(open);
 }
 
 std::optional<VfsPath> MainWindow::GetCurrentPath() const

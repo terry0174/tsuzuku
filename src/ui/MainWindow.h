@@ -475,9 +475,14 @@ private:
     // Shows the bars and labels of the mode shown, hides the other mode's.
     void UpdateModeWidgets();
     // The toolbar buttons' tooltips: their names with their first keys
-    // (M26); the zoom buttons' of the mode shown, the thumbnails' size in
-    // the thumbnail mode. The drop-down buttons' are their names only.
+    // (M26); the folders' and the zoom buttons' of the mode shown, the
+    // thumbnails' size in the thumbnail mode. The drop-down buttons' are
+    // their names only.
     void UpdateToolBarTips();
+    // Of what the three modes each do by the same keys (zooming in and out,
+    // the folders beside): the action of the mode shown, which the toolbar's
+    // buttons of them trigger.
+    QAction* GetShownAction(KeyAction action) const;
     // The preview mode's settings (docs/milestones/M7-preview-mode.md, 圖 8)
     // to the page; the display mode only when it is another, as setting it
     // ends a zoom.
@@ -604,6 +609,9 @@ private:
     QAction* animation_speed_action_ = nullptr;
     QToolButton* display_mode_button_ = nullptr;
     QToolButton* page_width_button_ = nullptr;  // the reading mode's (M14)
+    // The folders beside (docs/milestones/M27-display-and-switching.md, 圖 3).
+    QAction* previous_folder_ = nullptr;
+    QAction* next_folder_ = nullptr;
     QAction* zoom_out_ = nullptr;
     QAction* zoom_in_ = nullptr;
     QLabel* item_counts_ = nullptr;
