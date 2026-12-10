@@ -1533,6 +1533,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Switch the Interpolation",
                                    "Rotate Right",
                                    "Rotate Left",
+                                   "Flip Horizontally",  // M27
+                                   "Flip Vertically",
                                    "Show or Hide the Control Bars",
                                    "Leave Full Screen or the Preview Mode"}));  // M26
     const QTreeWidgetItem* animation = tree->topLevelItem(3);
@@ -1559,6 +1561,11 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_Home)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rotate Right"))->text(1),
              Native(QKeySequence(Qt::Key_R)));
+    // M27 (設計重點 6).
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Flip Horizontally"))->text(1),
+             Native(QKeySequence(Qt::Key_H)));
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Flip Vertically"))->text(1),
+             Native(QKeySequence(Qt::Key_V)));
     // M11 (docs/milestones/M11-interpolation.md, 介面).
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Switch the Interpolation"))->text(1),
              Native(QKeySequence(Qt::Key_I)));
@@ -1674,6 +1681,8 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                                "Switch the Interpolation",
                                                "Rotate Right",
                                                "Rotate Left",
+                                               "Flip Horizontally",
+                                               "Flip Vertically",
                                                "Show or Hide the Control Bars",
                                                "Leave Full Screen or the Preview Mode"}),
         group(QStringLiteral("Reading Mode"),
@@ -5301,7 +5310,7 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
         const bool preview = each.mode == KeyContext::PreviewMode;
         const QStringList mode =
             listed(preview ? QStringLiteral("Preview Mode") : QStringLiteral("Reading Mode"));
-        QCOMPARE(mode.size(), preview ? 25 : 16);
+        QCOMPARE(mode.size(), preview ? 27 : 16);  // the flips too (M27, 設計重點 6.3)
         const QString first = each.input == MouseInput::RightClick ? QStringLiteral("Context Menu")
                                                                    : QStringLiteral("None");
         QCOMPARE(items, QStringList{first + QStringLiteral(" -1")} + line + mode + others);

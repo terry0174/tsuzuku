@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace tsuzuku {
 
@@ -149,6 +150,7 @@ void PageGeometry::Refit(QSize viewport, qreal device_pixel_ratio, bool shrink_o
     // Rotate() keeps it; the edges it was at are other sides of it now.
     if (const int rotation = GetJudgedRotation(); rotation != rotation_) {
         fraction = TurnedFraction(fraction, rotation - rotation_);
+        TurnMirror(rotation);
         rotation_ = rotation;
         edge_x = Edge::None;
         edge_y = Edge::None;
@@ -176,6 +178,8 @@ void PageGeometry::SetPages(const QList<QSize>& image_sizes)
     }
     rotated_by_hand_ = false;
     rotation_ = GetJudgedRotation();
+    flipped_horizontally_ = false;
+    flipped_vertically_ = false;
     manual_ = false;
     UpdateScale();
     if (new_page_at_end_) {
@@ -260,6 +264,29 @@ void PageGeometry::Rotate(int quarter_turns)
     }
     rotated_by_hand_ = true;
     TurnTo((rotation_ + turns) % 4);
+}
+
+void PageGeometry::Flip(Qt::Orientation orientation)
+{
+    if (!HasPage()) {
+        return;
+    }
+    // The point of the page at the centre stays there: mirrored, it is as
+    // far from the other edge.
+    QPointF fraction = GetFractionAt(GetViewportCentre());
+    if (orientation == Qt::Horizontal) {
+        flipped_horizontally_ = !flipped_horizontally_;
+        fraction.setX(1.0 - fraction.x());
+    } else {
+        flipped_vertically_ = !flipped_vertically_;
+        fraction.setY(1.0 - fraction.y());
+    }
+    PlaceFractionAt(fraction, GetViewportCentre());
+}
+
+bool PageGeometry::IsFlipped(Qt::Orientation orientation) const
+{
+    return orientation == Qt::Horizontal ? flipped_horizontally_ : flipped_vertically_;
 }
 
 void PageGeometry::ZoomTo(double scale, QPointF anchor)
@@ -367,7 +394,7 @@ QRect PageGeometry::GetPartInView(double margin) const
     const QRect part(
         QPoint(static_cast<int>(std::floor(left)), static_cast<int>(std::floor(top))),
         QPoint(static_cast<int>(std::ceil(right)) - 1, static_cast<int>(std::ceil(bottom)) - 1));
-    return part.intersected(QRect(QPoint(0, 0), GetScaledSize()));
+    return Mirrored(part.intersected(QRect(QPoint(0, 0), GetScaledSize())));
 }
 
 QPointF PageGeometry::GetMaxScroll() const
@@ -453,9 +480,27 @@ void PageGeometry::TurnTo(int rotation)
     }
     const QPointF fraction =
         TurnedFraction(GetFractionAt(GetViewportCentre()), rotation - rotation_);
+    TurnMirror(rotation);
     rotation_ = rotation;
     UpdateScale();
     PlaceFractionAt(fraction, GetViewportCentre());
+}
+
+void PageGeometry::TurnMirror(int rotation)
+{
+    // Mirrored left to right, then turned a quarter as seen: mirrored up and
+    // down, turned. A half turn changes neither (it is mirroring both ways).
+    if ((rotation - rotation_) % 2 != 0) {
+        std::swap(flipped_horizontally_, flipped_vertically_);
+    }
+}
+
+QRect PageGeometry::Mirrored(const QRect& rect) const
+{
+    const QSize size = GetScaledSize();
+    return QRect(flipped_horizontally_ ? size.width() - rect.x() - rect.width() : rect.x(),
+                 flipped_vertically_ ? size.height() - rect.y() - rect.height() : rect.y(),
+                 rect.width(), rect.height());
 }
 
 QPointF PageGeometry::GetViewportCentre() const
@@ -523,7 +568,7 @@ QRectF PageGeometry::GetSlotRect(int slot) const
         return {};
     }
     // Within all of them, on whole physical pixels: their top left is.
-    const QRect part = Rotated(GetSlotRectUnturned(slot), GetScaledUnturned(), rotation_);
+    const QRect part = Mirrored(Rotated(GetSlotRectUnturned(slot), GetScaledUnturned(), rotation_));
     const QRectF all = GetPageRect();
     return QRectF(all.topLeft() + QPointF(part.topLeft()) / device_pixel_ratio_,
                   QSizeF(part.size()) / device_pixel_ratio_);

@@ -82,6 +82,8 @@ VfsPath PathOf(const QString& name)
 const QString kDouble = QStringLiteral("D:/double");
 const QString kDoubleOther = QStringLiteral("D:/double other");
 const QString kDoubleAnimations = QStringLiteral("D:/double animations");
+// Pages of four colours (NavigateToFlipFolder(), M27).
+const QString kFlip = QStringLiteral("D:/flip");
 
 QString DoublePageName(int index)
 {
@@ -207,6 +209,30 @@ QByteArray Png(QSize size, const QColor& colour = QColor(30, 200, 60))
 {
     QImage image(size, QImage::Format_RGB32);
     image.fill(colour);
+    QByteArray data;
+    QBuffer buffer(&data);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return data;
+}
+
+// A PNG file of an image of size in four colours, a quarter each: another
+// image once mirrored either way, or turned (M27, 翻轉).
+QByteArray QuadrantsPng(QSize size)
+{
+    QImage image(size, QImage::Format_RGB32);
+    const int half_width = size.width() / 2;
+    const int half_height = size.height() / 2;
+    QPainter painter(&image);
+    painter.fillRect(QRect(0, 0, half_width, half_height), QColor(220, 40, 40));
+    painter.fillRect(QRect(half_width, 0, size.width() - half_width, half_height),
+                     QColor(40, 180, 60));
+    painter.fillRect(QRect(0, half_height, half_width, size.height() - half_height),
+                     QColor(40, 80, 220));
+    painter.fillRect(
+        QRect(half_width, half_height, size.width() - half_width, size.height() - half_height),
+        QColor(230, 200, 40));
+    painter.end();
     QByteArray data;
     QBuffer buffer(&data);
     buffer.open(QIODevice::WriteOnly);
@@ -356,6 +382,10 @@ private slots:
     void space_widePage_goesInTheReadingDirection();
     void rotate_keys_turnThePageUntilItIsTurned();
     void paint_turnedPage_drawsItTurnedClockwise();
+    void flip_keys_mirrorThePageAsSeenAndBack();
+    void flip_turnedPage_mirroredAsSeenAndTurnsWithIt();
+    void flip_doublePage_theTwoPagesTogether();
+    void flip_nextPage_notMirrored();
     void zoom_turningThePage_endsIt();
     void wheel_fittingPage_turnsAPagePerStep();
     void wheel_tallPage_scrollsThenTurns();
@@ -551,6 +581,9 @@ private:
     // (qt/animation.gif, five frames of 64 x 48) side by side; 004.png
     // beside 005.gif. Listed.
     bool NavigateToDoubleAnimations();
+    // In kFlip: 01.png and 02.png, 64 x 64 in four colours (QuadrantsPng()).
+    // Listed.
+    bool NavigateToFlipFolder();
     // A panel of size for them: the double page, the wide pages paired too,
     // the animations' clock now_.
     std::unique_ptr<PreviewPanel> MakeDoubleAnimationPanel(QSize size);
@@ -687,6 +720,15 @@ bool TestPreviewPanel::NavigateToDoubleFolder(const QList<QSize>& sizes)
     }
     backend_->AddFolder(kDouble, entries);
     return NavigateAndWait(kDouble);
+}
+
+bool TestPreviewPanel::NavigateToFlipFolder()
+{
+    backend_->AddFolder(kFlip, {{QStringLiteral("01.png")}, {QStringLiteral("02.png")}});
+    for (const QString& name : {QStringLiteral("01.png"), QStringLiteral("02.png")}) {
+        backend_->AddFile(JoinPath(kFlip, name), QuadrantsPng(QSize(64, 64)));
+    }
+    return NavigateAndWait(kFlip);
 }
 
 bool TestPreviewPanel::NavigateToDoubleAnimations()
@@ -2623,6 +2665,126 @@ void TestPreviewPanel::paint_turnedPage_drawsItTurnedClockwise()
     QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
     const QImage turned = panel->GetPage().image->image.transformed(QTransform().rotate(90));
     const QString difference = PixelDifference(Pixels(*panel->viewport()), turned);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::flip_keys_mirrorThePageAsSeenAndBack()
+{
+    // M27 (設計重點 6): H mirrors the page left to right, V up and down, as
+    // seen; again, back as it was. Their actions are checked while it is
+    // so. A page of four colours at 100%.
+    QVERIFY(NavigateToFlipFolder());
+    const auto panel = MakePanel(QSize(64, 64));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, PathIn(kFlip, QStringLiteral("01.png"))));
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    QAction* horizontal = panel->GetAction(KeyAction::FlipHorizontally);
+    QAction* vertical = panel->GetAction(KeyAction::FlipVertically);
+    QCOMPARE(horizontal->text(), QStringLiteral("Flip &Horizontally"));
+    QCOMPARE(vertical->text(), QStringLiteral("Flip &Vertically"));
+    QVERIFY(horizontal->isCheckable());
+    QVERIFY(vertical->isCheckable());
+    QVERIFY(!horizontal->isChecked());
+    QVERIFY(!vertical->isChecked());
+    const QImage page = panel->GetPage().image->image.convertToFormat(QImage::Format_RGB32);
+    QVERIFY(Focus(*panel));
+    const auto check = [&panel, horizontal, vertical, &page](Qt::Orientations flipped) {
+        QCOMPARE(horizontal->isChecked(), flipped.testFlag(Qt::Horizontal));
+        QCOMPARE(vertical->isChecked(), flipped.testFlag(Qt::Vertical));
+        const QString difference =
+            PixelDifference(Pixels(*panel->viewport()), page.flipped(flipped));
+        QVERIFY2(difference.isEmpty(), qPrintable(difference));
+    };
+    QTest::keyClick(panel.get(), Qt::Key_H);
+    check(Qt::Horizontal);
+    QTest::keyClick(panel.get(), Qt::Key_V);
+    check(Qt::Horizontal | Qt::Vertical);
+    QTest::keyClick(panel.get(), Qt::Key_H);
+    check(Qt::Vertical);
+    QTest::keyClick(panel.get(), Qt::Key_V);
+    check({});
+}
+
+void TestPreviewPanel::flip_turnedPage_mirroredAsSeenAndTurnsWithIt()
+{
+    // Turned, then mirrored left to right as seen (設計重點 6.2); turned
+    // again, the page turns as it is seen, mirror and all: mirrored up and
+    // down as seen then, V checked instead of H.
+    QVERIFY(NavigateToFlipFolder());
+    const auto panel = MakePanel(QSize(64, 64));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, PathIn(kFlip, QStringLiteral("01.png"))));
+    const QImage page = panel->GetPage().image->image.convertToFormat(QImage::Format_RGB32);
+    QAction* horizontal = panel->GetAction(KeyAction::FlipHorizontally);
+    QAction* vertical = panel->GetAction(KeyAction::FlipVertically);
+    panel->Rotate(1);
+    horizontal->trigger();
+    QVERIFY(horizontal->isChecked());
+    const QImage seen = page.transformed(QTransform().rotate(90)).flipped(Qt::Horizontal);
+    QString difference = PixelDifference(Pixels(*panel->viewport()), seen);
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+    panel->Rotate(1);
+    QVERIFY(!horizontal->isChecked());
+    QVERIFY(vertical->isChecked());
+    difference =
+        PixelDifference(Pixels(*panel->viewport()), seen.transformed(QTransform().rotate(90)));
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+    // V now mirrors it up and down as seen: back to the page turned a half.
+    vertical->trigger();
+    QVERIFY(!vertical->isChecked());
+    difference =
+        PixelDifference(Pixels(*panel->viewport()), page.transformed(QTransform().rotate(180)));
+    QVERIFY2(difference.isEmpty(), qPrintable(difference));
+}
+
+void TestPreviewPanel::flip_doublePage_theTwoPagesTogether()
+{
+    // Two pages are mirrored together (設計重點 6.2): left to right, they
+    // swap sides. Right to left, page 2 is on the right of page 3.
+    QVERIFY(NavigateToDoubleFolder(QList<QSize>(4, QSize(32, 48))));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreadPages(), (QList<int>{1, 2}), kTimeoutMs);
+    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
+    QTRY_VERIFY(!panel->IsLoading());
+    const auto colour_at = [&panel](int x) {
+        return Pixels(*panel->viewport()).pixelColor(x, 24);
+    };
+    QVERIFY(IsAbout(colour_at(48), DoublePageColour(1)));
+    QVERIFY(IsAbout(colour_at(16), DoublePageColour(2)));
+    panel->Flip(Qt::Horizontal);
+    QVERIFY(IsAbout(colour_at(16), DoublePageColour(1)));
+    QVERIFY(IsAbout(colour_at(48), DoublePageColour(2)));
+    QCOMPARE(panel->GetGeometry().GetSlotRect(0), QRectF(0, 0, 32, 48));
+    panel->Flip(Qt::Vertical);
+    QVERIFY(IsAbout(colour_at(16), DoublePageColour(1)));
+    QVERIFY(IsAbout(colour_at(48), DoublePageColour(2)));
+}
+
+void TestPreviewPanel::flip_nextPage_notMirrored()
+{
+    // As turned (設計重點 6.2): only the page shown; the next one as it is,
+    // the actions not checked.
+    QVERIFY(NavigateToFlipFolder());
+    const auto panel = MakePanel(QSize(64, 64));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, PathIn(kFlip, QStringLiteral("01.png"))));
+    panel->Flip(Qt::Horizontal);
+    panel->Flip(Qt::Vertical);
+    QVERIFY(panel->GetAction(KeyAction::FlipHorizontally)->isChecked());
+    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
+    QVERIFY(!panel->GetAction(KeyAction::FlipHorizontally)->isChecked());
+    QVERIFY(!panel->GetAction(KeyAction::FlipVertically)->isChecked());
+    const QImage page = panel->GetPage().image->image.convertToFormat(QImage::Format_RGB32);
+    const QString difference = PixelDifference(Pixels(*panel->viewport()), page);
     QVERIFY2(difference.isEmpty(), qPrintable(difference));
 }
 

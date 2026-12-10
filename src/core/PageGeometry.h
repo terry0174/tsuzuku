@@ -116,8 +116,20 @@ public:
     // where it is, turned automatically or not, keeping the point of the page
     // at the centre of the viewport there; a fitting display mode fits the
     // turned page. Turned by hand, it is not turned automatically again
-    // until the next page. Nothing without a page.
+    // until the next page. Mirrored (Flip()), the page turns as it is seen,
+    // mirror and all, as when it is turned automatically. Nothing without a
+    // page.
     void Rotate(int quarter_turns);
+    // Mirrors the page as it is seen, turned or not (docs/milestones/
+    // M27-display-and-switching.md, 設計重點 6): left to right (Qt::Horizontal)
+    // or up and down (Qt::Vertical); again, back. The point of the page at the
+    // centre of the viewport stays there. Two pages are mirrored together:
+    // left to right, they swap places. Until the next page (SetPages()).
+    // Nothing without a page.
+    void Flip(Qt::Orientation orientation);
+    // Whether the page is mirrored so as it is seen. Turned an odd number of
+    // quarters, a page mirrored one way is mirrored the other way as seen.
+    bool IsFlipped(Qt::Orientation orientation) const;
     // Zooms to scale, clamped to kMinScale–kMaxScale, keeping the point of
     // the page at anchor (in the viewport) under it. Nothing without a page.
     void ZoomTo(double scale, QPointF anchor);
@@ -162,10 +174,11 @@ public:
     // without a page.
     QRectF GetPageRect() const;
     // The part of the page in view, in physical pixels of the page as shown
-    // (turned and scaled: within GetScaledSize()), with as much of the page
-    // again beyond each side of the view as margin of the view (0.25: a
-    // quarter of it); the whole page when it is all in view. Empty without a
-    // page or a viewport (docs/milestones/M11-interpolation.md, 放大時的繪製).
+    // (turned and scaled: within GetScaledSize()) before it is mirrored
+    // (Flip()), as the image is scaled, with as much of the page again beyond
+    // each side of the view as margin of the view (0.25: a quarter of it);
+    // the whole page when it is all in view. Empty without a page or a
+    // viewport (docs/milestones/M11-interpolation.md, 放大時的繪製).
     QRect GetPartInView(double margin = 0.0) const;
     QPointF GetScroll() const { return scroll_; }
     QPointF GetMaxScroll() const;
@@ -182,8 +195,10 @@ public:
     // first page's (the first not blank), as shown with them.
     double GetSlotScale(int slot) const;
     QSize GetSlotScaledSize(int slot) const;
+    // Where the slot's page is in the viewport, mirrored as the pages are:
+    // the page is drawn there mirrored in it.
     QRectF GetSlotRect(int slot) const;
-    // Within GetSlotScaledSize(slot).
+    // Within GetSlotScaledSize(slot), before it is mirrored.
     QRect GetSlotPartInView(int slot, double margin = 0.0) const;
     // The slot of the page (or of the blank page) at point, in the viewport;
     // -1 for none.
@@ -201,6 +216,12 @@ private:
     int GetJudgedRotation() const;
     // Turns the page to rotation, keeping the point at the centre there.
     void TurnTo(int rotation);
+    // Turned from rotation_ to rotation: a page mirrored one way as seen is
+    // mirrored the other way once turned an odd number of quarters.
+    void TurnMirror(int rotation);
+    // rect, within the page as shown before it is mirrored (GetScaledSize()),
+    // where it is once mirrored.
+    QRect Mirrored(const QRect& rect) const;
     QPointF GetViewportCentre() const;
     // The top left of the page in the viewport, not on whole physical pixels.
     QPointF GetOrigin() const;
@@ -241,6 +262,9 @@ private:
     AutoRotation auto_rotation_ = AutoRotation::None;
     int rotation_ = 0;
     bool rotated_by_hand_ = false;  // the page shown, since it was set
+    // Mirrored as seen: left to right, up and down (Flip()).
+    bool flipped_horizontally_ = false;
+    bool flipped_vertically_ = false;
     bool manual_ = false;
     double scale_ = 1.0;
     QPointF scroll_;

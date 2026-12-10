@@ -60,6 +60,10 @@ enum class KeyAction {
     PreviousFolder,
     RotateClockwise,
     RotateCounterclockwise,
+    // Mirrors the page as seen, left to right or up and down; checked while
+    // it is (M27).
+    FlipHorizontally,
+    FlipVertically,
     ZoomIn,
     ZoomOut,
     ZoomFit,

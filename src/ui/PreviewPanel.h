@@ -242,6 +242,10 @@ public:
     // Turns the page by quarter_turns quarters (clockwise when positive) from
     // where it is, turned automatically or not, until it is turned (旋轉).
     void Rotate(int quarter_turns);
+    // Mirrors the page as it is seen, left to right (Qt::Horizontal) or up
+    // and down, two pages together; again, back. Until the next page
+    // (docs/milestones/M27-display-and-switching.md, 設計重點 6).
+    void Flip(Qt::Orientation orientation);
     // ↓, ↑: scrolls a page larger than the view a little.
     void ScrollDown();
     void ScrollUp();
@@ -695,6 +699,8 @@ private:
     // The menus' actions: the display mode, reading direction and
     // interpolation checked.
     void UpdateDisplayModeActions();
+    // The flips checked as the page is mirrored as it is seen (M27).
+    void UpdateFlipActions();
     // A zoom step in or out keeping the point at anchor (in the view) under
     // it: of the custom scale in that display mode, else by hand.
     void ZoomStep(bool in, QPointF anchor);

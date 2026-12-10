@@ -97,6 +97,8 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::PreviewMode, KeyAction::ScrollUp, "Up"},
     {KeyContext::PreviewMode, KeyAction::RotateClockwise, "R"},
     {KeyContext::PreviewMode, KeyAction::RotateCounterclockwise, "Shift+R"},
+    {KeyContext::PreviewMode, KeyAction::FlipHorizontally, "H"},  // M27
+    {KeyContext::PreviewMode, KeyAction::FlipVertically, "V"},
     {KeyContext::PreviewMode, KeyAction::ZoomFit, "Ctrl+0"},
     {KeyContext::PreviewMode, KeyAction::ZoomOriginal, "Ctrl+1"},
     {KeyContext::PreviewMode, KeyAction::InputZoom, ""},  // M14

@@ -4267,9 +4267,11 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                      "action_global_toggle_reading_mode", "menuDisplayMode", "menuInterpolation",
                      "menuAnimation", "action_preview_mode_zoom_in", "action_preview_mode_zoom_out",
                      "action_preview_mode_rotate_clockwise",
-                     "action_preview_mode_rotate_counterclockwise", "menuReadingDirection",
-                     "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
-                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+                     "action_preview_mode_rotate_counterclockwise",
+                     "action_preview_mode_flip_horizontally", "action_preview_mode_flip_vertically",
+                     "menuReadingDirection", "action_global_toggle_bookmarks_bar",
+                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
+                     "action_global_refresh"}));
     // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
     // animation, playing and the steps grey then.
     QCOMPARE(

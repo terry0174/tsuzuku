@@ -1361,10 +1361,13 @@ void MainWindow::CreateMenus()
     QMenu* direction_menu = view_menu->addMenu(tr("Reading Directio&n"));
     direction_menu->setObjectName(QStringLiteral("menuReadingDirection"));
     direction_menu->addActions(preview_->GetReadingDirectionActions());
+    // Mirrored after turned (M27, 設計重點 6.3).
     const QList<QAction*> zoom_and_turn{preview_->GetAction(KeyAction::ZoomIn),
                                         preview_->GetAction(KeyAction::ZoomOut),
                                         preview_->GetAction(KeyAction::RotateClockwise),
-                                        preview_->GetAction(KeyAction::RotateCounterclockwise)};
+                                        preview_->GetAction(KeyAction::RotateCounterclockwise),
+                                        preview_->GetAction(KeyAction::FlipHorizontally),
+                                        preview_->GetAction(KeyAction::FlipVertically)};
     view_menu->insertActions(direction_menu->menuAction(), zoom_and_turn);
     preview_only_ << display_mode_menu_->menuAction() << animation_menu->menuAction()
                   << zoom_and_turn << direction_menu->menuAction();

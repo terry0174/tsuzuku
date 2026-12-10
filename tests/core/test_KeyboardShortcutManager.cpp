@@ -22,6 +22,7 @@ private slots:
     void defaults_animation_playStepAndSpeed();
     void defaults_keysFormerlyFixedAndNew_followTableOne();
     void defaults_groups_haveTheirActionsAndKeys();
+    void defaults_flip_hAndVInThePreviewModeOnly();
     void defaults_everyContext_haveNoConflicts();
     void names_toAndFromText_roundTrip();
     void contextsIn_eachMode_haveEachActionOnce();
@@ -179,8 +180,8 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     // and the wide pages alone; M13-03 autoplay and loop, without a key; M14
     // the scale typed in, without a key; M26 leaving the mode. M26.5:
     // zooming and the folders global, the animation's apart; turning the
-    // page right and left.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{25});
+    // page right and left. M27: mirroring it either way.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::PreviewMode).size(), std::size_t{27});
     QVERIFY(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::InputZoom).isEmpty());
     QVERIFY(
         manager.GetShortcut(KeyContext::Animation, KeyAction::ToggleAnimationAutoplay).isEmpty());
@@ -346,6 +347,8 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
                                                      KeyAction::SwitchInterpolation,
                                                      KeyAction::RotateClockwise,
                                                      KeyAction::RotateCounterclockwise,
+                                                     KeyAction::FlipHorizontally,
+                                                     KeyAction::FlipVertically,
                                                      KeyAction::ToggleControlBars,
                                                      KeyAction::LeaveMode}));
     QCOMPARE(listed(KeyContext::ReadingMode),
@@ -384,6 +387,28 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
     QCOMPARE(keys(KeyContext::Animation, KeyAction::ToggleAnimationLoop), QString());
     QCOMPARE(KeyContextName(KeyContext::Animation), QStringLiteral("animation"));
     QCOMPARE(KeyContextFromName(QStringLiteral("animation")), std::optional(KeyContext::Animation));
+}
+
+void TestKeyboardShortcutManager::defaults_flip_hAndVInThePreviewModeOnly()
+{
+    // M27 (docs/milestones/M27-display-and-switching.md, 設計重點 6): H and
+    // V mirror the page in the preview mode, conflicting with no other key;
+    // the reading mode turns no pages, so mirrors none either.
+    const KeyboardShortcutManager manager;
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::FlipHorizontally)),
+             QStringLiteral("H"));
+    QCOMPARE(Text(manager.GetShortcuts(KeyContext::PreviewMode, KeyAction::FlipVertically)),
+             QStringLiteral("V"));
+    QCOMPARE(KeyActionName(KeyAction::FlipHorizontally), QStringLiteral("flip_horizontally"));
+    QCOMPARE(KeyActionName(KeyAction::FlipVertically), QStringLiteral("flip_vertically"));
+    QCOMPARE(KeyActionFromName(QStringLiteral("flip_vertically")), KeyAction::FlipVertically);
+    for (const KeyAction action : {KeyAction::FlipHorizontally, KeyAction::FlipVertically}) {
+        for (const QKeySequence& key : manager.GetShortcuts(KeyContext::PreviewMode, action)) {
+            QVERIFY(manager.GetConflicts(KeyContext::PreviewMode, key, action).isEmpty());
+        }
+        QVERIFY(!KeyboardShortcutManager::HasAction(KeyContext::ReadingMode, action));
+        QCOMPARE(KeyboardShortcutManager::ContextOf(KeyContext::ReadingMode, action), std::nullopt);
+    }
 }
 
 void TestKeyboardShortcutManager::defaults_newFolder_followsExplorer()

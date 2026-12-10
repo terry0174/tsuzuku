@@ -100,7 +100,8 @@ const QList<ListedGroup>& ListedGroups()
           KeyAction::ToggleWidePageSingle, KeyAction::ShiftPagePairing,
           KeyAction::ShiftPagePairingAfter, KeyAction::SwitchInterpolation,
           KeyAction::RotateClockwise, KeyAction::RotateCounterclockwise,
-          KeyAction::ToggleControlBars, KeyAction::LeaveMode}},  // M26
+          KeyAction::FlipHorizontally, KeyAction::FlipVertically,  // M27
+          KeyAction::ToggleControlBars, KeyAction::LeaveMode}},    // M26
         // docs/milestones/M14-reading-mode.md, 快速鍵, by kind as in the
         // preview mode (M26-07): the first and the last page after the
         // previous one, as there (M26.5).
@@ -600,6 +601,10 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Rotate Right");
         case KeyAction::RotateCounterclockwise:
             return tr("Rotate Left");
+        case KeyAction::FlipHorizontally:
+            return tr("Flip Horizontally");
+        case KeyAction::FlipVertically:
+            return tr("Flip Vertically");
         case KeyAction::ZoomIn:
             return tr("Zoom In");
         case KeyAction::ZoomOut:

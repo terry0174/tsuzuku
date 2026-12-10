@@ -190,6 +190,12 @@ private slots:
     void autoRotation_nextPage_judgedForIt();
     void setAutoRotation_changed_turnsThePageShownAtOnce();
     void setAutoRotation_rotatedByHand_thePageStaysAsItIs();
+
+    void flip_page_mirroredAsSeenKeepingThePointAtTheCentre();
+    void flip_twoPages_theirPlacesMirroredToo();
+    void flip_thenRotated_theMirrorTurnsWithThePage();
+    void flip_thenTurnedAutomatically_theMirrorTurnsWithThePage();
+    void flip_nextPageOrNoPage_notFlipped();
 };
 
 void TestPageGeometry::nextZoomStep_scales_giveTheStepAbove_data()
@@ -1350,6 +1356,134 @@ void TestPageGeometry::setAutoRotation_rotatedByHand_thePageStaysAsItIs()
     QCOMPARE(geometry.GetRotation(), 1);
     geometry.SetPage(QSize(1000, 500));  // the next page
     QCOMPARE(geometry.GetRotation(), 3);
+}
+
+void TestPageGeometry::flip_page_mirroredAsSeenKeepingThePointAtTheCentre()
+{
+    // M27 (設計重點 6): mirrored as seen, left to right or up and down, the
+    // point of the page at the centre of the view staying there: the same
+    // part of the page is in view, mirrored. The part in view is of the page
+    // before it is mirrored, as it is scaled. Again: as it was.
+    PageGeometry geometry = Make(QSize(800, 600), QSize(2000, 1500), DisplayMode::OriginalSize);
+    QCOMPARE(geometry.GetScroll(), QPointF(1200, 0));  // right to left: from the right
+    QVERIFY(!geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(!geometry.IsFlipped(Qt::Vertical));
+    QCOMPARE(geometry.GetPartInView(), QRect(1200, 0, 800, 600));
+    QCOMPARE(geometry.GetPartInView(0.25), QRect(1000, 0, 1000, 750));
+
+    geometry.Flip(Qt::Horizontal);
+    QVERIFY(geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(!geometry.IsFlipped(Qt::Vertical));
+    QCOMPARE(geometry.GetScroll(), QPointF(0, 0));
+    QCOMPARE(geometry.GetPageRect(), QRectF(0, 0, 2000, 1500));
+    QCOMPARE(geometry.GetPartInView(), QRect(1200, 0, 800, 600));
+    QCOMPARE(geometry.GetPartInView(0.25), QRect(1000, 0, 1000, 750));
+
+    geometry.Flip(Qt::Vertical);
+    QVERIFY(geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(geometry.IsFlipped(Qt::Vertical));
+    QCOMPARE(geometry.GetScroll(), QPointF(0, 900));
+    QCOMPARE(geometry.GetPartInView(), QRect(1200, 0, 800, 600));
+
+    geometry.Flip(Qt::Horizontal);
+    geometry.Flip(Qt::Vertical);
+    QVERIFY(!geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(!geometry.IsFlipped(Qt::Vertical));
+    QCOMPARE(geometry.GetScroll(), QPointF(1200, 0));
+    QCOMPARE(geometry.GetPartInView(), QRect(1200, 0, 800, 600));
+}
+
+void TestPageGeometry::flip_twoPages_theirPlacesMirroredToo()
+{
+    // Two pages are mirrored together: left to right, their places swap
+    // sides, each page mirrored in its own; up and down, they stay. Right to
+    // left the first is on the right.
+    PageGeometry geometry = MakeGroup(QSize(800, 600), {QSize(300, 600), QSize(500, 600)});
+    QCOMPARE(geometry.GetSlotRect(0), QRectF(500, 0, 300, 600));
+    QCOMPARE(geometry.GetSlotRect(1), QRectF(0, 0, 500, 600));
+    geometry.Flip(Qt::Horizontal);
+    QCOMPARE(geometry.GetSlotRect(0), QRectF(0, 0, 300, 600));
+    QCOMPARE(geometry.GetSlotRect(1), QRectF(300, 0, 500, 600));
+    QCOMPARE(geometry.GetSlotAt(QPointF(100, 300)), 0);
+    QCOMPARE(geometry.GetSlotAt(QPointF(700, 300)), 1);
+    geometry.Flip(Qt::Vertical);
+    QCOMPARE(geometry.GetSlotRect(0), QRectF(0, 0, 300, 600));
+    QCOMPARE(geometry.GetSlotRect(1), QRectF(300, 0, 500, 600));
+
+    // Larger than the view: the part of each page in view, before it is
+    // mirrored, is the same part as before.
+    PageGeometry large =
+        MakeGroup(QSize(400, 600), {QSize(300, 1200), QSize(500, 1200)}, DisplayMode::OriginalSize);
+    QCOMPARE(large.GetSlotPartInView(0), QRect(0, 0, 300, 600));
+    QCOMPARE(large.GetSlotPartInView(1), QRect(400, 0, 100, 600));
+    large.Flip(Qt::Horizontal);
+    QCOMPARE(large.GetSlotRect(0), QRectF(0, 0, 300, 1200));
+    QCOMPARE(large.GetSlotRect(1), QRectF(300, 0, 500, 1200));
+    QCOMPARE(large.GetSlotPartInView(0), QRect(0, 0, 300, 600));
+    QCOMPARE(large.GetSlotPartInView(1), QRect(400, 0, 100, 600));
+}
+
+void TestPageGeometry::flip_thenRotated_theMirrorTurnsWithThePage()
+{
+    // Turned after it is mirrored, the page turns as it is seen, mirror and
+    // all (設計重點 6.2: as seen): mirrored left to right and turned a
+    // quarter, it is mirrored up and down as seen; turned back, left to
+    // right again. A half turn leaves it so, as one mirrored both ways (a
+    // half turn itself).
+    PageGeometry geometry = Make(QSize(800, 600), QSize(400, 300));
+    geometry.Flip(Qt::Horizontal);
+    geometry.Rotate(1);
+    QCOMPARE(geometry.GetRotation(), 1);
+    QVERIFY(!geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(geometry.IsFlipped(Qt::Vertical));
+    geometry.Rotate(-1);
+    QCOMPARE(geometry.GetRotation(), 0);
+    QVERIFY(geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(!geometry.IsFlipped(Qt::Vertical));
+    geometry.Rotate(2);
+    QVERIFY(geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(!geometry.IsFlipped(Qt::Vertical));
+    geometry.Flip(Qt::Vertical);
+    geometry.Rotate(1);
+    QVERIFY(geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(geometry.IsFlipped(Qt::Vertical));
+}
+
+void TestPageGeometry::flip_thenTurnedAutomatically_theMirrorTurnsWithThePage()
+{
+    // So when the page is turned as the viewport changes (M27, 設計重點 3):
+    // a wide page in a high view, then in a wide one.
+    PageGeometry geometry = MakeAutoRotating(QSize(600, 800), QSize(400, 300));
+    QCOMPARE(geometry.GetRotation(), 1);
+    geometry.Flip(Qt::Horizontal);
+    geometry.SetViewport(QSize(800, 600), 1.0);
+    QCOMPARE(geometry.GetRotation(), 0);
+    QVERIFY(!geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(geometry.IsFlipped(Qt::Vertical));
+}
+
+void TestPageGeometry::flip_nextPageOrNoPage_notFlipped()
+{
+    // As turned by hand (設計重點 6.2): only the page shown; the next is not
+    // mirrored, nor two shown next. Without a page, nothing.
+    PageGeometry geometry = Make(QSize(800, 600), QSize(400, 300));
+    geometry.Flip(Qt::Horizontal);
+    geometry.Flip(Qt::Vertical);
+    geometry.SetPage(QSize(400, 300));
+    QVERIFY(!geometry.IsFlipped(Qt::Horizontal));
+    QVERIFY(!geometry.IsFlipped(Qt::Vertical));
+    geometry.Flip(Qt::Horizontal);
+    geometry.SetPages({QSize(400, 300), QSize(400, 300)});
+    QVERIFY(!geometry.IsFlipped(Qt::Horizontal));
+    // Shown otherwise, it stays mirrored.
+    geometry.Flip(Qt::Horizontal);
+    geometry.SetDisplayMode(DisplayMode::OriginalSize);
+    geometry.SetViewport(QSize(700, 500), 1.0);
+    QVERIFY(geometry.IsFlipped(Qt::Horizontal));
+
+    PageGeometry none;
+    none.Flip(Qt::Horizontal);
+    QVERIFY(!none.IsFlipped(Qt::Horizontal));
 }
 
 }  // namespace tsuzuku

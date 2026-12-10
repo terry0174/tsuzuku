@@ -88,6 +88,23 @@ bool IsUsable(const LoadedPage& page, const PageGeometry& geometry, int slot,
            page.interpolation == Resampler::Resolve(interpolation, shrinking);
 }
 
+// Draws image into target (in logical pixels, turned or mirrored as the
+// painter is), smoothly as the painter says, but by nearest neighbour where
+// it is drawn at its own size: exactly as it is then. Mirrored (M27),
+// bilinear blended a 256th of the pixel beside into each
+// (test_PreviewPanel, flip_keys_mirrorThePageAsSeenAndBack()).
+void DrawImageIn(QPainter& painter, const QRectF& target, const QImage& image)
+{
+    constexpr double kTolerance = 1e-6;
+    const qreal ratio = painter.device()->devicePixelRatio();
+    const bool own_size = std::abs(target.width() * ratio - image.width()) < kTolerance &&
+                          std::abs(target.height() * ratio - image.height()) < kTolerance;
+    const bool smooth = painter.testRenderHint(QPainter::SmoothPixmapTransform);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, smooth && !own_size);
+    painter.drawImage(target, image);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
+}
+
 }  // namespace
 
 PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loader,
@@ -232,6 +249,8 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::SwitchInterpolation, &PreviewPanel::CycleInterpolation);
     make(KeyAction::RotateClockwise, [this] { Rotate(1); });
     make(KeyAction::RotateCounterclockwise, [this] { Rotate(-1); });
+    make(KeyAction::FlipHorizontally, [this] { Flip(Qt::Horizontal); });
+    make(KeyAction::FlipVertically, [this] { Flip(Qt::Vertical); });
     make(KeyAction::GoToPage, &PreviewPanel::GoToPageRequested);
     make(KeyAction::ToggleControlBars, &PreviewPanel::ControlBarsToggleRequested);
     make(KeyAction::ToggleAnimation, &PreviewPanel::ToggleAnimation);
@@ -263,6 +282,11 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::ZoomOut)->setText(tr("Zoom &Out"));
     GetAction(KeyAction::RotateClockwise)->setText(tr("Rotate Ri&ght"));
     GetAction(KeyAction::RotateCounterclockwise)->setText(tr("Rotate L&eft"));
+    GetAction(KeyAction::FlipHorizontally)->setText(tr("Flip &Horizontally"));
+    GetAction(KeyAction::FlipHorizontally)->setCheckable(true);
+    GetAction(KeyAction::FlipVertically)->setText(tr("Flip &Vertically"));
+    GetAction(KeyAction::FlipVertically)->setCheckable(true);
+    UpdateFlipActions();
     GetAction(KeyAction::SwitchDisplayMode)->setText(tr("&Switch Display Mode"));
     GetAction(KeyAction::InputZoom)->setText(tr("&Type In the Scale…"));
     GetAction(KeyAction::ToggleDoublePage)->setText(tr("&Double Page"));
@@ -1240,6 +1264,12 @@ void PreviewPanel::Rotate(int quarter_turns)
     OnGeometryChanged();
 }
 
+void PreviewPanel::Flip(Qt::Orientation orientation)
+{
+    geometry_.Flip(orientation);
+    OnGeometryChanged();  // checked again also without a page: not mirrored
+}
+
 void PreviewPanel::ScrollDown()
 {
     geometry_.SetScroll(geometry_.GetScroll() + QPointF(0, GetScrollStep()));
@@ -1328,6 +1358,7 @@ void PreviewPanel::Clear()
     UpdateShownBytes();
     geometry_.SetPage(QSize());
     geometry_.SetNewPageAtEnd(false);
+    UpdateFlipActions();
     error_view_->hide();
     turn_pending_ = false;
     turn_page_shown_ = false;
@@ -2095,6 +2126,7 @@ void PreviewPanel::OnGeometryChanged(bool scale_now)
         ScaleIfNeeded();
     }
     UpdateDisplayModeActions();  // "Custom Scale" with the scale shown now
+    UpdateFlipActions();         // turned, mirrored the other way as seen
     UpdateCursor();
     if (error_view_->isVisible()) {
         UpdateErrorView();  // over the page that failed, as it moves
@@ -2738,8 +2770,21 @@ int PreviewPanel::IndexOf(const VfsPath& path) const
 
 void PreviewPanel::DrawPage(QPainter& painter) const
 {
+    // Mirrored as seen (M27): each page within its place, the places
+    // mirrored already (PageGeometry::GetSlotRect()). The image is scaled
+    // and turned as before; only drawn mirrored.
+    const bool horizontally = geometry_.IsFlipped(Qt::Horizontal);
+    const bool vertically = geometry_.IsFlipped(Qt::Vertical);
     for (int slot = 0; slot < geometry_.GetSlotCount(); ++slot) {
+        painter.save();
+        if (horizontally || vertically) {
+            const QPointF centre = geometry_.GetSlotRect(slot).center();
+            painter.translate(centre);
+            painter.scale(horizontally ? -1.0 : 1.0, vertically ? -1.0 : 1.0);
+            painter.translate(-centre);
+        }
         DrawPage(painter, slot);
+        painter.restore();
     }
 }
 
@@ -2771,7 +2816,9 @@ void PreviewPanel::DrawPage(QPainter& painter, int slot) const
         const bool for_now = shown.scaled_size == geometry_.GetSlotScaledSize(slot) &&
                              qFuzzyCompare(shown.scaled.devicePixelRatio(), devicePixelRatio());
         if (for_now && whole_scaled) {
-            // Scaled for the screen: drawn 1:1, on whole physical pixels.
+            // Scaled for the screen: drawn 1:1, on whole physical pixels;
+            // mirrored too (DrawImageIn()).
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
             painter.drawImage(target.topLeft(), shown.scaled);
         } else if (for_now) {
             // The part in view of a page enlarged beyond the view, 1:1; from
@@ -2780,6 +2827,7 @@ void PreviewPanel::DrawPage(QPainter& painter, int slot) const
             if (!shown.scaled_part.contains(geometry_.GetSlotPartInView(slot))) {
                 DrawWholeImage(painter, target, turns, slot);
             }
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
             painter.drawImage(
                 target.topLeft() + QPointF(shown.scaled_part.topLeft()) / devicePixelRatio(),
                 shown.scaled);
@@ -2801,8 +2849,8 @@ void PreviewPanel::DrawPage(QPainter& painter, int slot) const
         painter.translate(target.center());
         painter.rotate(90.0 * more);
         const QSizeF size = more % 2 != 0 ? target.size().transposed() : target.size();
-        painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
-                          shown.scaled);
+        DrawImageIn(painter, QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
+                    shown.scaled);
     }
     painter.restore();
 }
@@ -2814,7 +2862,7 @@ void PreviewPanel::DrawTurned(QPainter& painter, const QRectF& target, int turns
     painter.translate(target.center());
     painter.rotate(90.0 * turns);
     const QSizeF size = turns % 2 != 0 ? target.size().transposed() : target.size();
-    painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size), image);
+    DrawImageIn(painter, QRectF(QPointF(-size.width() / 2, -size.height() / 2), size), image);
     painter.restore();
 }
 
@@ -2830,7 +2878,9 @@ void PreviewPanel::DrawFrame(QPainter& painter, const PreparedFrame& frame,
         DrawTurned(painter, page, turns, frame.image);  // as decoded, upright
     } else if (target.size == geometry_.GetSlotScaledSize(slot) && target.quarter_turns == turns &&
                qFuzzyCompare(target.device_pixel_ratio, devicePixelRatio())) {
-        painter.drawImage(page.topLeft(), frame.image);  // for the screen: 1:1
+        // For the screen: 1:1, mirrored too (DrawImageIn()).
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+        painter.drawImage(page.topLeft(), frame.image);
     } else {
         // For another size or turn, until the next frame is for this one.
         DrawTurned(painter, page, turns - target.quarter_turns, frame.image);
@@ -3029,8 +3079,8 @@ void PreviewPanel::DrawWholeImage(QPainter& painter, const QRectF& target, int t
     painter.translate(target.center());
     painter.rotate(90.0 * turns);
     const QSizeF size = turns % 2 != 0 ? target.size().transposed() : target.size();
-    painter.drawImage(QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
-                      shown_[slot].page.image->image);
+    DrawImageIn(painter, QRectF(QPointF(-size.width() / 2, -size.height() / 2), size),
+                shown_[slot].page.image->image);
     painter.restore();
 }
 
@@ -3057,6 +3107,18 @@ void PreviewPanel::UpdateDisplayModeActions()
         const int percent =
             geometry_.HasPage() ? qRound(geometry_.GetScale() * 100) : GetCustomScale();
         custom_scale_action_->setText(tr("C&ustom Scale (%1%)").arg(percent));
+    }
+}
+
+void PreviewPanel::UpdateFlipActions()
+{
+    // As seen: a page mirrored left to right and turned a quarter is
+    // mirrored up and down (PageGeometry::Rotate()).
+    if (QAction* horizontally = GetAction(KeyAction::FlipHorizontally)) {
+        horizontally->setChecked(geometry_.IsFlipped(Qt::Horizontal));
+    }
+    if (QAction* vertically = GetAction(KeyAction::FlipVertically)) {
+        vertically->setChecked(geometry_.IsFlipped(Qt::Vertical));
     }
 }
 
