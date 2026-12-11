@@ -30,6 +30,7 @@
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QSpacerItem>
 #include <QSpinBox>
 #include <QStyle>
 #include <QStyleOption>
@@ -856,6 +857,49 @@ QWidget* Indented(QWidget* widget)
     return new IndentHolder(widget);
 }
 
+// A check box and what goes after it in its line (M27, 圖 9: the wide pages'
+// threshold), two spaces of the interface's font after the check box's text.
+// The layout's spacing is the same at every size: at 32 points it was no
+// wider than the space between two words, and the line read as one sentence
+// (M27 工作項目 12). Again in the interface's font, which the style sheet
+// gives after the dialog is made.
+class CheckBoxLine : public QWidget {
+public:
+    CheckBoxLine(QCheckBox* check, std::initializer_list<QWidget*> after, QWidget* parent)
+        : QWidget(parent), gap_(new QSpacerItem(0, 0))
+    {
+        auto* layout = new QHBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->addWidget(check);
+        layout->addSpacerItem(gap_);  // after the layout's spacing
+        for (QWidget* widget : after) {
+            layout->addWidget(widget);
+        }
+        layout->addStretch(1);
+        SetGap();
+    }
+
+protected:
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+            SetGap();
+        }
+    }
+
+private:
+    void SetGap()
+    {
+        const int two_spaces = fontMetrics().horizontalAdvance(QStringLiteral("  "));
+        gap_->changeSize(std::max(two_spaces - layout()->spacing(), 0), 0, QSizePolicy::Fixed,
+                         QSizePolicy::Minimum);
+        layout()->invalidate();
+    }
+
+    QSpacerItem* gap_;  // the layout's
+};
+
 // The characters a list of the mouse's tab is as wide as at least (M26): as
 // wide as its longest item where there is the room; where the screen bounds
 // the dialog (the largest fonts), no wider than the other pages need, the
@@ -1504,7 +1548,10 @@ QWidget* SettingsDialog::CreatePreviewPage()
         settings_.SetDoublePageWidePageRatio(ratio);
         Changed("viewer.double_page.wide_page_ratio");
     });
-    auto* wide_page_ratio_words = new QLabel(tr("Width ÷ height greater than"), page);
+    // In few words: the page's widest line in English, with "greater than"
+    // the dialog was all but as wide as a 1920-pixel screen at 32 points
+    // (M27 工作項目 12).
+    auto* wide_page_ratio_words = new QLabel(tr("Width ÷ height >"), page);
     wide_page_ratio_words->setObjectName(QStringLiteral("widePageRatioLabel"));
     wide_page_ratio_words->setBuddy(wide_page_ratio);
     const auto enable_wide_page_ratio = [wide_page_single, wide_page_ratio, wide_page_ratio_words] {
@@ -1513,14 +1560,9 @@ QWidget* SettingsDialog::CreatePreviewPage()
     };
     enable_wide_page_ratio();
     connect(wide_page_single, &QCheckBox::toggled, this, enable_wide_page_ratio);
-    auto* wide_page_row = new QWidget(page);
+    auto* wide_page_row =
+        new CheckBoxLine(wide_page_single, {wide_page_ratio_words, wide_page_ratio}, page);
     wide_page_row->setObjectName(QStringLiteral("widePageRow"));
-    auto* wide_page_layout = new QHBoxLayout(wide_page_row);
-    wide_page_layout->setContentsMargins(0, 0, 0, 0);
-    wide_page_layout->addWidget(wide_page_single);
-    wide_page_layout->addWidget(wide_page_ratio_words);
-    wide_page_layout->addWidget(wide_page_ratio);
-    wide_page_layout->addStretch(1);
     AddRow(form, tr("Double page:"), double_page,
            Stack({double_page, Indented(first_page_single), Indented(wide_page_row),
                   Indented(Note(tr("These two are for the double page."), page))}));

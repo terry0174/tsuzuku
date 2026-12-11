@@ -109,6 +109,7 @@ private slots:
     void preview_directionPictures_followTheReadingAndPageTurnDirections();
     void preview_widePageRatio_besideTheWidePagesEditableOnlyWhenChecked();
     void preview_widePageRatio_chineseWords_asThePlanHasThem();
+    void preview_widePageRatio_eachFontSize_twoSpacesAfterTheCheckBox();
     void preview_previousPageAtEnd_underThePageTurnDirectionWrittenAndRestored();
     void preview_previousPageAtEnd_chineseWords_asThePlanHasThem();
     void preview_autoRotate_underTheDoublePageWrittenAndRestored();
@@ -3475,7 +3476,7 @@ void TestSettingsDialog::preview_widePageRatio_besideTheWidePagesEditableOnlyWhe
     QCOMPARE(ratio->text(), QStringLiteral("1.30"));
     auto* words = Find<QLabel>(dialog, "widePageRatioLabel");
     QVERIFY(words != nullptr);
-    QCOMPARE(words->text(), QStringLiteral("Width ÷ height greater than"));
+    QCOMPARE(words->text(), QStringLiteral("Width ÷ height >"));
     QCOMPARE(words->buddy(), ratio);
     const QFormLayout* form = FormOf(ratio);
     QVERIFY(form != nullptr);
@@ -3634,6 +3635,38 @@ void TestSettingsDialog::preview_widePageRatio_chineseWords_asThePlanHasThem()
     QVERIFY(words != nullptr);
     QCOMPARE(words->text(), QStringLiteral("寬 ÷ 高 大於"));
     QCOMPARE(Find<QDoubleSpinBox>(dialog, "widePageRatioSpin")->text(), QStringLiteral("1.00"));
+}
+
+void TestSettingsDialog::preview_widePageRatio_eachFontSize_twoSpacesAfterTheCheckBox()
+{
+    // M27 工作項目 12: the threshold's words two spaces of the font from the
+    // check box's text (圖 9), at every size. The layout's spacing, the same
+    // at every size, put them no further apart than two words at 32 points:
+    // the line read as one sentence.
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    for (const int font_size : {0, 16, 32}) {
+        ApplyFontSize(font_size);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+        const QCheckBox* wide_page = Find<QCheckBox>(dialog, "widePageSingleCheck");
+        const auto* words = Find<QLabel>(dialog, "widePageRatioLabel");
+        QVERIFY(wide_page != nullptr);
+        QVERIFY(words != nullptr);
+        QCOMPARE(words->font(), wide_page->font());  // the check box's text's
+        const auto gap = [&dialog, wide_page, words] {
+            return words->mapTo(&dialog, QPoint()).x() -
+                   wide_page->mapTo(&dialog, QPoint(wide_page->width(), 0)).x();
+        };
+        // Two spaces; the layout's spacing where that is wider.
+        const int two_spaces = words->fontMetrics().horizontalAdvance(QStringLiteral("  "));
+        const int spacing = wide_page->parentWidget()->layout()->spacing();
+        QTRY_VERIFY2(gap() == std::max(two_spaces, spacing),
+                     qPrintable(QStringLiteral("font size %1: %2, two spaces %3, spacing %4")
+                                    .arg(font_size)
+                                    .arg(gap())
+                                    .arg(two_spaces)
+                                    .arg(spacing)));
+    }
 }
 
 void TestSettingsDialog::preview_autoRotate_underTheDoublePageWrittenAndRestored()
