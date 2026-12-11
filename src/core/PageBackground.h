@@ -14,7 +14,10 @@ struct PageBackground {
     enum class Kind { Theme, Black, White, Gray, Custom };
 
     Kind kind = Kind::Theme;
-    QColor custom;  // Custom's colour; the others have none
+    // Custom's colour; the others have none. Initialized here so that
+    // PageBackground{.kind = ...} may leave it out: GCC warns of a member
+    // without an initializer of its own (-Wmissing-field-initializers).
+    QColor custom{};
 
     // The colour, opaque: black #000000, white #FFFFFF, gray #808080, or
     // custom's. None for the theme's (or a custom colour that is not valid):
