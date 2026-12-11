@@ -88,7 +88,7 @@ When Tsuzuku already runs, what you open goes to its window instead of a new one
 
 ## The three modes
 
-Press 1, 2 and 3 to switch: **1** the thumbnail mode, **2** the preview mode, **3** the reading mode (also in the View menu).
+Press 1, 2 and 3 to switch: **1** the thumbnail mode, **2** the preview mode, **3** the reading mode (also in the View menu). The two folder buttons on the toolbar, left of the location bar, go to the previous and next folder or archive beside this one in every mode (as Alt+↑ and Alt+↓ do).
 
 ### Thumbnail mode
 
@@ -107,10 +107,12 @@ One page, or two side by side, at a time.
 
 - **Turning pages**: → next page, ← previous page, PageDown and PageUp too; Space, the mouse wheel; a click on the half of the page the reading goes to turns forward, on the other half back: right to left, the left half (see [The mouse](#the-mouse)); Home and End go to the first and last page. Settings → Preview Mode → Page turn direction can make ← the next page (Right to Left), or follow the reading direction as a book's pages turn (right to left, the left page is turned over to the right: → is the next page); the other keys turn the same way whatever the reading direction
 - **The next volume**: turning past the last page goes on to the next folder or archive beside this one (or back to the first page, or nowhere, as set in the settings); Alt+↓ and Alt+↑ go there at once
+- **Turning back**: with Settings → Preview Mode → Turning back: Stop at the end of the previous page checked, turning back shows the end of the previous page (the bottom of a page taller than the window) instead of its start
 - **Going to a page**: drag the page slider at the bottom, which shows the pages around; or press Ctrl+G, type the page number and press Enter
-- **Display mode** (M, or View → Display Mode): fit to window, fit to width, fit to height, original size, or a size of your own. Ctrl+= and Ctrl+- zoom, Ctrl+0 fits to the window, Ctrl+1 shows the original size
-- **Two pages**: D switches. View → Reading Direction chooses right to left (Japanese manga) or left to right. C shows the cover alone or not, W wide pictures (spreads) alone or not; Shift+D and Ctrl+Shift+D put a blank page before or after the current pair, to set pairs that are one page off right
-- **Rotating**: R to the right, Shift+R to the left, this page only
+- **Display mode** (M, or View → Display Mode): fit to window, fit to width, fit to height, original size, or a size of your own. Ctrl+= and Ctrl+- zoom, Ctrl+0 fits to the window, Ctrl+1 shows the original size. The display mode button on the toolbar and the context menu have the same menu, with the two pages, the reading direction and auto-rotate too. Shrink Only, Never Enlarge keeps the fitting modes from enlarging a picture smaller than the window (for both the preview and the reading mode; also in Settings → General)
+- **Two pages**: D switches. The reading direction, in the display mode menu, is right to left (Japanese manga) or left to right. C shows the cover alone or not, W wide pictures (spreads) alone or not; how wide counts as wide is set beside Show wide pages alone in Settings → Preview Mode (width ÷ height greater than 1.00 by default). Shift+D and Ctrl+Shift+D put a blank page before or after the current pair, to set pairs that are one page off right
+- **Rotating and flipping**: R rotates to the right, Shift+R to the left; H flips horizontally, V vertically (press again to flip back); this page only. Also in the View menu and the context menu's Rotate and Flip
+- **Auto-rotate** (the display mode menu, or Settings → Preview Mode): when the window is taller than wide, a page wider than tall is turned 90° to the right or left (as you choose), as on a screen turned upright; with two pages, only a page shown alone
 - **Full screen**: F11, Alt+Enter or the middle button; Esc leaves it. Tab shows or hides the bars above and below
 - **Quality**: I switches the interpolation (by default area averaging when shrinking, bicubic when enlarging)
 - **Animation**: P plays or pauses, `.` and `,` the next and previous frame, `]` and `[` faster and slower, `\` back to normal speed
@@ -120,8 +122,8 @@ One page, or two side by side, at a time.
 All the pages, one below the other, for webtoons.
 
 - The wheel, ↓ and ↑ scroll; Space and Shift+Space (or PageDown and PageUp) scroll a screen; → and ← always go to the next and previous page (Page turn direction is a setting of the preview mode); Home and End to the start and end; you can also drag
-- **Page width**: Ctrl+=, Ctrl+- or Ctrl+wheel changes it, Ctrl+0 goes back to 100%; M switches between a percentage of the window's width and the original size; click the width in the status bar to type it
-- Scrolling on past the end of the last page goes on to the next folder (as set for the preview mode)
+- **Page width**: Ctrl+=, Ctrl+- or Ctrl+wheel changes it, Ctrl+0 goes back to 100%; M switches between a percentage of the window's width and the original size; click the width in the status bar to type it. Shrink Only, Never Enlarge in the page width menus (the toolbar, View → Page Width, the context menu) shows pages narrower than the column at their original size
+- **The next volume**: scroll on past the end of the last page and the pages pull up, showing a progress bar below them; when it fills, you go on to the next folder (as set in Settings → General → After the last page). Stop scrolling, or scroll back, and the pages spring back. The scroll that reaches the end does not count: pause, then scroll on. At the top of the first page, scrolling up pulls the same way to the previous folder (when going on to the next folder is set). Alt+↓ and Alt+↑ go there at once
 
 ## Bookmarks and reading history
 
@@ -150,6 +152,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | M | Switch the display mode (reading mode: the page width) |
 | Ctrl+=, Ctrl+-, Ctrl+0, Ctrl+1 | Zoom in, zoom out, fit to window, original size |
 | R, Shift+R | Rotate right, left |
+| H, V | Flip horizontally, vertically |
 | I | Switch the interpolation |
 | P | Play, pause an animation |
 | Ctrl+F | Search (thumbnail mode) |
@@ -166,7 +169,7 @@ In the preview and the reading mode, by default:
 - **Click** (preview mode): by the reading direction. Right to left (the default), the left half of the page turns to the next page and the right half to the previous one; left to right, the other way around. With two pages side by side, the halves meet at the seam between them
 - **Double-click**: full screen in the reading mode; in the preview mode too when a click does not turn pages (otherwise clicking twice turns two pages)
 - **Middle button**: full screen
-- **Right button**: the context menu
+- **Right button**: the context menu, with the folders beside, the display mode or page width, the modes, bookmarking and the file operations, among others
 - **Back button** (on the side): back, from the pages to the thumbnails. In the thumbnail mode the side buttons go back and forward
 - **Wheel**: turns pages in the preview mode (Ctrl+wheel zooms), scrolls in the reading mode. In the preview mode a page larger than the window scrolls first. A touchpad turns a page a swipe; a swipe that scrolled to the end of a page stops there, and the next one turns the page
 
@@ -176,8 +179,8 @@ Settings → Mouse changes them for each mode: the double-click and the middle, 
 
 File → Settings (Ctrl+,):
 
-- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, interpolation, what turning past the last page does
-- **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, hiding the bars, the gap between pages
+- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does
+- **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, auto-rotate, turning back, hiding the bars, the gap between pages
 - **Animation**: playback speed, autoplay, looping
 - **File Operations**: whether to ask before deleting, an external program
 - **Keyboard Shortcuts**: the keys of each action, up to three; Show All lists every action
