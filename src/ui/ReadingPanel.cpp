@@ -2185,7 +2185,9 @@ bool ReadingPanel::IsUsable(const LoadedPage& page) const
     }
     const int width = layout_.GetColumnWidth();
     if (page.IsScaledWhole()) {
-        return page.scaled_size.width() == width &&
+        // Not turned as the preview mode may have turned it (auto-rotate,
+        // M27; code review: drawn squashed and sideways).
+        return page.scaled_turns == 0 && page.scaled_size.width() == width &&
                page.interpolation ==
                    Resampler::Resolve(loader_.GetInterpolation(), /*shrinking=*/true);
     }

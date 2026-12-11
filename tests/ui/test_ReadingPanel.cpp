@@ -27,6 +27,7 @@
 #include "core/PullMeter.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
+#include "image/Resampler.h"
 #include "ui/DebugOverlay.h"
 #include "ui/PageErrorView.h"
 #include "ui/ReadingPanel.h"
@@ -187,6 +188,7 @@ private slots:
     void locationChanged_thePagesGo();
     void clear_stopsLoadingAndLetsThePagesGo();
     void clear_thenFewerPages_noCurrentPageOutsideTheList();
+    void cache_pageTurnedByThePreview_loadedUprightInstead();
     void bands_pageEnlarged_scaledNearTheViewAndLetGoFurther();
     void bands_bilinear_noneEnlargedAsItIsDrawn();
     void bands_widthChanged_scaledAgainAtIt();
@@ -855,6 +857,33 @@ void TestReadingPanel::clear_thenFewerPages_noCurrentPageOutsideTheList()
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(panel->GetPageCount(), 3);
     QCOMPARE(panel->GetCurrentPage(), -1);
+}
+
+void TestReadingPanel::cache_pageTurnedByThePreview_loadedUprightInstead()
+{
+    // The preview mode's page in the shared cache, scaled whole as wide as
+    // the column but turned a quarter (auto-rotate, docs/milestones/
+    // M27-display-and-switching.md; code review): its sides the other way
+    // round, it was drawn squashed in the page's place, and never loaded.
+    QVERIFY(NavigateAndWait());
+    const auto cache = std::make_shared<ImageCache>();
+    const auto panel = MakePanel(QSize(100, 120), cache);
+    QVERIFY(panel);
+    LoadedPage turned;
+    turned.path = PagePath(0);
+    turned.size = QSize(200, 300);
+    turned.scaled = QImage(100, 67, QImage::Format_RGB32);  // 300x200 as the preview turned it
+    turned.scaled.fill(Qt::black);
+    turned.scaled_size = turned.scaled.size();
+    turned.scaled_part = QRect(QPoint(0, 0), turned.scaled_size);
+    turned.scaled_turns = 1;
+    turned.interpolation = Resampler::Resolve(panel->GetInterpolation(), /*shrinking=*/true);
+    cache->Insert(ImageCache::KeyFor(navigator_->GetImages().at(0)), std::move(turned));
+    QVERIFY(ShowAndSettle(*panel, 0));
+    const LoadedPage* page = panel->GetLoadedPage(0);
+    QVERIFY(page != nullptr);
+    QCOMPARE(page->scaled_turns, 0);
+    QCOMPARE(DrawnSize(*page), QSize(100, 150));
 }
 
 void TestReadingPanel::bands_pageEnlarged_scaledNearTheViewAndLetGoFurther()
