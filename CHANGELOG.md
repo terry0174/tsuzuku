@@ -4,6 +4,62 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.3.0
+
+Display and switching volumes. / 顯示與換本。
+
+### English
+
+- **Shrink only, never enlarge**: Settings → General → Image size, or the display mode and page width menus. Fit to window, fit to width and fit to height (and the reading mode's percentage of the window's width) no longer enlarge a picture smaller than the window: it is shown at its original size, centred. Original size, a size of your own and zooming in (Ctrl+=) still go beyond 100%. Off by default, as before
+- **Background**: Settings → General → Background colours the space around the pages and the transparent parts of pictures, and in the reading mode the sides, the gaps between pages and the end of a volume: Same as the Theme (the default, as before), Black, White, Gray, or Custom… for a colour of your own. The text on it (a page that cannot be read, the end of a volume) changes to stay readable
+- **Auto-rotate wide pages** (preview mode): Settings → Preview Mode, or the display mode menu: Don't Rotate (the default), Rotate Right 90° or Rotate Left 90°. When the window is taller than wide, a page wider than tall is turned, as on a screen turned upright; with two pages side by side, only a page shown alone. R and Shift+R turn it on from there
+- **Flipping** (preview mode): H flips the page horizontally, V vertically; press again to flip it back. Also in the View menu and the context menu's Rotate and Flip, and the mouse can be set to do it. As rotating, the current page only. If you already use H or V for something else, your keys stay and flipping has none: set them in Settings → Keyboard Shortcuts (Show All lists them)
+- **Turning back** (preview mode): Settings → Preview Mode → Turning back: Stop at the end of the previous page. Checked, every way of turning back (the arrow key, PageUp, a click, the wheel at the top of a page, Shift+Space at its start, the menus) shows the end of the previous page, the bottom of one taller than the window, to read on up from there. Off by default, as before
+- **Wide pages** (preview mode, two pages): how wide a picture must be to be shown alone is set beside Show wide pages alone in Settings → Preview Mode: width ÷ height greater than 1.00 to 2.00 (1.00, wider than tall, by default as before). Raised, pages only a little wider than tall stay side by side
+- **The next volume in the reading mode: pulling**: scroll on past the end of the last page and the pages pull up, a bar below them filling as you go; when it is full, you go on to the next folder (or back to the first page, as set in Settings → General → After the last page). Stop scrolling, or scroll back, and the pages spring back. The scroll that reaches the end does not pull: pause, then scroll on, so scrolling fast to the end does not leave the volume. At the top of the first page, scrolling up pulls the same way to the previous folder (when going on to the next folder is set). This replaces 1.2.0's pause-then-scroll and its message
+- **Folder buttons**: Previous Folder and Next Folder on the toolbar, left of the location bar, in every mode (as Alt+↑ and Alt+↓)
+- **The display mode menu**: the toolbar's display mode button, View → Display Mode and the context menu's Display Mode are the same menu, now with Shrink Only, Never Enlarge, and the reading direction and auto-rotate under their titles. View → Reading Direction is gone: the reading direction is in this menu (and in Settings → Preview Mode). The reading mode's page width menu has Shrink Only, Never Enlarge too
+- **Context menus**: the preview mode's adds Next Folder and Previous Folder, Display Mode, Rotate and Flip, Reading Mode and Bookmark This Location; the reading mode's adds Next Folder and Previous Folder, Page Width and Bookmark This Location
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.3.0-windows-x64-setup.exe` (the installer), `Tsuzuku-1.3.0-windows-x64-portable.zip` (the portable version). Installed over 1.2.0 or an earlier version, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.3.0-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+
+### 正體中文
+
+- **只縮小，不放大**：「設定 → 通用 → 圖片的大小」，或顯示方式、頁面寬度的選單。符合視窗、寬度、高度（與閱讀模式的符合視窗寬度的百分比）不再把比視窗小的圖放大，以原始大小置中顯示。原始大小、指定比例與放大（Ctrl+=）照舊可以超過 100%。預設不勾，同之前
+- **背景**：「設定 → 通用 → 背景」改變頁面周圍與圖片透明的部分，以及閱讀模式頁面的兩側、頁與頁之間與一本的結尾的顏色：照主題（預設，同之前）、黑、白、灰，或以「自訂…」選自己的顏色。上面的文字（讀不出的頁、一本的結尾）跟著改變，保持看得清楚
+- **自動旋轉**（預覽模式）：「設定 → 預覽模式」或顯示方式的選單：不旋轉（預設）、向右旋轉 90°、向左旋轉 90°。視窗高大於寬時，把寬大於高的頁轉過來，例如直立的螢幕；雙頁時只轉單獨顯示的頁。R、Shift+R 從那個角度再轉
+- **翻轉**（預覽模式）：H 水平翻轉、V 垂直翻轉，再按一次恢復；也在「檢視」選單與右鍵選單的「旋轉與翻轉」，滑鼠也可以指定。同旋轉，只作用在目前的頁。H 或 V 已經是你給其他動作的按鍵時，照舊是你的，翻轉沒有按鍵：在「設定 → 快速鍵」設定（「詳細設定」列出）
+- **往回翻頁**（預覽模式）：「設定 → 預覽模式 → 往回翻頁：停在上一頁的結尾」。勾選時每一種往回翻頁（方向鍵、PageUp、點擊、在頂端往上滾動、在開頭按 Shift+Space、選單）都顯示上一頁的結尾，比視窗高的頁是底部，從那裡往上讀。預設不勾，同之前
+- **橫向圖片**（預覽模式的雙頁）：多寬算橫向、單獨顯示，在「設定 → 預覽模式」的「橫向圖片單獨顯示」右邊設定：寬 ÷ 高 大於 1.00～2.00（預設 1.00，即寬大於高，同之前）。調高時，只比正方形寬一點的頁照樣並排
+- **閱讀模式的下一本：拉動**：最後一頁捲到底之後繼續捲動，頁面跟著往上拉開，下方的進度條隨著增加；滿了就前往下一個資料夾（或照「設定 → 通用 → 翻過最後一頁時」回到第一頁）。停止捲動或往回捲動時彈回。捲到底的那一次捲動不拉動，停一下再繼續捲，所以快速捲到底不會離開這一本。第一頁的頂端往上捲動，同樣拉動到上一個資料夾（設定為前往下一個資料夾時）。取代 1.2.0 的「停一下再捲動」與它的提示
+- **資料夾按鈕**：工具列在位置欄左邊的「上一個資料夾」「下一個資料夾」，每個模式都有（同 Alt+↑、Alt+↓）
+- **顯示方式的選單**：工具列的顯示方式按鈕、「檢視 → 顯示方式」與右鍵選單的「顯示方式」是同樣的選單，加上「只縮小，不放大」，以及有標題的「閱讀方向」與「自動旋轉」。「檢視 → 閱讀方向」拿掉，閱讀方向在這個選單中（與「設定 → 預覽模式」）。閱讀模式的頁面寬度的選單也有「只縮小，不放大」
+- **右鍵選單**：預覽模式加上下一個、上一個資料夾，顯示方式，旋轉與翻轉，閱讀模式與將這個位置加入書籤；閱讀模式加上下一個、上一個資料夾，頁面寬度與將這個位置加入書籤
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.3.0-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.3.0-windows-x64-portable.zip`（可攜版）。安裝在 1.2.0 或更早的版本上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.3.0-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+
 ## 1.2.0
 
 Shared actions and turning pages with the arrow keys. / 共用的動作與方向鍵翻頁。
