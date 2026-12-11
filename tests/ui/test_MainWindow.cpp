@@ -326,6 +326,8 @@ private slots:
     void contextMenus_backToThumbnails_showsTheKeyOfLeaving();
     void previewContextMenu_animation_hasPlayOrPause();
     void previewContextMenu_closedByALeftPressOnThePage_pressNotGivenAgain();
+    void previewContextMenu_newItems_theMenusActionsWithTheirKeys();
+    void previewContextMenu_newItems_doWhatTheMenusDo();
 
     // The double page (M13).
     void doublePage_statusBar_showsTheSpreadsPagesAndNames();
@@ -495,6 +497,8 @@ private slots:
     void readingMode_menus_showItsItemsOnly();
     void readingMode_toolBar_hasThePageWidth();
     void readingMode_contextMenu_onThePageClicked();
+    void readingMode_contextMenu_newItemsInTheOrderOfFigure7();
+    void readingMode_contextMenu_newItemsDoWhatTheMenusDo();
     void readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked();
     void readingMode_controlBars_autoHiddenByItsOwnSettings();
     void readingMode_controlBars_floatOverThePagesWithoutMovingThem();
@@ -745,6 +749,38 @@ private:
                                                 : action->objectName());
         }
         return names;
+    }
+    // As ShownItems(), with "|" for each separator.
+    static QStringList ShownItemsAndSeparators(const QMenu* menu)
+    {
+        QStringList names;
+        for (const QAction* action : menu->actions()) {
+            if (!action->isVisible()) {
+                continue;
+            }
+            if (action->isSeparator()) {
+                names << QStringLiteral("|");
+            } else {
+                names << (action->menu() != nullptr ? action->menu()->objectName()
+                                                    : action->objectName());
+            }
+        }
+        return names;
+    }
+    // The item of menu, or of a submenu of it, called name; null if none.
+    static QAction* ItemOf(const QMenu* menu, const QString& name)
+    {
+        for (QAction* action : menu->actions()) {
+            if (action->objectName() == name) {
+                return action;
+            }
+            if (action->menu() != nullptr) {
+                if (QAction* found = ItemOf(action->menu(), name)) {
+                    return found;
+                }
+            }
+        }
+        return nullptr;
     }
     // The settings file as saved, read again.
     std::unique_ptr<Settings> SavedSettings() const
@@ -4880,16 +4916,20 @@ void TestMainWindow::displayModeMenu_followsAndSetsTheDisplayMode()
 void TestMainWindow::previewContextMenu_hasTheViewingItems()
 {
     // docs/milestones/M7-preview-mode.md, 圖 7; the image information since
-    // M10 (docs/milestones/M10-progress-diagnostics.md, 圖 4).
+    // M10 (docs/milestones/M10-progress-diagnostics.md, 圖 4); the folders
+    // beside, rotating and flipping, the reading mode and bookmarking since
+    // M27 (docs/milestones/M27-display-and-switching.md, 圖 6).
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
     const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
-    QCOMPARE(
-        ShownItems(menu.get()),
-        (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
-                     "menuDisplayMode", "action_global_toggle_fullscreen", "actionBackToThumbnails",
-                     "action_global_show_in_explorer", "action_global_copy_image",
-                     "action_global_show_image_info", "action_global_move_to_trash"}));
+    QCOMPARE(ShownItemsAndSeparators(menu.get()),
+             (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
+                          "action_preview_mode_next_folder", "action_preview_mode_previous_folder",
+                          "|", "menuDisplayMode", "menuRotateAndFlip",
+                          "action_global_toggle_fullscreen", "actionToReadingMode",
+                          "actionBackToThumbnails", "|", "action_global_add_bookmark",
+                          "action_global_show_in_explorer", "action_global_copy_image",
+                          "action_global_show_image_info", "|", "action_global_move_to_trash"}));
     Action(window, "actionBackToThumbnails")->trigger();
     QVERIFY(!window.IsPreviewMode());
 }
@@ -4933,8 +4973,10 @@ void TestMainWindow::previewContextMenu_animation_hasPlayOrPause()
     const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
     QCOMPARE(ShownItems(menu.get()),
              (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
-                          "menuDisplayMode", "action_global_toggle_fullscreen",
-                          "actionBackToThumbnails", "action_preview_mode_toggle_animation",
+                          "action_preview_mode_next_folder", "action_preview_mode_previous_folder",
+                          "menuDisplayMode", "menuRotateAndFlip", "action_global_toggle_fullscreen",
+                          "actionToReadingMode", "actionBackToThumbnails",
+                          "action_preview_mode_toggle_animation", "action_global_add_bookmark",
                           "action_global_show_in_explorer", "action_global_copy_image",
                           "action_global_show_image_info", "action_global_move_to_trash"}));
 }
@@ -4983,6 +5025,112 @@ void TestMainWindow::previewContextMenu_closedByALeftPressOnThePage_pressNotGive
     QCOMPARE(given_again(on_page, Qt::RightButton, false), 1);
     QCOMPARE(given_again(on_page, Qt::LeftButton, true), 0);
     QCOMPARE(Preview(window)->GetPageIndex(), page);
+}
+
+void TestMainWindow::previewContextMenu_newItems_theMenusActionsWithTheirKeys()
+{
+    // docs/milestones/M27-display-and-switching.md, 設計重點 10.3: the menus'
+    // actions with their keys, as 圖 6 has them: the Go menu's folders, the
+    // View menu's rotating and flipping (in a submenu, its letter its own),
+    // the Bookmarks menu's. The reading mode as the View menu has it, with
+    // its key: the menu's own, unchecked, as the reading mode's preview mode
+    // (M14).
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
+    const auto key = [&window](const char* name) {
+        return Action(window, name)->shortcut().toString(QKeySequence::PortableText);
+    };
+    const auto in_menu = [&window](const char* menu_name, const char* name) {
+        return Menu(window, menu_name)->actions().contains(Action(window, name));
+    };
+    QCOMPARE(key("action_preview_mode_next_folder"), QStringLiteral("Alt+Down"));
+    QCOMPARE(key("action_preview_mode_previous_folder"), QStringLiteral("Alt+Up"));
+    QVERIFY(in_menu("menuGo", "action_preview_mode_next_folder"));
+    QVERIFY(in_menu("menuGo", "action_preview_mode_previous_folder"));
+    const QMenu* turning = menu->findChild<QMenu*>(QStringLiteral("menuRotateAndFlip"));
+    QVERIFY(turning != nullptr);
+    QCOMPARE(ShownItems(turning), (QStringList{"action_preview_mode_rotate_clockwise",
+                                               "action_preview_mode_rotate_counterclockwise",
+                                               "action_preview_mode_flip_horizontally",
+                                               "action_preview_mode_flip_vertically"}));
+    QCOMPARE(key("action_preview_mode_rotate_clockwise"), QStringLiteral("R"));
+    QCOMPARE(key("action_preview_mode_rotate_counterclockwise"), QStringLiteral("Shift+R"));
+    QCOMPARE(key("action_preview_mode_flip_horizontally"), QStringLiteral("H"));
+    QCOMPARE(key("action_preview_mode_flip_vertically"), QStringLiteral("V"));
+    for (const QAction* action : turning->actions()) {
+        QVERIFY2(Menu(window, "menuView")->actions().contains(action),
+                 qPrintable(action->objectName()));
+    }
+    const QChar letter = MnemonicOf(turning->title());
+    QVERIFY(!letter.isNull());
+    for (const QAction* action : menu->actions()) {
+        QVERIFY2(action == turning->menuAction() || MnemonicOf(action->text()) != letter,
+                 qPrintable(QStringLiteral("%1: %2").arg(letter).arg(action->text())));
+    }
+    QCOMPARE(key("action_global_add_bookmark"), QStringLiteral("Ctrl+D"));
+    QVERIFY(OpenBookmarksMenu(window)->actions().contains(
+        Action(window, "action_global_add_bookmark")));
+    const QAction* to_reading = Action(window, "actionToReadingMode");
+    QCOMPARE(to_reading->text(),
+             Action(window, "action_global_toggle_reading_mode")->text() + QStringLiteral("\t3"));
+    QVERIFY(!to_reading->isCheckable());
+}
+
+void TestMainWindow::previewContextMenu_newItems_doWhatTheMenusDo()
+{
+    // 設計重點 10.3: chosen in the menu, each does what the menus' does:
+    // rotating and flipping the page shown, bookmarking the location, the
+    // folders beside (the mode staying), the reading mode at the page.
+    const QString series = Data(QStringLiteral("系列"));
+    const QString first = series + QStringLiteral("/第1卷");
+    const QString second = series + QStringLiteral("/第2卷");
+    CreateImages(first, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, first, 1);
+    // A menu of its own each time, as for each right click.
+    const auto choose = [&window](const char* name) {
+        const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
+        QAction* item = ItemOf(menu.get(), QLatin1String(name));
+        QVERIFY2(item != nullptr && item->isEnabled(), name);
+        item->trigger();
+    };
+    choose("action_preview_mode_rotate_clockwise");
+    QCOMPARE(Preview(window)->GetGeometry().GetRotation(), 1);
+    choose("action_preview_mode_rotate_counterclockwise");
+    QCOMPARE(Preview(window)->GetGeometry().GetRotation(), 0);
+    choose("action_preview_mode_flip_horizontally");
+    QVERIFY(Preview(window)->GetGeometry().IsFlipped(Qt::Horizontal));
+    choose("action_preview_mode_flip_vertically");
+    QVERIFY(Preview(window)->GetGeometry().IsFlipped(Qt::Vertical));
+
+    choose("action_global_add_bookmark");
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Bookmark Added"));
+    const BookmarkStore& bookmarks = window.GetBookmarks();
+    QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(1));
+    const BookmarkStore::Item& bookmark = bookmarks.GetBar().children.at(0);
+    QCOMPARE(bookmark.location, (VfsPath{first, QString()}));
+    QVERIFY(bookmark.page.has_value());
+    QCOMPARE(bookmark.page->name, QStringLiteral("002.png"));
+    QCOMPARE(bookmark.page->mode, BookmarkStore::Mode::Preview);
+
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    choose("action_preview_mode_next_folder");
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, second);
+    QVERIFY(window.IsPreviewMode());
+    choose("action_preview_mode_previous_folder");
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, first);
+    QVERIFY(window.IsPreviewMode());
+    // At the first page of the folder before (M7-03), the reading mode there.
+    QTRY_COMPARE(Preview(window)->GetPageIndex(), 0);
+    choose("actionToReadingMode");
+    QTRY_VERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPage(), 0);
+    QCOMPARE(Reading(window)->GetPages().at(0).path.GetParent()->host, first);
 }
 
 void TestMainWindow::animation_controls_autoplayLoopPlayAndSpeedInTheToolBar()
@@ -9131,11 +9279,13 @@ void TestMainWindow::readingMode_contextMenu_onThePageClicked()
     };
     {
         const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(below));
-        QCOMPARE(ShownItems(menu.get()),
-                 (QStringList{"actionToPreviewMode", "actionBackToThumbnails",
-                              "action_global_toggle_fullscreen", "action_global_show_in_explorer",
-                              "action_global_copy_image", "action_global_show_image_info",
-                              "action_global_move_to_trash"}));
+        QCOMPARE(
+            ShownItems(menu.get()),
+            (QStringList{"action_reading_mode_next_folder", "action_reading_mode_previous_folder",
+                         "menuPageWidth", "actionToPreviewMode", "actionBackToThumbnails",
+                         "action_global_toggle_fullscreen", "action_global_add_bookmark",
+                         "action_global_show_in_explorer", "action_global_copy_image",
+                         "action_global_show_image_info", "action_global_move_to_trash"}));
         QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
         image_info->trigger();
     }
@@ -9160,6 +9310,78 @@ void TestMainWindow::readingMode_contextMenu_onThePageClicked()
     }
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("003.png"));
+}
+
+void TestMainWindow::readingMode_contextMenu_newItemsInTheOrderOfFigure7()
+{
+    // docs/milestones/M27-display-and-switching.md, 圖 7 (設計重點 10.2,
+    // 10.3): the Go menu's folders at the top, with their keys; the View
+    // menu's page width (as the toolbar's 「100% ▼」) before the preview mode;
+    // the Bookmarks menu's first of the file's.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(std::nullopt));
+    QCOMPARE(ShownItemsAndSeparators(menu.get()),
+             (QStringList{"action_reading_mode_next_folder", "action_reading_mode_previous_folder",
+                          "|", "menuPageWidth", "actionToPreviewMode", "actionBackToThumbnails",
+                          "action_global_toggle_fullscreen", "|", "action_global_add_bookmark",
+                          "action_global_show_in_explorer", "action_global_copy_image",
+                          "action_global_show_image_info", "|", "action_global_move_to_trash"}));
+    QVERIFY(menu->actions().contains(Menu(window, "menuPageWidth")->menuAction()));
+    QVERIFY(Menu(window, "menuGo")
+                ->actions()
+                .contains(Action(window, "action_reading_mode_next_folder")));
+    QCOMPARE(Action(window, "action_reading_mode_next_folder")->shortcut(),
+             QKeySequence(Qt::ALT | Qt::Key_Down));
+    QCOMPARE(Action(window, "action_reading_mode_previous_folder")->shortcut(),
+             QKeySequence(Qt::ALT | Qt::Key_Up));
+}
+
+void TestMainWindow::readingMode_contextMenu_newItemsDoWhatTheMenusDo()
+{
+    // 設計重點 10.3: chosen in the menu, each does what the menus' does: the
+    // page width, bookmarking the location, the folders beside (the mode
+    // staying).
+    const QString series = Data(QStringLiteral("系列"));
+    const QString first = series + QStringLiteral("/第1卷");
+    const QString second = series + QStringLiteral("/第2卷");
+    CreateImages(first, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, first, 0);
+    // A menu of its own each time, as for each right click.
+    const auto choose = [&window](const char* name) {
+        const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(std::nullopt));
+        QAction* item = ItemOf(menu.get(), QLatin1String(name));
+        QVERIFY2(item != nullptr && item->isEnabled(), name);
+        item->trigger();
+    };
+    choose("actionPageWidth50");
+    QCOMPARE(Reading(window)->GetWidthPercent(), 50);
+
+    choose("action_global_add_bookmark");
+    QCOMPARE(CloseBookmarkBubble(window), QStringLiteral("Bookmark Added"));
+    const BookmarkStore& bookmarks = window.GetBookmarks();
+    QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(1));
+    const BookmarkStore::Item& bookmark = bookmarks.GetBar().children.at(0);
+    QCOMPARE(bookmark.location, (VfsPath{first, QString()}));
+    QVERIFY(bookmark.page.has_value());
+    QCOMPARE(bookmark.page->name, QStringLiteral("001.png"));
+    QCOMPARE(bookmark.page->mode, BookmarkStore::Mode::Reading);
+
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    choose("action_reading_mode_next_folder");
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, second);
+    QVERIFY(window.IsReadingMode());
+    choose("action_reading_mode_previous_folder");
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, first);
+    QVERIFY(window.IsReadingMode());
 }
 
 void TestMainWindow::readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked()

@@ -137,6 +137,14 @@ QString WithKey(const QString& name, const QKeySequence& key)
                           : MainWindow::tr("%1 (%2)", "a button and its key").arg(name, text);
 }
 
+// The text of a menu's own item for action (a context menu's other mode):
+// action's, with its first key as a menu shows an action's.
+QString MenuTextWithKey(const QAction& action)
+{
+    const QString key = action.shortcut().toString(QKeySequence::NativeText);
+    return key.isEmpty() ? action.text() : action.text() + u'\t' + key;
+}
+
 // The local files in dropped data; web addresses and the like are left out.
 QStringList LocalPaths(const QMimeData* data)
 {
@@ -3414,11 +3422,27 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
             });
         }
     }
+    // docs/milestones/M27-display-and-switching.md, 圖 6: the menus' actions
+    // (the Go menu's folders, the View menu's turning, the Bookmarks menu's).
     menu->addAction(preview_->GetAction(KeyAction::NextImage));
     menu->addAction(preview_->GetAction(KeyAction::PreviousImage));
+    menu->addAction(preview_->GetAction(KeyAction::NextFolder));
+    menu->addAction(preview_->GetAction(KeyAction::PreviousFolder));
     menu->addSeparator();
     menu->addMenu(display_mode_menu_);
+    QMenu* turning = menu->addMenu(tr("Rot&ate and Flip"));  // a letter of its own
+    turning->setObjectName(QStringLiteral("menuRotateAndFlip"));
+    turning->addActions({preview_->GetAction(KeyAction::RotateClockwise),
+                         preview_->GetAction(KeyAction::RotateCounterclockwise),
+                         preview_->GetAction(KeyAction::FlipHorizontally),
+                         preview_->GetAction(KeyAction::FlipVertically)});
     menu->addAction(full_screen_);
+    // As the reading mode's preview mode (M14): the menu's own, unchecked.
+    QAction* to_reading = menu->addAction(MenuTextWithKey(*reading_mode_), this, [this] {
+        SwitchToReading();
+        UpdateModeWidgets();
+    });
+    to_reading->setObjectName(QStringLiteral("actionToReadingMode"));
     ShowKeyOfLeaving(KeyContext::PreviewMode);
     menu->addAction(back_to_thumbnails_);
     if (preview_->IsAnimated()) {
@@ -3426,6 +3450,7 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
         menu->addAction(preview_->GetAction(KeyAction::ToggleAnimation));
     }
     menu->addSeparator();
+    menu->addAction(add_bookmark_);
     menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
     menu->addAction(image_info_action_);
@@ -3478,14 +3503,18 @@ QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
             });
         }
     }
-    // 圖 4. The preview mode with its key, unchecked (the menu's own).
-    QAction* to_preview =
-        menu->addAction(preview_mode_->text() + u'\t' +
-                            preview_mode_->shortcut().toString(QKeySequence::NativeText),
-                        this, [this] {
-                            SwitchToPreview();
-                            UpdateModeWidgets();
-                        });
+    // docs/milestones/M27-display-and-switching.md, 圖 7: the menus' actions
+    // (the Go menu's folders, the View menu's page width, the Bookmarks
+    // menu's).
+    menu->addAction(reading_->GetAction(KeyAction::NextFolder));
+    menu->addAction(reading_->GetAction(KeyAction::PreviousFolder));
+    menu->addSeparator();
+    menu->addMenu(page_width_menu_);
+    // M14, 圖 4. The preview mode with its key, unchecked (the menu's own).
+    QAction* to_preview = menu->addAction(MenuTextWithKey(*preview_mode_), this, [this] {
+        SwitchToPreview();
+        UpdateModeWidgets();
+    });
     to_preview->setObjectName(QStringLiteral("actionToPreviewMode"));
     ShowKeyOfLeaving(KeyContext::ReadingMode);
     menu->addAction(back_to_thumbnails_);
@@ -3495,6 +3524,7 @@ QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
         menu->addAction(reading_->GetAction(KeyAction::ToggleAnimation));
     }
     menu->addSeparator();
+    menu->addAction(add_bookmark_);
     menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
     menu->addAction(image_info_action_);
