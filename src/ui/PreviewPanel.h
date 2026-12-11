@@ -87,6 +87,11 @@ public:
     QList<QAction*> GetDisplayModeActions() const;
     // The reading directions, checked as it is.
     QList<QAction*> GetReadingDirectionActions() const;
+    // Auto-rotate's choices, checked as it is (docs/milestones/
+    // M27-display-and-switching.md, 圖 4).
+    QList<QAction*> GetAutoRotationActions() const;
+    // Shrinking only, checked as it is: the reading mode's too (圖 4, 圖 5).
+    QAction* GetShrinkOnlyAction() const { return shrink_only_action_; }
     // The interpolations in the order of the menu (docs/milestones/
     // M11-interpolation.md, 圖 1), checked as it is; none before
     // SetShortcuts().
@@ -452,6 +457,9 @@ signals:
     void ContextMenuRequested(const QPoint& global_pos);
     // Another reading direction was chosen (the menus).
     void ReadingDirectionChanged();
+    // Shrinking only on or off, auto-rotate another (the menus, M27).
+    void ShrinkOnlyChanged();
+    void AutoRotationChanged();
     // Tab: the control bars hidden over the page, shown or hidden again.
     void ControlBarsToggleRequested();
     // Another display mode was chosen (M, the menus, the toolbar, the keys).
@@ -705,6 +713,7 @@ private:
     // it: of the custom scale in that display mode, else by hand.
     void ZoomStep(bool in, QPointF anchor);
     void UpdateDirectionActions();
+    void UpdateAutoRotationActions();
     void UpdateInterpolationActions();
     // interpolation chosen in the preview mode (I, the menus): set, its name
     // shown for a moment, InterpolationChanged().
@@ -763,6 +772,8 @@ private:
     QActionGroup* directions_ = nullptr;
     QAction* right_to_left_ = nullptr;
     QAction* left_to_right_ = nullptr;
+    QActionGroup* rotations_ = nullptr;  // auto-rotate's, its value as data
+    QAction* shrink_only_action_ = nullptr;
     QActionGroup* interpolations_ = nullptr;
     std::map<Interpolation, QAction*> interpolation_actions_;
     QActionGroup* animation_speeds_ = nullptr;

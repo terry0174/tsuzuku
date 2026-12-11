@@ -385,6 +385,10 @@ tsuzuku_add_test(test_InterfaceStyle
     SOURCES ui/test_InterfaceStyle.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_MenuSection
+    SOURCES ui/test_MenuSection.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_WindowSight
     SOURCES ui/test_WindowSight.cpp
     LIBRARIES tsuzuku_ui

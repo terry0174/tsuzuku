@@ -62,6 +62,7 @@ QString FontRules(int point_size)
     // other paddings, in proportion; so does their box, which the text comes
     // after, half the padding from the left: the check mark in the middle
     // between the menu's edge and the text (M16-02: it stayed at the left).
+    // MenuSection's titles follow them (M27).
     const qreal scale = point_size / QApplication::font().pointSizeF();
     if (scale > 1.0) {
         rules += QStringLiteral("QMenu::item { padding: %1px %2px %1px %3px; }")

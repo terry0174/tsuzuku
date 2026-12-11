@@ -197,8 +197,30 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     right_to_left_ =
         direction(ReadingDirection::RightToLeft, "actionRightToLeft", tr("&Right to Left"));
     left_to_right_ =
-        direction(ReadingDirection::LeftToRight, "actionLeftToRight", tr("&Left to Right"));
+        direction(ReadingDirection::LeftToRight, "actionLeftToRight", tr("Left to Ri&ght"));
     UpdateDirectionActions();
+    // Chosen in the display mode's menu (docs/milestones/M27-display-and-
+    // switching.md, 圖 4), as the reading direction: the settings themselves.
+    rotations_ = new QActionGroup(this);
+    const auto rotation = [this](AutoRotation auto_rotation, const char* name,
+                                 const QString& text) {
+        auto* action = new QAction(text, rotations_);
+        action->setObjectName(QLatin1String(name));
+        action->setCheckable(true);
+        action->setData(static_cast<int>(auto_rotation));
+        connect(action, &QAction::triggered, this,
+                [this, auto_rotation] { SetAutoRotation(auto_rotation); });
+    };
+    rotation(AutoRotation::None, "actionAutoRotateNone", tr("Don't Rotat&e"));
+    rotation(AutoRotation::Clockwise, "actionAutoRotateClockwise", tr("Rotate R&ight 90°"));
+    rotation(AutoRotation::Counterclockwise, "actionAutoRotateCounterclockwise",
+             tr("Rotate Le&ft 90°"));
+    UpdateAutoRotationActions();
+    shrink_only_action_ = new QAction(tr("Shrink Only, Ne&ver Enlarge"), this);
+    shrink_only_action_->setObjectName(QStringLiteral("actionShrinkOnly"));
+    shrink_only_action_->setCheckable(true);
+    shrink_only_action_->setChecked(IsShrinkOnly());
+    connect(shrink_only_action_, &QAction::triggered, this, &PreviewPanel::SetShrinkOnly);
 }
 
 void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
@@ -729,6 +751,11 @@ QList<QAction*> PreviewPanel::GetReadingDirectionActions() const
     return directions_->actions();
 }
 
+QList<QAction*> PreviewPanel::GetAutoRotationActions() const
+{
+    return rotations_->actions();
+}
+
 void PreviewPanel::SetReadingDirection(ReadingDirection direction)
 {
     const bool changed = direction != GetReadingDirection();
@@ -1106,12 +1133,14 @@ void PreviewPanel::SetDisplayMode(DisplayMode mode)
 
 void PreviewPanel::SetShrinkOnly(bool shrink_only)
 {
+    shrink_only_action_->setChecked(shrink_only);
     if (shrink_only == IsShrinkOnly()) {
         return;
     }
     geometry_.SetShrinkOnly(shrink_only);
     OnGeometryChanged();
     preload_delay_.start();  // the pages around, as they are shown now
+    emit ShrinkOnlyChanged();
 }
 
 void PreviewPanel::SetAutoRotation(AutoRotation rotation)
@@ -1120,8 +1149,10 @@ void PreviewPanel::SetAutoRotation(AutoRotation rotation)
         return;
     }
     geometry_.SetAutoRotation(rotation);
+    UpdateAutoRotationActions();
     OnGeometryChanged();
     preload_delay_.start();  // the pages around, as they are shown now
+    emit AutoRotationChanged();
 }
 
 void PreviewPanel::SetPageBackground(const PageBackground& background)
@@ -3135,6 +3166,13 @@ void PreviewPanel::UpdateDirectionActions()
     const bool right_to_left = GetReadingDirection() == ReadingDirection::RightToLeft;
     right_to_left_->setChecked(right_to_left);
     left_to_right_->setChecked(!right_to_left);
+}
+
+void PreviewPanel::UpdateAutoRotationActions()
+{
+    for (QAction* action : rotations_->actions()) {
+        action->setChecked(action->data().toInt() == static_cast<int>(GetAutoRotation()));
+    }
 }
 
 }  // namespace tsuzuku

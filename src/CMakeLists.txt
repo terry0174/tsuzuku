@@ -279,6 +279,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/MainWindow.h
     ui/MemoryUsageView.cpp
     ui/MemoryUsageView.h
+    ui/MenuSection.cpp
+    ui/MenuSection.h
     ui/PageErrorView.cpp
     ui/PageErrorView.h
     ui/PageSlider.cpp

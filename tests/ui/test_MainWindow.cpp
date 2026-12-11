@@ -5,6 +5,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QContextMenuEvent>
 #include <QCursor>
@@ -54,6 +55,7 @@
 #include "../image/TestImages.h"
 #include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
+#include "core/AutoRotation.h"
 #include "core/KeyAction.h"
 #include "core/MemoryWatch.h"
 #include "core/MouseInput.h"
@@ -310,6 +312,9 @@ private slots:
     void menus_thumbnailMode_showItsItemsOnly();
     void menus_previewMode_showItsItemsOnly();
     void goMenu_readingDirection_keepsTheItemsAndTheirKeys();
+    void displayModeMenu_newItems_inTheOrderOfFigure4();
+    void displayModeMenu_shrinkOnly_theSettingOfBothModes();
+    void displayModeMenu_directionAndAutoRotate_savedAndApplied();
     void menus_nextAndPreviousPage_sayPageDownAndUp();
     void folderKeys_altDownAndUp_theFoldersInEachMode();
     void folderKeys_altDownAndUpInTheSearchField_goThereAndCloseTheSearch();
@@ -4422,9 +4427,8 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                      "action_preview_mode_rotate_clockwise",
                      "action_preview_mode_rotate_counterclockwise",
                      "action_preview_mode_flip_horizontally", "action_preview_mode_flip_vertically",
-                     "menuReadingDirection", "action_global_toggle_bookmarks_bar",
-                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
-                     "action_global_refresh"}));
+                     "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
+                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
     // animation, playing and the steps grey then.
     QCOMPARE(
@@ -4446,19 +4450,20 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
              (QStringList{"actionInterpolation0", "actionInterpolation1", "actionInterpolation2",
                           "actionInterpolation3", "actionInterpolation4",
                           "action_preview_mode_switch_interpolation"}));
-    // With the double page and its shift since M13.
+    // With the double page and its shift since M13; shrinking only, the
+    // reading direction and auto-rotate since M27 (圖 4).
     QCOMPARE(
         ShownItems(Menu(window, "menuDisplayMode")),
         (QStringList{"action_preview_mode_zoom_original", "actionFitWidth", "actionFitHeight",
-                     "action_preview_mode_zoom_fit", "actionCustomScale",
+                     "action_preview_mode_zoom_fit", "actionCustomScale", "actionShrinkOnly",
                      "action_preview_mode_toggle_double_page",
                      "action_preview_mode_toggle_first_page_single",
                      "action_preview_mode_toggle_wide_page_single",
                      "action_preview_mode_shift_page_pairing",
-                     "action_preview_mode_shift_page_pairing_after",
-                     "action_preview_mode_switch_display_mode", "action_preview_mode_input_zoom"}));
-    QCOMPARE(ShownItems(Menu(window, "menuReadingDirection")),
-             (QStringList{"actionRightToLeft", "actionLeftToRight"}));
+                     "action_preview_mode_shift_page_pairing_after", "actionRightToLeft",
+                     "actionLeftToRight", "actionAutoRotateNone", "actionAutoRotateClockwise",
+                     "actionAutoRotateCounterclockwise", "action_preview_mode_switch_display_mode",
+                     "action_preview_mode_input_zoom"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuGo")),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
@@ -4500,6 +4505,150 @@ void TestMainWindow::goMenu_readingDirection_keepsTheItemsAndTheirKeys()
              QKeySequence(Qt::Key_PageDown));
     QCOMPARE(Action(window, "action_preview_mode_next_folder")->shortcut(),
              QKeySequence(Qt::ALT | Qt::Key_Down));
+}
+
+void TestMainWindow::displayModeMenu_newItems_inTheOrderOfFigure4()
+{
+    // docs/milestones/M27-display-and-switching.md, 圖 4: 「只縮小，不放大」
+    // after the five display modes; the reading direction and auto-rotate
+    // under titles of their own, the choice checked. The toolbar's button the
+    // same; the View menu has the reading direction there only (負責人,
+    // 2026-12-11). Each letter once.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    const QMenu* menu = Menu(window, "menuDisplayMode");
+    QStringList items;
+    for (const QAction* action : menu->actions()) {
+        if (action->isSeparator()) {
+            items << (action->text().isEmpty() ? QStringLiteral("|")
+                                               : QStringLiteral("[%1]").arg(action->text()));
+        } else {
+            items << action->objectName();
+        }
+    }
+    QCOMPARE(items, (QStringList{"action_preview_mode_zoom_original",
+                                 "actionFitWidth",
+                                 "actionFitHeight",
+                                 "action_preview_mode_zoom_fit",
+                                 "actionCustomScale",
+                                 "actionShrinkOnly",
+                                 "|",
+                                 "action_preview_mode_toggle_double_page",
+                                 "action_preview_mode_toggle_first_page_single",
+                                 "action_preview_mode_toggle_wide_page_single",
+                                 "action_preview_mode_shift_page_pairing",
+                                 "action_preview_mode_shift_page_pairing_after",
+                                 "[Reading Direction]",
+                                 "actionRightToLeft",
+                                 "actionLeftToRight",
+                                 "[Auto-Rotate]",
+                                 "actionAutoRotateNone",
+                                 "actionAutoRotateClockwise",
+                                 "actionAutoRotateCounterclockwise",
+                                 "|",
+                                 "action_preview_mode_switch_display_mode",
+                                 "action_preview_mode_input_zoom"}));
+    // As set: right to left, no rotation, enlarged.
+    QVERIFY(Action(window, "actionRightToLeft")->isChecked());
+    QVERIFY(!Action(window, "actionLeftToRight")->isChecked());
+    QVERIFY(Action(window, "actionAutoRotateNone")->isChecked());
+    QVERIFY(!Action(window, "actionAutoRotateClockwise")->isChecked());
+    QVERIFY(!Action(window, "actionShrinkOnly")->isChecked());
+    QSet<QChar> letters;
+    for (const QAction* action : menu->actions()) {
+        if (!action->isSeparator()) {
+            const QChar letter = MnemonicOf(action->text());
+            QVERIFY2(!letter.isNull() && !letters.contains(letter), qPrintable(action->text()));
+            letters.insert(letter);
+        }
+    }
+    const QMenu* button_menu =
+        window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->menu();
+    QCOMPARE(button_menu->actions(), menu->actions());
+    QVERIFY(Menu(window, "menuReadingDirection") == nullptr);
+    // The titles drawn in either menu (MenuSection): the theme's style sheet
+    // draws a separator's line only.
+    for (const QMenu* shown : {menu, button_menu}) {
+        QStringList titles;
+        for (const QWidget* title : shown->findChildren<QWidget*>(
+                 QStringLiteral("menuSectionTitle"), Qt::FindDirectChildrenOnly)) {
+            titles << title->accessibleName();
+        }
+        titles.sort();
+        QCOMPARE(titles, (QStringList{"Auto-Rotate", "Reading Direction"}));
+    }
+}
+
+void TestMainWindow::displayModeMenu_shrinkOnly_theSettingOfBothModes()
+{
+    // 設計重點 9.2, 9.3: the setting itself, as in the settings: saved and
+    // applied at once, to both modes; the page width's menu has the same item
+    // after the widths (圖 5). Changed in the settings, the item follows.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QAction* shrink_only = Action(window, "actionShrinkOnly");
+    QVERIFY(shrink_only->isCheckable());
+    shrink_only->trigger();
+    QVERIFY(shrink_only->isChecked());
+    QVERIFY(settings_->GetShrinkOnly());
+    QVERIFY(Preview(window)->IsShrinkOnly());
+    QVERIFY(Reading(window)->IsShrinkOnly());
+    QTRY_VERIFY(SavedSettings()->GetShrinkOnly());
+    const QList<QAction*> widths = Menu(window, "menuPageWidth")->actions();
+    const qsizetype at = widths.indexOf(shrink_only);
+    QVERIFY(at > 0 && at + 1 < widths.size());
+    QCOMPARE(widths.at(at - 1), Action(window, "actionPageWidth50"));
+    QVERIFY(widths.at(at + 1)->isSeparator());
+    QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("pageWidthButton"))->menu()->actions(),
+             widths);
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    shrink_only->trigger();
+    QVERIFY(!shrink_only->isChecked());
+    QVERIFY(!settings_->GetShrinkOnly());
+    QVERIFY(!Preview(window)->IsShrinkOnly());
+    QVERIFY(!Reading(window)->IsShrinkOnly());
+    ChangeSettings(window, [](QWidget& dialog) {
+        auto* check = dialog.findChild<QCheckBox*>(QStringLiteral("shrinkOnlyCheck"));
+        QVERIFY(check != nullptr);
+        check->setChecked(true);
+    });
+    QVERIFY(shrink_only->isChecked());
+    QVERIFY(Reading(window)->IsShrinkOnly());
+    QVERIFY(Preview(window)->IsShrinkOnly());
+}
+
+void TestMainWindow::displayModeMenu_directionAndAutoRotate_savedAndApplied()
+{
+    // 設計重點 9.1, 9.3: chosen in the menu, the setting itself, saved and
+    // applied at once (the reading direction was so in the View menu, M7);
+    // chosen in the settings, the menu follows.
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    Action(window, "actionAutoRotateClockwise")->trigger();
+    QVERIFY(Action(window, "actionAutoRotateClockwise")->isChecked());
+    QVERIFY(!Action(window, "actionAutoRotateNone")->isChecked());
+    QCOMPARE(settings_->GetAutoRotation(), AutoRotation::Clockwise);
+    QCOMPARE(Preview(window)->GetAutoRotation(), AutoRotation::Clockwise);
+    QTRY_COMPARE(SavedSettings()->GetAutoRotation(), AutoRotation::Clockwise);
+    Action(window, "actionLeftToRight")->trigger();
+    QCOMPARE(settings_->GetReadingDirection(), ReadingDirection::LeftToRight);
+    QCOMPARE(Preview(window)->GetReadingDirection(), ReadingDirection::LeftToRight);
+    ChangeSettings(window, [](QWidget& dialog) {
+        auto* rotate = dialog.findChild<QComboBox*>(QStringLiteral("autoRotateCombo"));
+        auto* direction = dialog.findChild<QComboBox*>(QStringLiteral("readingDirectionCombo"));
+        QVERIFY(rotate != nullptr && direction != nullptr);
+        rotate->setCurrentIndex(rotate->findData(static_cast<int>(AutoRotation::Counterclockwise)));
+        direction->setCurrentIndex(
+            direction->findData(static_cast<int>(ReadingDirection::RightToLeft)));
+    });
+    QVERIFY(Action(window, "actionAutoRotateCounterclockwise")->isChecked());
+    QVERIFY(!Action(window, "actionAutoRotateClockwise")->isChecked());
+    QVERIFY(Action(window, "actionRightToLeft")->isChecked());
+    QCOMPARE(Preview(window)->GetAutoRotation(), AutoRotation::Counterclockwise);
 }
 
 void TestMainWindow::menus_nextAndPreviousPage_sayPageDownAndUp()
@@ -8097,16 +8246,20 @@ void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
     QAction* double_page = Action(window, "action_preview_mode_toggle_double_page");
     QAction* shift = Action(window, "action_preview_mode_shift_page_pairing");
     QAction* shift_after = Action(window, "action_preview_mode_shift_page_pairing_after");
-    QCOMPARE(actions.size(), 14);  // M14: the scale typed in, last
+    // M14: the scale typed in, last; M27: shrinking only after the modes,
+    // the reading direction and auto-rotate after the shift (圖 4).
+    QCOMPARE(actions.size(), 22);
     QCOMPARE(actions.at(4), Action(window, "actionCustomScale"));
-    QVERIFY(actions.at(5)->isSeparator());
-    QCOMPARE(actions.at(6), double_page);
-    QCOMPARE(actions.at(7), Action(window, "action_preview_mode_toggle_first_page_single"));
-    QCOMPARE(actions.at(8), Action(window, "action_preview_mode_toggle_wide_page_single"));
-    QCOMPARE(actions.at(9), shift);
-    QCOMPARE(actions.at(10), shift_after);  // M13-01
-    QVERIFY(actions.at(11)->isSeparator());
-    QCOMPARE(actions.at(12), Action(window, "action_preview_mode_switch_display_mode"));
+    QCOMPARE(actions.at(5), Action(window, "actionShrinkOnly"));
+    QVERIFY(actions.at(6)->isSeparator());
+    QCOMPARE(actions.at(7), double_page);
+    QCOMPARE(actions.at(8), Action(window, "action_preview_mode_toggle_first_page_single"));
+    QCOMPARE(actions.at(9), Action(window, "action_preview_mode_toggle_wide_page_single"));
+    QCOMPARE(actions.at(10), shift);
+    QCOMPARE(actions.at(11), shift_after);   // M13-01
+    QVERIFY(actions.at(12)->isSeparator());  // the reading direction's title
+    QVERIFY(actions.at(19)->isSeparator());
+    QCOMPARE(actions.at(20), Action(window, "action_preview_mode_switch_display_mode"));
     QVERIFY(double_page->isCheckable());
 
     EnterPreviewIn(window, album, 1);
@@ -8899,7 +9052,7 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
              (QStringList{"action_reading_mode_zoom_original", "actionPageWidth200",
                           "actionPageWidth150", "action_reading_mode_zoom_fit", "actionPageWidth90",
                           "actionPageWidth80", "actionPageWidth70", "actionPageWidth60",
-                          "actionPageWidth50", "action_reading_mode_zoom_in",
+                          "actionPageWidth50", "actionShrinkOnly", "action_reading_mode_zoom_in",
                           "action_reading_mode_zoom_out", "action_reading_mode_input_zoom"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuGo")),

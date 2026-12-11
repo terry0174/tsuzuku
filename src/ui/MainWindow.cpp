@@ -73,6 +73,7 @@
 #include "ui/Icons.h"
 #include "ui/ImageInfoDialog.h"
 #include "ui/LoadingIndicator.h"
+#include "ui/MenuSection.h"
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -301,6 +302,17 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::ReadingDirectionChanged, this, [this] {
         settings_.SetReadingDirection(preview_->GetReadingDirection());
         ScheduleSave();
+    });
+    connect(preview_, &PreviewPanel::AutoRotationChanged, this, [this] {
+        settings_.SetAutoRotation(preview_->GetAutoRotation());
+        ScheduleSave();
+    });
+    // Shrinking only, the one setting of both modes (docs/milestones/
+    // M27-display-and-switching.md, 設計重點 9.3).
+    connect(preview_, &PreviewPanel::ShrinkOnlyChanged, this, [this] {
+        settings_.SetShrinkOnly(preview_->IsShrinkOnly());
+        ScheduleSave();
+        reading_->SetShrinkOnly(preview_->IsShrinkOnly());
     });
     // The double page too (D), as the reading direction: for every book
     // (docs/milestones/M13-double-page.md).
@@ -1293,13 +1305,21 @@ void MainWindow::CreateMenus()
     display_mode_menu_ = view_menu->addMenu(tr("&Display Mode"));
     display_mode_menu_->setObjectName(QStringLiteral("menuDisplayMode"));
     // docs/milestones/M13-double-page.md, 圖 5: the double page and its shift.
+    // docs/milestones/M27-display-and-switching.md, 圖 4: shrinking only after
+    // the modes; the reading direction (in a menu of its own before M27) and
+    // auto-rotate under titles (MenuSection), their choices seen at once.
     display_mode_menu_->addActions(preview_->GetDisplayModeActions());
+    display_mode_menu_->addAction(preview_->GetShrinkOnlyAction());
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ToggleDoublePage));
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ToggleFirstPageSingle));
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ToggleWidePageSingle));
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairing));
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::ShiftPagePairingAfter));
+    display_mode_menu_->addAction(new MenuSection(tr("Reading Direction"), display_mode_menu_));
+    display_mode_menu_->addActions(preview_->GetReadingDirectionActions());
+    display_mode_menu_->addAction(new MenuSection(tr("Auto-Rotate"), display_mode_menu_));
+    display_mode_menu_->addActions(preview_->GetAutoRotationActions());
     display_mode_menu_->addSeparator();
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::SwitchDisplayMode));
     // The scale typed in (docs/milestones/M14-reading-mode.md, 圖 5, 6).
@@ -1308,6 +1328,8 @@ void MainWindow::CreateMenus()
     page_width_menu_ = view_menu->addMenu(tr("&Page Width"));
     page_width_menu_->setObjectName(QStringLiteral("menuPageWidth"));
     page_width_menu_->addActions(reading_->GetWidthActions());
+    // The preview mode's, one setting (M27, 圖 5).
+    page_width_menu_->addAction(preview_->GetShrinkOnlyAction());
     page_width_menu_->addSeparator();
     page_width_menu_->addAction(reading_->GetAction(KeyAction::ZoomIn));
     page_width_menu_->addAction(reading_->GetAction(KeyAction::ZoomOut));
@@ -1358,9 +1380,6 @@ void MainWindow::CreateMenus()
     animation_menu->addSeparator();
     animation_menu->addAction(preview_->GetAnimationAutoplayAction());
     animation_menu->addAction(preview_->GetAnimationLoopAction());
-    QMenu* direction_menu = view_menu->addMenu(tr("Reading Directio&n"));
-    direction_menu->setObjectName(QStringLiteral("menuReadingDirection"));
-    direction_menu->addActions(preview_->GetReadingDirectionActions());
     // Mirrored after turned (M27, 設計重點 6.3).
     const QList<QAction*> zoom_and_turn{preview_->GetAction(KeyAction::ZoomIn),
                                         preview_->GetAction(KeyAction::ZoomOut),
@@ -1368,9 +1387,9 @@ void MainWindow::CreateMenus()
                                         preview_->GetAction(KeyAction::RotateCounterclockwise),
                                         preview_->GetAction(KeyAction::FlipHorizontally),
                                         preview_->GetAction(KeyAction::FlipVertically)};
-    view_menu->insertActions(direction_menu->menuAction(), zoom_and_turn);
+    view_menu->addActions(zoom_and_turn);
     preview_only_ << display_mode_menu_->menuAction() << animation_menu->menuAction()
-                  << zoom_and_turn << direction_menu->menuAction();
+                  << zoom_and_turn;
     viewer_only_ << interpolation_menu->menuAction();
     // The thumbnail mode's.
     QMenu* size_menu = view_menu->addMenu(tr("Thumbnail Si&ze"));

@@ -253,6 +253,7 @@ QFrame#bookmarkBubble {
     background: {menu_background};
     border: 1px solid {menu_border};
 }
+/* MenuSection (M27) puts its titles where these leave the text. */
 QMenu::item {
     background: transparent;
     padding: 4px 20px 4px 28px;
