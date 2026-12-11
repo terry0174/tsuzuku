@@ -440,6 +440,7 @@ private slots:
     void preload_noRoomInTheCache_preloadsAsManyAsFit();
     void preload_originalSize_asManyAsFitWhole();
     void preload_animationShown_itsFileNotCountedForThePagesAround();
+    void preload_noPageShown_leavesThePagesKeptAsTheyAre();
     void turn_toAPagePreloaded_isShownFromTheCacheWithoutReading();
     void turn_pageBefore_keepsOnlyWhatIsDrawn();
     void resize_preloadsThePagesAgainAtTheNewSize();
@@ -3902,6 +3903,33 @@ void TestPreviewPanel::preload_originalSize_asManyAsFitWhole()
                 panel->GetCache().Peek(KeyOf(QStringLiteral("07.png")))->image->image.size() ==
                     QSize(64, 48));
     QVERIFY(panel->GetCache().GetBytes() <= panel->GetCache().GetMaxBytes());
+}
+
+void TestPreviewPanel::preload_noPageShown_leavesThePagesKeptAsTheyAre()
+{
+    // The reading mode keeps its pages in the cache it shares with the
+    // preview, cleared and hidden meanwhile. A setting of both modes reaching
+    // the preview then (shrinking only from the reading mode's page width
+    // menu, M27; code review) preloaded nothing and let those pages go.
+    QVERIFY(NavigateAndWait(kFolder));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    panel->hide();
+    const std::shared_ptr<ImageCache> cache = panel->GetSharedCache();
+    const ImageCache::Key key = ImageCache::KeyFor(navigator_->GetImages().at(0));
+    LoadedPage page;  // as the reading mode keeps it: scaled to its column
+    page.path = PathOf(QStringLiteral("001.jpg"));
+    page.size = QSize(64, 48);
+    page.scaled = QImage(32, 24, QImage::Format_RGB32);
+    page.scaled.fill(Qt::gray);
+    page.scaled_size = page.scaled.size();
+    page.scaled_part = QRect(QPoint(0, 0), page.scaled_size);
+    cache->Insert(key, std::move(page));
+    cache->SetKept({key});
+    const qint64 kept = cache->GetKeptBytes();
+    QVERIFY(kept > 0);
+    panel->SetPreloadPages(2);  // preloads at once, as the setting does after a moment
+    QCOMPARE(cache->GetKeptBytes(), kept);
 }
 
 void TestPreviewPanel::preload_animationShown_itsFileNotCountedForThePagesAround()

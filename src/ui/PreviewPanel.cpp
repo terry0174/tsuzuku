@@ -2598,7 +2598,13 @@ void PreviewPanel::Preload()
             }
         }
     }
-    cache_->SetKept(shown_keys, preloaded_keys);
+    // Without a page shown (Clear() let its pages go), the pages kept are
+    // another's: the reading mode's, which shares the cache, while a setting
+    // of both modes reaches the preview too (code review: shrinking only
+    // from the page width menu let them go).
+    if (index_ >= 0 && isVisible()) {
+        cache_->SetKept(shown_keys, preloaded_keys);
+    }
     UpdateAnimationRoom();
     // Once the page shown is there (docs/milestones/M8-cache-and-timing.md,
     // 預載): while it is read, it has the processors to itself; the pages
