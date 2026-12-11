@@ -1,3 +1,4 @@
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QHash>
 #include <QImage>
@@ -236,6 +237,7 @@ private slots:
     void load_jpegXl_decodesWithSeveralThreadsAsWithOne();
     void load_scalingThrows_isDrawnFromTheWholeImage();
     void load_shownLessThanHalf_decodesSmaller();
+    void load_autoRotate_decodedSmallerAsTheWidePageIsTurned();
 
     void load_shrunk_scalesWithTheInterpolation_data();
     void load_shrunk_scalesWithTheInterpolation();
@@ -941,6 +943,37 @@ void TestPageLoader::load_shownLessThanHalf_decodesSmaller()
                Preview(QSize(16, 16), DisplayMode::OriginalSize));
     QVERIFY(loaded.wait(kTimeoutMs));
     QCOMPARE(loaded.last().first().value<LoadedPage>().image->image.size(), QSize(64, 48));
+}
+
+void TestPageLoader::load_autoRotate_decodedSmallerAsTheWidePageIsTurned()
+{
+    // Auto-rotate (docs/milestones/M27-display-and-switching.md; code
+    // review): in a viewport of 8 x 40, the 64 x 48 page is turned a quarter
+    // and shown as fitted, upright, in 40 x 8: 10 x 8, from 16 x 12 decoded
+    // smaller (2/8). Decoded smaller for the viewport as it is, it was 8 x 6
+    // (1/8), enlarged and blurred, and never read again. A page higher than
+    // wide, not turned, is decoded for the viewport as it is: 48 x 64 is
+    // shown 8 x 10, from 12 x 16 (1/4), not 6 x 8.
+    QImage high(48, 64, QImage::Format_RGB32);
+    high.fill(Qt::darkCyan);
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly) && high.save(&buffer, "PNG"));
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("005.png")), png);
+    PageLoader pages(*loader_, *scheduler_);
+    QSignalSpy loaded(&pages, &PageLoader::PageLoaded);
+    PageGeometry geometry = Preview(QSize(8, 40));
+    geometry.SetAutoRotation(AutoRotation::Clockwise);
+    pages.Load(PathOf(QStringLiteral("001.jpg")), geometry);
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage wide = FirstPage(loaded);
+    QCOMPARE(wide.scaled_turns, 1);
+    QCOMPARE(wide.image->decoded_size, QSize(16, 12));
+    pages.Load(PathOf(QStringLiteral("005.png")), geometry);
+    QVERIFY(loaded.wait(kTimeoutMs));
+    const LoadedPage tall = loaded.last().first().value<LoadedPage>();
+    QCOMPARE(tall.scaled_turns, 0);
+    QCOMPARE(tall.image->decoded_size, QSize(12, 16));
 }
 
 void TestPageLoader::cancel_pageWaitedForThenLoadedAgain_isReadAgain()

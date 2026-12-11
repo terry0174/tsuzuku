@@ -553,6 +553,13 @@ LoadOptions PageLoader::DecodeOptionsFor(const PageGeometry& geometry, int threa
     options.threads = threads;
     // Shown much smaller than it is, JPEG and WebP decode smaller (縮小解碼).
     options.shown_within = ShownWithin(geometry);
+    // A page alone, wider than high, in a viewport higher than wide, turned
+    // a quarter by auto-rotate (PageGeometry::SetAutoRotation()): which
+    // pages, the decoder tells once it reads their sizes (code review: they
+    // were decoded smaller for the viewport as it is, then enlarged).
+    const QSize viewport = geometry.GetViewport();
+    options.wide_turned = geometry.GetAutoRotation() != AutoRotation::None &&
+                          geometry.GetSlotCount() < 2 && viewport.height() > viewport.width();
     return options;
 }
 

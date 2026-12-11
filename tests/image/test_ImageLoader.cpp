@@ -179,6 +179,7 @@ private slots:
     void load_thumbnailOverThePixelLimit_isRefused();
     void load_shownLessThanHalf_decodesSmallerNotScaled();
     void load_shownHalfOrMore_decodesTheWholeImage();
+    void load_shownWithinWideTurned_decodedForTheBoxTransposed();
     // PNG decoded smaller (docs/milestones/M18.5-memory.md, 工作項目 3).
     void load_pngThumbnail_decodesSmallerThenScales();
     void load_pngThumbnail_looksAsTheWholeImageScaled_data();
@@ -639,6 +640,31 @@ void TestImageLoader::load_shownLessThanHalf_decodesSmallerNotScaled()
     QCOMPARE(loaded->image.size(), QSize(24, 18));
     QCOMPARE(loaded->stored_size, QSize(64, 48));
     QCOMPARE(loaded->scale_ms, 0.0);
+}
+
+void TestImageLoader::load_shownWithinWideTurned_decodedForTheBoxTransposed()
+{
+    // A page wider than high turned a quarter (auto-rotate, M27; code review)
+    // is fitted, upright, in the box transposed: in 8 x 40, the image upright
+    // 64 x 48 is shown as fitted in 40 x 8, 10 x 8, so 2/8 gives 16 x 12;
+    // also stored turned (48 x 64, the box turned for it too). Fitted in
+    // 8 x 40 as it is, it would be 8 x 6 (1/8).
+    const ImageLoader loader(*vfs_);
+    for (const QString& file :
+         {QStringLiteral("jpeg/baseline.jpg"), QStringLiteral("jpeg/orientation-6.jpg")}) {
+        LoadOptions options = ShownWithin(QSize(8, 40));
+        options.wide_turned = true;
+        LoadError error;
+        const std::optional<LoadedImage> loaded =
+            loader.Load(TestImageVfsPath(file), options, &error);
+        QVERIFY2(loaded.has_value(), qPrintable(error.message));
+        QCOMPARE(loaded->decoded_size, QSize(16, 12));
+        options.wide_turned = false;
+        const std::optional<LoadedImage> upright =
+            loader.Load(TestImageVfsPath(file), options, &error);
+        QVERIFY2(upright.has_value(), qPrintable(error.message));
+        QCOMPARE(upright->decoded_size, QSize(8, 6));
+    }
 }
 
 void TestImageLoader::load_shownHalfOrMore_decodesTheWholeImage()

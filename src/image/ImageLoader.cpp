@@ -84,10 +84,13 @@ std::optional<QSize> StoredBox(const ImageInfo& info, const LoadOptions& options
     }
     if (options.shown_within) {
         const QSize upright = OrientedSize(info.size, info.orientation);
-        const QSize shown = FitWithin(upright, *options.shown_within);
+        const QSize box = options.wide_turned && upright.width() > upright.height()
+                              ? options.shown_within->transposed()
+                              : *options.shown_within;
+        const QSize shown = FitWithin(upright, box);
         if (2 * qint64(shown.width()) < upright.width() &&
             2 * qint64(shown.height()) < upright.height()) {
-            return OrientedSize(*options.shown_within, info.orientation);
+            return OrientedSize(box, info.orientation);
         }
     }
     return std::nullopt;

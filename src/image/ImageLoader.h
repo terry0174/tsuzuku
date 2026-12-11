@@ -77,6 +77,10 @@ struct LoadOptions {
     // never below the size it is shown at; the image is not scaled further,
     // its loader scales it to the size shown. Not with fit_within.
     std::optional<QSize> shown_within;
+    // With shown_within: a page wider than high (upright) is shown turned a
+    // quarter (auto-rotate; docs/milestones/M27-display-and-switching.md,
+    // 設計重點 3), fitted, as it is upright, in shown_within transposed.
+    bool wide_turned = false;
     // The threads the decoder may use (DecodeOptions::threads).
     int threads = 1;
 };
