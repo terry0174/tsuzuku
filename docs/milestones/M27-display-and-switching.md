@@ -464,7 +464,7 @@
 - [x] 11. 右鍵選單（設計重點 10，圖 6、圖 7）。要加的測試（`test_PreviewPanel`、`test_ReadingPanel`，或 `test_MainWindow`）：項目與順序、按鍵照圖 6、圖 7；按下時做那個動作（換資料夾、旋轉與翻轉、閱讀模式、加入書籤、頁面寬度）
 - [x] 12. 設定對話框的版面（設計重點 11，圖 8、圖 9）：1.2.0 的截圖與大小在工作項目 1 之前存好；實作後截圖（系統的字體、32 點、英文的介面），比較每一頁與對話框的大小
 - [x] 13. 文件：project_plan（顯示方式、雙頁、旋轉與翻轉、背景、閱讀模式的換本、工具列、選單與右鍵選單、settings.json、設定對話框、快速鍵的表）、使用手冊（英文、正體中文）、翻譯；README 的截圖重新產生（工具列多了按鈕）
-- [ ] 14. `CHANGELOG.md` 的 1.3.0；交付前的檢查：程式碼審查、clang-check、WSL 的 Debug 與 Release、CI、以發布流程試跑做出 1.3.0
+- [x] 14. `CHANGELOG.md` 的 1.3.0；交付前的檢查：程式碼審查、clang-check、WSL 的 Debug 與 Release、CI、以發布流程試跑做出 1.3.0
 
 ### 既有的測試
 
@@ -575,6 +575,50 @@
 47. **右鍵選單的字母**：新的項目是選單列的動作，沿用選單列的字母，所以右鍵選單中有重複：預覽模式的 D（上一個資料夾、顯示方式）、B（將這個位置加入書籤、複製到剪貼簿）、R（閱讀模式、移到資源回收筒，Windows）；閱讀模式的 P（頁面寬度、預覽模式）、B。按字母時依序移到同字母的項目，按 Enter 執行。不改選單列的字母（範圍外；1.2.0 已有的重複見工作紀錄）
 48. **門檻與勾選的文字之間**（工作項目 12 的截圖）：原本是版面的間距 6 像素，不隨字體變大，32 點時與字之間的空格差不多寬：英文的「alone」與「Width」之間 14 像素（字之間 13～17），中文的「(L)」與「寬」之間 17（「寬 ÷ 高」中的空格 20～21），整行讀起來像一句話。改為字體的兩個空格（同圖 9；版面的間距較寬時用間距）：系統的字體時不變（間距較寬），32 點時英文 30 像素、中文 33。英文的文字同時改為「Width ÷ height >」：原本的「greater than」時，32 點的英文介面中預覽模式頁簽最窄 1870 像素、對話框 1896，加寬間距之後是 1912，螢幕是 1920（還有視窗的框）；改了之後頁簽 1668、對話框 1694（1.2.0 是 1649：最窄的是閱讀模式頁簽，它因實作時的決定 17 寬了 37）。中文照舊「寬 ÷ 高 大於」
 
+## 驗收說明
+
+**第一次交付（2026-12-11）**：
+
+- **完成**：工作項目 1～14：
+  - 只縮小，不放大：預覽模式的符合視窗、寬度、高度與閱讀模式的頁面寬度，最多原始大小（實作時的決定 1～4）
+  - 頁面的背景色：照主題、黑、白、灰、自訂，透明的部分也是；背景上的文字照背景的明暗（實作時的決定 5～8）
+  - 寬頁自動旋轉：預覽模式，直立的視窗中單獨顯示的橫向頁（實作時的決定 9～13）
+  - 跨頁判斷的門檻（實作時的決定 14～17）
+  - 往回翻頁時停在上一頁的結尾（實作時的決定 18～23）
+  - 翻轉：預覽模式的 H、V（實作時的決定 24～28）
+  - 閱讀模式的換本：在結尾（開頭）彈性地拉動，拉滿才換本；拿掉「停一下」的規則與 toast（實作時的決定 29～39）
+  - 工具列的換資料夾按鈕（實作時的決定 40）
+  - 顯示方式與頁面寬度的選單，檢視選單拿掉「閱讀方向」（實作時的決定 41～44）；右鍵選單（實作時的決定 45～47）
+  - 設定對話框：系統的字體時高 587 → 649，寬不變；32 點時照舊捲動（實作時的決定 16、17、23、48，工作項目 12 的工作紀錄）
+  - 文件：project_plan（v3.52）、使用手冊（英文、正體中文）、README 的截圖、`CHANGELOG.md` 的 1.3.0
+  - 測試與檢查（`fc38170`）：Windows 全部 112 個測試通過（每個工作項目各跑一次，程式碼審查的 3 項修正一起跑一次），建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/48718678580 ）全部通過；發布流程的試跑（tag `test-release-m27-1`，https://github.com/terry0174/tsuzuku/actions/runs/48718689809 ）做出 windows、linux 與 draft-release，tag 已刪除
+- **要驗收的檔案**：發布流程做出的 1.3.0（https://github.com/terry0174/tsuzuku/actions/runs/48718689809 ，`fc38170` 的程式）。在那次執行的頁面下載 `windows` artifact（安裝檔與可攜版）；同一頁的 `draft-release` 是發布時 Release 的說明與 `SHA256SUMS.txt`（供參考）。本機的 `build\dev-release\tsuzuku.exe` 也是這次的程式（已建置）
+- **測試資料**：`build\scratch\m27-acceptance`（其中的 `make-m27-acceptance.ps1` 產生，再執行一次會重新產生）：
+  - `small`：320×240 與 3000×2000 的頁（第 2、3 項）
+  - `transparent`：透明的 PNG 兩頁；`broken`：第 2 個檔案不是圖片（第 4 項）
+  - `aspect`：直的頁之中，第 3 頁寬高比 1.10、第 5 頁 1.40（第 5、6 項）
+  - `tall`：5 頁 800×3000，頂端、中間、底部寫著位置（第 7 項）
+  - `flip`：2 頁，四個角的顏色不同，有字母與往右的箭頭（第 8 項）
+  - `series`：`vol1`～`vol3` 各 4 頁（第 9～12 項）
+- **要驗收的**：驗收清單第 1～15 項。拉動的時間與距離（實作時的決定 29）是常數，手感不對時說明哪裡不對，再調整
+- **改了的既有測試**（照新的項目與規則改，不放寬）：
+  - 新的設定與動作加進既有的清單（工作項目 1～6）：`test_Settings` 的 `load_missingFile_usesDefaults`；`test_SettingsDialog` 的 `groups_eachTab_theSettingsOfTable1InOrder`、`tabs_eachSettingIsOnTheTabOfWhatItIsFor`、`restoreDefaults_eachTab_resetsOnlyItsSettings`、`changes_eachSetting_loggedInTheWordsOfTheSettingsFile`、`preview_doublePage_showsAndWritesItsSettingsAboveTheReadingDirection`（雙頁之下多了自動旋轉的列，Tab 的順序加上自動旋轉、往回翻頁）、`shortcuts_list_hasTheActionsThatWorkNow`、`shortcuts_showAll_theBasicActionsOrAllInOrder`、`mouse_actionLists_noneThenTheModeThenEachGroupApart`；`test_KeyboardShortcutManager` 的 `defaults_noSettings_followProjectPlan`、`defaults_groups_haveTheirActionsAndKeys`
+  - 閱讀模式的換本（工作項目 8）：`test_ReadingPanel` 的 9 個，見工作紀錄（2026-12-11 的第二項）；`isResting_sizesOfPagesAboveRead_stillResting` 只改了註解
+  - 工具列、選單與右鍵選單的項目（工作項目 6、9～11）：`test_MainWindow` 的 `menus_previewMode_showItsItemsOnly`、`readingMode_menus_showItsItemsOnly`、`doublePage_displayModeMenu_hasTheDoublePageAndTheShift`、`toolBar_viewingButtons_followTheMode`、`animation_page_showsItsControlsInTheBars`、`readingMode_toolBar_hasThePageWidth`、`previewContextMenu_hasTheViewingItems`、`previewContextMenu_animation_hasPlayOrPause`、`readingMode_contextMenu_onThePageClicked`；`test_Icons` 的 `themedIcon_everyToolBarIcon_exists`（兩個新的圖示）
+  - `test_SettingsDialog` 的 `preview_widePageRatio_besideTheWidePagesEditableOnlyWhenChecked`（工作項目 4 加的）：英文的文字改為實作時的決定 48 的
+- **程式碼審查**：4 項，修正 3 項（加上的測試在修正前都失敗），1 項不改（實作時的決定 47）；見工作紀錄
+- **請負責人確認**：實作時的決定 1～48，特別是：
+  - 25：翻轉在畫的時候，不是計畫寫的縮放時（看到的結果相同，按下立刻翻轉）
+  - 30、33：「每一次最多算一半」的一次，是中間沒停 0.1 秒的一連串輸入（按住的按鍵、連續轉動的滾輪、觸控板的一次滑動），要停一下再拉才會滿；每一種輸入拉動的量，同它本來捲動的距離
+  - 34：捲到結尾（開頭）的那一次不拉，平滑捲動從捲完起算；End 不會到拉動的位置
+  - 35：在第一個資料夾的開頭往上拉時顯示一次「這是第一個資料夾」；結尾沒有下一個資料夾時不顯示 toast（結尾區塊已經說明）
+  - 36：彈回的動畫 0.2 秒
+  - 40：沒有開啟位置時，工具列的換資料夾按鈕停用
+  - 47：右鍵選單的新項目沿用選單列的字母，因此有重複
+  - 48：門檻的英文改為「Width ÷ height >」
+- **看到的其他問題**（不在本節點的範圍，建議放到之後介面相關的節點；見工作紀錄）：32 點時工具列的延伸按鈕（»）幾乎看不到；頁面寬度選單的「原始大小」「縮小」都是 O；32 點時顯示方式的選單分成兩欄，「閱讀方向」的標題與它的選項分開；1.2.0 已有的選單字母重複
+- **通過後**：合併到 main（ff）並 push；tag `v1.3.0` 並 push，發布流程建立 Release 的草稿，由負責人發布；版本號改為 1.4.0；roadmap 的 M27 改為通過
+
 ## 工作紀錄
 
 ### 2026-12-10
@@ -625,3 +669,16 @@
   - README 的截圖（WSL 的 `make-screenshots.sh`）：與 1.0 的截圖逐像素比較，只有工具列的部分不同（重新整理之後多了兩個資料夾按鈕，路徑列跟著變短）。README 的文字是概括的介紹，不必改
   - 產生截圖時 WSL 的 Release 建置失敗：GCC 13 的 `-Wmissing-field-initializers`（`-Werror`）報出 `PageBackground{.kind = …}` 少了 `custom` 的初始值（工作項目 2 的程式；MSVC 不報）。`custom` 加上初始值 `{}`（`21ae222`）。之後 WSL 的 Release 全部的目標建置成功，沒有警告；Windows 的完整測試 112 個都通過
   - 下一步：工作項目 14（`CHANGELOG.md` 的 1.3.0、交付前的檢查）
+- 工作項目 14：
+  - `CHANGELOG.md` 的 1.3.0（英文、正體中文，`eb43bbd`）
+  - 程式碼審查（這個節點全部的改變）：4 項，修正 3 項，1 項不改：
+    1. 預覽模式自動旋轉時，把轉了 90 度的頁縮好、放進共用的快取；閱讀模式只比較縮好的圖的寬與欄寬，相同時拿來用，畫成壓扁、橫倒的頁：改為只用沒轉過的縮好的圖（`d2e0fa0`）
+    2. 直的視窗中自動旋轉的寬頁，JPEG、WebP 以沒轉的視窗決定縮小解碼，解碼得比顯示的小，放大之後模糊：改為寬的頁以轉置的範圍決定（`LoadOptions` 的 `wide_turned`，`7f54c72`）
+    3. 右鍵選單的字母重複：不改，見實作時的決定 47
+    4. 閱讀模式時，頁面寬度選單的「只縮小，不放大」與設定對話框的自動旋轉也傳到已清空、隱藏的預覽模式，0.2 秒後它的預載把共用快取保留的頁設為沒有：閱讀模式預載的頁可能被清掉，捲動時重新讀取。改為預覽模式沒有顯示頁時不改保留的頁（`fc38170`）
+  - 1、2、4 的新測試，修正前都失敗：`test_ReadingPanel` 的 `cache_pageTurnedByThePreview_loadedUprightInstead`，`test_ImageLoader` 的 `load_shownWithinWideTurned_decodedForTheBoxTransposed`，`test_PageLoader` 的 `load_autoRotate_decodedSmallerAsTheWidePageIsTurned`，`test_PreviewPanel` 的 `preload_noPageShown_leavesThePagesKeptAsTheyAre`
+  - clang-check：沒有發現問題（256 個檔案）
+  - 改了的既有測試：照節點的「既有的測試」，交付時全部列出（驗收說明）。比對每個 commit 改到的既有測試函式時，另外找到工作紀錄沒有寫的：工作項目 1～6 把新的設定與動作加進既有的清單（`test_Settings`、`test_SettingsDialog`、`test_KeyboardShortcutManager`），工作項目 9 的 `test_Icons` 加上兩個新的圖示；工作項目 8 的 `isResting_sizesOfPagesAboveRead_stillResting` 只改了註解
+  - 檢查（`fc38170`）：Windows 全部 112 個測試通過，建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/48718678580 ）全部通過；發布流程的試跑（tag `test-release-m27-1`，https://github.com/terry0174/tsuzuku/actions/runs/48718689809 ）做出 windows、linux 與 draft-release，tag 已刪除；本機的 `build\dev-release` 也已建置（593 個步驟，沒有警告）
+  - 驗收用的資料：`build\scratch\m27-acceptance`（其中的 `make-m27-acceptance.ps1` 產生，不進版控）
+- 停在：工作項目 14 完成，交付驗收（驗收說明的第一次交付）
