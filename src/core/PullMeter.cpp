@@ -1,64 +1,30 @@
 #include "core/PullMeter.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace tsuzuku {
 
-void PullMeter::Scrolled(qint64 now)
+double PullMeter::GetProgress(double past, double view_height)
 {
-    BeginsRun(now);
-    Reset();
-}
-
-bool PullMeter::Pull(int direction, double amount, qint64 now)
-{
-    const bool begins_run = BeginsRun(now);
-    direction = direction < 0 ? -1 : 1;
-    if (direction_ != 0 && direction != direction_) {
-        Reset();  // the other way: back at once
-        return false;
+    const double full = view_height * kFullRatio;
+    if (full <= 0.0) {
+        return 0.0;  // no view: nothing to pull
     }
-    if (begins_run) {
-        run_pulls_ = true;
-        run_pulled_ = 0.0;
-    }
-    if (run_pulls_ && amount > 0) {
-        const double pull = std::min(amount, kFullPull / 2 - run_pulled_);
-        run_pulled_ += pull;
-        pulled_ = std::min(pulled_ + pull, kFullPull);
-        if (pulled_ > 0) {
-            direction_ = direction;
-        }
-    }
-    return pulled_ >= kFullPull;
+    return std::min(std::abs(past) / full, 1.0);
 }
 
-void PullMeter::Reset()
+bool PullMeter::IsFull(double past, double view_height)
 {
-    pulled_ = 0.0;
-    direction_ = 0;
-    run_pulls_ = false;
+    const double full = view_height * kFullRatio;
+    return full > 0.0 && std::abs(past) >= full;
 }
 
-bool PullMeter::IsDueToSpringBack(qint64 now) const
+double PullMeter::GetShift(double past, double view_height)
 {
-    return pulled_ > 0 && now - last_input_ >= kSpringBackMs;
-}
-
-double PullMeter::GetShift(double view_height) const
-{
-    // p (3 - p) / 2: from 1.5 times as fast as the pull at first to half as
-    // fast when full.
-    const double progress = GetProgress();
-    return view_height * kMaxShiftRatio * progress * (3.0 - progress) / 2.0;
-}
-
-bool PullMeter::BeginsRun(qint64 now)
-{
-    const bool begins = IsPaused(now);
-    any_input_ = true;
-    last_input_ = now;
-    return begins;
+    const double shift =
+        std::min(std::abs(past) * kFollowRatio, std::max(view_height, 0.0) * kMaxShiftRatio);
+    return past < 0.0 ? -shift : shift;
 }
 
 }  // namespace tsuzuku

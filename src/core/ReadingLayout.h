@@ -22,7 +22,9 @@ namespace tsuzuku {
 // so that the pages join without a gap or an overlap.
 //
 // y is from the column's top; the scroll position is the column's y at the
-// top of the view.
+// top of the view. A block before the first page (一本的開頭, docs/milestones/
+// M27-display-and-switching.md, M27-02) is above it, scrolled to only: from
+// y 0 up, the scroll positions below 0.
 class ReadingLayout {
 public:
     // The least and most of Options::width_percent (M14-01: 100 before),
@@ -38,13 +40,15 @@ public:
         bool shrink_only = false;    // a page narrower than the column as large as it is (M27)
         int gap = 0;                 // between two pages
         int end_height = 0;          // the block after the last page (一本的結尾)
+        int start_height = 0;        // the block before the first page, above it (M27-02)
 
         friend bool operator==(const Options&, const Options&) = default;
     };
 
     // A point of the column held still across a change: in page, how far
     // down it (0 its top, 1 its bottom; below 0 in the gap before it, past 1
-    // below the last page).
+    // below the last page). Above the first page, in the block before it:
+    // below 0, as a part of that block's height (M27-02).
     struct Anchor {
         int page = -1;
         double fraction = 0;
@@ -105,6 +109,9 @@ public:
     // The scroll position at the end, with the end block at the bottom of
     // the view; 0 when the column is no higher than the view.
     qint64 GetMaxScroll() const;
+    // At the start, with the block before the first page at the top of the
+    // view: -start_height; 0 without pages.
+    qint64 GetMinScroll() const;
     qint64 ClampScroll(qint64 scroll) const;
 
     // The first and last pages that meet [top, bottom); {-1, -1} for none.
@@ -115,8 +122,9 @@ public:
     // The page at the middle of the view (project_plan.md 3, 目前的頁).
     int GetCurrentPage(qint64 scroll) const;
     // → and ←: the scroll position of the next page's top (the last page's:
-    // the end), and of the top of the page at the top of the view, or of the
-    // page before when the view's top is there already.
+    // the end; above the first page, its top), and of the top of the page at
+    // the top of the view, or of the page before when the view's top is
+    // there already (the first page's: the start).
     qint64 GetNextPageScroll(qint64 scroll) const;
     qint64 GetPreviousPageScroll(qint64 scroll) const;
 

@@ -23,6 +23,7 @@
 
 #include "core/AnimationSpeed.h"
 #include "core/KeyboardShortcutManager.h"
+#include "core/PullMeter.h"
 #include "image/Resampler.h"
 #include "ui/AnimationText.h"
 #include "ui/ErrorText.h"
@@ -55,9 +56,9 @@ constexpr qint64 kGlideViews = 2;
 // Ctrl+= and Ctrl+- go to the next of these widths: by 10% up to the width
 // that fits, then the preview mode's zoom steps (M14-01).
 constexpr int kWidthSteps[] = {20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 200, 300, 400};
-// The pull on past an end springs back in this long (docs/milestones/
-// M27-display-and-switching.md, 設計重點 7.5); its timer ticks this often
-// meanwhile, and while it is pulled (whether it is let go).
+// The pull on past an end, let go before it is full, springs back in this
+// long (docs/milestones/M27-display-and-switching.md, 設計重點 7); its timer
+// ticks this often meanwhile.
 constexpr qint64 kSpringBackAnimationMs = 200;
 constexpr int kPullTickMs = 16;
 // The pull's progress bar: this many lines of the font wide, at most this
@@ -71,7 +72,7 @@ constexpr float kPullTrackOpacity = 0.25F;
 // frames made again once the size has rested this long, as the preview
 // mode's pages (M12).
 constexpr int kRetargetDelayMs = 100;
-// The end block: this many lines of its font high.
+// The blocks at the ends: this many lines of their font high.
 constexpr qreal kEndLines = 6;
 // The page width's menu, before and after 100% (docs/milestones/
 // M14-reading-mode.md, 圖 4; those wider, M14-01).
@@ -98,6 +99,7 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     setFocusPolicy(Qt::StrongFocus);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    viewport()->setMouseTracking(true);  // the block under the mouse lit (M27-02)
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &ReadingPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ReadingPanel::OnItemsReady);
@@ -250,17 +252,23 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     }
     UpdateWidthActions();
 
-    // The end block names the key of the next folder, as it is.
-    const auto show_key = [this] {
-        SetNextFolderKey(
-            GetAction(KeyAction::NextFolder)->shortcut().toString(QKeySequence::NativeText));
+    // The blocks at the ends and the notices name the keys of going on, as
+    // they are (M27-02).
+    const auto show_keys = [this] {
+        const auto key = [this](KeyAction action) {
+            return GetAction(action)->shortcut().toString(QKeySequence::NativeText);
+        };
+        SetGoOnKeys({.next_folder = key(KeyAction::NextFolder),
+                     .previous_folder = key(KeyAction::PreviousFolder),
+                     .first_page = key(KeyAction::ScrollToTop)});
     };
-    show_key();
-    // Global, the animation's in their group (M26.5).
+    show_keys();
+    // The folders' global, the animation's in their group (M26.5).
     connect(&shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
-            [this, show_key](KeyContext context, KeyAction action) {
-                if (context == KeyContext::Global && action == KeyAction::NextFolder) {
-                    show_key();
+            [this, show_keys](KeyContext context, KeyAction action) {
+                if (action == KeyAction::NextFolder || action == KeyAction::PreviousFolder ||
+                    action == KeyAction::ScrollToTop) {
+                    show_keys();
                 }
                 if (context == KeyContext::Animation) {
                     UpdateAnimationActions();  // the keys in the toolbar's tooltips
@@ -315,7 +323,7 @@ void ReadingPanel::Clear()
     const bool was_loading = loading_;
     loading_ = false;
     StopScrolling();
-    pull_.Reset();
+    past_ = 0;
     spring_start_ = -1;
     pull_timer_.stop();
     pull_shown_ = {};
@@ -332,6 +340,7 @@ void ReadingPanel::Clear()
     bands_.clear();
     UpdateErrorViews();
     cache_->SetKept({});
+    UpdateHover();  // nothing goes on
     viewport()->update();
     if (was_loading) {
         emit LoadingChanged();
@@ -540,28 +549,28 @@ qint64 ReadingPanel::GetScrollTarget() const
 
 void ReadingPanel::ScrollDown()
 {
-    if (!GoOnPastEnd(1, static_cast<double>(GetScrollStep()) / GetRatio())) {
+    if (!TellHowToGoOn(1)) {
         ScrollBy(GetScrollStep());
     }
 }
 
 void ReadingPanel::ScrollUp()
 {
-    if (!GoOnPastEnd(-1, static_cast<double>(GetScrollStep()) / GetRatio())) {
+    if (!TellHowToGoOn(-1)) {
         ScrollBy(-GetScrollStep());
     }
 }
 
 void ReadingPanel::ScreenDown()
 {
-    if (!GoOnPastEnd(1, static_cast<double>(GetScreenStep()) / GetRatio())) {
+    if (!TellHowToGoOn(1)) {
         ScrollBy(GetScreenStep());
     }
 }
 
 void ReadingPanel::ScreenUp()
 {
-    if (!GoOnPastEnd(-1, static_cast<double>(GetScreenStep()) / GetRatio())) {
+    if (!TellHowToGoOn(-1)) {
         ScrollBy(-GetScreenStep());
     }
 }
@@ -578,22 +587,25 @@ void ReadingPanel::ScrollToBottom()
 
 void ReadingPanel::NextPage()
 {
-    // Past the end, a page pulls as a screen does.
-    if (GoOnPastEnd(1, static_cast<double>(GetScreenStep()) / GetRatio())) {
+    if (TellHowToGoOn(1)) {
         return;
     }
-    // The next page's top; from the last page, the end.
+    // The next page's top; from the last page, the end; from the block
+    // before the first page, the first page's top.
     const qint64 from = GetScrollTarget();
-    JumpTo(std::min(layout_.GetPageAt(from) + 1, GetPageCount() - 1),
-           layout_.GetNextPageScroll(from));
+    const int next = from < layout_.GetPageTop(0)
+                         ? 0
+                         : std::min(layout_.GetPageAt(from) + 1, GetPageCount() - 1);
+    JumpTo(next, layout_.GetNextPageScroll(from));
 }
 
 void ReadingPanel::PreviousPage()
 {
-    if (GoOnPastEnd(-1, static_cast<double>(GetScreenStep()) / GetRatio())) {
+    if (TellHowToGoOn(-1)) {
         return;
     }
-    // This page's top; at its top, the one before's.
+    // This page's top; at its top, the one before's; at the first page's,
+    // the block before it.
     const qint64 from = GetScrollTarget();
     const int page = layout_.GetPageAt(from);
     JumpTo(page >= 0 && from > layout_.GetPageTop(page) ? page : std::max(page - 1, 0),
@@ -617,17 +629,20 @@ void ReadingPanel::SetAtLastPage(AtLastPage at_last_page)
     if (!pages_.isEmpty()) {
         LookUpNextFolder();
     }
+    UpdateHover();  // the blocks may go on no longer, or now
     viewport()->update();
 }
 
-void ReadingPanel::SetNextFolderKey(const QString& key)
+void ReadingPanel::SetGoOnKeys(const GoOnKeys& keys)
 {
-    next_folder_key_ = key;
+    go_on_keys_ = keys;
     viewport()->update();
 }
 
 QString ReadingPanel::GetEndText() const
 {
+    // docs/milestones/M27-display-and-switching.md, 圖 1 (M27-02: the
+    // owner's words).
     QString text = tr("This is the last page");
     switch (at_last_page_) {
         case AtLastPage::NextFolder:
@@ -637,15 +652,20 @@ QString ReadingPanel::GetEndText() const
             text += QLatin1Char('\n');
             if (!next_folder_->folder) {
                 text += SiblingNotFoundText(1, *next_folder_);
-            } else if (next_folder_key_.isEmpty()) {
-                text += tr("Next: %1 (keep scrolling down)").arg(next_folder_->folder->GetName());
-            } else {
-                text += tr("Next: %1 (%2, or keep scrolling down)")
-                            .arg(next_folder_->folder->GetName(), next_folder_key_);
+                break;
             }
+            text += tr("Next: %1").arg(next_folder_->folder->GetName()) + QLatin1Char('\n');
+            text += go_on_keys_.next_folder.isEmpty()
+                        ? tr("Click here or drag the pages up to go to the next folder")
+                        : tr("Click here or drag the pages up to go to the next folder (%1)")
+                              .arg(go_on_keys_.next_folder);
             break;
         case AtLastPage::FirstPage:
-            text += QLatin1Char('\n') + tr("Keep scrolling down to go back to the first page");
+            text += QLatin1Char('\n');
+            text += go_on_keys_.first_page.isEmpty()
+                        ? tr("Click here or drag the pages up to go back to the first page")
+                        : tr("Click here or drag the pages up to go back to the first page (%1)")
+                              .arg(go_on_keys_.first_page);
             break;
         case AtLastPage::Stay:
             break;
@@ -655,16 +675,33 @@ QString ReadingPanel::GetEndText() const
 
 QString ReadingPanel::GetStartText() const
 {
-    if (previous_folder_ && previous_folder_->folder) {
-        return tr("Keep scrolling up to go to the previous folder: %1")
-            .arg(previous_folder_->folder->GetName());
+    // 圖 2, as the end's.
+    QString text = tr("This is the first page");
+    if (at_last_page_ != AtLastPage::NextFolder || !previous_folder_) {
+        return text;  // going nowhere, or being found
     }
-    return tr("Keep scrolling up to go to the previous folder");  // being found
+    text += QLatin1Char('\n');
+    if (!previous_folder_->folder) {
+        return text + SiblingNotFoundText(-1, *previous_folder_);
+    }
+    text += tr("Previous: %1").arg(previous_folder_->folder->GetName()) + QLatin1Char('\n');
+    return text + (go_on_keys_.previous_folder.isEmpty()
+                       ? tr("Click here or drag the pages down to go to the previous folder")
+                       : tr("Click here or drag the pages down to go to the previous folder (%1)")
+                             .arg(go_on_keys_.previous_folder));
 }
 
-bool ReadingPanel::IsResting() const
+QString ReadingPanel::GetPullText() const
 {
-    return !IsGliding() && pull_.IsPaused(Now());
+    if (past_ == 0 ||
+        !PullMeter::IsFull(static_cast<double>(past_), static_cast<double>(GetViewHeight()))) {
+        return {};
+    }
+    if (past_ < 0) {
+        return tr("Release to go to the previous folder");
+    }
+    return at_last_page_ == AtLastPage::FirstPage ? tr("Release to go back to the first page")
+                                                  : tr("Release to go to the next folder");
 }
 
 void ReadingPanel::NextFolder()
@@ -828,10 +865,16 @@ void ReadingPanel::mousePressEvent(QMouseEvent* event)
         QAbstractScrollArea::mousePressEvent(event);
         return;
     }
+    clicked_on_ = false;  // a press of its own, not the second of a double click
     // Held where it is: the current page is there (M23: still the page a
-    // jump glided to).
+    // jump glided to). The pages springing back are back at once.
     const bool gliding = IsGliding();
     StopScrolling();
+    if (spring_start_ >= 0) {
+        spring_start_ = -1;
+        pull_timer_.stop();
+        UpdatePullView();
+    }
     if (gliding) {
         UpdateView();
     }
@@ -842,19 +885,25 @@ void ReadingPanel::mousePressEvent(QMouseEvent* event)
     drag_rest_ = 0;
     drag_x_ = press_position_.x();
     drag_rest_x_ = 0;
+    mouse_position_ = event->position();
+    UpdateHover();
+    pressed_block_ = hovered_;  // a click once let go on it again
     event->accept();
 }
 
 void ReadingPanel::mouseMoveEvent(QMouseEvent* event)
 {
+    mouse_position_ = event->position();
     if (pressed_ && !event->buttons().testFlag(Qt::LeftButton)) {
         // Let go where the panel did not see it (a dialog came up while it
-        // was held): the mouse only moves over it now.
+        // was held): the mouse only moves over it now; no click.
         pressed_ = false;
         dragging_ = false;
-        UpdateCursor();
+        pressed_block_ = EndBlock::None;
+        LetGoOfThePull();
     }
     if (!pressed_) {
+        UpdateHover();
         QAbstractScrollArea::mouseMoveEvent(event);
         return;
     }
@@ -863,8 +912,9 @@ void ReadingPanel::mouseMoveEvent(QMouseEvent* event)
     const QPointF position = event->globalPosition();
     if (!dragging_ &&
         (position - press_position_).manhattanLength() >= QApplication::startDragDistance()) {
-        dragging_ = true;
-        UpdateCursor();
+        dragging_ = true;  // not a click
+        pressed_block_ = EndBlock::None;
+        UpdateHover();
     }
     if (dragging_) {
         // By as much as it moved since: the pages above may change their size
@@ -885,7 +935,7 @@ void ReadingPanel::mouseMoveEvent(QMouseEvent* event)
             }
         }
         if (step != 0) {
-            SetScroll(scroll_ + step);
+            DragBy(step);
         }
     }
     event->accept();
@@ -904,10 +954,20 @@ void ReadingPanel::mouseReleaseEvent(QMouseEvent* event)
         QAbstractScrollArea::mouseReleaseEvent(event);
         return;
     }
-    // Where it is: no inertia (docs/milestones/M14-reading-mode.md, 捲動).
+    // Where it is: no inertia (docs/milestones/M14-reading-mode.md, 捲動);
+    // pulled on past an end, full, on; else back.
     pressed_ = false;
     dragging_ = false;
-    UpdateCursor();
+    LetGoOfThePull();
+    // Pressed and let go on a block that goes on, not dragged: a click on it
+    // (M27-02).
+    mouse_position_ = event->position();
+    UpdateHover();
+    const EndBlock pressed = std::exchange(pressed_block_, EndBlock::None);
+    if (pressed != EndBlock::None && pressed == hovered_) {
+        clicked_on_ = true;  // its second press, not a double click
+        GoOn(pressed == EndBlock::Start ? -1 : 1);
+    }
     event->accept();
 }
 
@@ -922,7 +982,21 @@ void ReadingPanel::mouseDoubleClickEvent(QMouseEvent* event)
         return;
     }
     event->accept();
+    // After a click on a block that went on (M27-02, the owner): not a
+    // double click (full screen by default), nor a press.
+    if (std::exchange(clicked_on_, false)) {
+        return;
+    }
     emit MouseActionRequested(MouseInput::DoubleClick);
+}
+
+bool ReadingPanel::viewportEvent(QEvent* event)
+{
+    if (event->type() == QEvent::Leave) {
+        mouse_position_.reset();
+        UpdateHover();
+    }
+    return QAbstractScrollArea::viewportEvent(event);
 }
 
 void ReadingPanel::wheelEvent(QWheelEvent* event)
@@ -968,11 +1042,11 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
         }
     }
     // A touchpad that scrolls by itself (macOS, Wayland), its gesture's
-    // events with a phase: its pixels, at once; at the end, on as the wheel
-    // goes on. A wheel's pixels (Wayland gives them too, M19) go by its
-    // steps below, as on Windows.
+    // events with a phase: its pixels, at once. A wheel's pixels (Wayland
+    // gives them too, M19) go by its steps below, as on Windows. Either
+    // stops at the ends (M27-02: not on past them).
     if (!pixels.isNull() && (event->phase() != Qt::NoScrollPhase || angle.y() == 0)) {
-        if (pixels.y() != 0 && !GoOnPastEnd(pixels.y() < 0 ? 1 : -1, std::abs(pixels.y()))) {
+        if (pixels.y() != 0) {
             SetScroll(scroll_ - std::llround(pixels.y() * GetRatio()));
         }
         return;
@@ -983,9 +1057,7 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
         constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
         const double up =
             static_cast<double>(delta) * static_cast<double>(GetWheelStep()) / kDeltasPerStep;
-        if (!GoOnPastEnd(delta < 0 ? 1 : -1, std::abs(up) / GetRatio())) {
-            ScrollBy(std::llround(-up));
-        }
+        ScrollBy(std::llround(-up));
     }
 }
 
@@ -1015,7 +1087,10 @@ void ReadingPanel::paintEvent(QPaintEvent* event)
             DrawPage(painter, page, rect, colors);
         }
     }
-    DrawEnd(painter, colors);
+    if (!pages_.isEmpty()) {
+        DrawEndBlock(painter, GetStartRect(), GetStartText(), hovered_ == EndBlock::Start, colors);
+        DrawEndBlock(painter, GetEndRect(), GetEndText(), hovered_ == EndBlock::End, colors);
+    }
     DrawPull(painter, colors);
 }
 
@@ -1055,7 +1130,7 @@ void ReadingPanel::OnLocationChanged()
 {
     StopScrolling();
     // The pages go, and the pull with them (the folder pulled to, M27).
-    pull_.Reset();
+    past_ = 0;
     spring_start_ = -1;
     pull_timer_.stop();
     pull_shown_ = {};
@@ -1079,6 +1154,7 @@ void ReadingPanel::OnLocationChanged()
         current_ = -1;
         emit CurrentPageChanged();
     }
+    UpdateHover();  // no blocks without pages
     viewport()->update();
 }
 
@@ -1214,11 +1290,12 @@ void ReadingPanel::OnSiblingFound(int step, const SiblingResult& result)
     }
     if (step > 0) {
         next_folder_ = result;
-        viewport()->update();
         navigator_.FindSibling(-1);  // then the one before (one search at a time)
     } else {
         previous_folder_ = result;
     }
+    UpdateHover();  // its block goes on now, or not
+    viewport()->update();
 }
 
 void ReadingPanel::OnFolderNotFound(int step)
@@ -1228,6 +1305,7 @@ void ReadingPanel::OnFolderNotFound(int step)
     }
     opening_folder_ = false;
     CheckLoading();
+    UpdateHover();  // the blocks go on again
     emit NoticeShown(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
 }
 
@@ -1238,62 +1316,156 @@ void ReadingPanel::OnFolderSearchCanceled()
     }
     opening_folder_ = false;
     CheckLoading();
+    UpdateHover();
 }
 
-bool ReadingPanel::GoOnPastEnd(int direction, double amount)
+bool ReadingPanel::CanGoOn(int direction) const
 {
-    if (!active_ || pages_.isEmpty() || IsGliding()) {
+    // docs/milestones/M27-display-and-switching.md, 設計重點 7 (M27-02): not
+    // while going to a folder already, nor staying at the last page, nor
+    // with no folder there (known, or not yet); before the first page, with
+    // the next folder only.
+    if (!active_ || pages_.isEmpty() || opening_folder_) {
         return false;
     }
-    const bool at_end = direction > 0 ? scroll_ >= layout_.GetMaxScroll() : scroll_ <= 0;
-    if (!at_end) {
+    if (direction < 0) {
+        return at_last_page_ == AtLastPage::NextFolder && previous_folder_ &&
+               previous_folder_->folder;
+    }
+    switch (at_last_page_) {
+        case AtLastPage::NextFolder:
+            return next_folder_ && next_folder_->folder;
+        case AtLastPage::FirstPage:
+            return true;
+        case AtLastPage::Stay:
+            break;
+    }
+    return false;
+}
+
+void ReadingPanel::GoOn(int direction)
+{
+    if (!CanGoOn(direction)) {
+        return;
+    }
+    if (direction < 0) {
+        GoToFolder(-1, previous_folder_page_ == PreviousFolderPage::LastPage);
+    } else if (at_last_page_ == AtLastPage::FirstPage) {
+        GoToPage(0);
+        emit NoticeShown(tr("Back to the first page"));
+    } else {
+        GoToFolder(1);
+    }
+}
+
+bool ReadingPanel::TellHowToGoOn(int direction)
+{
+    if (!active_ || pages_.isEmpty()) {
         return false;
     }
-    // Whether it goes anywhere (docs/milestones/M27-display-and-switching.md,
-    // 設計重點 7.1, 7.4): not while going to a folder already, nor staying at
-    // the last page, nor with no folder there (known); up, with the next
-    // folder only.
-    const std::optional<SiblingResult>& sibling = direction > 0 ? next_folder_ : previous_folder_;
-    const bool no_folder = at_last_page_ == AtLastPage::NextFolder && sibling && !sibling->folder;
-    const bool goes = !opening_folder_ && !no_folder &&
-                      (direction > 0 ? at_last_page_ != AtLastPage::Stay
-                                     : at_last_page_ == AtLastPage::NextFolder);
-    const qint64 now = Now();
-    const bool paused = pull_.IsPaused(now);
-    const PullShown before = GetPullShown();
-    const bool was_pulled = pull_.GetProgress() > 0;
-    // Going nowhere, an input of its run still: pulled the other way, it
-    // springs back.
-    if (pull_.Pull(direction, goes ? amount : 0.0, now)) {
-        // Full: there at once (the wheel is not let go), the pages back.
-        pull_.Reset();
+    const qint64 target = GetScrollTarget();
+    if (direction > 0 ? target < layout_.GetMaxScroll() : target > layout_.GetMinScroll()) {
+        return false;  // scrolls there
+    }
+    // At the end, the key of going on (M27-02, the owner: a notice at the
+    // bottom right); none going nowhere (the block says why), or without a
+    // key, its block.
+    if (CanGoOn(direction)) {
+        if (direction < 0) {
+            emit NoticeShown(
+                go_on_keys_.previous_folder.isEmpty()
+                    ? tr("Click the block at the start to go to the previous folder")
+                    : tr("Press %1 to go to the previous folder").arg(go_on_keys_.previous_folder));
+        } else if (at_last_page_ == AtLastPage::FirstPage) {
+            emit NoticeShown(
+                go_on_keys_.first_page.isEmpty()
+                    ? tr("Click the block at the end to go back to the first page")
+                    : tr("Press %1 to go back to the first page").arg(go_on_keys_.first_page));
+        } else {
+            emit NoticeShown(
+                go_on_keys_.next_folder.isEmpty()
+                    ? tr("Click the block at the end to go to the next folder")
+                    : tr("Press %1 to go to the next folder").arg(go_on_keys_.next_folder));
+        }
+    }
+    return true;
+}
+
+void ReadingPanel::DragBy(qint64 step)
+{
+    // Where the drag would put the view (the pull too): on past an end that
+    // goes on, the pages pulled, the view there; else within the column, at
+    // an end stopping there (M27-02).
+    const qint64 wanted = scroll_ + past_ + step;
+    const qint64 max = layout_.GetMaxScroll();
+    const qint64 min = layout_.GetMinScroll();
+    qint64 past = 0;
+    if (wanted > max && CanGoOn(1)) {
+        past = wanted - max;
+    } else if (wanted < min && CanGoOn(-1)) {
+        past = wanted - min;
+    }
+    past_ = past;  // first: the view moves where it goes with it
+    SetScroll(wanted - past);
+    UpdatePullView();
+}
+
+void ReadingPanel::LetGoOfThePull()
+{
+    if (past_ == 0) {
+        UpdateHover();
+        return;
+    }
+    // Full: on at once, the pages back without springing (M27, 實作時的決定
+    // 36); else back from where they were, over a moment.
+    const int direction = past_ > 0 ? 1 : -1;
+    const bool full =
+        PullMeter::IsFull(static_cast<double>(past_), static_cast<double>(GetViewHeight()));
+    const PullShown shown = GetPullShown();
+    past_ = 0;
+    if (full && CanGoOn(direction)) {
         spring_start_ = -1;
         UpdatePullView();
-        if (direction < 0) {
-            GoToFolder(-1, previous_folder_page_ == PreviousFolderPage::LastPage);
-        } else if (at_last_page_ == AtLastPage::FirstPage) {
-            GoToPage(0);
-            emit NoticeShown(tr("Back to the first page"));
-        } else {
-            GoToFolder(1);
-        }
-        return true;
+        UpdateHover();
+        GoOn(direction);
+        return;
     }
-    if (pull_.GetProgress() > 0) {
-        spring_start_ = -1;  // pulled again while springing back
-        if (!pull_timer_.isActive()) {
-            pull_timer_.start();  // springs back once let go
-        }
-    } else if (was_pulled) {
-        SpringBack(before);  // the other way
-    }
-    // No folder before: said by each run that would pull (not the one that
-    // got to the top), as the end block says it at the end.
-    if (direction < 0 && no_folder && !opening_folder_ && paused) {
-        emit NoticeShown(SiblingNotFoundText(-1, *previous_folder_));
-    }
+    SpringBack(shown);
     UpdatePullView();
-    return true;
+    UpdateHover();
+}
+
+ReadingPanel::EndBlock ReadingPanel::GetBlockAt(const QPointF& pos) const
+{
+    if (pages_.isEmpty()) {
+        return EndBlock::None;
+    }
+    const QPointF in_view = pos - QPointF(GetViewRect().topLeft());
+    const QRectF shown = GetShownRect();
+    if (!shown.contains(in_view)) {
+        return EndBlock::None;  // where the bars float over the view
+    }
+    if (GetStartRect().contains(in_view)) {
+        return EndBlock::Start;
+    }
+    return GetEndRect().contains(in_view) ? EndBlock::End : EndBlock::None;
+}
+
+void ReadingPanel::UpdateHover()
+{
+    // Lit while the mouse is over it and it goes on; not while dragged.
+    EndBlock hovered = EndBlock::None;
+    if (mouse_position_ && !dragging_) {
+        const EndBlock block = GetBlockAt(*mouse_position_);
+        if (block != EndBlock::None && CanGoOn(block == EndBlock::Start ? -1 : 1)) {
+            hovered = block;
+        }
+    }
+    if (hovered != hovered_) {
+        hovered_ = hovered;
+        viewport()->update();
+    }
+    UpdateCursor();
 }
 
 void ReadingPanel::GoToFolder(int step, bool at_last_page)
@@ -1306,6 +1478,7 @@ void ReadingPanel::GoToFolder(int step, bool at_last_page)
         opening_folder_ = true;  // at its first page once listed: OnItemsReady()
         opening_at_last_page_ = at_last_page;
         CheckLoading();  // waited for (the window's loading indicator)
+        UpdateHover();   // nothing goes on meanwhile
     }
 }
 
@@ -1316,10 +1489,11 @@ qint64 ReadingPanel::Now() const
 
 ReadingPanel::PullShown ReadingPanel::GetPullShown() const
 {
-    if (pull_.GetProgress() > 0) {
-        return {.shift = pull_.GetDirection() *
-                         std::llround(pull_.GetShift(static_cast<double>(GetViewHeight()))),
-                .progress = pull_.GetProgress()};
+    if (past_ != 0) {
+        const auto past = static_cast<double>(past_);
+        const auto view = static_cast<double>(GetViewHeight());
+        return {.shift = std::llround(PullMeter::GetShift(past, view)),
+                .progress = PullMeter::GetProgress(past, view)};
     }
     if (spring_start_ < 0) {
         return {};
@@ -1335,7 +1509,7 @@ ReadingPanel::PullShown ReadingPanel::GetPullShown() const
 
 void ReadingPanel::SpringBack(const PullShown& from)
 {
-    pull_.Reset();
+    past_ = 0;
     spring_from_ = from;
     spring_start_ = from.shift != 0 ? Now() : -1;
     if (spring_start_ >= 0 && !pull_timer_.isActive()) {
@@ -1345,13 +1519,6 @@ void ReadingPanel::SpringBack(const PullShown& from)
 
 void ReadingPanel::OnPullTick()
 {
-    if (pull_.GetProgress() > 0) {
-        if (pull_.IsDueToSpringBack(Now())) {
-            SpringBack(GetPullShown());
-            UpdatePullView();
-        }
-        return;
-    }
     if (spring_start_ >= 0 && Now() - spring_start_ < kSpringBackAnimationMs) {
         UpdatePullView();  // a step of it
         return;
@@ -1365,7 +1532,7 @@ void ReadingPanel::UpdatePullView()
 {
     const PullShown shown = GetPullShown();
     if (shown.shift == pull_shown_.shift && shown.progress == pull_shown_.progress) {
-        return;  // an input that pulled nothing
+        return;  // a move that pulled nothing
     }
     pull_shown_ = shown;
     UpdateErrorViews();  // over their pages, moved
@@ -1851,13 +2018,21 @@ qint64 ReadingPanel::GetWheelStep() const
 void ReadingPanel::UpdateCursor()
 {
     QWidget* view = viewport();
-    if (!dragging_ && layout_.GetMaxScroll() <= 0 && layout_.GetMaxScrollX() <= 0) {
+    // Something to drag: the pages longer than the view, or wider, or the
+    // block before the first page above them (M27-02).
+    if (!dragging_ && hovered_ == EndBlock::None &&
+        layout_.GetMaxScroll() <= layout_.GetMinScroll() && layout_.GetMaxScrollX() <= 0) {
         if (view->testAttribute(Qt::WA_SetCursor)) {
             view->unsetCursor();  // nothing to drag
         }
         return;
     }
-    const Qt::CursorShape shape = dragging_ ? Qt::ClosedHandCursor : Qt::OpenHandCursor;
+    Qt::CursorShape shape = Qt::OpenHandCursor;
+    if (dragging_) {
+        shape = Qt::ClosedHandCursor;
+    } else if (hovered_ != EndBlock::None) {
+        shape = Qt::PointingHandCursor;  // clicked, it goes on
+    }
     if (!view->testAttribute(Qt::WA_SetCursor) || view->cursor().shape() != shape) {
         view->setCursor(shape);
     }
@@ -1919,6 +2094,7 @@ void ReadingPanel::UpdateLayoutOptions()
     options.max_width = max_width_ > 0 ? std::max(1, qRound(max_width_ * ratio)) : 0;
     options.gap = qRound(gap_ * ratio);
     options.end_height = GetEndHeight();
+    options.start_height = options.end_height;  // the block before the first page (M27-02)
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
     const double across = GetMiddleAcross();
@@ -1943,14 +2119,10 @@ void ReadingPanel::UpdateLayout()
     const ReadingLayout::Anchor target = layout_.GetAnchor(target_);
     const double across = GetMiddleAcross();
     const bool at_jump = IsAtJump();
-    const qint64 scroll_before = scroll_;
     layout_.SetPages(sizes);
     layout_.SetBlocks(GetErrorBlocks());
     scroll_ = GetScrollOf(anchor, scroll_);
     target_ = GetScrollOf(target, target_);
-    // The view kept on what it shows, the pages above it read: not a move
-    // (M23: at the end, it said to pause again while a book's sizes came).
-    last_scroll_ += scroll_ - scroll_before;
     SetMiddleAcross(across);  // the widest may be another (original size, only shrinking)
     KeepJump(at_jump);
 }
@@ -1974,23 +2146,17 @@ void ReadingPanel::KeepJump(bool at_jump)
 void ReadingPanel::UpdateView()
 {
     scroll_ = layout_.ClampScroll(scroll_);
-    if (scroll_ != last_scroll_) {
-        last_scroll_ = scroll_;
-        // Moved: an input of a run (the one that gets to an end pulls
-        // nothing there), a glide's steps too (平滑捲動時捲完才算). Pulled,
-        // the pages spring back at once (scrolled the other way).
-        const PullShown before = GetPullShown();
-        const bool was_pulled = pull_.GetProgress() > 0;
-        pull_.Scrolled(Now());
-        if (was_pulled) {
-            SpringBack(before);
-        }
+    // Pulled on past an end, the view moved from it while the pages are held
+    // (a key, the wheel): they spring back.
+    if (past_ != 0 &&
+        (past_ > 0 ? scroll_ < layout_.GetMaxScroll() : scroll_ > layout_.GetMinScroll())) {
+        SpringBack(pull_shown_);
     }
     pull_shown_ = GetPullShown();
     LoadPagesAround();
     ScaleBandsAround();
     UpdateErrorViews();
-    UpdateCursor();
+    UpdateHover();  // moved under the mouse
     viewport()->update();
     int current = layout_.GetCurrentPage(scroll_);
     if (IsAtJump()) {
@@ -2430,20 +2596,32 @@ int ReadingPanel::GetEndHeight() const
     return qRound(QFontMetricsF(font()).height() * kEndLines * GetRatio());
 }
 
-void ReadingPanel::DrawEnd(QPainter& painter, const PageColors& colors) const
+QRectF ReadingPanel::GetStartRect() const
 {
-    if (pages_.isEmpty()) {
-        return;
-    }
     const qreal ratio = GetRatio();
-    const QRectF rect(0, static_cast<qreal>(layout_.GetEndTop() - GetDrawnScroll()) / ratio,
-                      GetViewRect().width(), layout_.GetOptions().end_height / ratio);
+    return QRectF(0, static_cast<qreal>(layout_.GetMinScroll() - GetDrawnScroll()) / ratio,
+                  GetViewRect().width(), layout_.GetOptions().start_height / ratio);
+}
+
+QRectF ReadingPanel::GetEndRect() const
+{
+    const qreal ratio = GetRatio();
+    return QRectF(0, static_cast<qreal>(layout_.GetEndTop() - GetDrawnScroll()) / ratio,
+                  GetViewRect().width(), layout_.GetOptions().end_height / ratio);
+}
+
+void ReadingPanel::DrawEndBlock(QPainter& painter, const QRectF& rect, const QString& text,
+                                bool lit, const PageColors& colors) const
+{
     if (!rect.intersects(GetShownRect())) {
         return;
     }
     painter.save();
+    if (lit) {
+        painter.fillRect(rect, colors.block);
+    }
     painter.setPen(colors.text);
-    painter.drawText(rect, Qt::AlignCenter | Qt::TextWordWrap, GetEndText());
+    painter.drawText(rect, Qt::AlignCenter | Qt::TextWordWrap, text);
     painter.restore();
 }
 
@@ -2457,9 +2635,10 @@ void ReadingPanel::DrawPull(QPainter& painter, const PageColors& colors) const
     const qreal width = GetViewRect().width();
     const qreal height = static_cast<qreal>(std::abs(shift)) / ratio;
     // Exposed (on the background drawn already): below the end block pulled
-    // up past it, above the first page pulled down before it.
-    const qreal top = shift > 0 ? static_cast<qreal>(layout_.GetHeight() - GetDrawnScroll()) / ratio
-                                : static_cast<qreal>(-GetDrawnScroll()) / ratio - height;
+    // up past it, above the block before the first page pulled down.
+    const qreal top =
+        shift > 0 ? static_cast<qreal>(layout_.GetHeight() - GetDrawnScroll()) / ratio
+                  : static_cast<qreal>(layout_.GetMinScroll() - GetDrawnScroll()) / ratio - height;
     const QRectF exposed(0, top, width, height);
     if (!exposed.intersects(GetShownRect())) {
         return;
@@ -2468,8 +2647,8 @@ void ReadingPanel::DrawPull(QPainter& painter, const PageColors& colors) const
     const qreal line = metrics.height();
     const QSizeF bar(std::min(line * kPullBarLines, width * kPullBarMaxWidth),
                      std::max(kPullBarMinHeight, line / 5));
-    // The bar in the middle; before the first page, where it goes above it.
-    const QString text = shift < 0 ? GetStartText() : QString();
+    // The bar in the middle; pulled full, what letting go does above it.
+    const QString text = GetPullText();
     const qreal text_width = std::max(width - 2 * line, line);
     const qreal text_height = text.isEmpty()
                                   ? 0.0

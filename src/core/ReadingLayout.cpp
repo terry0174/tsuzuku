@@ -87,9 +87,14 @@ qint64 ReadingLayout::GetMaxScroll() const
     return std::max<qint64>(0, GetHeight() - view_.height());
 }
 
+qint64 ReadingLayout::GetMinScroll() const
+{
+    return tops_.isEmpty() ? 0 : -static_cast<qint64>(std::max(options_.start_height, 0));
+}
+
 qint64 ReadingLayout::ClampScroll(qint64 scroll) const
 {
-    return std::clamp<qint64>(scroll, 0, GetMaxScroll());
+    return std::clamp<qint64>(scroll, GetMinScroll(), GetMaxScroll());
 }
 
 std::pair<int, int> ReadingLayout::GetPagesBetween(qint64 top, qint64 bottom) const
@@ -127,6 +132,9 @@ int ReadingLayout::GetCurrentPage(qint64 scroll) const
 
 qint64 ReadingLayout::GetNextPageScroll(qint64 scroll) const
 {
+    if (!tops_.isEmpty() && scroll < tops_.first()) {
+        return ClampScroll(tops_.first());  // above the first page: its top
+    }
     const int next = GetPageAt(scroll) + 1;
     if (next <= 0) {
         return 0;
@@ -143,7 +151,7 @@ qint64 ReadingLayout::GetPreviousPageScroll(qint64 scroll) const
     if (scroll > tops_.at(page)) {
         return ClampScroll(tops_.at(page));
     }
-    return page > 0 ? ClampScroll(tops_.at(page - 1)) : 0;
+    return page > 0 ? ClampScroll(tops_.at(page - 1)) : GetMinScroll();
 }
 
 ReadingLayout::Anchor ReadingLayout::GetAnchor(qint64 scroll) const
@@ -151,6 +159,13 @@ ReadingLayout::Anchor ReadingLayout::GetAnchor(qint64 scroll) const
     int page = GetPageAt(scroll);
     if (page < 0) {
         return {};
+    }
+    // Above the first page, in the block before it: a part of its height,
+    // the same however high the first page becomes.
+    if (scroll < tops_.first() && options_.start_height > 0) {
+        return {.page = 0,
+                .fraction = static_cast<double>(scroll - tops_.first()) /
+                            static_cast<double>(options_.start_height)};
     }
     // In the gap after a page: the page below it, a little above its top.
     if (scroll >= tops_.at(page) + heights_.at(page) && page + 1 < tops_.size()) {
@@ -170,6 +185,9 @@ qint64 ReadingLayout::GetYOf(const Anchor& anchor) const
 {
     if (anchor.page < 0 || anchor.page >= tops_.size()) {
         return 0;
+    }
+    if (anchor.page == 0 && anchor.fraction < 0 && options_.start_height > 0) {
+        return tops_.first() + std::llround(anchor.fraction * options_.start_height);
     }
     const double y = static_cast<double>(tops_.at(anchor.page)) +
                      anchor.fraction * static_cast<double>(heights_.at(anchor.page));

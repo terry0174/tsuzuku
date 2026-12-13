@@ -24,7 +24,6 @@
 #include "core/KeyboardShortcutManager.h"
 #include "core/MouseInput.h"
 #include "core/PageBackground.h"
-#include "core/PullMeter.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
 #include "image/Resampler.h"
@@ -133,30 +132,29 @@ void Wheel(QAbstractScrollArea& panel, int delta, QPoint pixels = QPoint(),
     QApplication::sendEvent(panel.viewport(), &event);
 }
 
-// The time of panel's pull (its runs, springing back): now, as the test
-// moves it on.
+// Moves the mouse over panel's view to pos, no button held (QTest only moves
+// the cursor then): what is under it lit.
+void Hover(QAbstractScrollArea& panel, QPoint pos)
+{
+    QWidget* viewport = panel.viewport();
+    QMouseEvent event(QEvent::MouseMove, QPointF(pos), QPointF(viewport->mapToGlobal(pos)),
+                      Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &event);
+}
+
+// The time of panel's pull springing back: now, as the test moves it on.
 void UseClock(ReadingPanel& panel, const qint64& now)
 {
     panel.SetClockForTesting([&now] { return now; });
 }
 
-// Pulls panel on past its end (direction 1) or before its start (-1), a
-// screen at a time (Space, Shift+Space: half), after a pause each time (the
-// clock moved on), until full: whether it was (pulled, then let go there).
-bool PullFull(ReadingPanel& panel, int direction, qint64& now)
+// Waits until panel knows the folders before and after its own (the one
+// before is looked up after the one after): its blocks at the ends go on
+// then (M27-02).
+bool WaitForTheFoldersBeside(const ReadingPanel& panel)
 {
-    for (int run = 0; run < 10; ++run) {
-        now += PullMeter::kRunGapMs;
-        if (direction > 0) {
-            panel.ScreenDown();
-        } else {
-            panel.ScreenUp();
-        }
-        if (panel.GetPull().GetProgress() <= 0.0) {
-            return run > 0;
-        }
-    }
-    return false;
+    return QTest::qWaitFor([&panel] { return panel.GetStartText().contains(QLatin1Char('\n')); },
+                           kTimeoutMs);
 }
 
 }  // namespace
@@ -171,7 +169,7 @@ private slots:
     void showPage_beforeTheLocationIsListed_goesThereOnceListed();
     void showPage_notInTheListing_fromTheTopAndNoLongerLoading();
     void showPage_whileGoingToTheNextFolder_showsThatPage();
-    void isResting_sizesOfPagesAboveRead_stillResting();
+    void pull_sizesOfPagesAboveRead_stillPulled();
     void loading_pagesInView_scaledToTheColumnWidth();
     void loading_preloadPages_thoseAroundTooNearestFirst();
     void loading_pagesLoaded_keptInTheSharedCache();
@@ -208,7 +206,7 @@ private slots:
     void wheel_pixels_scrollAsTheyCome();
     void wheel_wheelWithPixels_byItsSteps();
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
-    void cursor_columnFits_noHand();
+    void cursor_columnFits_aHandForTheBlockAbove();
     void pageFailed_errorPlaceholderOverItsBlock();
     void doubleClick_left_asksForItsAction();
     void middleButton_asksForItsActionWhenPressed();
@@ -261,29 +259,32 @@ private slots:
     void getAnimationFrameOf_thePagePlaying_itsFrameShown();
     void endBlock_belowTheLastPage_saysWhatComesNext();
     void endBlock_lastFolder_saysSo();
-    void goingOnPastTheEnd_pulledFull_nextFolderAtItsFirstPage();
+    void endBlock_underTheMouse_litWithAPointingHand();
+    void startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp();
+    void goingOnPastTheEnd_clicked_nextFolderAtItsFirstPage();
+    void goingOnPastTheEnd_clickedThenPressedAgain_notADoubleClick();
     void goingOnPastTheEnd_pathsResetWhileFinding_findsAgain();
-    void goingOnPastTheEnd_wheelWithPixels_nextFolder();
-    void goingOnPastTheEnd_touchpad_nextFolder();
     void goingOnPastTheEnd_firstPage_backToIt();
     void goingOnPastTheEnd_stay_staysThere();
-    void goingOnPastTheEnd_lastFolder_noPullTheEndBlockSaysWhy();
-    void goingOnPastTheEnd_runThatGotThere_neitherPullsNorGoes();
-    void goingOnBeforeTheStart_noFolderBefore_noPullAndToldWhy();
-    void goingOnBeforeTheStart_pulledFull_previousFolderAtItsFirstPage();
+    void goingOnPastTheEnd_lastFolder_neitherClickedNorPulled();
+    void goingOnPastTheEnd_wheelAndTouchpad_stopAtTheEnds();
+    void goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn();
+    void goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack();
+    void goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy();
+    void goingOnBeforeTheStart_clicked_previousFolderAtItsFirstPage();
     void goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage();
+    void pull_draggedFullAndLetGo_nextFolder();
+    void pull_draggedDownBeforeTheStart_previousFolder();
     void pull_pagesUpAndTheProgressBelow_onTheBackground();
-    void pull_leftAlone_springsBack();
-    void pull_scrolledTheOtherWay_springsBackAtOnce();
-    void pull_endHomeAndDrag_neverPull();
-    void pull_smoothScrolling_countsOnceTheGlideEnds();
+    void pull_letGoBeforeFull_springsBack();
+    void pull_draggedBack_followsTheMouse();
     void nextFolder_noneBeside_toldWhy();
     void nextFolder_altDown_atOnceWithoutAPull();
     void shortcuts_keysOfTheReadingMode_scrollAndTurn();
     void arrowKeys_nextAndPreviousPage_notTurnedRightOrLeft();
     void shortcuts_severalKeysOfAnAction_eachWorks();
     void shortcuts_keysForTheWindow_askIt();
-    void shortcuts_nextFolderKey_shownInTheEndBlock();
+    void shortcuts_goOnKeys_shownInTheBlocksAsTheyAre();
     void widthActions_checkedAsTheWidth_chooseIt();
     void isLoading_untilThePagesInViewArrive_thenPagesShown();
     void loadingChanged_pagesAskedForThenArrivedOrLeft_toldEachTime();
@@ -316,12 +317,8 @@ private:
     static bool ShowAndCenter(ReadingPanel& panel, int index, qint64 below = 0);
     // As ShowAndCenter(), scrolling only: the panel shows kAnimations.
     static bool CenterAndSettle(ReadingPanel& panel, int index, qint64 below = 0);
-    // Waits until scrolling on past an end pulls (ReadingPanel::IsResting()),
-    // on the steady clock.
-    static bool WaitUntilResting(const ReadingPanel& panel);
     // Scrolls panel to its end once the pages there arrived (the broken page
-    // a block of its own height then, M14-02), the view having just moved:
-    // the run that got there.
+    // a block of its own height then, M14-02).
     static bool ScrollToTheEnd(ReadingPanel& panel);
 
     std::unique_ptr<FakeBackend> backend_;
@@ -435,11 +432,6 @@ bool TestReadingPanel::CenterAndSettle(ReadingPanel& panel, int index, qint64 be
     return QTest::qWaitFor([&panel] { return !panel.IsLoading(); }, kTimeoutMs);
 }
 
-bool TestReadingPanel::WaitUntilResting(const ReadingPanel& panel)
-{
-    return QTest::qWaitFor([&panel] { return panel.IsResting(); }, kTimeoutMs);
-}
-
 bool TestReadingPanel::ScrollToTheEnd(ReadingPanel& panel)
 {
     panel.SetScroll(panel.GetLayout().GetMaxScroll());
@@ -447,7 +439,6 @@ bool TestReadingPanel::ScrollToTheEnd(ReadingPanel& panel)
         return false;
     }
     const qint64 end = panel.GetLayout().GetMaxScroll();
-    panel.SetScroll(end - 1);
     panel.SetScroll(end);
     return panel.GetScroll() == end;
 }
@@ -524,14 +515,14 @@ void TestReadingPanel::showPage_whileGoingToTheNextFolder_showsThatPage()
     QCOMPARE(notices.count(), 0);
 }
 
-void TestReadingPanel::isResting_sizesOfPagesAboveRead_stillResting()
+void TestReadingPanel::pull_sizesOfPagesAboveRead_stillPulled()
 {
     // M23 (the full review): the sizes of the pages above the view arriving
     // move the view with them, to stay on what it shows; that was taken for
-    // scrolling, and going on past the end said to pause again and again
-    // while a book's sizes were read (M27: a run going on, that pulls
-    // nothing). 001.png twice as high as the others; 002.png's size read
-    // last.
+    // scrolling (going on past the end said to pause again and again while a
+    // book's sizes were read). The pages pulled on past the end (M27-02:
+    // dragged) stay pulled. 001.png twice as high as the others; 002.png's
+    // size read last.
     backend_->AddFile(PagePath(0).host, Png(QSize(200, 600), PageColour(0)));
     backend_->AddFile(PagePath(4).host, Png(QSize(200, 300), PageColour(4)));
     backend_->BlockHeadRead(PagePath(1));
@@ -541,15 +532,21 @@ void TestReadingPanel::isResting_sizesOfPagesAboveRead_stillResting()
     QVERIFY(panel);
     panel->SetSmoothScrolling(false);
     panel->ShowPage(PagePath(5));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
     QVERIFY(ScrollToTheEnd(*panel));
-    QVERIFY(WaitUntilResting(*panel));
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 140));  // 60 past the end
+    QCOMPARE(panel->GetPullShift(), 30);
     QVERIFY(panel->GetLayout().IsEstimated(1));
     const qint64 scroll = panel->GetScroll();
     backend_->UnblockHeadRead(PagePath(1));
     QTRY_VERIFY_WITH_TIMEOUT(
         !panel->GetLayout().IsEstimated(0) && !panel->GetLayout().IsEstimated(1), kTimeoutMs);
     QVERIFY(panel->GetScroll() != scroll);  // with the pages above
-    QVERIFY(panel->IsResting());
+    QCOMPARE(panel->GetScroll(), panel->GetLayout().GetMaxScroll());
+    QCOMPARE(panel->GetPullShift(), 30);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
 }
 
 void TestReadingPanel::loading_pagesInView_scaledToTheColumnWidth()
@@ -634,8 +631,9 @@ void TestReadingPanel::setScroll_outOfTheColumn_clamped()
     const auto panel = MakePanel(QSize(100, 120));
     QVERIFY(panel);
     QVERIFY(ShowAndSettle(*panel, 0));
-    panel->SetScroll(-50);
-    QCOMPARE(panel->GetScroll(), 0);
+    // Above it, the block before the first page (M27-02).
+    panel->SetScroll(-100000);
+    QCOMPARE(panel->GetScroll(), -panel->GetLayout().GetOptions().start_height);
     panel->SetScroll(100000);
     QCOMPARE(panel->GetScroll(), panel->GetLayout().GetMaxScroll());
     // The end block below the last page.
@@ -1185,14 +1183,23 @@ void TestReadingPanel::drag_scrollsWithTheMouseAndStopsWhenLetGo()
     QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
 }
 
-void TestReadingPanel::cursor_columnFits_noHand()
+void TestReadingPanel::cursor_columnFits_aHandForTheBlockAbove()
 {
-    QVERIFY(NavigateAndWait(kOther));  // a page 100x100 and the end block in a view 400 high
+    // A page 100x100 and the end block in a view 400 high: the column fits,
+    // but the block before the first page is above it, to drag into view
+    // (M27-02; no hand before). No pages: nothing to drag.
+    QVERIFY(NavigateAndWait(kOther));
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
     panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
-    QCOMPARE(panel->GetLayout().GetMaxScroll(), 0);
+    const ReadingLayout& layout = panel->GetLayout();
+    QCOMPARE(layout.GetMaxScroll(), 0);
+    QCOMPARE(layout.GetMinScroll(), -layout.GetOptions().start_height);
+    QCOMPARE(panel->viewport()->cursor().shape(), Qt::OpenHandCursor);
+    backend_->AddFolder(QStringLiteral("D:/empty"), QList<FakeBackend::Entry>{});
+    QVERIFY(NavigateAndWait(QStringLiteral("D:/empty")));
+    QCOMPARE(panel->GetPageCount(), 0);
     QCOMPARE(panel->viewport()->cursor().shape(), Qt::ArrowCursor);
 }
 
@@ -2375,8 +2382,9 @@ void TestReadingPanel::getAnimationFrameOf_thePagePlaying_itsFrameShown()
 
 void TestReadingPanel::endBlock_belowTheLastPage_saysWhatComesNext()
 {
-    // The block after the last page (一本的結尾, 圖 2): the next folder's
-    // name once found, by what going on past the last page does.
+    // The block after the last page (一本的結尾; M27-02, 圖 1): the next
+    // folder's name once found, and how to go on, by what going on past the
+    // last page does.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -2385,15 +2393,25 @@ void TestReadingPanel::endBlock_belowTheLastPage_saysWhatComesNext()
     QVERIFY(end > 0);
     QCOMPARE(panel->GetLayout().GetHeight(), 900 + end);
     const QString last = QStringLiteral("This is the last page");
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(),
-                              last + QStringLiteral("\nNext: other (keep scrolling down)"),
-                              kTimeoutMs);
-    panel->SetNextFolderKey(QStringLiteral("Ctrl+Right"));
+    QTRY_COMPARE_WITH_TIMEOUT(
+        panel->GetEndText(),
+        last + QStringLiteral(
+                   "\nNext: other\nClick here or drag the pages up to go to the next folder"),
+        kTimeoutMs);
+    panel->SetGoOnKeys({.next_folder = QStringLiteral("Alt+Down"),
+                        .previous_folder = QStringLiteral("Alt+Up"),
+                        .first_page = QStringLiteral("Home")});
     QCOMPARE(panel->GetEndText(),
-             last + QStringLiteral("\nNext: other (Ctrl+Right, or keep scrolling down)"));
+             last + QStringLiteral("\nNext: other\nClick here or drag the pages up to go to the "
+                                   "next folder (Alt+Down)"));
     panel->SetAtLastPage(AtLastPage::FirstPage);
     QCOMPARE(panel->GetEndText(),
-             last + QStringLiteral("\nKeep scrolling down to go back to the first page"));
+             last + QStringLiteral(
+                        "\nClick here or drag the pages up to go back to the first page (Home)"));
+    panel->SetGoOnKeys({});
+    QCOMPARE(
+        panel->GetEndText(),
+        last + QStringLiteral("\nClick here or drag the pages up to go back to the first page"));
     panel->SetAtLastPage(AtLastPage::Stay);
     QCOMPARE(panel->GetEndText(), last);
 }
@@ -2409,363 +2427,473 @@ void TestReadingPanel::endBlock_lastFolder_saysSo()
                               kTimeoutMs);
 }
 
-void TestReadingPanel::goingOnPastTheEnd_pulledFull_nextFolderAtItsFirstPage()
+void TestReadingPanel::endBlock_underTheMouse_litWithAPointingHand()
 {
-    // Scrolling on at the end (the end block in view) pulls the pages up
-    // (M27, 設計重點 7, 圖 1), by ↓ here: a tenth of the view at each press,
-    // at most half the pull by a run of presses (a key held), the presses
-    // after a pause each further. The run that got there pulls nothing. Full:
-    // the next folder, at the top of its first page, its name told.
-    qint64 now = 1000;
+    // M27-02: the block that goes on, under the mouse, is lit (the colour of
+    // the pages being loaded, here on grey) and the pointer a pointing hand;
+    // not once the mouse leaves it, nor going nowhere (staying at the last
+    // page). A view wide enough for its text: its corner on the background.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->SetPageBackground(PageBackground{.kind = PageBackground::Kind::Gray});
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const int end = panel->GetLayout().GetOptions().end_height;
+    const QPoint on_block(200, 400 - end / 2);
+    const QPoint corner(1, 400 - end + 1);  // of the block
+    const PageColors colors = panel->GetPageColors();
+    QVERIFY(colors.block != colors.background);
+    QWidget* viewport = panel->viewport();
+    const auto pixel = [viewport, corner] {
+        const QImage shown = viewport->grab().toImage();
+        return shown.pixelColor((QPointF(corner) * shown.devicePixelRatio()).toPoint()).rgb();
+    };
+    QCOMPARE(pixel(), colors.background.rgb());
+    Hover(*panel, on_block);
+    QCOMPARE(viewport->cursor().shape(), Qt::PointingHandCursor);
+    QCOMPARE(pixel(), colors.block.rgb());
+    Hover(*panel, QPoint(200, 100));  // a page
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
+    QCOMPARE(pixel(), colors.background.rgb());
+    Hover(*panel, on_block);
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(viewport, &leave);
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
+    QCOMPARE(pixel(), colors.background.rgb());
+    panel->SetAtLastPage(AtLastPage::Stay);
+    Hover(*panel, on_block);
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
+    QCOMPARE(pixel(), colors.background.rgb());
+}
+
+void TestReadingPanel::startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp()
+{
+    // M27-02 (the owner): a block before the first page, as high as the one
+    // after the last, says what came before (圖 2). A folder is shown from
+    // the top of its first page, the block above it, out of view; scrolled
+    // up (the wheel here), it comes in view, the scrolling stopping at its
+    // top. Home, the top of the first page again; ← there, the block; →
+    // from it, the first page's top.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
     panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 0));
+    const ReadingLayout& layout = panel->GetLayout();
+    const int start = layout.GetOptions().start_height;
+    QVERIFY(start > 0);
+    QCOMPARE(start, layout.GetOptions().end_height);
+    QCOMPARE(layout.GetMinScroll(), -start);
+    QCOMPARE(panel->GetScroll(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetStartText(),
+                              QStringLiteral("This is the first page\nPrevious: animation\nClick "
+                                             "here or drag the pages down to go to the previous "
+                                             "folder"),
+                              kTimeoutMs);
+    for (int step = 0; step < 5; ++step) {
+        Wheel(*panel, 120);
+    }
+    QCOMPARE(panel->GetScroll(), -start);
+    QCOMPARE(panel->GetPageAt(QPoint(50, start / 2)), -1);  // the block
+    QCOMPARE(panel->GetPageAt(QPoint(50, start + 1)), 0);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+    panel->ScrollToTop();
+    QCOMPARE(panel->GetScroll(), 0);
+    panel->PreviousPage();
+    QCOMPARE(panel->GetScroll(), -start);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+    panel->NextPage();
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+    // Going nowhere but to the next folder: what it is only.
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    QCOMPARE(panel->GetStartText(), QStringLiteral("This is the first page"));
+}
+
+void TestReadingPanel::goingOnPastTheEnd_clicked_nextFolderAtItsFirstPage()
+{
+    // M27-02 (the owner): the block after the last page clicked goes on (as
+    // pulled full before, and before M27 scrolled on after a pause): the
+    // next folder, at the top of its first page (the block before it above,
+    // out of view), its name told.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(ScrollToTheEnd(*panel));
-    const qint64 end = panel->GetScroll();
-    panel->ScrollDown();  // as it arrived
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
-    QCOMPARE(panel->GetPullShift(), 0);
-    now += PullMeter::kRunGapMs;
-    for (int press = 0; press < 10; ++press) {  // held: 30 ms apart
-        panel->ScrollDown();
-        now += 30;
-    }
-    QCOMPARE(panel->GetPull().GetProgress(), 0.5);
-    QCOMPARE(panel->GetPull().GetDirection(), 1);
-    QCOMPARE(panel->GetScroll(), end);  // pulled, not scrolled
-    qint64 shift = panel->GetPullShift();
-    QVERIFY(shift > 0);
-    for (int press = 0; press < 3; ++press) {  // 40 of 300 each
-        now += PullMeter::kRunGapMs;
-        panel->ScrollDown();
-        QVERIFY(panel->GetPullShift() > shift);
-        shift = panel->GetPullShift();
-        QVERIFY(!navigator_->IsFindingFolder());
-    }
+    const QPoint on_block(50, 400 - panel->GetLayout().GetOptions().end_height / 2);
+    QCOMPARE(panel->GetPageAt(on_block), -1);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    now += PullMeter::kRunGapMs;
-    panel->ScrollDown();  // full
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, on_block);
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kOther);
     QCOMPARE(panel->GetPageCount(), 1);
     QCOMPARE(panel->GetScroll(), 0);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QVERIFY(panel->GetLayout().GetMinScroll() < 0);
     QCOMPARE(panel->GetCurrentPage(), 0);
     QVERIFY(!notices.isEmpty());
     QCOMPARE(notices.last().at(0).toString(), QStringLiteral("other"));
+}
+
+void TestReadingPanel::goingOnPastTheEnd_clickedThenPressedAgain_notADoubleClick()
+{
+    // M27-02 (the owner): the second press of a double click on the block
+    // that went on is not a double click (full screen by default); a double
+    // click after it is one again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QSignalSpy asked(panel.get(), &ReadingPanel::MouseActionRequested);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QWidget* viewport = panel->viewport();
+    const QPoint on_block(50, 400 - panel->GetLayout().GetOptions().end_height / 2);
+    QTest::mouseClick(viewport, Qt::LeftButton, {}, on_block);
+    QTest::mouseDClick(viewport, Qt::LeftButton, {}, on_block);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, on_block);
+    QCOMPARE(asked.count(), 0);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+    QTest::mouseClick(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    QTest::mouseDClick(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    QCOMPARE(Inputs(asked), QList<MouseInput>{MouseInput::DoubleClick});
 }
 
 void TestReadingPanel::goingOnPastTheEnd_pathsResetWhileFinding_findsAgain()
 {
     // Changing the encoding of names (ResetPathsInArchives()) drops the
     // search for the next folder; in a folder, nothing is listed again: told,
-    // the panel waits for none (not loading), and pulled full again past the
-    // end, it finds the next folder again (docs/milestones/M24-core-fixes.md).
-    qint64 now = 1000;
+    // the panel waits for none (not loading), and its block clicked again
+    // (M27-02; pulled full before), it finds the next folder again
+    // (docs/milestones/M24-core-fixes.md).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
     panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
     QVERIFY(ScrollToTheEnd(*panel));
+    const QPoint on_block(50, 400 - panel->GetLayout().GetOptions().end_height / 2);
     backend_->Block(QStringLiteral("D:/"));  // the search waits for the parent
     const auto unblock = qScopeGuard([this] { backend_->Unblock(QStringLiteral("D:/")); });
-    QVERIFY(PullFull(*panel, 1, now));
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, on_block);
     QVERIFY(navigator_->IsFindingFolder());
     QVERIFY(panel->IsLoading());
     navigator_->ResetPathsInArchives();
     QVERIFY(!navigator_->IsFindingFolder());
     QVERIFY(!panel->IsLoading());
-    QVERIFY(PullFull(*panel, 1, now));
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, on_block);
     QVERIFY(navigator_->IsFindingFolder());
-}
-
-void TestReadingPanel::goingOnPastTheEnd_wheelWithPixels_nextFolder()
-{
-    // The wheel turned on at the end, its events with pixels (Wayland, M19):
-    // as without them, a step at a time (each a third of the pull, 100 of
-    // 300 logical pixels: the system's three lines), then the next folder.
-    qint64 now = 1000;
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(100, 400));
-    QVERIFY(panel);
-    UseClock(*panel, now);
-    panel->SetSmoothScrolling(false);
-    QVERIFY(ShowAndSettle(*panel, 0));
-    QVERIFY(ScrollToTheEnd(*panel));
-    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    now += PullMeter::kRunGapMs;
-    Wheel(*panel, -120, QPoint(0, -15));
-    QVERIFY(panel->GetPull().GetProgress() > 0.0);
-    QVERIFY(panel->GetPullShift() > 0);
-    for (int step = 0; step < 10 && !navigator_->IsFindingFolder(); ++step) {
-        now += PullMeter::kRunGapMs;
-        Wheel(*panel, -120, QPoint(0, -15));
-    }
-    QVERIFY(ready.wait(kTimeoutMs));
-    QCOMPARE(navigator_->GetLocation().host, kOther);
-}
-
-void TestReadingPanel::goingOnPastTheEnd_touchpad_nextFolder()
-{
-    // A touchpad's swipes at the end (macOS, Wayland), by their pixels: the
-    // swipe that got there pulls nothing; one after a pause, half at most;
-    // two, the next folder.
-    qint64 now = 1000;
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(100, 400));
-    QVERIFY(panel);
-    UseClock(*panel, now);
-    panel->SetSmoothScrolling(false);
-    QVERIFY(ShowAndSettle(*panel, 0));
-    QVERIFY(ScrollToTheEnd(*panel));
-    const auto swipe = [&panel, &now] {
-        for (int i = 0; i < 6; ++i) {  // 180 pixels, 16 ms apart
-            Wheel(*panel, -15, QPoint(0, -30), {}, Qt::ScrollUpdate);
-            now += 16;
-        }
-    };
-    swipe();  // as it arrived
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
-    QCOMPARE(panel->GetPullShift(), 0);
-    now += PullMeter::kRunGapMs;
-    swipe();
-    QCOMPARE(panel->GetPull().GetProgress(), 0.5);
-    QVERIFY(panel->GetPullShift() > 0);
-    QVERIFY(!navigator_->IsFindingFolder());
-    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    now += PullMeter::kRunGapMs;
-    swipe();
-    QVERIFY(ready.wait(kTimeoutMs));
-    QCOMPARE(navigator_->GetLocation().host, kOther);
 }
 
 void TestReadingPanel::goingOnPastTheEnd_firstPage_backToIt()
 {
-    // Back to the first page set: pulled full (Space twice), there, told.
-    qint64 now = 1000;
+    // Back to the first page set: the block after the last page clicked, or
+    // the pages pulled full and let go, back to the top of the first page,
+    // told.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
     panel->SetSmoothScrolling(false);
     panel->SetAtLastPage(AtLastPage::FirstPage);
     QVERIFY(ShowAndSettle(*panel, 0));
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(ScrollToTheEnd(*panel));
-    QVERIFY(PullFull(*panel, 1, now));
+    QWidget* viewport = panel->viewport();
+    QTest::mouseClick(viewport, Qt::LeftButton, {},
+                      QPoint(50, 400 - panel->GetLayout().GetOptions().end_height / 2));
     QCOMPARE(panel->GetScroll(), 0);
-    QCOMPARE(panel->GetPullShift(), 0);
-    QVERIFY(!navigator_->IsFindingFolder());
     QCOMPARE(notices.count(), 1);
     QCOMPARE(notices.first().at(0).toString(), QStringLiteral("Back to the first page"));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 50));  // full
+    QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go back to the first page"));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(notices.count(), 2);
+    QVERIFY(!navigator_->IsFindingFolder());
 }
 
 void TestReadingPanel::goingOnPastTheEnd_stay_staysThere()
 {
-    // Staying at the last page set: scrolling on at the end, after pauses,
-    // neither pulls nor goes anywhere; the end block says it is the last
-    // page.
-    qint64 now = 1000;
+    // Staying at the last page set: the block after it goes nowhere. A
+    // click, the pages dragged on (they stop at the end, as before M27), a
+    // key or the wheel at the end: nothing goes on or is said; the block
+    // says it is the last page.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
     panel->SetSmoothScrolling(false);
     panel->SetAtLastPage(AtLastPage::Stay);
     QVERIFY(ShowAndSettle(*panel, 0));
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(ScrollToTheEnd(*panel));
-    const qint64 bottom = panel->GetScroll();
-    for (int run = 0; run < 3; ++run) {
-        now += PullMeter::kRunGapMs;
-        panel->NextPage();
-        now += PullMeter::kRunGapMs;
-        panel->ScreenDown();
-        now += PullMeter::kRunGapMs;
-        Wheel(*panel, -120);
-    }
-    QCOMPARE(panel->GetScroll(), bottom);
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
+    const qint64 end = panel->GetScroll();
+    QWidget* viewport = panel->viewport();
+    QTest::mouseClick(viewport, Qt::LeftButton, {},
+                      QPoint(50, 400 - panel->GetLayout().GetOptions().end_height / 2));
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 50));
+    QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(panel->GetPullShift(), 0);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    panel->NextPage();
+    panel->ScreenDown();
+    panel->ScrollDown();
+    Wheel(*panel, -120);
+    QCOMPARE(panel->GetScroll(), end);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QVERIFY(!navigator_->IsFindingFolder());
     QCOMPARE(notices.count(), 0);
+    QCOMPARE(panel->GetEndText(), QStringLiteral("This is the last page"));
 }
 
-void TestReadingPanel::goingOnPastTheEnd_lastFolder_noPullTheEndBlockSaysWhy()
+void TestReadingPanel::goingOnPastTheEnd_lastFolder_neitherClickedNorPulled()
 {
-    // The last folder: nothing next, the end block says so. Scrolling on
-    // there pulls nothing and says nothing more (設計重點 7.4).
-    qint64 now = 1000;
+    // The last folder: nothing next, the end block says so (設計重點 7.4).
+    // Its block clicked, the pages dragged on, a key at the end: nothing more.
     QVERIFY(NavigateAndWait(kStrip));
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
     panel->SetSmoothScrolling(false);
     panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(),
                               QStringLiteral("This is the last page\nThis is the last folder"),
                               kTimeoutMs);
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
-    panel->SetScroll(panel->GetLayout().GetMaxScroll());
-    for (int run = 0; run < 3; ++run) {
-        now += PullMeter::kRunGapMs;
-        panel->ScreenDown();
-    }
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QWidget* viewport = panel->viewport();
+    QTest::mouseClick(viewport, Qt::LeftButton, {},
+                      QPoint(50, 400 - panel->GetLayout().GetOptions().end_height / 2));
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 50));
+    QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(panel->GetPullShift(), 0);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    panel->ScreenDown();
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QVERIFY(!navigator_->IsFindingFolder());
     QCOMPARE(notices.count(), 0);
 }
 
-void TestReadingPanel::goingOnPastTheEnd_runThatGotThere_neitherPullsNorGoes()
+void TestReadingPanel::goingOnPastTheEnd_wheelAndTouchpad_stopAtTheEnds()
 {
-    // Scrolled fast to the end (設計重點 7.5): the run that got there
-    // (inputs less than 0.1 s apart: the wheel spun on, a touchpad's
-    // inertia, a key held) neither pulls nor goes on, and says nothing
-    // (before M27: to pause and scroll again, M14-03). Back to the first
-    // page set, the same; up at the top too. After a pause, it pulls.
-    qint64 now = 1000;
+    // M27-02 (the owner): the wheel (its events with pixels too, Wayland,
+    // M19) and a touchpad's swipes (macOS, Wayland) stop at the ends,
+    // however long they go on: nothing pulled, nowhere gone, nothing said
+    // (before: on to the next folder, after a pause).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
     panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 0));
-    QVERIFY(ScrollToTheEnd(*panel));
-    const qint64 end = panel->GetScroll();
+    QVERIFY(WaitForTheFoldersBeside(*panel));
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
-    panel->SetScroll(end - 150);
-    for (int step = 0; step < 6; ++step) {  // 20 ms apart: 100 pixels each
-        now += 20;
+    const ReadingLayout& layout = panel->GetLayout();
+    for (int i = 0; i < 20; ++i) {
         Wheel(*panel, -120);
+        Wheel(*panel, -120, QPoint(0, -15));
+        Wheel(*panel, -15, QPoint(0, -30), {}, Qt::ScrollUpdate);
     }
-    QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
-    QCOMPARE(panel->GetPullShift(), 0);
-    panel->SetAtLastPage(AtLastPage::FirstPage);
-    now += 20;
-    panel->ScrollDown();
-    QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPullShift(), 0);
-    panel->SetAtLastPage(AtLastPage::NextFolder);
-    panel->SetScroll(0);  // up at the top, just now
-    now += 20;
-    panel->ScrollUp();
+    QCOMPARE(panel->GetScroll(), layout.GetMaxScroll());
+    for (int i = 0; i < 20; ++i) {
+        Wheel(*panel, 120);
+        Wheel(*panel, 120, QPoint(0, 15));
+        Wheel(*panel, 15, QPoint(0, 30), {}, Qt::ScrollUpdate);
+    }
+    QCOMPARE(panel->GetScroll(), layout.GetMinScroll());  // the block before the first page
     QCOMPARE(panel->GetPullShift(), 0);
     QVERIFY(!navigator_->IsFindingFolder());
     QCOMPARE(notices.count(), 0);
-    now += PullMeter::kRunGapMs;
-    panel->ScrollUp();
-    QVERIFY(panel->GetPullShift() < 0);
-    QCOMPARE(panel->GetPull().GetDirection(), -1);
 }
 
-void TestReadingPanel::goingOnBeforeTheStart_noFolderBefore_noPullAndToldWhy()
+void TestReadingPanel::goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn()
+{
+    // M27-02 (the owner): a key scrolling on at the end (↓, Space, PageDown,
+    // →) stays there, and a notice says the key of going on (without one,
+    // its block); going nowhere (staying at the last page), nothing. Gliding
+    // there (smooth scrolling, the default), it scrolls on until the view
+    // goes to the end.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    const QString next =
+        QStringLiteral("Press %1 to go to the next folder")
+            .arg(QKeySequence(Qt::ALT | Qt::Key_Down).toString(QKeySequence::NativeText));
+    for (const Qt::Key key : {Qt::Key_Down, Qt::Key_Space, Qt::Key_PageDown, Qt::Key_Right}) {
+        QTest::keyClick(panel.get(), key);
+        QCOMPARE(panel->GetScrollTarget(), end);
+        QVERIFY(!notices.isEmpty());
+        QCOMPARE(notices.last().at(0).toString(), next);
+    }
+    QCOMPARE(notices.count(), 4);
+    QVERIFY(!navigator_->IsFindingFolder());
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Press %1 to go back to the first page")
+                 .arg(QKeySequence(Qt::Key_Home).toString(QKeySequence::NativeText)));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::ScrollToTop, {}));
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Click the block at the end to go back to the first page"));
+    panel->SetAtLastPage(AtLastPage::Stay);
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(notices.count(), 6);
+    QCOMPARE(panel->GetScrollTarget(), end);
+    panel->SetAtLastPage(AtLastPage::NextFolder);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    panel->SetScroll(end - 50);
+    QTest::keyClick(panel.get(), Qt::Key_Down);  // gliding to 10 short of the end
+    QTest::keyClick(panel.get(), Qt::Key_Down);  // to the end
+    QCOMPARE(panel->GetScrollTarget(), end);
+    QCOMPARE(notices.count(), 6);
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(notices.count(), 7);
+    QCOMPARE(notices.last().at(0).toString(), next);
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack()
+{
+    // The same up at the start (↑, PageUp, ←), the block before the first
+    // page in view: the key of the previous folder. Going nowhere but to
+    // the next folder (back to the first page set), nothing.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    const qint64 start = panel->GetLayout().GetMinScroll();
+    QTest::keyClick(panel.get(), Qt::Key_Left);  // the block before the first page
+    QCOMPARE(panel->GetScroll(), start);
+    QCOMPARE(notices.count(), 0);
+    const QString previous =
+        QStringLiteral("Press %1 to go to the previous folder")
+            .arg(QKeySequence(Qt::ALT | Qt::Key_Up).toString(QKeySequence::NativeText));
+    for (const Qt::Key key : {Qt::Key_Up, Qt::Key_PageUp, Qt::Key_Left}) {
+        QTest::keyClick(panel.get(), key);
+        QCOMPARE(panel->GetScroll(), start);
+        QVERIFY(!notices.isEmpty());
+        QCOMPARE(notices.last().at(0).toString(), previous);
+    }
+    QCOMPARE(notices.count(), 3);
+    QVERIFY(!navigator_->IsFindingFolder());
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    QTest::keyClick(panel.get(), Qt::Key_Up);
+    QCOMPARE(notices.count(), 3);
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy()
 {
     // The only folder of its parent: nothing before it (known; looked up
-    // after the next one). Scrolling up at the top pulls nothing (設計重點
-    // 7.4); each run that would pull says why, once (code review: not the
-    // one that got there).
+    // after the next one). The block before the first page says so (設計
+    // 重點 7.4; M27-02: a notice before, as there was no block), and goes
+    // nowhere: clicked, the pages dragged on, a key at the start: nothing
+    // more.
     backend_->AddFolder(QStringLiteral("E:/"), {{QStringLiteral("only"), NodeKind::Folder}});
     const QString only = QStringLiteral("E:/only");
     backend_->AddFolder(only, {{PageName(0)}, {PageName(1)}, {PageName(2)}});
     for (int i = 0; i < 3; ++i) {
         backend_->AddFile(JoinPath(only, PageName(i)), Png(QSize(200, 300), PageColour(i)));
     }
-    qint64 now = 1000;
     QVERIFY(NavigateAndWait(only));
-    const auto panel = MakePanel(QSize(100, 120));
+    const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
     panel->SetSmoothScrolling(false);
-    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
     panel->ShowPage(VfsPath{JoinPath(only, PageName(0)), QString()});
-    QTRY_VERIFY_WITH_TIMEOUT(
-        std::any_of(found.cbegin(), found.cend(),
-                    [](const QList<QVariant>& found_one) { return found_one.at(0).toInt() < 0; }),
-        kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetStartText(),
+                              QStringLiteral("This is the first page\nThis is the first folder"),
+                              kTimeoutMs);
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
-    panel->SetScroll(10);
-    panel->SetScroll(0);  // just got to the top
-    panel->ScrollUp();
-    QCOMPARE(notices.count(), 0);
-    now += PullMeter::kRunGapMs;
-    panel->ScrollUp();
-    panel->ScrollUp();  // the same run
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
+    const qint64 start = panel->GetScroll();
+    QVERIFY(start < 0);
+    QWidget* viewport = panel->viewport();
+    QTest::mouseClick(viewport, Qt::LeftButton, {},
+                      QPoint(50, panel->GetLayout().GetOptions().start_height / 2));
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 350));
+    QCOMPARE(panel->GetScroll(), start);
     QCOMPARE(panel->GetPullShift(), 0);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 350));
+    panel->ScrollUp();
+    panel->ScreenUp();
+    panel->PreviousPage();
+    QCOMPARE(panel->GetScroll(), start);
     QVERIFY(!navigator_->IsFindingFolder());
-    QCOMPARE(notices.count(), 1);
-    QCOMPARE(notices.last().at(0).toString(), QStringLiteral("This is the first folder"));
-    now += PullMeter::kRunGapMs;
-    panel->ScrollUp();
-    QCOMPARE(notices.count(), 2);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(notices.count(), 0);
 }
 
-void TestReadingPanel::goingOnBeforeTheStart_pulledFull_previousFolderAtItsFirstPage()
+void TestReadingPanel::goingOnBeforeTheStart_clicked_previousFolderAtItsFirstPage()
 {
-    // Scrolling up at the top of the first page pulls it down (圖 2): above
-    // it, on the background, the previous folder's name and the progress.
-    // Full: the previous folder, at its first page too (as in the preview
-    // mode, M7-03). By the wheel, a step at a time, smooth scrolling on (the
-    // default).
-    qint64 now = 1000;
+    // M27-02 (the owner): the block before the first page (scrolled into
+    // view) clicked goes to the previous folder, at its first page (as in
+    // the preview mode, M7-03; unless set, M27-01), its name told.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
+    panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 0));
-    QTRY_COMPARE_WITH_TIMEOUT(
-        panel->GetStartText(),
-        QStringLiteral("Keep scrolling up to go to the previous folder: animation"), kTimeoutMs);
-    now += PullMeter::kRunGapMs;
-    Wheel(*panel, 120);
-    const qint64 shift = panel->GetPullShift();
-    QVERIFY(shift < 0);  // down
-    QCOMPARE(panel->GetPull().GetDirection(), -1);
-    QCOMPARE(panel->GetScroll(), 0);
-    QCOMPARE(panel->GetPageAt(QPoint(50, 1)), -1);
-    QCOMPARE(panel->GetPageAt(QPoint(50, static_cast<int>(-shift) + 1)), 0);
-    const QImage shown = panel->viewport()->grab().toImage();
-    QCOMPARE(shown.pixelColor(0, 0).rgb(), panel->GetPageColors().background.rgb());
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    for (int step = 0; step < 10 && !navigator_->IsFindingFolder(); ++step) {
-        now += PullMeter::kRunGapMs;
-        Wheel(*panel, 120);
-    }
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {},
+                      QPoint(50, panel->GetLayout().GetOptions().start_height / 2));
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kAnimation);
     QCOMPARE(panel->GetScroll(), 0);
-    QCOMPARE(panel->GetPullShift(), 0);
     QCOMPARE(panel->GetCurrentPage(), 0);
+    QVERIFY(!notices.isEmpty());
+    QCOMPARE(notices.last().at(0).toString(), QStringLiteral("animation"));
 }
 
 void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage()
 {
     // M27-01: set, the previous folder (the book, before "other") opens at
     // the top of its last page, as far down as the view goes: that page the
-    // current one, as when it is gone to.
-    qint64 now = 1000;
+    // current one, as when it is gone to. Its block clicked (M27-02).
     QVERIFY(NavigateAndWait(kOther));
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
     panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
     panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
-    QTRY_COMPARE_WITH_TIMEOUT(
-        panel->GetStartText(),
-        QStringLiteral("Keep scrolling up to go to the previous folder: book"), kTimeoutMs);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(panel->GetStartText().contains(QStringLiteral("Previous: book")));
+    const auto click_the_start = [&panel] {
+        panel->SetScroll(panel->GetLayout().GetMinScroll());
+        QTest::mouseClick(panel->viewport(), Qt::LeftButton, {},
+                          QPoint(50, panel->GetLayout().GetOptions().start_height / 2));
+    };
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QVERIFY(PullFull(*panel, -1, now));
+    click_the_start();
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kBook);
     QCOMPARE(panel->GetCurrentPage(), 5);
@@ -2778,31 +2906,91 @@ void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLast
     QVERIFY(NavigateAndWait(kOther));
     panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
-    QTRY_COMPARE_WITH_TIMEOUT(
-        panel->GetStartText(),
-        QStringLiteral("Keep scrolling up to go to the previous folder: book"), kTimeoutMs);
-    QVERIFY(PullFull(*panel, -1, now));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    click_the_start();
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kBook);
     QCOMPARE(panel->GetCurrentPage(), 0);
     QCOMPARE(panel->GetScroll(), 0);
 }
 
-void TestReadingPanel::pull_pagesUpAndTheProgressBelow_onTheBackground()
+void TestReadingPanel::pull_draggedFullAndLetGo_nextFolder()
 {
-    // 圖 1: pulled past the end, the pages and the end block move up,
-    // further as it is pulled; below them, on the pages' background
-    // (設計重點 7.8, here grey), the progress in the theme's accent, longer
-    // as it is pulled.
-    qint64 now = 1000;
+    // M27-02 (the owner): the pages dragged up on past the end pull (圖 1):
+    // they follow at half the speed; the progress below them is full a
+    // quarter of the view past it, what letting go does said over it then.
+    // Let go full: the next folder, the pages back at once.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
-    UseClock(*panel, now);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 150));  // 50 past the end: half of 100
+    QCOMPARE(panel->GetScroll(), end);
+    QCOMPARE(panel->GetPullProgress(), 0.5);
+    QCOMPARE(panel->GetPullShift(), 25);
+    QVERIFY(panel->GetPullText().isEmpty());
+    QTest::mouseMove(viewport, QPoint(50, 50));  // 150: full
+    QCOMPARE(panel->GetPullProgress(), 1.0);
+    QCOMPARE(panel->GetPullShift(), 75);
+    QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the next folder"));
+    QVERIFY(!navigator_->IsFindingFolder());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    QCOMPARE(panel->GetPullShift(), 0);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+}
+
+void TestReadingPanel::pull_draggedDownBeforeTheStart_previousFolder()
+{
+    // The same down before the start (圖 2), the block before the first page
+    // in view: the previous folder.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
+    const qint64 start = panel->GetScroll();
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 250));
+    QCOMPARE(panel->GetScroll(), start);
+    QCOMPARE(panel->GetPullProgress(), 0.5);
+    QCOMPARE(panel->GetPullShift(), -25);  // down
+    QTest::mouseMove(viewport, QPoint(50, 350));
+    QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the previous folder"));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 350));
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kAnimation);
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetPullShift(), 0);
+}
+
+void TestReadingPanel::pull_pagesUpAndTheProgressBelow_onTheBackground()
+{
+    // 圖 1: the pages dragged on past the end, they and the end block move
+    // up, further as they are dragged; below them, on the pages' background
+    // (設計重點 7.8, here grey), the progress in the theme's accent, longer
+    // as it is pulled.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
     panel->SetSmoothScrolling(false);
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
     panel->SetPageBackground(gray);
     QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
     QVERIFY(ScrollToTheEnd(*panel));
     const qint64 end = panel->GetScroll();
     const int bottom = static_cast<int>(panel->GetLayout().GetEndTop() - end);  // of page 6
@@ -2826,26 +3014,27 @@ void TestReadingPanel::pull_pagesUpAndTheProgressBelow_onTheBackground()
         }
         return qRound(count / ratio);
     };
-    now += PullMeter::kRunGapMs;
-    Wheel(*panel, -120);  // a third
-    const qint64 third = panel->GetPullShift();
-    QVERIFY(third > 0);
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 140));  // 60 past the end
+    const qint64 shift = panel->GetPullShift();
+    QCOMPARE(shift, 30);
     QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(panel->GetPageAt(QPoint(50, bottom - 1)), -1);  // the end block now
-    QCOMPARE(panel->GetPageAt(QPoint(50, bottom - 1 - static_cast<int>(third))), 5);
+    QCOMPARE(panel->GetPageAt(QPoint(50, bottom - 1 - static_cast<int>(shift))), 5);
     const int shorter = accents();
     QVERIFY2(shorter > 0, qPrintable(QString::number(shorter)));
-    now += PullMeter::kRunGapMs;
-    Wheel(*panel, -120);  // two thirds
-    QVERIFY(panel->GetPullShift() > third);
+    QTest::mouseMove(viewport, QPoint(50, 110));  // 90
+    QVERIFY(panel->GetPullShift() > shift);
     const int longer = accents();
     QVERIFY2(longer > shorter, qPrintable(QStringLiteral("%1 %2").arg(shorter).arg(longer)));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 110));
 }
 
-void TestReadingPanel::pull_leftAlone_springsBack()
+void TestReadingPanel::pull_letGoBeforeFull_springsBack()
 {
-    // Let go (no input for 0.5 s): the pages back in place in 0.2 s, fast at
-    // first, and nothing pulled (設計重點 7.5, 圖 1 的 4).
+    // Let go before it is full: the pages back over 0.2 s, fast at first,
+    // and nowhere gone (圖 1 的 4). Pressed again meanwhile, back at once.
     qint64 now = 1000;
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
@@ -2853,133 +3042,60 @@ void TestReadingPanel::pull_leftAlone_springsBack()
     UseClock(*panel, now);
     panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
     QVERIFY(ScrollToTheEnd(*panel));
     const qint64 end = panel->GetScroll();
-    const int bottom = static_cast<int>(panel->GetLayout().GetEndTop() - end);
-    now += PullMeter::kRunGapMs;
-    panel->ScreenDown();  // half
-    const qint64 shift = panel->GetPullShift();
-    QVERIFY(shift > 0);
-    now += PullMeter::kSpringBackMs;
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPull().GetProgress(), 0.0, kTimeoutMs);
-    QCOMPARE(panel->GetPullShift(), shift);  // from where it was
-    now += 100;                              // half the time: an eighth of the way left
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), std::llround(static_cast<double>(shift) / 8.0),
-                              kTimeoutMs);
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 140));  // 60: not full
+    QCOMPARE(panel->GetPullShift(), 30);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
+    QCOMPARE(panel->GetPullShift(), 30);  // from where it was
+    QVERIFY(panel->GetPullText().isEmpty());
+    now += 100;  // half the time: an eighth of the way left
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 4, kTimeoutMs);  // 30 / 8, rounded
     now += 100;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPageAt(QPoint(50, bottom - 1)), 5);  // in place
-}
-
-void TestReadingPanel::pull_scrolledTheOtherWay_springsBackAtOnce()
-{
-    // Pulled past the end, then scrolled up: back at once, not 0.5 s later;
-    // down to the end again in that run, nothing pulled.
-    qint64 now = 1000;
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(100, 400));
-    QVERIFY(panel);
-    UseClock(*panel, now);
-    panel->SetSmoothScrolling(false);
-    QVERIFY(ShowAndSettle(*panel, 0));
-    QVERIFY(ScrollToTheEnd(*panel));
-    const qint64 end = panel->GetScroll();
-    now += PullMeter::kRunGapMs;
-    panel->ScreenDown();
-    QVERIFY(panel->GetPullShift() > 0);
-    now += 50;
-    panel->ScrollUp();
-    QCOMPARE(panel->GetScroll(), end - 40);
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
-    now += 20;
-    panel->ScrollDown();
-    panel->ScrollDown();
-    QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
-    now += 200;  // its time to spring back, not yet 0.5 s since an input
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
-}
-
-void TestReadingPanel::pull_endHomeAndDrag_neverPull()
-{
-    // End and Home jump (End to the bottom of the last page, the end block
-    // below it) and no further; dragging the pages stops at the end (as
-    // before M27, 設計重點 7.7): none of them pulls or goes on, after a pause
-    // either.
-    qint64 now = 1000;
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(100, 400));
-    QVERIFY(panel);
-    UseClock(*panel, now);
-    panel->SetSmoothScrolling(false);
-    QVERIFY(ShowAndSettle(*panel, 0));
-    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
-    QVERIFY(ScrollToTheEnd(*panel));
-    const qint64 end = panel->GetScroll();
-    const qint64 bottom = panel->GetLayout().GetEndTop() - 400;
-    for (int run = 0; run < 3; ++run) {
-        now += PullMeter::kRunGapMs;
-        panel->ScrollToBottom();
-        QCOMPARE(panel->GetScroll(), bottom);
-        QCOMPARE(panel->GetPullShift(), 0);
-    }
-    panel->SetScroll(end);
-    QWidget* viewport = panel->viewport();
-    now += PullMeter::kRunGapMs;
-    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 300));
-    QTest::mouseMove(viewport, QPoint(50, 200));  // the column up: at its end
-    QTest::mouseMove(viewport, QPoint(50, 100));
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 100));
-    QCOMPARE(panel->GetScroll(), end);
+    QVERIFY(!navigator_->IsFindingFolder());
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 140));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
+    QCOMPARE(panel->GetPullShift(), 30);
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 50));  // a page
     QCOMPARE(panel->GetPullShift(), 0);
-    for (int run = 0; run < 3; ++run) {
-        now += PullMeter::kRunGapMs;
-        panel->ScrollToTop();
-        QCOMPARE(panel->GetScroll(), 0);
-    }
-    now += PullMeter::kRunGapMs;
-    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 100));
-    QTest::mouseMove(viewport, QPoint(50, 200));  // down: at the top
-    QTest::mouseMove(viewport, QPoint(50, 300));
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 300));
-    QCOMPARE(panel->GetScroll(), 0);
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    QCOMPARE(panel->GetScroll(), end);
+}
+
+void TestReadingPanel::pull_draggedBack_followsTheMouse()
+{
+    // Dragged back while pulled: pulled less, then the pages scroll with the
+    // mouse again; let go there, nowhere gone.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 100));  // 100: full
+    QCOMPARE(panel->GetPullProgress(), 1.0);
+    QTest::mouseMove(viewport, QPoint(50, 160));  // back to 40
+    QCOMPARE(panel->GetPullProgress(), 0.4);
+    QCOMPARE(panel->GetPullShift(), 20);
+    QCOMPARE(panel->GetScroll(), end);
+    QTest::mouseMove(viewport, QPoint(50, 260));  // 60 within the column
+    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetScroll(), end - 60);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 260));
+    QCOMPARE(panel->GetScroll(), end - 60);
     QCOMPARE(panel->GetPullShift(), 0);
     QVERIFY(!navigator_->IsFindingFolder());
-    QCOMPARE(notices.count(), 0);
-}
-
-void TestReadingPanel::pull_smoothScrolling_countsOnceTheGlideEnds()
-{
-    // Smooth scrolling (the default): scrolling on while the view glides to
-    // the end scrolls (it is not there yet), and the glide is of the run:
-    // the pull starts after a pause from where it stopped (設計重點 7.7).
-    qint64 now = 1000;
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(100, 400));
-    QVERIFY(panel);
-    UseClock(*panel, now);
-    QVERIFY(ShowAndSettle(*panel, 0));
-    QVERIFY(ScrollToTheEnd(*panel));
-    const qint64 end = panel->GetScroll();
-    panel->SetScroll(end - 50);
-    now += PullMeter::kRunGapMs;
-    Wheel(*panel, -120);  // glides to the end
-    QCOMPARE(panel->GetScrollTarget(), end);
-    QVERIFY(panel->GetScroll() < end);
-    Wheel(*panel, -120);  // on the way
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
-    now += 150;  // the glide's steps meanwhile
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), end, kTimeoutMs);
-    now += 50;  // 0.2 s since the wheel, 0.05 s since the glide stopped
-    Wheel(*panel, -120);
-    QCOMPARE(panel->GetPull().GetProgress(), 0.0);
-    QCOMPARE(panel->GetPullShift(), 0);
-    now += PullMeter::kRunGapMs;
-    Wheel(*panel, -120);
-    QVERIFY(panel->GetPull().GetProgress() > 0.0);
-    QVERIFY(panel->GetPullShift() > 0);
 }
 
 void TestReadingPanel::nextFolder_noneBeside_toldWhy()
@@ -3132,29 +3248,50 @@ void TestReadingPanel::shortcuts_keysForTheWindow_askIt()
     QCOMPARE(leave.count(), 1);
 }
 
-void TestReadingPanel::shortcuts_nextFolderKey_shownInTheEndBlock()
+void TestReadingPanel::shortcuts_goOnKeys_shownInTheBlocksAsTheyAre()
 {
+    // The keys of going on in the blocks at the ends (M27-02), as they are:
+    // Alt+Down and Alt+Up (M26.5-02; Ctrl+Right in 1.1.0), the global keys
+    // since M26.5, changed or taken off; back to the first page, its key.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
     QVERIFY(ShowAndSettle(*panel, 0));
-    // Alt+↓ (M26.5-02; Ctrl+→ in 1.1.0).
-    const QString key = QKeySequence(QStringLiteral("Alt+Down")).toString(QKeySequence::NativeText);
-    QTRY_COMPARE_WITH_TIMEOUT(
-        panel->GetEndText(),
-        QStringLiteral("This is the last page\nNext: other (%1, or keep scrolling down)").arg(key),
-        kTimeoutMs);
-    // The global key since M26.5, as it is.
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    const auto native = [](const QKeySequence& key) {
+        return key.toString(QKeySequence::NativeText);
+    };
+    const QString next = QStringLiteral(
+        "This is the last page\nNext: other\nClick here or drag the pages up to go to the next "
+        "folder");
+    const QString previous = QStringLiteral(
+        "This is the first page\nPrevious: animation\nClick here or drag the pages down to go to "
+        "the previous folder");
+    const QString with_key = QStringLiteral("%1 (%2)");
+    QCOMPARE(panel->GetEndText(), with_key.arg(next, native(QKeySequence(Qt::ALT | Qt::Key_Down))));
+    QCOMPARE(panel->GetStartText(),
+             with_key.arg(previous, native(QKeySequence(Qt::ALT | Qt::Key_Up))));
     QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder,
                                    {QKeySequence(Qt::CTRL | Qt::Key_N)}));
-    QCOMPARE(panel->GetEndText(),
-             QStringLiteral("This is the last page\nNext: other (%1, or keep scrolling down)")
-                 .arg(QKeySequence(Qt::CTRL | Qt::Key_N).toString(QKeySequence::NativeText)));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::PreviousFolder,
+                                   {QKeySequence(Qt::CTRL | Qt::Key_P)}));
+    QCOMPARE(panel->GetEndText(), with_key.arg(next, native(QKeySequence(Qt::CTRL | Qt::Key_N))));
+    QCOMPARE(panel->GetStartText(),
+             with_key.arg(previous, native(QKeySequence(Qt::CTRL | Qt::Key_P))));
     QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder, {}));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::PreviousFolder, {}));
+    QCOMPARE(panel->GetEndText(), next);
+    QCOMPARE(panel->GetStartText(), previous);
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    const QString first = QStringLiteral(
+        "This is the last page\nClick here or drag the pages up to go back to the first page");
+    QCOMPARE(panel->GetEndText(), with_key.arg(first, native(QKeySequence(Qt::Key_Home))));
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::ScrollToTop,
+                                   {QKeySequence(Qt::CTRL | Qt::Key_Home)}));
     QCOMPARE(panel->GetEndText(),
-             QStringLiteral("This is the last page\nNext: other (keep scrolling down)"));
+             with_key.arg(first, native(QKeySequence(Qt::CTRL | Qt::Key_Home))));
 }
 
 void TestReadingPanel::widthActions_checkedAsTheWidth_chooseIt()

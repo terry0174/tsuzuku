@@ -44,6 +44,9 @@ private slots:
     void maxScroll_column_theEndAtTheBottomOfTheView();
     void nextPageScroll_scroll_theNextPagesTopOrTheEnd();
     void previousPageScroll_scroll_thisPagesTopOrThePreviousOne();
+    void minScroll_startBlock_scrolledToAboveTheFirstPage();
+    void pageScroll_startBlock_theFirstPagesTopAndTheStart();
+    void anchor_inTheStartBlock_keptAsAPartOfIt();
     void anchor_sizesReadAbove_theViewStaysOnTheSamePoint();
     void anchor_widthChanged_theSamePointOfThePage();
     void anchor_inTheGapAndPastTheEnd_keptThere();
@@ -314,6 +317,65 @@ void TestReadingLayout::previousPageScroll_scroll_thisPagesTopOrThePreviousOne()
     QCOMPARE(layout.GetPreviousPageScroll(300), 0);
     QCOMPARE(layout.GetPreviousPageScroll(0), 0);
     QCOMPARE(layout.GetPreviousPageScroll(2100), 1800);  // the end: the last page's top
+}
+
+void TestReadingLayout::minScroll_startBlock_scrolledToAboveTheFirstPage()
+{
+    // The block before the first page (docs/milestones/
+    // M27-display-and-switching.md, M27-02): above it, scrolled to below 0,
+    // down to its height; the pages where they were.
+    const ReadingLayout layout = Layout({QSize(400, 800), QSize(400, 600)}, QSize(400, 500),
+                                        {.end_height = 100, .start_height = 150});
+    QCOMPARE(layout.GetPageTop(0), 0);
+    QCOMPARE(layout.GetHeight(), 1500);
+    QCOMPARE(layout.GetMaxScroll(), 1000);
+    QCOMPARE(layout.GetMinScroll(), -150);
+    QCOMPARE(layout.ClampScroll(-500), -150);
+    QCOMPARE(layout.ClampScroll(-20), -20);
+    QCOMPARE(layout.GetPageAt(-100), 0);
+    QCOMPARE(layout.GetCurrentPage(-150), 0);
+    QCOMPARE(layout.GetPagesBetween(-150, 350), (std::pair<int, int>(0, 0)));
+
+    // No higher than the view: from the block down to the first page's top.
+    const ReadingLayout low =
+        Layout({QSize(400, 300)}, QSize(400, 500), {.end_height = 100, .start_height = 150});
+    QCOMPARE(low.GetMinScroll(), -150);
+    QCOMPARE(low.GetMaxScroll(), 0);
+    // Without pages, nothing to scroll to.
+    QCOMPARE(Layout({}, QSize(400, 500), {.start_height = 150}).GetMinScroll(), 0);
+}
+
+void TestReadingLayout::pageScroll_startBlock_theFirstPagesTopAndTheStart()
+{
+    // Pages at 0-800 and 800-1400, the block before them 150 high: → from
+    // the block goes to the first page's top; ← from there, to the start.
+    const ReadingLayout layout =
+        Layout({QSize(400, 800), QSize(400, 600)}, QSize(400, 500), {.start_height = 150});
+    QCOMPARE(layout.GetNextPageScroll(-150), 0);
+    QCOMPARE(layout.GetNextPageScroll(-1), 0);
+    QCOMPARE(layout.GetNextPageScroll(0), 800);
+    QCOMPARE(layout.GetPreviousPageScroll(300), 0);  // inside the first page: its top
+    QCOMPARE(layout.GetPreviousPageScroll(0), -150);
+    QCOMPARE(layout.GetPreviousPageScroll(-60), -150);
+    QCOMPARE(layout.GetPreviousPageScroll(-150), -150);
+}
+
+void TestReadingLayout::anchor_inTheStartBlock_keptAsAPartOfIt()
+{
+    // The top of the view halfway into the block before the first page:
+    // there however high the first page becomes (its size read); the block
+    // twice as high, halfway into it still.
+    ReadingLayout layout =
+        Layout({QSize(), QSize(400, 600)}, QSize(400, 500), {.start_height = 100});
+    QCOMPARE(layout.GetPageHeight(0), 600);  // estimated
+    const ReadingLayout::Anchor anchor = layout.GetAnchor(-50);
+    QCOMPARE(anchor.page, 0);
+    QCOMPARE(anchor.fraction, -0.5);
+    layout.SetPages({QSize(400, 1200), QSize(400, 600)});
+    QCOMPARE(layout.GetScrollOf(anchor), -50);
+    layout.SetOptions({.start_height = 200});
+    QCOMPARE(layout.GetScrollOf(anchor), -100);
+    QCOMPARE(layout.GetScrollOf(layout.GetAnchor(-200)), -200);
 }
 
 void TestReadingLayout::anchor_sizesReadAbove_theViewStaysOnTheSamePoint()

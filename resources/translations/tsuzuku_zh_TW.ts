@@ -3053,218 +3053,283 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::ReadingPanel</name>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="180"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="182"/>
         <source>Fi&amp;rst Page</source>
         <translation>第一頁(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="181"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="183"/>
         <source>&amp;Last Page</source>
         <translation>最後一頁(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="182"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="184"/>
         <source>&amp;Next Page</source>
         <translation>下一頁(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="183"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="185"/>
         <source>&amp;Previous Page</source>
         <translation>上一頁(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="184"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="186"/>
         <source>&amp;Go to Page</source>
         <translation>跳頁(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="185"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="187"/>
         <source>Next F&amp;older</source>
         <translation>下一個資料夾(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="186"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="188"/>
         <source>Previous Fol&amp;der</source>
         <translation>上一個資料夾(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="188"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="190"/>
         <source>Zoom &amp;In</source>
         <translation>放大(&amp;I)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="189"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="191"/>
         <source>Zoom &amp;Out</source>
         <translation>縮小(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="191"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="193"/>
         <source>&amp;Type In the Width…</source>
         <translation>輸入寬度…(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="193"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="195"/>
         <source>Show or Hide the &amp;Control Bars</source>
         <translation>顯示或隱藏控制列(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="197"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="199"/>
         <source>&amp;Next Frame</source>
         <translation>下一格(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="199"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="201"/>
         <source>P&amp;revious Frame</source>
         <translation>上一格(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="200"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="202"/>
         <source>&amp;Faster</source>
         <translation>加快(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="203"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="205"/>
         <source>S&amp;lower</source>
         <translation>減慢(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="206"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="208"/>
         <source>Rese&amp;t Speed</source>
         <translation>重設速度(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="209"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="211"/>
         <source>Autoplay: on</source>
         <translation>自動播放：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="209"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="211"/>
         <source>Autoplay: off</source>
         <translation>自動播放：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="212"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="214"/>
         <source>&amp;Autoplay</source>
         <translation>自動播放(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="216"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="218"/>
         <source>Loop: on</source>
         <translation>循環播放：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="216"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="218"/>
         <source>Loop: off</source>
         <translation>循環播放：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="219"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="221"/>
         <source>L&amp;oop</source>
         <translation>循環播放(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="236"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="238"/>
         <source>&amp;Original Size</source>
         <translation>原始大小(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="240"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="242"/>
         <source>&amp;Toggle the Original Size</source>
         <translation>切換原始大小(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="245"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="247"/>
         <source>&amp;100% (Window Width)</source>
         <translation>100%（符合視窗寬度）(&amp;1)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="631"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="645"/>
         <source>This is the last page</source>
         <translation>這是最後一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="641"/>
-        <source>Next: %1 (keep scrolling down)</source>
-        <translation>下一個：%1（繼續往下捲動）</translation>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="656"/>
+        <source>Next: %1</source>
+        <translation>下一個：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="643"/>
-        <source>Next: %1 (%2, or keep scrolling down)</source>
-        <translation>下一個：%1（%2，或繼續往下捲動）</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="648"/>
-        <source>Keep scrolling down to go back to the first page</source>
-        <translation>繼續往下捲動回到第一頁</translation>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="658"/>
+        <source>Click here or drag the pages up to go to the next folder</source>
+        <translation>點擊此處，或往上拖曳頁面，切換下一本</translation>
     </message>
     <message>
         <location filename="../../src/ui/ReadingPanel.cpp" line="659"/>
-        <source>Keep scrolling up to go to the previous folder: %1</source>
-        <translation>繼續往上捲動，前往上一個資料夾：%1</translation>
+        <source>Click here or drag the pages up to go to the next folder (%1)</source>
+        <translation>點擊此處，或往上拖曳頁面，切換下一本（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="662"/>
-        <source>Keep scrolling up to go to the previous folder</source>
-        <translation>繼續往上捲動，前往上一個資料夾</translation>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="665"/>
+        <source>Click here or drag the pages up to go back to the first page</source>
+        <translation>點擊此處，或往上拖曳頁面，回到第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1276"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="666"/>
+        <source>Click here or drag the pages up to go back to the first page (%1)</source>
+        <translation>點擊此處，或往上拖曳頁面，回到第一頁（%1）</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="678"/>
+        <source>This is the first page</source>
+        <translation>這是第一頁</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="686"/>
+        <source>Previous: %1</source>
+        <translation>上一個：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="688"/>
+        <source>Click here or drag the pages down to go to the previous folder</source>
+        <translation>點擊此處，或往下拖曳頁面，切換上一本</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="689"/>
+        <source>Click here or drag the pages down to go to the previous folder (%1)</source>
+        <translation>點擊此處，或往下拖曳頁面，切換上一本（%1）</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="700"/>
+        <source>Release to go to the previous folder</source>
+        <translation>放開，切換上一本</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="702"/>
+        <source>Release to go back to the first page</source>
+        <translation>放開，回到第一頁</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="703"/>
+        <source>Release to go to the next folder</source>
+        <translation>放開，切換下一本</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1354"/>
         <source>Back to the first page</source>
         <translation>回到第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1501"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1375"/>
+        <source>Click the block at the start to go to the previous folder</source>
+        <translation>切換上一本：點擊開頭的區塊</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1376"/>
+        <source>Press %1 to go to the previous folder</source>
+        <translation>切換上一本：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1380"/>
+        <source>Click the block at the end to go back to the first page</source>
+        <translation>回到第一頁：點擊結尾的區塊</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1381"/>
+        <source>Press %1 to go back to the first page</source>
+        <translation>回到第一頁：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1385"/>
+        <source>Click the block at the end to go to the next folder</source>
+        <translation>切換下一本：點擊結尾的區塊</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1386"/>
+        <source>Press %1 to go to the next folder</source>
+        <translation>切換下一本：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1667"/>
         <source>Playback speed: %1</source>
         <translation>播放速度：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1522"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1688"/>
         <source>%1 (%2)</source>
         <comment>a button and its key</comment>
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1525"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1691"/>
         <source>&amp;Pause</source>
         <translation>暫停(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1525"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1691"/>
         <source>&amp;Play</source>
         <translation>播放(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1527"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1693"/>
         <source>Pause</source>
         <translation>暫停</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1527"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1693"/>
         <source>Play</source>
         <translation>播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1540"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1706"/>
         <source>Autoplay</source>
         <translation>自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1541"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1707"/>
         <source>Loop</source>
         <translation>循環播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1706"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1872"/>
         <source>Frame: %1 / %2</source>
         <translation>影格：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1720"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1886"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1723"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1889"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself. Press %3 to play it.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放；按 %3 播放</translation>
     </message>
