@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QEnterEvent>
 #include <QImage>
 #include <QLabel>
 #include <QMouseEvent>
@@ -264,6 +265,7 @@ private slots:
     void endBlock_lastFolder_saysSo();
     void endBlock_underTheMouse_litWithAPointingHand();
     void showPage_thisFolderAgain_blockNotLitUntilTheNextIsFound();
+    void endBlock_mouseOntoAnErrorPlaceholder_notLit();
     void startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp();
     void startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicked();
     void blocks_longFolderNames_elidedOnALineAsDrawn();
@@ -2572,6 +2574,31 @@ void TestReadingPanel::showPage_thisFolderAgain_blockNotLitUntilTheNextIsFound()
     QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
     QVERIFY(WaitForTheFoldersBeside(*panel));
     QCOMPARE(viewport->cursor().shape(), Qt::PointingHandCursor);
+}
+
+void TestReadingPanel::endBlock_mouseOntoAnErrorPlaceholder_notLit()
+{
+    // The mouse from the lit block after the last page straight onto the
+    // text over a page that could not be read (moved quickly, or the last
+    // page broken): the block no longer lit. The view sees no Leave then,
+    // nor moves over the text (code review: the block stayed lit with a
+    // pointing hand, M27-02).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 600));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QTRY_COMPARE_WITH_TIMEOUT(ErrorViews(*panel).size(), 1, kTimeoutMs);  // the fifth page's
+    QWidget* viewport = panel->viewport();
+    Hover(*panel, QPoint(50, 600 - panel->GetLayout().GetOptions().end_height / 2));
+    QCOMPARE(viewport->cursor().shape(), Qt::PointingHandCursor);
+    PageErrorView* placeholder = ErrorViews(*panel).constFirst();
+    const QPointF on_it = QRectF(placeholder->rect()).center();
+    QEnterEvent enter(on_it, placeholder->mapTo(viewport, on_it), placeholder->mapToGlobal(on_it));
+    QApplication::sendEvent(placeholder, &enter);
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
 }
 
 void TestReadingPanel::startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp()

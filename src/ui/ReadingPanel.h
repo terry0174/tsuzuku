@@ -382,6 +382,9 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     // The mouse leaving the viewport: no block lit.
     bool viewportEvent(QEvent* event) override;
+    // The mouse onto the text over a page that could not be read (a child
+    // of the viewport: no Leave, nor moves, seen there): no block lit.
+    bool eventFilter(QObject* watched, QEvent* event) override;
     // A step scrolls the system's lines (QApplication::wheelScrollLines()),
     // a line as in the web browsers on Windows: 100 logical pixels for 3; no
     // more than a screen. A touchpad's pixels at once. With Ctrl, the column

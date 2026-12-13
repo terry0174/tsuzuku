@@ -1029,6 +1029,15 @@ bool ReadingPanel::viewportEvent(QEvent* event)
     return QAbstractScrollArea::viewportEvent(event);
 }
 
+bool ReadingPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::Enter && qobject_cast<PageErrorView*>(watched) != nullptr) {
+        mouse_position_.reset();
+        UpdateHover();
+    }
+    return QAbstractScrollArea::eventFilter(watched, event);
+}
+
 void ReadingPanel::wheelEvent(QWheelEvent* event)
 {
     event->accept();
@@ -2096,6 +2105,7 @@ void ReadingPanel::UpdateErrorViews()
             if (spare_error_views_.isEmpty()) {
                 view = new PageErrorView(viewport());
                 view->SetTextColor(GetErrorTextColor());
+                view->installEventFilter(this);  // the mouse onto it
             } else {
                 view = spare_error_views_.takeLast();
             }
