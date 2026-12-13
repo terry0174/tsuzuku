@@ -263,6 +263,7 @@ private slots:
     void endBlock_belowTheLastPage_saysWhatComesNext();
     void endBlock_lastFolder_saysSo();
     void endBlock_underTheMouse_litWithAPointingHand();
+    void showPage_thisFolderAgain_blockNotLitUntilTheNextIsFound();
     void startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp();
     void startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicked();
     void blocks_longFolderNames_elidedOnALineAsDrawn();
@@ -2547,6 +2548,30 @@ void TestReadingPanel::endBlock_underTheMouse_litWithAPointingHand()
     Hover(*panel, on_block);
     QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
     QCOMPARE(pixel(), colors.background.rgb());
+}
+
+void TestReadingPanel::showPage_thisFolderAgain_blockNotLitUntilTheNextIsFound()
+{
+    // A page of the folder shown again (typed in the location bar, say), the
+    // mouse over the block after the last page: the folders beside are
+    // looked up again, the block not lit until the next one is found (code
+    // review: it stayed lit meanwhile, M27-02).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QWidget* viewport = panel->viewport();
+    Hover(*panel, QPoint(50, 400 - panel->GetLayout().GetOptions().end_height / 2));
+    QCOMPARE(viewport->cursor().shape(), Qt::PointingHandCursor);
+    panel->ShowPage(PagePath(5));
+    QCOMPARE(panel->GetScroll(), panel->GetLayout().GetMaxScroll());
+    QCOMPARE(panel->GetEndText(), QStringLiteral("This is the last page"));  // being found
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QCOMPARE(viewport->cursor().shape(), Qt::PointingHandCursor);
 }
 
 void TestReadingPanel::startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp()

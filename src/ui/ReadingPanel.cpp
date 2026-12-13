@@ -320,8 +320,10 @@ void ReadingPanel::ShowPage(const VfsPath& path)
     wanted_ = VfsPath();
     scanner_.Scan(pages_, index, /*animated_too=*/false);
     UpdateLayout();
-    GoToPage(index);
+    // The folders beside looked up again first: the blocks shown at the page
+    // say so, not lit meanwhile (code review, M27-02; as OnItemsReady()).
     LookUpNextFolder();
+    GoToPage(index);
 }
 
 void ReadingPanel::Clear()
