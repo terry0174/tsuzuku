@@ -1371,6 +1371,34 @@ QWidget* SettingsDialog::CreateGeneralPage()
     });
     AddRow(form, tr("&After the last page:"), at_last_page, at_last_page);
 
+    // Where turning back from the first page opens the previous folder
+    // (docs/milestones/M27-display-and-switching.md, M27-01): only when the
+    // last page goes on to the next folder (turning back from the first
+    // page stays there otherwise), as the animations' when decoding cannot
+    // keep up is only with autoplay. "Before the first page", beside "After
+    // the last page", would have no letter of its own here.
+    auto* previous_folder_page = new QComboBox(page);
+    previous_folder_page->setObjectName(QStringLiteral("previousFolderPageCombo"));
+    previous_folder_page->addItem(tr("Previous Folder's First Page"),
+                                  static_cast<int>(PreviousFolderPage::FirstPage));
+    previous_folder_page->addItem(tr("Previous Folder's Last Page"),
+                                  static_cast<int>(PreviousFolderPage::LastPage));
+    previous_folder_page->setCurrentIndex(
+        previous_folder_page->findData(static_cast<int>(settings_.GetPreviousFolderPage())));
+    connect(previous_folder_page, &QComboBox::currentIndexChanged, this,
+            [this, previous_folder_page] {
+                settings_.SetPreviousFolderPage(
+                    static_cast<PreviousFolderPage>(previous_folder_page->currentData().toInt()));
+                Changed("viewer.preview_mode.previous_folder_page");
+            });
+    const auto enable_previous_folder_page = [at_last_page, previous_folder_page] {
+        previous_folder_page->setEnabled(at_last_page->currentData().toInt() ==
+                                         static_cast<int>(AtLastPage::NextFolder));
+    };
+    enable_previous_folder_page();
+    connect(at_last_page, &QComboBox::currentIndexChanged, this, enable_previous_folder_page);
+    AddRow(form, tr("Ba&ck from the first page:"), previous_folder_page, previous_folder_page);
+
     // The page slider's thumbnails, when it is dragged and when the keys
     // operate it (docs/milestones/M9.5-keyboard.md).
     auto* thumbnails = new QCheckBox(tr("&Show thumbnails"), page);
@@ -1383,26 +1411,28 @@ QWidget* SettingsDialog::CreateGeneralPage()
     AddRow(form, tr("Going to a page:"), thumbnails, thumbnails);
 
     // Through the controls, which apply and log each change.
-    connect(AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked,
-            this,
-            [language, theme, font, open_folder, open_image, interpolation, shrink_only,
-             set_background, at_last_page, thumbnails] {
-                const Settings defaults{QString()};  // never loaded: every value is the default
-                language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
-                theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
-                font->SetValue(defaults.GetFontSize());
-                open_folder->setCurrentIndex(
-                    open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
-                open_image->setCurrentIndex(
-                    open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
-                interpolation->setCurrentIndex(
-                    interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
-                shrink_only->setChecked(defaults.GetShrinkOnly());
-                set_background(defaults.GetPageBackground());
-                at_last_page->setCurrentIndex(
-                    at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
-                thumbnails->setChecked(defaults.GetSliderThumbnails());
-            });
+    connect(
+        AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
+        [language, theme, font, open_folder, open_image, interpolation, shrink_only, set_background,
+         at_last_page, previous_folder_page, thumbnails] {
+            const Settings defaults{QString()};  // never loaded: every value is the default
+            language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
+            theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
+            font->SetValue(defaults.GetFontSize());
+            open_folder->setCurrentIndex(
+                open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
+            open_image->setCurrentIndex(
+                open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
+            interpolation->setCurrentIndex(
+                interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
+            shrink_only->setChecked(defaults.GetShrinkOnly());
+            set_background(defaults.GetPageBackground());
+            at_last_page->setCurrentIndex(
+                at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
+            previous_folder_page->setCurrentIndex(
+                previous_folder_page->findData(static_cast<int>(defaults.GetPreviousFolderPage())));
+            thumbnails->setChecked(defaults.GetSliderThumbnails());
+        });
     return page;
 }
 
@@ -1642,13 +1672,6 @@ QWidget* SettingsDialog::CreatePreviewPage()
     connect(direction, &QComboBox::currentIndexChanged, this, show_directions);
     connect(arrows, &QComboBox::currentIndexChanged, this, show_directions);
 
-    // Where the page before is shown from (M27, 圖 9: 4, 5; 設計重點 5).
-    QCheckBox* at_end = check("previousPageAtEndCheck", tr("Stop at the end of the pre&vious page"),
-                              settings_.GetPreviousPageAtEnd(), &Settings::SetPreviousPageAtEnd,
-                              "viewer.preview_mode.previous_page_at_end");
-    AddRow(form, tr("Turning back:"), at_end,
-           Stack({at_end, Note(tr("Pages larger than the window start at their end"), page)}));
-
     // The wheel and the click on the mouse's tab since M26.
 
     // What each bar is in the option's words (M15: in a note under it before).
@@ -1663,7 +1686,7 @@ QWidget* SettingsDialog::CreatePreviewPage()
     connect(
         AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
         [display, custom_scale, direction, arrows, double_page, first_page_single, wide_page_single,
-         wide_page_ratio, auto_rotate, at_end, top, bottom] {
+         wide_page_ratio, auto_rotate, top, bottom] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             display->setCurrentIndex(
                 display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
@@ -1677,7 +1700,6 @@ QWidget* SettingsDialog::CreatePreviewPage()
             wide_page_ratio->setValue(defaults.GetDoublePageWidePageRatio());
             auto_rotate->setCurrentIndex(
                 auto_rotate->findData(static_cast<int>(defaults.GetAutoRotation())));
-            at_end->setChecked(defaults.GetPreviousPageAtEnd());
             top->setChecked(defaults.GetAutoHideTopBar());
             bottom->setChecked(defaults.GetAutoHideBottomBar());
         });

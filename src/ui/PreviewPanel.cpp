@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "core/AnimationSpeed.h"
 #include "core/KeyboardShortcutManager.h"
@@ -804,10 +805,10 @@ void PreviewPanel::PreviousPage()
     }
     const int spread = GetSpreadIndex();
     if (double_page_ ? spread > 0 : index_ > 0) {
-        ShowPage(pages_.at(double_page_ ? spreads_.at(spread - 1).first_page : index_ - 1).path,
-                 previous_page_at_end_);
+        ShowPage(pages_.at(double_page_ ? spreads_.at(spread - 1).first_page : index_ - 1).path);
     } else if (at_last_page_ == AtLastPage::NextFolder) {
-        GoToFolder(-1);  // at its first page too (M7-03)
+        // At its first page too (M7-03), or at its last (M27-01).
+        GoToFolder(-1, previous_folder_page_ == PreviousFolderPage::LastPage);
     } else {
         ShowNotice(tr("This is the first page"));
     }
@@ -1331,13 +1332,13 @@ void PreviewPanel::ScreenUp()
     }
 }
 
-void PreviewPanel::ShowPage(const VfsPath& path, bool at_end)
+void PreviewPanel::ShowPage(const VfsPath& path)
 {
     StartTurn();
-    LoadPage(path, at_end);
+    LoadPage(path);
 }
 
-void PreviewPanel::LoadPage(const VfsPath& path, bool at_end)
+void PreviewPanel::LoadPage(const VfsPath& path)
 {
     // This page, not the first of a folder gone to by turning pages, once it
     // is found and listed. Not waited for first: the turn to this page stays
@@ -1346,10 +1347,6 @@ void PreviewPanel::LoadPage(const VfsPath& path, bool at_end)
     navigator_.CancelFolderSearch();
     index_ = IndexOf(path);
     path_ = index_ >= 0 ? pages_.at(index_).path : path;  // named as listed
-    // Where it is shown from (M27): also as loaded, so that the part of a
-    // page enlarged beyond the view is scaled where it is shown, and as it
-    // is shown again until another page is gone to.
-    geometry_.SetNewPageAtEnd(at_end);
     Load();
     emit PageChanged();
 }
@@ -1388,7 +1385,6 @@ void PreviewPanel::Clear()
     cache_->SetKept({});  // no page is shown
     UpdateShownBytes();
     geometry_.SetPage(QSize());
-    geometry_.SetNewPageAtEnd(false);
     UpdateFlipActions();
     error_view_->hide();
     turn_pending_ = false;
@@ -1712,8 +1708,10 @@ void PreviewPanel::OnItemsReady()
     // Their sizes, while a page is shown, not in the thumbnail mode (code
     // review): around the page where it is listed now, or the first page of
     // a folder gone to.
+    const int last = static_cast<int>(pages_.size()) - 1;
     if (opening_folder_ || !path_.host.isEmpty()) {
-        UpdateScanner(opening_folder_ ? 0 : std::max(IndexOf(path_), 0));
+        UpdateScanner(opening_folder_ ? (opening_at_last_page_ ? std::max(last, 0) : 0)
+                                      : std::max(IndexOf(path_), 0));
     } else {
         scanner_.Forget();
     }
@@ -1724,17 +1722,21 @@ void PreviewPanel::OnItemsReady()
     loader_.CancelPreloads();
     preloaded_.clear();
     if (opening_folder_ && !navigator_.IsFindingFolder()) {
-        // A folder gone to by turning pages: its name, and its first page.
-        // The page before stays until that one is ready. While the folder is
-        // still being found, the folder listed is the one shown (refreshed,
-        // or sorted again): its page stays, below.
+        // A folder gone to by turning pages: its name, and its first page,
+        // or its last (M27-01: the spread holding it in the double page,
+        // however its pages pair once their sizes are read). The page before
+        // stays until that one is ready. While the folder is still being
+        // found, the folder listed is the one shown (refreshed, or sorted
+        // again): its page stays, below.
         opening_folder_ = false;
+        const bool at_last_page = std::exchange(opening_at_last_page_, false);
         if (pages_.isEmpty()) {
             emit NoPages();  // its images went meanwhile
             return;
         }
         ShowNotice(navigator_.GetLocation().GetName());
-        LoadPage(pages_.first().path);  // timed from the turn that asked for the folder
+        // Timed from the turn that asked for the folder.
+        LoadPage(at_last_page ? pages_.last().path : pages_.first().path);
         return;
     }
     if (path_.host.isEmpty()) {
@@ -1969,7 +1971,7 @@ void PreviewPanel::OnNoticeElapsed()
     ClearNotice();
 }
 
-void PreviewPanel::GoToFolder(int step)
+void PreviewPanel::GoToFolder(int step, bool at_last_page)
 {
     if (opening_folder_) {
         return;  // on the way to a folder already: no second search
@@ -1980,6 +1982,7 @@ void PreviewPanel::GoToFolder(int step)
     }
     StartTurn();
     opening_folder_ = true;  // shown once found and listed: OnItemsReady()
+    opening_at_last_page_ = at_last_page;
 }
 
 void PreviewPanel::OnFolderNotFound(int step)

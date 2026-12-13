@@ -102,6 +102,9 @@ private slots:
     void general_background_custom_pickedFromTheColourNow();
     void general_background_pickCancelled_staysAsItWas();
     void general_background_swatch_picksAColourOfItsOwn();
+    void general_previousFolderPage_underAfterTheLastPageWrittenAndRestored();
+    void general_previousFolderPage_onlyWhenGoingToTheNextFolder();
+    void general_previousFolderPage_chineseWords_asTheOwnerNamedThem();
     void animation_tab_hasTheAnimationSettingsAndAppliesThem();
     void preview_doublePage_showsAndWritesItsSettingsAboveTheReadingDirection();
     void preview_arrowKeys_underTheReadingDirectionWrittenAndRestored();
@@ -110,8 +113,6 @@ private slots:
     void preview_widePageRatio_besideTheWidePagesEditableOnlyWhenChecked();
     void preview_widePageRatio_chineseWords_asThePlanHasThem();
     void preview_widePageRatio_eachFontSize_twoSpacesAfterTheCheckBox();
-    void preview_previousPageAtEnd_underThePageTurnDirectionWrittenAndRestored();
-    void preview_previousPageAtEnd_chineseWords_asThePlanHasThem();
     void preview_autoRotate_underTheDoublePageWrittenAndRestored();
     void preview_autoRotate_chineseNames_asTheOwnerNamedThem();
     void directionPicture_eachWay_fromThePageFirstToTheOther();
@@ -987,7 +988,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
           {QStringLiteral("Opening"), {"openFolderModeCombo", "openImageModeCombo"}},
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
            {"interpolationCombo", "shrinkOnlyCheck", "backgroundCombo", "atLastPageCombo",
-            "sliderThumbnailsCheck"}}}},
+            "previousFolderPageCombo", "sliderThumbnailsCheck"}}}},
             {QStringLiteral("&Thumbnail Mode"),
              {{QStringLiteral("Thumbnails"),
                {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
@@ -995,7 +996,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "doublePageCheck", "firstPageSingleCheck",
                 "widePageSingleCheck", "widePageRatioSpin", "autoRotateCombo",
-                "readingDirectionCombo", "arrowKeysCombo", "previousPageAtEndCheck"}},
+                "readingDirectionCombo", "arrowKeysCombo"}},
               // The mouse's group on the mouse's own tab since M26.
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
             {QStringLiteral("&Reading Mode"),
@@ -2765,8 +2766,9 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
           "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}) {
         QVERIFY2(on(name, QStringLiteral("Memor&y")), name);
     }
-    for (const char* name : {"interpolationCombo", "shrinkOnlyCheck", "backgroundCombo",
-                             "atLastPageCombo", "sliderThumbnailsCheck"}) {
+    for (const char* name :
+         {"interpolationCombo", "shrinkOnlyCheck", "backgroundCombo", "atLastPageCombo",
+          "previousFolderPageCombo", "sliderThumbnailsCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&General")), name);
     }
     QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
@@ -3224,6 +3226,88 @@ void TestSettingsDialog::general_background_swatch_picksAColourOfItsOwn()
     QCOMPARE(changed.count(), 2);
 }
 
+void TestSettingsDialog::general_previousFolderPage_underAfterTheLastPageWrittenAndRestored()
+{
+    // docs/milestones/M27-display-and-switching.md, M27-01: in the row after
+    // the last page's, the previous folder's first page and its last page;
+    // the setting shown, written at once and logged in the words of the
+    // settings file, restored to the first page (as before M27-01).
+    settings_->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QComboBox* combo = Find<QComboBox>(dialog, "previousFolderPageCombo");
+    QVERIFY(combo != nullptr);
+    QCOMPARE(LabelOf(combo), QStringLiteral("Ba&ck from the first page:"));
+    QCOMPARE(GroupOf(combo), QStringLiteral("Viewing (Preview and Reading Modes)"));
+    const QFormLayout* form = FormOf(combo);
+    QCOMPARE(FormRow(form, combo), FormRow(form, Find<QComboBox>(dialog, "atLastPageCombo")) + 1);
+    QCOMPARE(combo->count(), 2);
+    QCOMPARE(combo->itemText(0), QStringLiteral("Previous Folder's First Page"));
+    QCOMPARE(combo->itemData(0).toInt(), static_cast<int>(PreviousFolderPage::FirstPage));
+    QCOMPARE(combo->itemText(1), QStringLiteral("Previous Folder's Last Page"));
+    QCOMPARE(combo->itemData(1).toInt(), static_cast<int>(PreviousFolderPage::LastPage));
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(PreviousFolderPage::LastPage));
+
+    QTest::ignoreMessage(QtInfoMsg,
+                         "Setting changed: viewer.preview_mode.previous_folder_page = first_page");
+    combo->setCurrentIndex(0);
+    QCOMPARE(settings_->GetPreviousFolderPage(), PreviousFolderPage::FirstPage);
+    combo->setCurrentIndex(1);
+    QCOMPARE(settings_->GetPreviousFolderPage(), PreviousFolderPage::LastPage);
+    QCOMPARE(changed.count(), 2);
+
+    // Tab from the last page's list to it, then to going to a page's.
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    Find<QComboBox>(dialog, "atLastPageCombo")->setFocus();
+    QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), combo);
+    QTest::keyClick(combo, Qt::Key_Tab);
+    QCOMPARE(dialog.focusWidget(), Find<QCheckBox>(dialog, "sliderThumbnailsCheck"));
+
+    Find<QPushButton>(dialog, "appearanceDefaults")->click();
+    QCOMPARE(settings_->GetPreviousFolderPage(), PreviousFolderPage::FirstPage);
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(PreviousFolderPage::FirstPage));
+}
+
+void TestSettingsDialog::general_previousFolderPage_onlyWhenGoingToTheNextFolder()
+{
+    // M27-01: turning back from the first page opens the previous folder only
+    // when the last page goes on to the next one: otherwise the list is
+    // grayed, as the animations' when decoding cannot keep up without
+    // autoplay, its value kept.
+    settings_->SetAtLastPage(AtLastPage::Stay);
+    settings_->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QComboBox* at_last_page = Find<QComboBox>(dialog, "atLastPageCombo");
+    QComboBox* combo = Find<QComboBox>(dialog, "previousFolderPageCombo");
+    QVERIFY(!combo->isEnabled());
+    QCOMPARE(combo->currentData().toInt(), static_cast<int>(PreviousFolderPage::LastPage));
+    at_last_page->setCurrentIndex(at_last_page->findData(static_cast<int>(AtLastPage::NextFolder)));
+    QVERIFY(combo->isEnabled());
+    at_last_page->setCurrentIndex(at_last_page->findData(static_cast<int>(AtLastPage::FirstPage)));
+    QVERIFY(!combo->isEnabled());
+    QCOMPARE(settings_->GetPreviousFolderPage(), PreviousFolderPage::LastPage);
+    // Restored: to the next folder again, so usable.
+    Find<QPushButton>(dialog, "appearanceDefaults")->click();
+    QVERIFY(combo->isEnabled());
+}
+
+void TestSettingsDialog::general_previousFolderPage_chineseWords_asTheOwnerNamedThem()
+{
+    // M27-01: 往前翻過第一頁時：上一個資料夾的第一頁、上一個資料夾的最後一頁.
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    const auto remove =
+        qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QComboBox* combo = Find<QComboBox>(dialog, "previousFolderPageCombo");
+    QVERIFY(combo != nullptr);
+    QCOMPARE(LabelOf(combo), QStringLiteral("往前翻過第一頁時(&C)："));
+    QCOMPARE(combo->itemText(0), QStringLiteral("上一個資料夾的第一頁"));
+    QCOMPARE(combo->itemText(1), QStringLiteral("上一個資料夾的最後一頁"));
+}
+
 void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
 {
     // docs/milestones/M12-animation.md, 圖 4: autoplay and looping, the
@@ -3369,8 +3453,8 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     QCOMPARE(changed.count(), 3);
 
     // Tab as they are laid out: from the display mode to the double page's,
-    // then the auto-rotation, the reading and the page turn directions, and
-    // turning back (M27).
+    // then the auto-rotation (M27), the reading and the page turn
+    // directions, and the control bars.
     ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
     Find<QComboBox>(dialog, "displayModeCombo")->setFocus();
     QStringList order;
@@ -3382,7 +3466,7 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
              (QStringList{QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
                           QStringLiteral("widePageSingleCheck"), QStringLiteral("autoRotateCombo"),
                           QStringLiteral("readingDirectionCombo"), QStringLiteral("arrowKeysCombo"),
-                          QStringLiteral("previousPageAtEndCheck")}));
+                          QStringLiteral("autoHideTopBarCheck")}));
 }
 
 void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRestored()
@@ -3550,76 +3634,6 @@ void TestSettingsDialog::preview_widePageRatio_besideTheWidePagesEditableOnlyWhe
     SettingsDialog paired(*settings_, QStringLiteral("zh-TW"));
     QVERIFY(!Find<QDoubleSpinBox>(paired, "widePageRatioSpin")->isEnabled());
     QVERIFY(!Find<QLabel>(paired, "widePageRatioLabel")->isEnabled());
-}
-
-void TestSettingsDialog::preview_previousPageAtEnd_underThePageTurnDirectionWrittenAndRestored()
-{
-    // M27, 圖 9 (4, 5): in the row after the page turn direction's, the
-    // check box with a letter of its own (mnemonics_eachTab_eachLetterOnce())
-    // and its note under it; the row's label without one. The setting shown,
-    // written at once, restored to not set (設計重點 5).
-    settings_->SetPreviousPageAtEnd(true);
-    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
-    QCheckBox* at_end = Find<QCheckBox>(dialog, "previousPageAtEndCheck");
-    QVERIFY(at_end != nullptr);
-    QCOMPARE(at_end->text(), QStringLiteral("Stop at the end of the pre&vious page"));
-    QVERIFY(at_end->isChecked());
-    const QFormLayout* form = FormOf(at_end);
-    QVERIFY(form != nullptr);
-    const int row = FormRow(form, at_end);
-    QCOMPARE(row, FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")) + 1);
-    const auto* label = qobject_cast<QLabel*>(form->itemAt(row, QFormLayout::LabelRole)->widget());
-    QVERIFY(label != nullptr);
-    QCOMPARE(label->text(), QStringLiteral("Turning back:"));
-    const QLayout* stack = at_end->parentWidget()->layout();
-    QCOMPARE(stack->count(), 2);
-    const auto* note = qobject_cast<QLabel*>(stack->itemAt(1)->widget());
-    QVERIFY(note != nullptr);
-    QCOMPARE(note->text(), QStringLiteral("Pages larger than the window start at their end"));
-
-    QTest::ignoreMessage(QtInfoMsg,
-                         "Setting changed: viewer.preview_mode.previous_page_at_end = false");
-    at_end->setChecked(false);
-    QVERIFY(!settings_->GetPreviousPageAtEnd());
-    at_end->setChecked(true);
-    QVERIFY(settings_->GetPreviousPageAtEnd());
-    QCOMPARE(changed.count(), 2);
-
-    // Tab from the page turn direction to it, then to the control bars.
-    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
-    Find<QComboBox>(dialog, "arrowKeysCombo")->setFocus();
-    QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
-    QCOMPARE(dialog.focusWidget(), at_end);
-    QTest::keyClick(at_end, Qt::Key_Tab);
-    QCOMPARE(dialog.focusWidget(), Find<QCheckBox>(dialog, "autoHideTopBarCheck"));
-
-    Find<QPushButton>(dialog, "previewDefaults")->click();
-    QVERIFY(!settings_->GetPreviousPageAtEnd());
-    QVERIFY(!at_end->isChecked());
-}
-
-void TestSettingsDialog::preview_previousPageAtEnd_chineseWords_asThePlanHasThem()
-{
-    // M27, 圖 9 (4, 5): 往回翻頁： [ ] 停在上一頁的結尾, and its note.
-    QTranslator translator;
-    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
-    QCoreApplication::installTranslator(&translator);
-    const auto remove =
-        qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
-    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    QCheckBox* at_end = Find<QCheckBox>(dialog, "previousPageAtEndCheck");
-    QVERIFY(at_end != nullptr);
-    QCOMPARE(at_end->text(), QStringLiteral("停在上一頁的結尾(&V)"));
-    const QFormLayout* form = FormOf(at_end);
-    QVERIFY(form != nullptr);
-    const auto* label = qobject_cast<QLabel*>(
-        form->itemAt(FormRow(form, at_end), QFormLayout::LabelRole)->widget());
-    QVERIFY(label != nullptr);
-    QCOMPARE(label->text(), QStringLiteral("往回翻頁："));
-    const auto* note = qobject_cast<QLabel*>(at_end->parentWidget()->layout()->itemAt(1)->widget());
-    QVERIFY(note != nullptr);
-    QCOMPARE(note->text(), QStringLiteral("比視窗大的頁面從結尾開始"));
 }
 
 void TestSettingsDialog::preview_widePageRatio_chineseWords_asThePlanHasThem()
@@ -3916,6 +3930,8 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
          static_cast<int>(AutoRotation::Clockwise), "clockwise"},  // M27
         {"atLastPageCombo", "viewer.preview_mode.at_last_page", static_cast<int>(AtLastPage::Stay),
          "stay"},
+        {"previousFolderPageCombo", "viewer.preview_mode.previous_folder_page",
+         static_cast<int>(PreviousFolderPage::LastPage), "last_page"},  // M27-01
         {"backgroundCombo", "viewer.background", static_cast<int>(PageBackground::Kind::Gray),
          "gray"},  // M27
         {"wheelCombo", "mouse.preview_wheel", true, "zoom"},
@@ -4635,7 +4651,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetShrinkOnly(true);                                // M27
     settings_->SetAutoRotation(AutoRotation::Counterclockwise);
     settings_->SetDoublePageWidePageRatio(1.75);
-    settings_->SetPreviousPageAtEnd(true);
+    settings_->SetPreviousFolderPage(PreviousFolderPage::LastPage);  // M27-01
     settings_->SetPageBackground(
         PageBackground{.kind = PageBackground::Kind::Custom, .custom = QColor(0x33, 0x66, 0x99)});
     settings_->SetPreviewWheelZooms(true);
@@ -4693,6 +4709,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(SwatchColour(*Find<QPushButton>(dialog, "backgroundSwatch")),
              CurrentTheme().content.name());
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
+    QCOMPARE(settings_->GetPreviousFolderPage(), defaults.GetPreviousFolderPage());  // M27-01
     QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
     QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs
 
@@ -4712,7 +4729,6 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetReadingDirection(), defaults.GetReadingDirection());
     QCOMPARE(settings_->GetArrowKeyTurn(), defaults.GetArrowKeyTurn());
     QCOMPARE(settings_->GetAutoRotation(), defaults.GetAutoRotation());  // M27
-    QCOMPARE(settings_->GetPreviousPageAtEnd(), defaults.GetPreviousPageAtEnd());
     // The wheel and the click on the mouse's tab since M26.
     QVERIFY(settings_->GetPreviewWheelZooms());
     QCOMPARE(settings_->GetPreviewClickLayout(), ClickLayout::None);

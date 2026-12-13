@@ -126,8 +126,9 @@ private slots:
     void widePageRatio_outOfRangeInTheFile_theNearestBound_data();
     void widePageRatio_outOfRangeInTheFile_theNearestBound();
     void widePageRatio_notANumber_usesTheDefault();
-    void previousPageAtEnd_set_savedAndLoaded();
-    void previousPageAtEnd_notABool_usesTheDefault();
+    void previousFolderPage_each_savedAndLoaded_data();
+    void previousFolderPage_each_savedAndLoaded();
+    void previousFolderPage_unknownValue_usesTheDefault();
     void mouseAction_notOfTheModeOrUnknown_usesTheDefault();
     void mouseAction_globalAndAnimationActions_stayTheModes();
     void setMouseAction_actionOfAnotherMode_setsTheDefault();
@@ -214,8 +215,8 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!settings.GetShrinkOnly());                        // M27
     QCOMPARE(settings.GetPageBackground(), PageBackground{});  // the theme's
     QCOMPARE(settings.GetAutoRotation(), AutoRotation::None);
-    QVERIFY(!settings.GetPreviousPageAtEnd());
-    QVERIFY(!settings.GetDoublePage());  // M13
+    QCOMPARE(settings.GetPreviousFolderPage(), PreviousFolderPage::FirstPage);  // M27-01
+    QVERIFY(!settings.GetDoublePage());                                         // M13
     QVERIFY(settings.GetDoublePageFirstPageSingle());
     QVERIFY(settings.GetDoublePageWidePageSingle());
     QCOMPARE(settings.GetDoublePageWidePageRatio(), 1.0);  // M27
@@ -2131,13 +2132,26 @@ void TestSettings::widePageRatio_notANumber_usesTheDefault()
     }
 }
 
-void TestSettings::previousPageAtEnd_set_savedAndLoaded()
+void TestSettings::previousFolderPage_each_savedAndLoaded_data()
 {
-    // M27 (設計重點 5): the preview mode's.
+    QTest::addColumn<PreviousFolderPage>("page");
+    QTest::addColumn<QString>("written");
+
+    QTest::newRow("first page") << PreviousFolderPage::FirstPage << QStringLiteral("first_page");
+    QTest::newRow("last page") << PreviousFolderPage::LastPage << QStringLiteral("last_page");
+}
+
+void TestSettings::previousFolderPage_each_savedAndLoaded()
+{
+    // M27-01: shared by the preview and the reading modes, beside
+    // at_last_page, whose words it has.
+    QFETCH(PreviousFolderPage, page);
+    QFETCH(QString, written);
     {
         Settings settings(SettingsPath());
         settings.Load();
-        settings.SetPreviousPageAtEnd(true);
+        settings.SetPreviousFolderPage(PreviousFolderPage::LastPage);  // another one first
+        settings.SetPreviousFolderPage(page);
         QVERIFY(settings.Save());
     }
     const QJsonObject preview = ReadSettingsFile()
@@ -2145,28 +2159,28 @@ void TestSettings::previousPageAtEnd_set_savedAndLoaded()
                                     .toObject()
                                     .value(QStringLiteral("preview_mode"))
                                     .toObject();
-    QCOMPARE(preview.value(QStringLiteral("previous_page_at_end")), QJsonValue(true));
+    QCOMPARE(preview.value(QStringLiteral("previous_folder_page")).toString(), written);
 
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
     QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
-    QVERIFY(settings.GetPreviousPageAtEnd());
-    settings.SetPreviousPageAtEnd(false);
-    QVERIFY(!settings.GetPreviousPageAtEnd());
+    QCOMPARE(settings.GetPreviousFolderPage(), page);
 }
 
-void TestSettings::previousPageAtEnd_notABool_usesTheDefault()
+void TestSettings::previousFolderPage_unknownValue_usesTheDefault()
 {
-    // Not true or false: the default, with a warning that names it.
-    for (const QByteArray& value : {QByteArray(R"("yes")"), QByteArray("1"), QByteArray("null")}) {
-        WriteSettingsFile(R"({"viewer": {"preview_mode": {"previous_page_at_end": )" + value +
+    // Not one of the two (at_last_page's others, a number, not a name): the
+    // first page, as before M27-01, with a warning that names it.
+    for (const QByteArray& value :
+         {QByteArray(R"("stay")"), QByteArray(R"("last")"), QByteArray("1"), QByteArray("null")}) {
+        WriteSettingsFile(R"({"viewer": {"preview_mode": {"previous_folder_page": )" + value +
                           "}}}");
         Settings settings(SettingsPath());
         const Settings::LoadResult result = settings.Load();
-        QVERIFY(!settings.GetPreviousPageAtEnd());
+        QCOMPARE(settings.GetPreviousFolderPage(), PreviousFolderPage::FirstPage);
         QCOMPARE(result.warnings.size(), 1);
         QVERIFY2(result.warnings.first().contains(
-                     QStringLiteral("viewer.preview_mode.previous_page_at_end")),
+                     QStringLiteral("viewer.preview_mode.previous_folder_page")),
                  qPrintable(result.warnings.first()));
     }
 }

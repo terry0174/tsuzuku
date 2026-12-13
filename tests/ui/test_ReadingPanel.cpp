@@ -271,6 +271,7 @@ private slots:
     void goingOnPastTheEnd_runThatGotThere_neitherPullsNorGoes();
     void goingOnBeforeTheStart_noFolderBefore_noPullAndToldWhy();
     void goingOnBeforeTheStart_pulledFull_previousFolderAtItsFirstPage();
+    void goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage();
     void pull_pagesUpAndTheProgressBelow_onTheBackground();
     void pull_leftAlone_springsBack();
     void pull_scrolledTheOtherWay_springsBackAtOnce();
@@ -2745,6 +2746,46 @@ void TestReadingPanel::goingOnBeforeTheStart_pulledFull_previousFolderAtItsFirst
     QCOMPARE(panel->GetScroll(), 0);
     QCOMPARE(panel->GetPullShift(), 0);
     QCOMPARE(panel->GetCurrentPage(), 0);
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage()
+{
+    // M27-01: set, the previous folder (the book, before "other") opens at
+    // the top of its last page, as far down as the view goes: that page the
+    // current one, as when it is gone to.
+    qint64 now = 1000;
+    QVERIFY(NavigateAndWait(kOther));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    UseClock(*panel, now);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(
+        panel->GetStartText(),
+        QStringLiteral("Keep scrolling up to go to the previous folder: book"), kTimeoutMs);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(PullFull(*panel, -1, now));
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kBook);
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    const ReadingLayout& layout = panel->GetLayout();
+    QCOMPARE(panel->GetScroll(), layout.ClampScroll(layout.GetPageTop(5)));
+    QVERIFY(panel->GetScroll() > 0);
+
+    // The first page otherwise, as before.
+    panel->SetPreviousFolderPage(PreviousFolderPage::FirstPage);
+    QVERIFY(NavigateAndWait(kOther));
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(
+        panel->GetStartText(),
+        QStringLiteral("Keep scrolling up to go to the previous folder: book"), kTimeoutMs);
+    QVERIFY(PullFull(*panel, -1, now));
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kBook);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+    QCOMPARE(panel->GetScroll(), 0);
 }
 
 void TestReadingPanel::pull_pagesUpAndTheProgressBelow_onTheBackground()

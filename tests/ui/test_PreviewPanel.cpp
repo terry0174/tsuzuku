@@ -331,6 +331,9 @@ private slots:
     void nextPage_lastPage_nextFolderWithoutImages_hasNoPages();
     void nextFolder_folderWithoutImages_hasNoPages();
     void previousPage_firstPage_opensThePreviousFolderAtItsFirstPage();
+    void previousPage_firstPageLastPageSet_opensThePreviousFolderAtItsLastPage();
+    void previousPage_doublePageLastPageSet_opensThePreviousFolderAtItsLastSpread();
+    void previousFolder_lastPageSet_stillAtItsFirstPage();
     void nextPage_nextFolderSlowToLoad_itsNameStaysItsTime();
     void showPage_whileGoingToTheNextFolder_showsThatPage();
     void previousPage_whileFindingTheNextFolder_staysInThisOne();
@@ -415,12 +418,6 @@ private slots:
     void click_turningOff_doesNotTurnAndDoubleClickAsksForItsAction();
     void doubleClick_clickToTurn_turnsTwoPages_data();
     void doubleClick_clickToTurn_turnsTwoPages();
-    void previousPageAtEnd_eachWayBack_thePageBeforeAtItsEndIfSet_data();
-    void previousPageAtEnd_eachWayBack_thePageBeforeAtItsEndIfSet();
-    void previousPageAtEnd_goingToAPageOrTheFirst_fromItsStart();
-    void previousPageAtEnd_firstPage_thePreviousFolderFromItsFirstPagesStart();
-    void previousPageAtEnd_doublePage_theSpreadBeforeAtItsEnd();
-    void previousPageAtEnd_pageEnlargedBeyondTheView_itsEndScaledAsShown();
     void brokenPage_showsWhyItFailedInTextThatCanBeSelected();
     void brokenPage_wideView_detailsUnderTheTitleInTheMiddle();
     void brokenPage_pagesStillTurn();
@@ -1542,6 +1539,71 @@ void TestPreviewPanel::previousPage_firstPage_opensThePreviousFolderAtItsFirstPa
     QCOMPARE(panel->GetPageIndex(), 0);
     QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 1"));
     QVERIFY(shown.count() > 0 || shown.wait(kTimeoutMs));
+}
+
+void TestPreviewPanel::previousPage_firstPageLastPageSet_opensThePreviousFolderAtItsLastPage()
+{
+    // M27-01: set, turning back from Vol 2's first page opens Vol 1 at its
+    // last page (004.jpg, which fails to load: the page gone to all the
+    // same), its name shown as at its first page.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("001.png"))));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->PreviousPage();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("004.jpg")));
+    QCOMPARE(panel->GetPageIndex(), 3);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 1"));
+
+    // Back to the first page as set otherwise.
+    panel->SetPreviousFolderPage(PreviousFolderPage::FirstPage);
+    QVERIFY(NavigateAndWait(kVolume2));
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("001.png"))));
+    panel->PreviousPage();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+    QCOMPARE(panel->GetPageIndex(), 0);
+}
+
+void TestPreviewPanel::previousPage_doublePageLastPageSet_opensThePreviousFolderAtItsLastSpread()
+{
+    // M27-01: in the double page, the spread holding the last page; with
+    // neither the cover nor the wide pages alone, Vol 1 is [1 2] [3 4].
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    panel->SetPairingOptions(PairingOptions{.first_page_single = false, .wide_page_single = false});
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("001.png"))));
+    QCOMPARE(panel->GetSpreadPages(), (QList<int>{0, 1}));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->PreviousPage();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+    QCOMPARE(panel->GetSpreadPages(), (QList<int>{2, 3}));
+    QCOMPARE(panel->GetNotice(), QStringLiteral("Vol 1"));
+}
+
+void TestPreviewPanel::previousFolder_lastPageSet_stillAtItsFirstPage()
+{
+    // M27-01: only turning back from the first page; the previous folder as
+    // such (Alt+Up, the tool bar's button, the menus) at its first page.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->PreviousFolder();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("001.jpg")));
+    QCOMPARE(panel->GetPageIndex(), 0);
 }
 
 void TestPreviewPanel::nextPage_nextFolderSlowToLoad_itsNameStaysItsTime()
@@ -3373,172 +3435,6 @@ void TestPreviewPanel::doubleClick_clickToTurn_turnsTwoPages()
     QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(x, 120));
     QCOMPARE(panel->GetPageIndex(), 2);
     QCOMPARE(asked.count(), 0);
-}
-
-void TestPreviewPanel::previousPageAtEnd_eachWayBack_thePageBeforeAtItsEndIfSet_data()
-{
-    QTest::addColumn<QString>("way");
-    QTest::addColumn<bool>("at_end");
-    for (const char* way : {"PageUp", "left arrow", "Shift+Space at the top", "click",
-                            "wheel at the top", "the menus' Previous Page"}) {
-        QTest::addRow("%s, set", way) << QString::fromLatin1(way) << true;
-        QTest::addRow("%s, not set", way) << QString::fromLatin1(way) << false;
-    }
-}
-
-void TestPreviewPanel::previousPageAtEnd_eachWayBack_thePageBeforeAtItsEndIfSet()
-{
-    // M27 (設計重點 5): set, every way of turning back shows the page before
-    // at its end, where Space last stops on it: Space turns on from there.
-    // Not set (the default), from its start, as in 1.2.0. The pages, 64×48
-    // at the width of 64×24, are twice as high as the view.
-    QFETCH(QString, way);
-    QFETCH(bool, at_end);
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(64, 24));
-    QVERIFY(panel);
-    KeyboardShortcutManager shortcuts;
-    panel->SetShortcuts(shortcuts);
-    QVERIFY(!panel->IsPreviousPageAtEnd());
-    panel->SetPreviousPageAtEnd(at_end);
-    QCOMPARE(panel->IsPreviousPageAtEnd(), at_end);
-    panel->SetDisplayMode(DisplayMode::FitWidth);
-    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 0));
-    QVERIFY(Focus(*panel));
-    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
-    if (way == QLatin1String("PageUp")) {
-        QTest::keyClick(panel.get(), Qt::Key_PageUp);
-    } else if (way == QLatin1String("left arrow")) {
-        QTest::keyClick(panel.get(), Qt::Key_Left);  // the page before unless set
-    } else if (way == QLatin1String("Shift+Space at the top")) {
-        QTest::keyClick(panel.get(), Qt::Key_Space, Qt::ShiftModifier);
-    } else if (way == QLatin1String("click")) {
-        // Right to left, the right half is the page before.
-        QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, QPoint(48, 12));
-    } else if (way == QLatin1String("wheel at the top")) {
-        Wheel(*panel, 120);
-    } else {
-        panel->GetAction(KeyAction::PreviousImage)->trigger();
-    }
-    QCOMPARE(panel->GetPageIndex(), 1);
-    QVERIFY(shown.count() > 0 || shown.wait(kTimeoutMs));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, at_end ? 24 : 0));
-    QTest::keyClick(panel.get(), Qt::Key_Space);
-    QCOMPARE(panel->GetPageIndex(), at_end ? 2 : 1);
-}
-
-void TestPreviewPanel::previousPageAtEnd_goingToAPageOrTheFirst_fromItsStart()
-{
-    // Set, going to a page (the slider, the go-to-page dialog) and to the
-    // first one (Home) still show it from its start, as the next page.
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(64, 24));
-    QVERIFY(panel);
-    KeyboardShortcutManager shortcuts;
-    panel->SetShortcuts(shortcuts);
-    panel->SetPreviousPageAtEnd(true);
-    panel->SetDisplayMode(DisplayMode::FitWidth);
-    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
-    QVERIFY(TurnAndWait(*panel, [&panel] { panel->GoToPage(1); }));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 0));
-    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
-    QCOMPARE(panel->GetPageIndex(), 0);
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 24));
-    QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 0));
-    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 24));
-    QVERIFY(TurnAndWait(*panel, [&panel] { panel->GoToPage(2); }));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 0));
-    QVERIFY(Focus(*panel));
-    QVERIFY(TurnAndWait(*panel, [&panel] { QTest::keyClick(panel.get(), Qt::Key_Home); }));
-    QCOMPARE(panel->GetPageIndex(), 0);
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 0));
-}
-
-void TestPreviewPanel::previousPageAtEnd_firstPage_thePreviousFolderFromItsFirstPagesStart()
-{
-    // Set, turning back from the first page still opens the previous folder
-    // at its first page (M7-03), from its start.
-    QVERIFY(NavigateAndWait(kVolume2));
-    const auto panel = MakePanel(QSize(64, 24));
-    QVERIFY(panel);
-    panel->SetPreviousPageAtEnd(true);
-    panel->SetDisplayMode(DisplayMode::FitWidth);  // all 64×48: twice as high as the view
-    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
-    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 24));
-    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
-    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    panel->PreviousPage();
-    QVERIFY(ready.wait(kTimeoutMs));
-    QCOMPARE(navigator_->GetLocation().host, kFolder);
-    QCOMPARE(panel->GetPageIndex(), 0);
-    QVERIFY(shown.count() > 0 || shown.wait(kTimeoutMs));
-    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("001.jpg")));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 0));
-}
-
-void TestPreviewPanel::previousPageAtEnd_doublePage_theSpreadBeforeAtItsEnd()
-{
-    // Set, in the double page the spread before is shown at its end: the two
-    // pages, 60×40 together, at the width of 120×40 twice as high as the
-    // view. Paired again, the spread then holding the page gone to stays at
-    // its end.
-    QVERIFY(NavigateToDoubleFolder(QList<QSize>(6, QSize(30, 40))));
-    const auto panel = MakePanel(QSize(120, 40));
-    QVERIFY(panel);
-    panel->SetPreviousPageAtEnd(true);
-    panel->SetDisplayMode(DisplayMode::FitWidth);
-    panel->SetDoublePage(true);
-    QVERIFY(ShowAndWait(*panel, DoublePagePath(3)));
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreads().size(), 4, kTimeoutMs);  // [1] [2 3] [4 5] [6]
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreadPages(), (QList<int>{3, 4}), kTimeoutMs);
-    QVERIFY(scheduler_->WaitForIdle(kTimeoutMs));
-    QTRY_VERIFY(!panel->IsLoading());
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 0));
-
-    QVERIFY(TurnAndWait(*panel, [&panel] { panel->PreviousPage(); }));
-    QCOMPARE(panel->GetSpreadPages(), (QList<int>{1, 2}));
-    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 40));
-
-    // The cover beside the next page: [1 2] [3 4] [5 6].
-    QVERIFY(TurnAndWait(*panel, [&panel] {
-        panel->SetPairingOptions(PairingOptions{.first_page_single = false});
-    }));
-    QCOMPARE(panel->GetSpreadPages(), (QList<int>{0, 1}));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 40));
-}
-
-void TestPreviewPanel::previousPageAtEnd_pageEnlargedBeyondTheView_itsEndScaledAsShown()
-{
-    // As turn_toAPageEnlargedBeyondTheView_isShownWithItsPartInView(), back:
-    // at the width of 128×40 the page is 128×96, shown at its end; the part
-    // scaled as it loads is the one in view there and a quarter of the view
-    // above it, drawn as it is, not the part at its top.
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(128, 40));
-    QVERIFY(panel);
-    panel->SetPreviousPageAtEnd(true);
-    panel->SetDisplayMode(DisplayMode::FitWidth);
-    panel->SetInterpolation(Interpolation::Lanczos);
-    panel->SetPreloadPages(1);
-    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
-    const ImageCache::Key before = KeyOf(QStringLiteral("002.png"));
-    QTRY_VERIFY(panel->GetCache().Contains(before));
-    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
-    panel->PreviousPage();
-    QVERIFY(shown.wait(kTimeoutMs));
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(0, 56));
-    QCOMPARE(panel->GetScaledPart(), QRect(0, 46, 128, 50));
-    QCOMPARE(panel->GetScaledImage(),
-             Resampler::ScalePart(panel->GetPage().image->image, QSize(128, 96),
-                                  QRect(0, 46, 128, 50), Interpolation::Lanczos));
-    const QString difference =
-        PixelDifference(Pixels(*panel->viewport()), panel->GetScaledImage().copy(0, 10, 128, 40));
-    QVERIFY2(difference.isEmpty(), qPrintable(difference));
 }
 
 void TestPreviewPanel::brokenPage_showsWhyItFailedInTextThatCanBeSelected()

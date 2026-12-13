@@ -121,9 +121,10 @@ public:
     // Past the last page, as SetAtLastPage() says: the next folder with
     // images opens at its first page, and its name shows for a moment; the
     // first page comes again; or the page stays. Before the first page, the
-    // previous folder opens at its first page when the next one would;
-    // otherwise the page stays. A notice says when the page stays, or there
-    // is no other folder. Nothing while the location is being listed.
+    // previous folder opens when the next one would, at its first page or
+    // its last as SetPreviousFolderPage() says; otherwise the page stays. A
+    // notice says when the page stays, or there is no other folder. Nothing
+    // while the location is being listed.
     void NextPage();
     void PreviousPage();
     void FirstPage();
@@ -132,14 +133,13 @@ public:
     // at_last_page): going to the next folder unless set.
     void SetAtLastPage(AtLastPage at_last_page) { at_last_page_ = at_last_page; }
     AtLastPage GetAtLastPage() const { return at_last_page_; }
-    // Whether turning back (PreviousPage(), however it is asked for) shows
-    // the page before, the spread before in the double page, at its end
-    // (viewer.preview_mode.previous_page_at_end; docs/milestones/
-    // M27-display-and-switching.md, 設計重點 5): where ScreenDown() last
-    // stops on it. Going to a page and to the first one, and the previous
-    // folder's first page, are still shown from their start. Not unless set.
-    void SetPreviousPageAtEnd(bool at_end) { previous_page_at_end_ = at_end; }
-    bool IsPreviousPageAtEnd() const { return previous_page_at_end_; }
+    // Where turning back from the first page opens the previous folder
+    // (viewer.preview_mode.previous_folder_page; docs/milestones/
+    // M27-display-and-switching.md, M27-01): at its first page unless set;
+    // at its last, the spread holding it in the double page, from its start
+    // as every page turned to. PreviousFolder() opens it at its first page.
+    void SetPreviousFolderPage(PreviousFolderPage page) { previous_folder_page_ = page; }
+    PreviousFolderPage GetPreviousFolderPage() const { return previous_folder_page_; }
     // The page of index, from 0 (the page slider, the go-to-page dialog);
     // nothing when it is the page asked for already, or out of range.
     void GoToPage(int index);
@@ -263,9 +263,8 @@ public:
     // Shows the image at path, of the current location; which page it is is
     // known once the location is listed (IsSameLocation(): on Windows, in any
     // case), and GetPagePath() is then as listed. The page shown stays until
-    // it is ready. From its start, or at its end when at_end: also when it
-    // is shown again (paired otherwise, reloaded).
-    void ShowPage(const VfsPath& path, bool at_end = false);
+    // it is ready.
+    void ShowPage(const VfsPath& path);
     // Loads the page shown again (refreshing, which clears the error list):
     // the pages that fail are reported again.
     void Reload();
@@ -516,9 +515,9 @@ private:
     // A notice shown for a while is over.
     void OnNoticeElapsed();
     // Goes to the next (step 1) or previous folder with images, to open at
-    // its first page, once the navigator has found it in the background; the
-    // page stays meanwhile.
-    void GoToFolder(int step);
+    // its first page, or at its last when at_last_page, once the navigator
+    // has found it in the background; the page stays meanwhile.
+    void GoToFolder(int step, bool at_last_page = false);
     // The navigator found none: says so.
     void OnFolderNotFound(int step);
     // The navigator dropped the search (the encoding of names changed): no
@@ -526,7 +525,7 @@ private:
     void OnFolderSearchCanceled();
     // The page at path, shown once ready: ShowPage() without a turn of its
     // own (a folder gone to is timed from when it was asked for).
-    void LoadPage(const VfsPath& path, bool at_end = false);
+    void LoadPage(const VfsPath& path);
     // A turn starts: timed until the page loaded for it is drawn.
     void StartTurn();
     void FinishTurn();
@@ -763,7 +762,8 @@ private:
     QTimer interpolation_delay_;  // the interpolation changed: the pages around
     QString notice_;
     QTimer notice_timer_;
-    bool opening_folder_ = false;  // a folder gone to, not listed yet
+    bool opening_folder_ = false;        // a folder gone to, not listed yet
+    bool opening_at_last_page_ = false;  // that folder, at its last page (M27-01)
     AtLastPage at_last_page_ = AtLastPage::NextFolder;
     std::map<KeyAction, QAction*> actions_;
     QActionGroup* display_modes_ = nullptr;
@@ -800,8 +800,8 @@ private:
     bool wheel_whole_ = true;
     bool wheel_zooms_ = false;
     ClickLayout click_layout_ = ClickLayout::ByReadingDirection;
-    ArrowKeyTurn arrow_key_turn_ = ArrowKeyTurn::RightNext;  // M26.5
-    bool previous_page_at_end_ = false;                      // M27
+    ArrowKeyTurn arrow_key_turn_ = ArrowKeyTurn::RightNext;                    // M26.5
+    PreviousFolderPage previous_folder_page_ = PreviousFolderPage::FirstPage;  // M27-01
     bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
     PageBackground background_;

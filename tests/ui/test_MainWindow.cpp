@@ -265,7 +265,7 @@ private slots:
     void applySettings_shrinkOnly_reachesBothModes();
     void applySettings_autoRotation_reachesThePreviewMode();
     void applySettings_widePageRatio_reachesThePreviewModeInHundredths();
-    void applySettings_previousPageAtEnd_reachesThePreviewMode();
+    void applySettings_previousFolderPage_reachesBothModes();
     void applySettings_pageBackground_reachesBothModesAndTheErrorText();
     void goMenu_eachMode_hasItsFolderItems();
     void previewMode_nextFolderCannotBeOpened_showsWhyInTheThumbnails();
@@ -3220,16 +3220,19 @@ void TestMainWindow::applySettings_widePageRatio_reachesThePreviewModeInHundredt
     QCOMPARE(Preview(window)->GetPairingOptions().wide_page_percent, 200);
 }
 
-void TestMainWindow::applySettings_previousPageAtEnd_reachesThePreviewMode()
+void TestMainWindow::applySettings_previousFolderPage_reachesBothModes()
 {
-    // M27 (設計重點 5): viewer.preview_mode.previous_page_at_end, when the
-    // window starts and when it is applied.
-    settings_->SetPreviousPageAtEnd(true);
+    // M27-01: viewer.preview_mode.previous_folder_page is the preview and
+    // reading modes', as at_last_page, when the window starts and when it is
+    // applied.
+    settings_->SetPreviousFolderPage(PreviousFolderPage::LastPage);
     MainWindow window(*settings_, paths_);
-    QVERIFY(Preview(window)->IsPreviousPageAtEnd());
-    settings_->SetPreviousPageAtEnd(false);
+    QCOMPARE(Preview(window)->GetPreviousFolderPage(), PreviousFolderPage::LastPage);
+    QCOMPARE(Reading(window)->GetPreviousFolderPage(), PreviousFolderPage::LastPage);
+    settings_->SetPreviousFolderPage(PreviousFolderPage::FirstPage);
     window.ApplySettings();
-    QVERIFY(!Preview(window)->IsPreviousPageAtEnd());
+    QCOMPARE(Preview(window)->GetPreviousFolderPage(), PreviousFolderPage::FirstPage);
+    QCOMPARE(Reading(window)->GetPreviousFolderPage(), PreviousFolderPage::FirstPage);
 }
 
 void TestMainWindow::applySettings_pageBackground_reachesBothModesAndTheErrorText()

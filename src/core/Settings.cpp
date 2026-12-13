@@ -46,8 +46,9 @@ const QString kAutoHideTopBar = QStringLiteral("viewer.preview_mode.auto_hide_to
 const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide_bottom_bar");
 const QString kPreviewDisplayMode = QStringLiteral("viewer.preview_mode.display_mode");
 const QString kAutoRotate = QStringLiteral("viewer.preview_mode.auto_rotate");  // M27
-const QString kPreviousPageAtEnd = QStringLiteral("viewer.preview_mode.previous_page_at_end");
 const QString kAtLastPage = QStringLiteral("viewer.preview_mode.at_last_page");
+const QString kPreviousFolderPage =
+    QStringLiteral("viewer.preview_mode.previous_folder_page");  // M27-01
 const QString kPreviewInterpolation = QStringLiteral("viewer.preview_mode.interpolation");
 const QString kPreviewAnimationAutoplay = QStringLiteral("viewer.preview_mode.animation_autoplay");
 const QString kPreviewAnimationLoop = QStringLiteral("viewer.preview_mode.animation_loop");
@@ -100,6 +101,11 @@ constexpr std::pair<AtLastPage, const char*> kAtLastPageNames[] = {
     {AtLastPage::NextFolder, "next_folder"},
     {AtLastPage::FirstPage, "first_page"},
     {AtLastPage::Stay, "stay"},
+};
+// Where turning back from the first page opens the previous folder (M27-01).
+constexpr std::pair<PreviousFolderPage, const char*> kPreviousFolderPageNames[] = {
+    {PreviousFolderPage::FirstPage, "first_page"},
+    {PreviousFolderPage::LastPage, "last_page"},
 };
 constexpr std::pair<Interpolation, const char*> kInterpolationNames[] = {
     {Interpolation::Auto, "auto"},         {Interpolation::NearestNeighbor, "nearest"},
@@ -347,6 +353,11 @@ bool IsAtLastPage(const QJsonValue& value)
     return IsOneOf(value, {"next_folder", "first_page", "stay"});
 }
 
+bool IsPreviousFolderPage(const QJsonValue& value)
+{
+    return IsOneOf(value, {"first_page", "last_page"});
+}
+
 bool IsInterpolation(const QJsonValue& value)
 {
     return IsOneOf(value, {"auto", "nearest", "bilinear", "bicubic", "lanczos"});
@@ -545,6 +556,7 @@ QList<KnownKey> MakeKnownKeys()
         {kAutoHideBottomBar, false, IsBool},
         {kPreviewDisplayMode, QStringLiteral("fit_window"), IsDisplayMode},
         {kAtLastPage, QStringLiteral("next_folder"), IsAtLastPage},
+        {kPreviousFolderPage, QStringLiteral("first_page"), IsPreviousFolderPage},
         {kPreviewInterpolation, QStringLiteral("auto"), IsInterpolation},
         {kPreviewAnimationAutoplay, true, IsBool},
         {kPreviewAnimationLoop, true, IsBool},
@@ -557,7 +569,6 @@ QList<KnownKey> MakeKnownKeys()
         {kShrinkOnly, false, IsBool},
         {kPageBackground, QStringLiteral("theme"), IsPageBackground},
         {kAutoRotate, QStringLiteral("none"), IsAutoRotation},
-        {kPreviousPageAtEnd, false, IsBool},
         {kDoublePage, false, IsBool},
         {kDoublePageFirstPageSingle, true, IsBool},
         {kDoublePageWidePageSingle, true, IsBool},
@@ -1053,6 +1064,26 @@ void Settings::SetAtLastPage(AtLastPage at_last_page)
     }
 }
 
+PreviousFolderPage Settings::GetPreviousFolderPage() const
+{
+    const QString name = ValidValue(root_, kPreviousFolderPage).toString();
+    for (const auto& [page, page_name] : kPreviousFolderPageNames) {
+        if (name == QLatin1String(page_name)) {
+            return page;
+        }
+    }
+    return PreviousFolderPage::FirstPage;
+}
+
+void Settings::SetPreviousFolderPage(PreviousFolderPage page)
+{
+    for (const auto& [each, name] : kPreviousFolderPageNames) {
+        if (each == page) {
+            SetValueAt(root_, kPreviousFolderPage, QLatin1String(name));
+        }
+    }
+}
+
 Interpolation Settings::GetPreviewInterpolation() const
 {
     const QString name = ValidValue(root_, kPreviewInterpolation).toString();
@@ -1246,16 +1277,6 @@ void Settings::SetAutoRotation(AutoRotation rotation)
             SetValueAt(root_, kAutoRotate, QLatin1String(name));
         }
     }
-}
-
-bool Settings::GetPreviousPageAtEnd() const
-{
-    return ValidValue(root_, kPreviousPageAtEnd).toBool();
-}
-
-void Settings::SetPreviousPageAtEnd(bool at_end)
-{
-    SetValueAt(root_, kPreviousPageAtEnd, at_end);
 }
 
 bool Settings::GetDoublePage() const

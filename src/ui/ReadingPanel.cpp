@@ -1088,12 +1088,14 @@ void ReadingPanel::OnItemsReady()
     // The pages may have moved (refreshed, a page deleted): opened again
     // once laid out (UpdateView()).
     CloseAnimation();
-    // A folder gone to, listed: at its first page. While it is still being
-    // found, the folder listed is the one shown (refreshed, or sorted
-    // again).
+    // A folder gone to, listed: at its first page, or its last (M27-01).
+    // While it is still being found, the folder listed is the one shown
+    // (refreshed, or sorted again).
     const bool arrived = opening_folder_ && !navigator_.IsFindingFolder();
+    bool at_last_page = false;
     if (arrived) {
         opening_folder_ = false;
+        at_last_page = std::exchange(opening_at_last_page_, false);
     }
     // The page at the top of the view, to stay there in the new list.
     const ReadingLayout::Anchor anchor = layout_.GetAnchor(scroll_);
@@ -1115,7 +1117,8 @@ void ReadingPanel::OnItemsReady()
     // The page asked for before the location was listed: there now. Not in
     // the listing (gone meanwhile): from where the view is, no longer waited
     // for (code review).
-    const int wanted = arrived ? 0 : IndexOf(wanted_);
+    const int last = static_cast<int>(pages_.size()) - 1;
+    const int wanted = arrived ? (at_last_page ? std::max(last, 0) : 0) : IndexOf(wanted_);
     wanted_ = VfsPath();
     if (pages_.isEmpty()) {
         UpdateLayout();
@@ -1267,7 +1270,7 @@ bool ReadingPanel::GoOnPastEnd(int direction, double amount)
         spring_start_ = -1;
         UpdatePullView();
         if (direction < 0) {
-            GoToFolder(-1);
+            GoToFolder(-1, previous_folder_page_ == PreviousFolderPage::LastPage);
         } else if (at_last_page_ == AtLastPage::FirstPage) {
             GoToPage(0);
             emit NoticeShown(tr("Back to the first page"));
@@ -1293,7 +1296,7 @@ bool ReadingPanel::GoOnPastEnd(int direction, double amount)
     return true;
 }
 
-void ReadingPanel::GoToFolder(int step)
+void ReadingPanel::GoToFolder(int step, bool at_last_page)
 {
     if (!active_ || opening_folder_) {
         return;  // on the way to a folder already: no second search
@@ -1301,7 +1304,8 @@ void ReadingPanel::GoToFolder(int step)
     const bool finding = step > 0 ? navigator_.GoToNextSibling() : navigator_.GoToPreviousSibling();
     if (finding) {
         opening_folder_ = true;  // at its first page once listed: OnItemsReady()
-        CheckLoading();          // waited for (the window's loading indicator)
+        opening_at_last_page_ = at_last_page;
+        CheckLoading();  // waited for (the window's loading indicator)
     }
 }
 

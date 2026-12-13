@@ -2248,7 +2248,7 @@ void MainWindow::ApplyPreviewSettings()
     preview_->SetAnimationDoublePage(settings_.GetPreviewAnimationDoublePage());
     preview_->SetDoublePage(settings_.GetDoublePage());
     preview_->SetAtLastPage(settings_.GetAtLastPage());
-    preview_->SetPreviousPageAtEnd(settings_.GetPreviousPageAtEnd());  // M27
+    preview_->SetPreviousFolderPage(settings_.GetPreviousFolderPage());  // M27-01
     preview_->SetWheelZooms(settings_.GetPreviewWheelZooms());
     preview_->SetClickLayout(settings_.GetPreviewClickLayout());
     preview_->SetRightButtonOpensMenu(
@@ -2269,6 +2269,7 @@ void MainWindow::ApplyReadingSettings()
     reading_->SetInterpolation(settings_.GetPreviewInterpolation());
     reading_->SetPreloadPages(settings_.GetPreloadPages());
     reading_->SetAtLastPage(settings_.GetAtLastPage());
+    reading_->SetPreviousFolderPage(settings_.GetPreviousFolderPage());  // M27-01, the same
     // The animations play as the preview mode's (M16.5, 閱讀模式的動畫).
     reading_->SetAnimationAutoplay(settings_.GetPreviewAnimationAutoplay());
     reading_->SetAnimationLoop(settings_.GetPreviewAnimationLoop());
