@@ -483,7 +483,7 @@
 | 1 | 執行 1.3.0 的安裝檔（升級 1.2.0） | 「關於 Tsuzuku」是 1.3.0；沒改設定時，預覽、閱讀模式的顯示同 1.2.0（閱讀模式的換本改為點擊、拖曳，M27-02；工具列多了換資料夾的按鈕） | |
 | 2 | 「設定 → 通用」勾選「只縮小，不放大」；預覽模式開 `small`，依序切換符合視窗、寬度、高度；按 Ctrl+= | 小圖以原始大小置中（狀態列 100%），大的圖照舊縮小；Ctrl+= 放大超過 100% | |
 | 3 | 同 2，在閱讀模式（頁面寬度 100%、80%；Ctrl+=） | 比欄窄的頁以原始大小置中，寬的縮到欄的寬度；加寬時窄的頁不變 | |
-| 4 | 「背景」依序選黑、白、灰、自訂（任一顏色），在淺色、深色主題的預覽、閱讀模式開 `transparent` 與 `broken`；閱讀模式在結尾拉動 | 頁面以外、透明的部分、閱讀模式的間距、結尾區塊與拉動時露出的部分是那個顏色；讀不出的頁的說明與結尾的文字看得清楚 | |
+| 4 | 「背景」依序選黑、白、灰、自訂（任一顏色），在淺色、深色主題的預覽、閱讀模式開 `transparent` 與 `broken`；閱讀模式在結尾拉動（往上拖曳，M27-02） | 頁面以外、透明的部分、閱讀模式的間距、結尾與開頭區塊（滑鼠之下時的標示，M27-02）與拉動時露出的部分是那個顏色；讀不出的頁的說明與結尾的文字看得清楚 | |
 | 5 | 預覽模式雙頁開 `aspect`，門檻 1.00、1.30 | 1.00：寬高比 1.1、1.4 的頁單獨顯示；1.30：1.1 的頁並排，1.4 的單獨 | |
 | 6 | 「自動旋轉」選向右旋轉 90°；把視窗拉成直的，開 `aspect` 的橫向頁；再拉回橫的；按 R；換頁 | 直的視窗中橫向的頁向右轉 90 度，橫的視窗不轉；R 從那個角度再轉；換頁回到自動 | |
 | 7 | 勾選「往回翻頁：停在上一頁的結尾」，以符合寬度開 `tall` 的第 3 頁；依序試 ←、PageUp、點擊、頂端往上滾動、開頭按 Shift+Space；再取消勾選 | 勾選時每一次都到上一頁的底部；不勾時從頂端 | 未通過（M27-01） |
@@ -643,6 +643,35 @@
 - **看到的其他問題**（不在本節點的範圍，建議放到之後介面相關的節點；見工作紀錄）：32 點時工具列的延伸按鈕（»）幾乎看不到；頁面寬度選單的「原始大小」「縮小」都是 O；32 點時顯示方式的選單分成兩欄，「閱讀方向」的標題與它的選項分開；1.2.0 已有的選單字母重複
 - **通過後**：合併到 main（ff）並 push；tag `v1.3.0` 並 push，發布流程建立 Release 的草稿，由負責人發布；版本號改為 1.4.0；roadmap 的 M27 改為通過
 
+**第二次交付（2026-12-14）**：
+
+- **完成**：第一次交付的回饋 M27-01～M27-03：
+  - M27-01：新的設定「往前翻過第一頁時」（通用頁簽，「翻過最後一頁時」之下）：上一個資料夾的第一頁（預設，同 1.2.0）或最後一頁，作用在預覽模式往回翻過第一頁、閱讀模式點擊開頭區塊與往下拖曳；拿掉「往回翻頁：停在上一頁的結尾」（實作時的決定 49～51）
+  - M27-02：閱讀模式的捲動（滾輪、觸控板、按鍵）停在結尾、開頭的區塊，不拉動也不換本；點擊區塊或拖曳頁面換本，拉滿放開才換，沒滿時彈回；第一頁之上加上開頭區塊，進入資料夾時在畫面之上；在兩端按捲動的鍵時，右下的 toast 提示換本的按鍵（實作時的決定 52～58）
+  - M27-03：不處理（維持不變）
+  - 文件：project_plan（v3.53）、使用手冊（英文、正體中文）、`CHANGELOG.md` 的 1.3.0
+  - 程式碼審查（第一次交付之後的修改）：13 項，修正 8 項（加上的測試在修正前都失敗），1 項照舊、請負責人決定（實作時的決定 62）；見工作紀錄
+  - 測試與檢查（`27ea81e`）：Windows 全部 112 個測試通過（M27-01、M27-02 與審查的修正各跑一次），建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49130056493 ）全部通過；發布流程的試跑（tag `test-release-m27-2`，https://github.com/terry0174/tsuzuku/actions/runs/49130065080 ）做出 windows、linux 與 draft-release，tag 已刪除
+- **要驗收的檔案**：發布流程做出的 1.3.0（https://github.com/terry0174/tsuzuku/actions/runs/49130065080 ，`27ea81e` 的程式），同第一次交付：在那次執行的頁面下載 `windows` artifact；本機的 `build\dev-release\tsuzuku.exe` 也是這次的程式
+- **測試資料**：同第一次交付（`build\scratch\m27-acceptance`）
+- **要驗收的**：驗收清單第 16～20 項（M27-01、M27-02 的修正）；第一次交付的第 1～6、8、12～15 項還沒驗收的，一起驗收（第 4 項的拉動改為拖曳）。裝在第一次交付的 1.3.0 上即可，設定照舊。拖曳拉滿的距離（實作時的決定 53）是常數，手感不對時說明哪裡不對，再調整
+- **拿掉與改了的既有測試**（屬於拿掉的功能，或照新的規則改寫，情境照舊，不放寬；各項見工作紀錄 2026-12-13）：
+  - M27-01，拿掉的「往回翻頁：停在上一頁的結尾」的 12 個：`test_Settings` 的 `previousPageAtEnd_set_savedAndLoaded`、`previousPageAtEnd_notABool_usesTheDefault`；`test_PageGeometry` 的 `scrollToEnd_afterScrolling_whereTheScreensLastStop`、`setNewPageAtEnd_set_newPagesShownFromTheirEnd`；`test_PreviewPanel` 的 `previousPageAtEnd_` 開頭的 6 個；`test_SettingsDialog` 的 `preview_previousPageAtEnd_underThePageTurnDirectionWrittenAndRestored`、`preview_previousPageAtEnd_chineseWords_asThePlanHasThem`。`test_MainWindow` 的 `applySettings_previousPageAtEnd_reachesThePreviewMode` 改為 `applySettings_previousFolderPage_reachesBothModes`；新的設定加進清單、拿掉的設定從清單拿掉的 6 個（`test_Settings` 1 個、`test_SettingsDialog` 5 個）
+  - M27-02，拿掉的捲動拉動：`test_PullMeter` 原本的 10 個改寫為拖曳的計量 3 個；`test_ReadingPanel` 第一次交付加的 5 個（`goingOnPastTheEnd_runThatGotThere_neitherPullsNorGoes`、`pull_leftAlone_springsBack`、`pull_scrolledTheOtherWay_springsBackAtOnce`、`pull_endHomeAndDrag_neverPull`、`pull_smoothScrolling_countsOnceTheGlideEnds`）
+  - M27-02，改寫的 1.2.0 起的 `test_ReadingPanel`：`goingOnPastTheEnd_wheelWithPixels_nextFolder`、`goingOnPastTheEnd_touchpad_nextFolder` 合為 `goingOnPastTheEnd_wheelAndTouchpad_stopAtTheEnds`（停在兩端，不換本）；`isResting_sizesOfPagesAboveRead_stillResting` → `pull_sizesOfPagesAboveRead_stillPulled`；`cursor_columnFits_noHand` → `cursor_columnFits_aHandForTheBlockAbove`（頁面比畫面矮時也是手）；`shortcuts_nextFolderKey_shownInTheEndBlock` → `shortcuts_goOnKeys_shownInTheBlocksAsTheyAre`；`endBlock_belowTheLastPage_saysWhatComesNext`（新的文字）；`goingOnPastTheEnd_pathsResetWhileFinding_findsAgain`、`goingOnPastTheEnd_firstPage_backToIt`、`goingOnPastTheEnd_stay_staysThere`（點擊、拖曳代替拉滿）；`setScroll_outOfTheColumn_clamped`（往上到開頭區塊的頂端）
+  - M27-02，改寫的第一次交付與 M27-01 加的 `test_ReadingPanel` 6 個（點擊、拖曳代替拉滿，開頭區塊說明代替 toast）
+  - 程式碼審查：`test_PullMeter` 的 `noView_nothingPulled` 改名為 `getProgressAndShift_noView_nothingPulled`
+- **請負責人確認**：實作時的決定 49～62，特別是：
+  - 56：區塊與提示中的按鍵是 Qt 翻譯的名稱「Alt+下鍵」「Alt+上鍵」（同選單與 1.2.0 的結尾區塊），不是「Alt+↓」「Alt+↑」
+  - 52：開頭區塊一直都在（三個選項都有），第一頁比畫面矮的資料夾也可以往上捲動一個區塊；在第一頁的頂端按 ← 到開頭區塊
+  - 53：拖過畫面高度的 1/4 拉滿；頁面移動拖曳距離的一半，最多畫面高度的 1/5
+  - 54：有頁面時游標一直是手（1.2.0 在頁面比畫面矮時是箭頭）
+  - 61：頁面滑桿上的滾輪在結尾同 →，提示換本的按鍵（頁面上的滾輪不提示）
+  - 62：「往前翻過第一頁時」選最後一頁時，點擊開頭區塊到上一個資料夾的最後一頁，但區塊的括號與在開頭按 ↑ 的提示是 Alt+↑，按了到它的第一頁（M27-01：Alt+↑ 照舊到第一頁）。選項：
+    - A. 照舊：括號與提示是「上一個資料夾」的按鍵，同第一頁時（對稱）
+    - B. 這時不寫按鍵：開頭區塊沒有括號，提示改為「切換上一本：點擊開頭的區塊」，同沒有快速鍵時（**建議**：寫出的按鍵與點擊的結果不同，照提示按了反而到第一頁）
+- **通過後**：同第一次交付
+
 ## 工作紀錄
 
 ### 2026-12-10
@@ -742,7 +771,11 @@
   13. `test_PullMeter` 的 `noView_nothingPulled` 少了被測的函式：改名為 `getProgressAndShift_noView_nothingPulled`（`60b9063`）
   - 新的測試（`test_ReadingPanel`）：`scrollToBottom_columnShorterThanTheView_staysAtTheTop`、`refresh_viewInTheBlockBeforeTheFirstPage_thatPageFollowedListedLower`、`refresh_viewInTheGapAboveAPageThenListedFirst_itsTop`、`startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicked`、`pull_letGoUnseen_springsBackNowhereGone`、`blocks_longFolderNames_elidedOnALineAsDrawn`、`endBlock_mouseOntoAnErrorPlaceholder_notLit`、`showPage_thisFolderAgain_blockNotLitUntilTheNextIsFound`、`pull_goingOnNoLongerWhileDragged_springsBack`、`pull_scrolledAwayWhileDragged_springsBack`
   - 截圖（`build/scratch/m27-02` 的 `long`）：約 70 個字的資料夾名稱，32 點的中文、英文的介面都在一行，區塊的文字在 6 行之內
-- 下一步：第二次交付（Windows、WSL 的建置與測試，clang-check，CI，發布流程的試跑，驗收說明）
+
+### 2026-12-14
+
+- 檢查（`27ea81e`）：Windows 全部 112 個測試通過，建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49130056493 ）全部通過；發布流程的試跑（tag `test-release-m27-2`，https://github.com/terry0174/tsuzuku/actions/runs/49130065080 ）做出 windows、linux 與 draft-release，tag 已刪除；本機的 `build\dev-release` 也已建置（176 個步驟，沒有警告）
+- 停在：M27-01、M27-02 的修正與程式碼審查完成，交付驗收（驗收說明的第二次交付）
 
 ## 驗收紀錄
 
