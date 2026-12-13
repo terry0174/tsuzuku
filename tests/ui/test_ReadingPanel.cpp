@@ -284,6 +284,7 @@ private slots:
     void pull_letGoBeforeFull_springsBack();
     void pull_letGoUnseen_springsBackNowhereGone();
     void pull_goingOnNoLongerWhileDragged_springsBack();
+    void pull_scrolledAwayWhileDragged_springsBack();
     void pull_draggedBack_followsTheMouse();
     void nextFolder_noneBeside_toldWhy();
     void nextFolder_altDown_atOnceWithoutAPull();
@@ -3272,6 +3273,47 @@ void TestReadingPanel::pull_goingOnNoLongerWhileDragged_springsBack()
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 130));
     QCOMPARE(panel->GetScroll(), end);
+    QVERIFY(!navigator_->IsFindingFolder());
+}
+
+void TestReadingPanel::pull_scrolledAwayWhileDragged_springsBack()
+{
+    // Pulled, the view scrolled away from the end while the drag holds the
+    // pages (↑ here), or from the start (the wheel): the pages spring back
+    // from where they were, nowhere gone (實作時的決定 36; code review: its
+    // test went with the pull by scrolling, M27-02).
+    qint64 now = 1000;
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    UseClock(*panel, now);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 140));  // 60
+    QCOMPARE(panel->GetPullShift(), 30);
+    panel->ScrollUp();
+    QVERIFY(panel->GetScroll() < end);
+    QCOMPARE(panel->GetPullShift(), 30);  // springing back from there
+    now += 200;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
+    QVERIFY(!navigator_->IsFindingFolder());
+    const qint64 start = panel->GetLayout().GetMinScroll();
+    panel->SetScroll(start);
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 260));  // 60
+    QCOMPARE(panel->GetPullShift(), -30);
+    Wheel(*panel, -120);
+    QVERIFY(panel->GetScroll() > start);
+    QCOMPARE(panel->GetPullShift(), -30);
+    now += 200;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 260));
     QVERIFY(!navigator_->IsFindingFolder());
 }
 
