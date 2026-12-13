@@ -1224,7 +1224,13 @@ void ReadingPanel::OnItemsReady()
         return;
     }
     if (const int index = IndexOf(anchor_path); index >= 0) {
-        scroll_ = layout_.GetScrollOf({.page = index, .fraction = anchor.fraction});
+        // Above its page, a part of what is there: of the block before the
+        // first page, of the page's height in the gap above another. Listed
+        // first now, or no longer: the page's top (code review, M27-02).
+        const bool other_above = (anchor.page == 0) != (index == 0);
+        scroll_ = layout_.GetScrollOf(
+            {.page = index,
+             .fraction = other_above ? std::max(anchor.fraction, 0.0) : anchor.fraction});
     }
     // While the view is at its top, the page jumped to stays the current
     // page where it is listed now; deleted, the page now in its place.

@@ -180,6 +180,8 @@ private slots:
     void currentPage_goneToAPageShorterThanHalfTheView_itUntilTheViewMoves();
     void currentPage_jumpsToPagesShorterThanHalfTheView_thePageJumpedTo();
     void currentPage_pageJumpedToDeleted_theOneNowInItsPlace();
+    void refresh_viewInTheBlockBeforeTheFirstPage_thatPageFollowedListedLower();
+    void refresh_viewInTheGapAboveAPageThenListedFirst_itsTop();
     void paint_pageLoaded_drawnInTheColumnOnTheBackground();
     void pageFailed_isAFailureNotLoadedAgain();
     void pageFailedForNow_notReadAgainWhileNear_butWhenNearAgain();
@@ -736,6 +738,60 @@ void TestReadingPanel::currentPage_pageJumpedToDeleted_theOneNowInItsPlace()
     QCOMPARE(panel->GetScroll(), 300);
     QCOMPARE(panel->GetCurrentPage(), 2);
     QCOMPARE(panel->GetCurrentPath(), PagePath(3));
+}
+
+void TestReadingPanel::refresh_viewInTheBlockBeforeTheFirstPage_thatPageFollowedListedLower()
+{
+    // The view in the block before the first page (M27-02), a file listed
+    // before that page (F5, or sorted again): the view follows the page, at
+    // its top (code review: the part of the block was taken as a part of the
+    // page's height, the view ending up a page above it).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
+    QCOMPARE(panel->GetPageAt(QPoint(50, 1)), -1);  // the block
+    const QString first = QStringLiteral("000.png");
+    backend_->AddFile(JoinPath(kBook, first), Png(QSize(200, 300), Qt::white));
+    QList<FakeBackend::Entry> entries{{first}};
+    for (int i = 0; i < 6; ++i) {
+        entries.append({PageName(i)});
+    }
+    backend_->AddFolder(kBook, entries);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageCount(), 7);
+    QCOMPARE(panel->GetScroll(), panel->GetLayout().GetPageTop(1));
+    QCOMPARE(panel->GetPageAt(QPoint(50, 1)), 1);  // the page that was first
+}
+
+void TestReadingPanel::refresh_viewInTheGapAboveAPageThenListedFirst_itsTop()
+{
+    // The view in the gap above a page, the pages before it gone: the page
+    // is the first now, the block before it above it, no gap; the view at
+    // its top, not in that block (code review, M27-02).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->SetPageGap(10);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    panel->SetScroll(panel->GetLayout().GetPageTop(1) - 5);
+    QCOMPARE(panel->GetPageAt(QPoint(50, 6)), 1);
+    QList<FakeBackend::Entry> entries;
+    for (int i = 1; i < 6; ++i) {
+        entries.append({PageName(i)});
+    }
+    backend_->AddFolder(kBook, entries);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageCount(), 5);
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetPageAt(QPoint(50, 1)), 0);  // the page that was below the gap
 }
 
 void TestReadingPanel::paint_pageLoaded_drawnInTheColumnOnTheBackground()
