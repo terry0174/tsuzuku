@@ -1441,6 +1441,12 @@ void ReadingPanel::DragBy(qint64 step)
     } else if (wanted < min && CanGoOn(-1)) {
         past = wanted - min;
     }
+    if (past_ != 0 && past == 0 && (wanted > max || wanted < min)) {
+        // Still past an end that goes on no longer (F5 looking for the next
+        // folder again, Alt+Down going there): back from where it was, as
+        // let go (code review, M27-02).
+        SpringBack(GetPullShown());
+    }
     past_ = past;  // first: the view moves where it goes with it
     SetScroll(wanted - past);
     UpdatePullView();

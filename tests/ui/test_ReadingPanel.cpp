@@ -283,6 +283,7 @@ private slots:
     void pull_pagesUpAndTheProgressBelow_onTheBackground();
     void pull_letGoBeforeFull_springsBack();
     void pull_letGoUnseen_springsBackNowhereGone();
+    void pull_goingOnNoLongerWhileDragged_springsBack();
     void pull_draggedBack_followsTheMouse();
     void nextFolder_noneBeside_toldWhy();
     void nextFolder_altDown_atOnceWithoutAPull();
@@ -3241,6 +3242,37 @@ void TestReadingPanel::pull_letGoUnseen_springsBackNowhereGone()
     QVERIFY(!navigator_->IsFindingFolder());
     QCOMPARE(navigator_->GetLocation().host, kBook);
     QCOMPARE(panel->GetScroll(), end);
+}
+
+void TestReadingPanel::pull_goingOnNoLongerWhileDragged_springsBack()
+{
+    // Pulled, and going on no longer while the drag holds it on past the end
+    // (here staying at the last page; F5 looking for the next folder again):
+    // at the next move the pages spring back from where they were, not at
+    // once (code review, M27-02).
+    qint64 now = 1000;
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    UseClock(*panel, now);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 140));  // 60
+    QCOMPARE(panel->GetPullShift(), 30);
+    panel->SetAtLastPage(AtLastPage::Stay);
+    QTest::mouseMove(viewport, QPoint(50, 130));
+    QCOMPARE(panel->GetScroll(), end);
+    QCOMPARE(panel->GetPullShift(), 30);  // springing back from there
+    now += 200;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 130));
+    QCOMPARE(panel->GetScroll(), end);
+    QVERIFY(!navigator_->IsFindingFolder());
 }
 
 void TestReadingPanel::pull_draggedBack_followsTheMouse()
