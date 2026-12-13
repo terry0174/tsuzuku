@@ -1765,8 +1765,9 @@ void MainWindow::CreatePreviewBars()
             [this] { EndSliderOperation(std::nullopt); });
     connect(page_slider_, &PageSlider::KeyboardCanceled, this,
             [this] { EndSliderOperation(std::nullopt); });
-    // The wheel over it turns the pages (M7-05), past the last one as the
-    // settings say.
+    // The wheel over it turns the pages (M7-05) as → and ← do: past the last
+    // one as the settings say in the preview mode; at the end of the reading
+    // mode, the key that goes on said (M27-02).
     connect(page_slider_, &PageSlider::PagesTurned, this, [this](int pages) {
         for (int i = 0; i < std::abs(pages); ++i) {
             if (IsReadingMode()) {
