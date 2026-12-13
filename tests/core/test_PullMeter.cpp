@@ -15,7 +15,7 @@ private slots:
     void getProgress_draggedPast_fullAtAQuarterOfTheView();
     void getShift_draggedPast_halfAsFarAtMostAFifthOfTheView_data();
     void getShift_draggedPast_halfAsFarAtMostAFifthOfTheView();
-    void noView_nothingPulled();
+    void getProgressAndShift_noView_nothingPulled();
 };
 
 void TestPullMeter::getProgress_draggedPast_fullAtAQuarterOfTheView_data()
@@ -68,7 +68,7 @@ void TestPullMeter::getShift_draggedPast_halfAsFarAtMostAFifthOfTheView()
     QCOMPARE(PullMeter::GetShift(past, 400), shift);
 }
 
-void TestPullMeter::noView_nothingPulled()
+void TestPullMeter::getProgressAndShift_noView_nothingPulled()
 {
     QCOMPARE(PullMeter::GetProgress(100, 0), 0.0);
     QVERIFY(!PullMeter::IsFull(100, 0));
