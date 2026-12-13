@@ -568,7 +568,7 @@
 33. **每一種輸入拉動的量**：同它本來捲動的距離（邏輯像素）：↓、↑ 是畫面高度的 1/10（至少 20），Space、PageDown、PageUp 是一個畫面少 1/10，滾輪依系統的行數（3 行 100），觸控板依像素。→、← 本來跳到下一頁的頂端，拉動時算一個畫面（同 Space）。所以畫面高 1000 時，↓ 每次 100、停一下按 3 次拉滿；Space 每次最多算一半，2 次（驗收時拿掉，M27-02：捲動不拉動）
 34. **「同一次」也包含畫面的移動**：輸入之外，畫面的每一次移動（捲動、平滑捲動的每一步、跳頁、End、Home、拖曳）都算同一次的輸入，所以捲到結尾的那一次不拉；平滑捲動時從捲完的那一刻起算 0.1 秒（設計重點 7.7 的「捲完才算」）。讀到上方的頁的大小、畫面停在原處的移動不算（同 M23）。End 照舊到最後一頁的底部，結尾區塊在畫面之下，所以 End 不會到拉動的位置（驗收時拿掉，M27-02）
 35. **沒有上一個資料夾時的 toast**：停一下再往上捲動的那一次顯示一次「這是第一個資料夾」（捲到頂端的那一次、同一次之後的輸入不顯示）。結尾沒有下一個資料夾時不顯示 toast，結尾區塊已經說明（設計重點 7.4；1.2.0 停一下再捲動時，找不到下一個資料夾也有 toast）。驗收時改為開頭區塊說明原因，不顯示 toast（M27-02）
-36. **彈回的動畫**：0.2 秒，開始快、結束慢（三次方的 ease-out），頁面的移動與進度條一起縮回。往反方向捲動時同樣的動畫立刻開始，頁面同時捲動。拉滿時立刻回到原處、沒有動畫：換本或回到第一頁。驗收時改為沒滿放開時彈回；拖曳中以按鍵、滾輪讓畫面離開結尾時同樣立刻開始；彈回中按下滑鼠時立刻回到原處（M27-02）
+36. **彈回的動畫**：0.2 秒，開始快、結束慢（三次方的 ease-out），頁面的移動與進度條一起縮回。往反方向捲動時同樣的動畫立刻開始，頁面同時捲動。拉滿時立刻回到原處、沒有動畫：換本或回到第一頁。驗收時改為沒滿放開時彈回；拖曳中以按鍵、滾輪讓畫面離開結尾時同樣立刻開始；彈回中按下滑鼠時立刻回到原處（M27-02）。拖曳拉著時變成不能換本（例如改為停在最後一頁）、拉滿時放開的地方程式沒看到（拖曳中出現選單或對話框）時，也彈回而不換本（程式碼審查）
 37. **露出的部分**：進度條寬為字高的 12 倍（最多畫面寬度的 60%），高為字高的 1/5（至少 4 像素），圓角；底是文字色的 25%，進度是主題的強調色。進度條在露出的部分的中央；開頭時上一個資料夾的提示在進度條之上（自動換行，與進度條之間半行）。只畫在露出的部分之內，所以剛開始拉時只看到一部分。上一個資料夾還沒找到時，提示是「繼續往上捲動，前往上一個資料夾」，沒有名稱。驗收時上一個資料夾的名稱改在開頭區塊，拉滿時兩端的進度條之上都是「放開，…」（M27-02）
 38. **跟著移動的**：頁面、結尾區塊、讀不出的頁的說明、動畫的影格。目前的頁與讀取的範圍照捲動的位置，拉動時不變。開頭區塊也跟著移動（M27-02）
 39. **測試的時間**：`ReadingPanel::SetClockForTesting()`（同 `AnimationPlayer`），測試直接給時間，不用固定的等待。`PullMeter` 加上 `IsPaused()`：下一個輸入是不是新的一次（`IsResting()` 改用它，測試等待用）。驗收時拿掉 `IsPaused()`、`IsResting()`，時間只用於彈回的動畫（M27-02）
@@ -582,7 +582,7 @@
 47. **右鍵選單的字母**：新的項目是選單列的動作，沿用選單列的字母，所以右鍵選單中有重複：預覽模式的 D（上一個資料夾、顯示方式）、B（將這個位置加入書籤、複製到剪貼簿）、R（閱讀模式、移到資源回收筒，Windows）；閱讀模式的 P（頁面寬度、預覽模式）、B。按字母時依序移到同字母的項目，按 Enter 執行。不改選單列的字母（範圍外；1.2.0 已有的重複見工作紀錄）
 48. **門檻與勾選的文字之間**（工作項目 12 的截圖）：原本是版面的間距 6 像素，不隨字體變大，32 點時與字之間的空格差不多寬：英文的「alone」與「Width」之間 14 像素（字之間 13～17），中文的「(L)」與「寬」之間 17（「寬 ÷ 高」中的空格 20～21），整行讀起來像一句話。改為字體的兩個空格（同圖 9；版面的間距較寬時用間距）：系統的字體時不變（間距較寬），32 點時英文 30 像素、中文 33。英文的文字同時改為「Width ÷ height >」：原本的「greater than」時，32 點的英文介面中預覽模式頁簽最窄 1870 像素、對話框 1896，加寬間距之後是 1912，螢幕是 1920（還有視窗的框）；改了之後頁簽 1668、對話框 1694（1.2.0 是 1649：最窄的是閱讀模式頁簽，它因實作時的決定 17 寬了 37）。中文照舊「寬 ÷ 高 大於」
 49. **往前翻過第一頁時的設定**（M27-01，負責人 2026-12-13）：settings.json 的 `viewer.preview_mode.previous_folder_page`：`first_page`（預設）、`last_page`；其他的值用預設並記錄警告。與 `at_last_page` 並列（兩者都是預覽、閱讀模式共用，在 `preview_mode` 中是沿用 1.0 的 `at_last_page`）。設定對話框：通用頁簽「翻過最後一頁時」之下，中文「往前翻過第一頁時(C)：」，兩項「上一個資料夾的第一頁」「上一個資料夾的最後一頁」；英文的介面是「Ba&ck from the first page:」（字母 C；與「After the last page」相對的「Before the first page」，每個字母在這一頁與頁簽的名稱中都已經用掉）、「Previous Folder's First Page」「Previous Folder's Last Page」。「翻過最後一頁時」不是「前往下一個資料夾」時清單變灰，標籤不變（同動畫的「解碼跟不上時」），值保留。還原預設值包含它
-50. **到上一個資料夾的最後一頁**：翻過第一頁前往時記著要到最後一頁（`GoToFolder()` 的 `at_last_page`），資料夾的清單讀好時開啟最後一頁；toast 同其他的前往，顯示名稱。預覽模式從頁面的開頭顯示，雙頁時是包含它的一組，就是最後一組；讀取清單時的預載也從最後一頁開始。閱讀模式同跳到最後一頁：它的頂端，最後一頁與結尾區塊比畫面矮時捲到最底。前往中改按 Alt+↑ 等其他的前往時，照新的前往到第一頁
+50. **到上一個資料夾的最後一頁**：翻過第一頁前往時記著要到最後一頁（`GoToFolder()` 的 `at_last_page`），資料夾的清單讀好時開啟最後一頁；toast 同其他的前往，顯示名稱。預覽模式從頁面的開頭顯示，雙頁時是包含它的一組，就是最後一組；讀取清單時的預載也從最後一頁開始。閱讀模式同跳到最後一頁：它的頂端，最後一頁與結尾區塊比畫面矮時捲到最底。前往中（找資料夾、讀取它的清單時）再前往（Alt+↑、工具列等）時不理會，同 1.2.0，仍到最後一頁；開啟其他的頁（例如路徑列）時取消前往，顯示那一頁（程式碼審查更正：原本寫「改按 Alt+↑ 等其他的前往時，照新的前往到第一頁」，與程式不同）
 51. **拿掉的與對話框的大小**：拿掉工作項目 5 的設定（settings.json 的 `previous_page_at_end`：第一次交付的程式寫進檔案的照舊留著，不再讀取，同其他不認得的鍵）、預覽模式頁簽的「往回翻頁」、`PageGeometry` 的 `ScrollToEnd()`、`SetNewPageAtEnd()` 與它們的測試。設定對話框（`build/scratch/m27-01`，與第一次交付的 `m27-w12b` 比較，淺色主題）：
     - 系統的字體：788×649 → 788×605（英文的介面 972×649 → 972×612），寬不變。預覽模式頁簽 518 → 474；通用 434 → 463（英文 452 → 481：英文時通用頁最高，所以比中文高 7）。1.2.0 是 788×587、972×587
     - 「往前翻過第一頁時(C)：」是通用頁簽最長的標籤，右邊的設定往右移：中文 12 像素（32 點時 42），英文「Back from the first page:」30 像素（32 點時 108）
@@ -594,6 +594,10 @@
 56. **按鍵的提示**（M27-02）：畫面已經在結尾（平滑捲動時，捲動的目的地在結尾）時才提示，捲向結尾的途中按的照舊捲動。提示與區塊的括號中的按鍵是那個動作的第一個快速鍵，名稱同選單（Qt 的 NativeText，同 1.2.0 的結尾區塊），所以正體中文的介面是 Qt 翻譯的名稱「Alt+下鍵」「Alt+上鍵」，不是負責人寫的「Alt+↓」「Alt+↑」（英文的介面是「Alt+Down」）。沒有快速鍵時提示點擊區塊：「切換下一本：點擊結尾的區塊」「回到第一頁：點擊結尾的區塊」「切換上一本：點擊開頭的區塊」。不能換本時不提示（區塊說明原因）
 57. **英文的文字**（M27-02）：區塊「Click here or drag the pages up to go to the next folder (Alt+Down)」「Click here or drag the pages up to go back to the first page (Home)」「Click here or drag the pages down to go to the previous folder (Alt+Up)」、「This is the first page」「Previous: name」（「Next: name (…)」改為只有名稱的一行）；拉滿時「Release to go to the next folder」「Release to go back to the first page」「Release to go to the previous folder」；toast「Press Alt+Down to go to the next folder」等，沒有快速鍵時「Click the block at the end to go to the next folder」等。英文用「folder」，同英文的介面的其他地方（Next Folder）；中文照負責人的「切換下一本」
 58. **拿掉的程式**（M27-02）：`PullMeter` 的同一次的計量（`kRunGapMs`、`kFullPull`、`kSpringBackMs`、`IsPaused()` 等）改為靜態的計算；`ReadingPanel` 的 `GoOnPastEnd()`、`IsResting()`、`GetPull()`、`SetNextFolderKey()`（改為 `SetGoOnKeys()`：下一個、上一個資料夾與回到第一頁的按鍵）。翻譯少了 5 句（捲動的提示），多了 18 句
+59. **比畫面矮的資料夾的 End**（程式碼審查）：End 把最後一頁的底部放在畫面的底部（結尾區塊在畫面之下），但不往上捲進開頭區塊：資料夾的頁比畫面矮時停在第一頁的頂端（捲動的位置 0），同進入資料夾時
+60. **太長的資料夾名稱**（程式碼審查）：結尾、開頭區塊中「下一個：名稱」「上一個：名稱」那一行比畫面寬時，以「…」省略中間，維持一行：區塊固定 6 行高，名稱折成多行時最後幾行會被切掉。其他的文字照舊自動換行（32 點的英文開頭區塊是 4 行）
+61. **頁面滑桿上的滾輪**（程式碼審查）：同 →、←（M7-05）：閱讀模式在結尾、開頭時不換本，以 toast 提示換本的按鍵，同按 →、←。頁面上的滾輪、觸控板照舊不提示（實作時的決定 56）
+62. **「往前翻過第一頁時」是最後一頁時的按鍵**（程式碼審查）：點擊開頭區塊、往下拖曳到上一個資料夾的最後一頁，Alt+↑ 照 M27-01 的決定到它的第一頁；開頭區塊的括號與在開頭按 ↑ 的 toast 照舊是 Alt+↑（負責人的「對稱」）。交付時請負責人確認（驗收說明的第二次交付）
 
 ## 驗收說明
 
@@ -722,7 +726,23 @@
   - 新的測試：`test_ReadingLayout` 的 `minScroll_startBlock_scrolledToAboveTheFirstPage`、`pageScroll_startBlock_theFirstPagesTopAndTheStart`、`anchor_inTheStartBlock_keptAsAPartOfIt`；`test_ReadingPanel` 的 `endBlock_underTheMouse_litWithAPointingHand`、`startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp`、`goingOnPastTheEnd_clickedThenPressedAgain_notADoubleClick`、`goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn`、`goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack`、`pull_letGoBeforeFull_springsBack`、`pull_draggedBack_followsTheMouse`
   - 其他既有的測試照舊通過：捲動、翻頁、平滑捲動的測試都從第一頁的頂端（0）開始、回到 0，不會捲進開頭區塊；動畫的測試中把第 2 頁捲到畫面中央的一個（畫面 150 高）現在捲到 −3（原本停在 0），第 2 頁照舊在中央
   - 截圖（深色、淺色，系統的字體與 32 點，中文與英文）：結尾區塊、滑鼠之下的標示、拖曳一半、拉滿、到下一本時開頭區塊在畫面之上、往上捲動之後的開頭區塊、開頭拉滿、兩端按捲動的鍵時的提示都照設計；32 點的英文開頭區塊折成 4 行，仍在 6 行高的區塊內
-- 下一步：第二次交付（Windows、WSL 的建置與測試，clang-check，CI，驗收說明）
+- 程式碼審查（第一次交付之後的全部修改，`fc38170` 之後的 M27-01、M27-02）：13 項：修正 8 項（加上的測試在修正前都失敗），補 1 個測試、改 1 個測試的名稱，更正文件 1 項，改註解 1 項，1 項照舊、交付時請負責人決定：
+  1. 頁比畫面矮的資料夾按 End 時捲進開頭區塊（捲動的位置 −72）：改為不小於 0（`8d6d2f0`，實作時的決定 59）
+  2. 清單改變時（F5、重新排序），畫面在開頭區塊或頁上方的間距中的位置套到別的頁：在開頭區塊而那一頁不再是第一頁時，到那一頁的頂端；在一頁上方的間距而那一頁變成第一頁時，到它的頂端（`e1a80ed`）
+  3. 第一頁的頂端那一列算成開頭區塊（區塊的下緣算在內）：標示，也可以點（`c76c72a`）
+  4. 拖曳拉滿時放開的地方程式沒看到（拖曳中出現選單或對話框），之後移動滑鼠時換本：改為彈回（`369ef99`，實作時的決定 36）
+  5. 實作時的決定 50 寫前往中改按 Alt+↑ 等時到第一頁，程式（同 1.2.0）是前往中不理會再一次的前往：更正文件
+  6. 窄的視窗中太長的資料夾名稱折成多行，區塊的最後幾行被切掉：名稱那一行以「…」省略成一行（`dbdbde0`，實作時的決定 60）
+  7. 「往前翻過第一頁時」是最後一頁時，開頭區塊與 toast 說 Alt+↑，Alt+↑ 卻到上一個資料夾的第一頁（M27-01 的決定）：照舊，交付時請負責人決定（實作時的決定 62）
+  8. 滑鼠從標示中的區塊直接移到讀不出的頁的說明上（說明是畫面的子元件，畫面收不到離開與移動）時，區塊一直標示、游標是手指：在說明上安裝事件過濾器（`481cd11`）
+  9. 頁面滑桿上的滾輪在閱讀模式的結尾提示按鍵（同 →），註解卻寫照設定換本：行為照舊，改註解（`9334b3e`，實作時的決定 61）
+  10. 顯示同一個資料夾的頁（例如在路徑列輸入）時，先到那一頁再重找兩旁的資料夾：重找期間區塊仍標示、游標是手指，文字只有「這是最後一頁」：改為先重找（`c7a4af7`）
+  11. 拖曳拉著時變成不能換本（例如改為停在最後一頁），頁面立刻跳回而不是彈回：改為彈回（`e053aec`，實作時的決定 36）
+  12. 拖曳拉著時捲動離開兩端（彈回）沒有測試：補上（`f989ee6`；拿掉彈回時失敗）
+  13. `test_PullMeter` 的 `noView_nothingPulled` 少了被測的函式：改名為 `getProgressAndShift_noView_nothingPulled`（`60b9063`）
+  - 新的測試（`test_ReadingPanel`）：`scrollToBottom_columnShorterThanTheView_staysAtTheTop`、`refresh_viewInTheBlockBeforeTheFirstPage_thatPageFollowedListedLower`、`refresh_viewInTheGapAboveAPageThenListedFirst_itsTop`、`startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicked`、`pull_letGoUnseen_springsBackNowhereGone`、`blocks_longFolderNames_elidedOnALineAsDrawn`、`endBlock_mouseOntoAnErrorPlaceholder_notLit`、`showPage_thisFolderAgain_blockNotLitUntilTheNextIsFound`、`pull_goingOnNoLongerWhileDragged_springsBack`、`pull_scrolledAwayWhileDragged_springsBack`
+  - 截圖（`build/scratch/m27-02` 的 `long`）：約 70 個字的資料夾名稱，32 點的中文、英文的介面都在一行，區塊的文字在 6 行之內
+- 下一步：第二次交付（Windows、WSL 的建置與測試，clang-check，CI，發布流程的試跑，驗收說明）
 
 ## 驗收紀錄
 
