@@ -421,7 +421,8 @@ private:
     // the drag holds them: scrolled within the column, on past an end pulled
     // if it goes on.
     void DragBy(qint64 step);
-    // The drag let go (or lost): pulled full, goes on; else springs back.
+    // The drag let go: pulled full, goes on; else springs back. Let go where
+    // the panel did not see it, it springs back (mouseMoveEvent()).
     void LetGoOfThePull();
     // The block at pos of the viewport (the whole width of the view).
     EndBlock GetBlockAt(const QPointF& pos) const;

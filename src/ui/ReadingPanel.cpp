@@ -877,10 +877,13 @@ void ReadingPanel::mousePressEvent(QMouseEvent* event)
     }
     clicked_on_ = false;  // a press of its own, not the second of a double click
     // Held where it is: the current page is there (M23: still the page a
-    // jump glided to). The pages springing back are back at once.
+    // jump glided to). The pages springing back are back at once, and so are
+    // those of a pull let go where the panel did not see it, nowhere gone
+    // (code review, M27-02).
     const bool gliding = IsGliding();
     StopScrolling();
-    if (spring_start_ >= 0) {
+    if (spring_start_ >= 0 || past_ != 0) {
+        past_ = 0;
         spring_start_ = -1;
         pull_timer_.stop();
         UpdatePullView();
@@ -905,12 +908,16 @@ void ReadingPanel::mouseMoveEvent(QMouseEvent* event)
 {
     mouse_position_ = event->position();
     if (pressed_ && !event->buttons().testFlag(Qt::LeftButton)) {
-        // Let go where the panel did not see it (a dialog came up while it
-        // was held): the mouse only moves over it now; no click.
+        // Let go where the panel did not see it (a menu or a dialog came up
+        // while it was held): the mouse only moves over it now; no click,
+        // and a pull springs back, not on (code review, M27-02).
         pressed_ = false;
         dragging_ = false;
         pressed_block_ = EndBlock::None;
-        LetGoOfThePull();
+        if (past_ != 0) {
+            SpringBack(GetPullShown());
+            UpdatePullView();
+        }
     }
     if (!pressed_) {
         UpdateHover();
