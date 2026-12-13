@@ -262,6 +262,7 @@ private slots:
     void endBlock_lastFolder_saysSo();
     void endBlock_underTheMouse_litWithAPointingHand();
     void startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp();
+    void startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicked();
     void goingOnPastTheEnd_clicked_nextFolderAtItsFirstPage();
     void goingOnPastTheEnd_clickedThenPressedAgain_notADoubleClick();
     void goingOnPastTheEnd_pathsResetWhileFinding_findsAgain();
@@ -2530,6 +2531,30 @@ void TestReadingPanel::startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp()
     // Going nowhere but to the next folder: what it is only.
     panel->SetAtLastPage(AtLastPage::FirstPage);
     QCOMPARE(panel->GetStartText(), QStringLiteral("This is the first page"));
+}
+
+void TestReadingPanel::startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicked()
+{
+    // At the first page's top, the block before it ends just above the view:
+    // the view's top row is the page's, not lit, a click there going nowhere
+    // (code review: it was the block's bottom edge, M27-02). A row up, the
+    // block's.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QCOMPARE(panel->GetScroll(), 0);
+    QWidget* viewport = panel->viewport();
+    Hover(*panel, QPoint(50, 0));
+    QCOMPARE(viewport->cursor().shape(), Qt::OpenHandCursor);
+    QTest::mouseClick(viewport, Qt::LeftButton, {}, QPoint(50, 0));
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(navigator_->GetLocation().host, kBook);
+    panel->SetScroll(-1);
+    Hover(*panel, QPoint(50, 0));
+    QCOMPARE(viewport->cursor().shape(), Qt::PointingHandCursor);
 }
 
 void TestReadingPanel::goingOnPastTheEnd_clicked_nextFolderAtItsFirstPage()

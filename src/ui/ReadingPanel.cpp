@@ -83,6 +83,14 @@ constexpr int kMenuWidths[] = {90, 80, 70, 60, 50};
 constexpr int kOverlayIntervalMs = 250;
 constexpr qint64 kFrameWindowMs = 1000;
 
+// Whether pos is in rect, its right and bottom edges not: the row below a
+// block is the page's (code review, M27-02: QRectF::contains() has them).
+bool IsIn(const QRectF& rect, const QPointF& pos)
+{
+    return pos.x() >= rect.left() && pos.x() < rect.right() && pos.y() >= rect.top() &&
+           pos.y() < rect.bottom();
+}
+
 }  // namespace
 
 ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loader,
@@ -1447,10 +1455,10 @@ ReadingPanel::EndBlock ReadingPanel::GetBlockAt(const QPointF& pos) const
     if (!shown.contains(in_view)) {
         return EndBlock::None;  // where the bars float over the view
     }
-    if (GetStartRect().contains(in_view)) {
+    if (IsIn(GetStartRect(), in_view)) {
         return EndBlock::Start;
     }
-    return GetEndRect().contains(in_view) ? EndBlock::End : EndBlock::None;
+    return IsIn(GetEndRect(), in_view) ? EndBlock::End : EndBlock::None;
 }
 
 void ReadingPanel::UpdateHover()
