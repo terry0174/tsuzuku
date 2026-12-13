@@ -91,6 +91,13 @@ bool IsIn(const QRectF& rect, const QPointF& pos)
            pos.y() < rect.bottom();
 }
 
+// line in font on one line width wide (logical pixels), elided in the
+// middle; as it is with no width.
+QString OnOneLine(const QFont& font, const QString& line, qreal width)
+{
+    return width > 0 ? QFontMetricsF(font).elidedText(line, Qt::ElideMiddle, width) : line;
+}
+
 }  // namespace
 
 ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loader,
@@ -649,7 +656,7 @@ void ReadingPanel::SetGoOnKeys(const GoOnKeys& keys)
     viewport()->update();
 }
 
-QString ReadingPanel::GetEndText() const
+QString ReadingPanel::GetEndText(qreal name_width) const
 {
     // docs/milestones/M27-display-and-switching.md, 圖 1 (M27-02: the
     // owner's words).
@@ -664,7 +671,9 @@ QString ReadingPanel::GetEndText() const
                 text += SiblingNotFoundText(1, *next_folder_);
                 break;
             }
-            text += tr("Next: %1").arg(next_folder_->folder->GetName()) + QLatin1Char('\n');
+            text +=
+                OnOneLine(font(), tr("Next: %1").arg(next_folder_->folder->GetName()), name_width) +
+                QLatin1Char('\n');
             text += go_on_keys_.next_folder.isEmpty()
                         ? tr("Click here or drag the pages up to go to the next folder")
                         : tr("Click here or drag the pages up to go to the next folder (%1)")
@@ -683,7 +692,7 @@ QString ReadingPanel::GetEndText() const
     return text;
 }
 
-QString ReadingPanel::GetStartText() const
+QString ReadingPanel::GetStartText(qreal name_width) const
 {
     // 圖 2, as the end's.
     QString text = tr("This is the first page");
@@ -694,7 +703,9 @@ QString ReadingPanel::GetStartText() const
     if (!previous_folder_->folder) {
         return text + SiblingNotFoundText(-1, *previous_folder_);
     }
-    text += tr("Previous: %1").arg(previous_folder_->folder->GetName()) + QLatin1Char('\n');
+    text +=
+        OnOneLine(font(), tr("Previous: %1").arg(previous_folder_->folder->GetName()), name_width) +
+        QLatin1Char('\n');
     return text + (go_on_keys_.previous_folder.isEmpty()
                        ? tr("Click here or drag the pages down to go to the previous folder")
                        : tr("Click here or drag the pages down to go to the previous folder (%1)")
@@ -1105,8 +1116,10 @@ void ReadingPanel::paintEvent(QPaintEvent* event)
         }
     }
     if (!pages_.isEmpty()) {
-        DrawEndBlock(painter, GetStartRect(), GetStartText(), hovered_ == EndBlock::Start, colors);
-        DrawEndBlock(painter, GetEndRect(), GetEndText(), hovered_ == EndBlock::End, colors);
+        const qreal width = GetViewRect().width();
+        DrawEndBlock(painter, GetStartRect(), GetStartText(width), hovered_ == EndBlock::Start,
+                     colors);
+        DrawEndBlock(painter, GetEndRect(), GetEndText(width), hovered_ == EndBlock::End, colors);
     }
     DrawPull(painter, colors);
 }

@@ -265,6 +265,7 @@ private slots:
     void endBlock_underTheMouse_litWithAPointingHand();
     void startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp();
     void startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicked();
+    void blocks_longFolderNames_elidedOnALineAsDrawn();
     void goingOnPastTheEnd_clicked_nextFolderAtItsFirstPage();
     void goingOnPastTheEnd_clickedThenPressedAgain_notADoubleClick();
     void goingOnPastTheEnd_pathsResetWhileFinding_findsAgain();
@@ -2612,6 +2613,40 @@ void TestReadingPanel::startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicke
     panel->SetScroll(-1);
     Hover(*panel, QPoint(50, 0));
     QCOMPARE(viewport->cursor().shape(), Qt::PointingHandCursor);
+}
+
+void TestReadingPanel::blocks_longFolderNames_elidedOnALineAsDrawn()
+{
+    // The folders beside with long names: as drawn, each name is on a line
+    // of its own, elided in the middle to the view's width (code review: it
+    // wrapped, the block, six lines high, cutting off its first and last
+    // lines, M27-02). The texts as they are, the whole names.
+    const QString before = QString(300, QLatin1Char('a'));
+    const QString after = QString(300, QLatin1Char('n'));
+    backend_->AddFolder(QStringLiteral("D:/"), {{before, NodeKind::Folder},
+                                                {QStringLiteral("book"), NodeKind::Folder},
+                                                {after, NodeKind::Folder}});
+    for (const QString& name : {before, after}) {
+        const QString folder = JoinPath(QStringLiteral("D:/"), name);
+        backend_->AddFolder(folder, {{QStringLiteral("001.png")}});
+        backend_->AddFile(JoinPath(folder, QStringLiteral("001.png")),
+                          Png(QSize(100, 100), Qt::red));
+    }
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(panel->GetEndText().contains(after));
+    QVERIFY(panel->GetStartText().contains(before));
+    const QFontMetricsF metrics(panel->font());
+    const qreal width = panel->viewport()->width();
+    for (const QString& text : {panel->GetEndText(width), panel->GetStartText(width)}) {
+        const QStringList lines = text.split(QLatin1Char('\n'));
+        QCOMPARE(lines.size(), 3);
+        QVERIFY2(lines.at(1).contains(QChar(0x2026)), qPrintable(lines.at(1)));
+        QVERIFY(metrics.horizontalAdvance(lines.at(1)) <= width);
+    }
 }
 
 void TestReadingPanel::goingOnPastTheEnd_clicked_nextFolderAtItsFirstPage()

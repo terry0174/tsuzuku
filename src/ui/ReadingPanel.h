@@ -265,9 +265,11 @@ public:
         QString first_page{};
     };
     void SetGoOnKeys(const GoOnKeys& keys);
-    // The texts of the blocks after the last page and before the first.
-    QString GetEndText() const;
-    QString GetStartText() const;
+    // The texts of the blocks after the last page and before the first. As
+    // drawn in a view name_width wide (logical pixels): the folder's name on
+    // a line of its own, elided (code review, M27-02).
+    QString GetEndText(qreal name_width = 0) const;
+    QString GetStartText(qreal name_width = 0) const;
     // The pull of the pages dragged on past an end: how far they are moved,
     // in physical pixels (up, past the end: above 0; down, before the start:
     // below 0), and how far it is pulled (0 to 1, full). Let go before it is
