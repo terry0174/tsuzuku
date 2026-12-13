@@ -195,6 +195,7 @@ private slots:
     void scrollDown_lowView_twentyPixels();
     void screenDown_aViewButATenth_andUpBack();
     void scrollToTopAndBottom_theEndsOfTheColumn();
+    void scrollToBottom_columnShorterThanTheView_staysAtTheTop();
     void nextPage_theTopOfTheNextPage();
     void previousPage_thisPageThenTheOneBefore();
     void pageDownKey_aScreenDownAndPageUpBack();
@@ -1012,6 +1013,24 @@ void TestReadingPanel::scrollToTopAndBottom_theEndsOfTheColumn()
     QCOMPARE(panel->GetScroll(), panel->GetLayout().GetEndTop() - 400);
     panel->ScrollToTop();
     QCOMPARE(panel->GetScroll(), 0);
+}
+
+void TestReadingPanel::scrollToBottom_columnShorterThanTheView_staysAtTheTop()
+{
+    // A column shorter than the view: End leaves it at the first page's top,
+    // the block before it out of view (code review: it went up into that
+    // block, M27-02).
+    QVERIFY(NavigateAndWait(kOther));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QVERIFY(panel->GetLayout().GetMinScroll() < 0);
+    QCOMPARE(panel->GetLayout().GetMaxScroll(), 0);
+    panel->ScrollToBottom();
+    QCOMPARE(panel->GetScroll(), 0);
+    QCOMPARE(panel->GetCurrentPage(), 0);
 }
 
 void TestReadingPanel::nextPage_theTopOfTheNextPage()

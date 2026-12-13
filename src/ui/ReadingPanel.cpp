@@ -582,7 +582,9 @@ void ReadingPanel::ScrollToTop()
 
 void ReadingPanel::ScrollToBottom()
 {
-    JumpTo(GetPageCount() - 1, layout_.GetEndTop() - GetViewHeight());
+    // The last page's bottom at the view's; a column shorter than the view
+    // from its top, the block before it out of view (code review, M27-02).
+    JumpTo(GetPageCount() - 1, std::max<qint64>(layout_.GetEndTop() - GetViewHeight(), 0));
 }
 
 void ReadingPanel::NextPage()
