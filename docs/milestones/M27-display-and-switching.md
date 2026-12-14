@@ -729,6 +729,36 @@
   - 64：頁面最多移動拉滿的距離（程式碼審查），所以 32 點、視窗很矮時拉滿也只有進度條，沒有「放開，切換下一本」
 - **通過後**：同第一次交付
 
+**第四次交付（2026-12-14）**：
+
+- **完成**：第三次交付的回饋（2026-12-14），與交付前負責人看了拉動的書之後的 M27-09：
+  - M27-07：結尾、開頭區塊的「前往」與名稱之間加一個空格（「前往 vol3」），名稱是中文時也加（實作時的決定 63）
+  - M27-06：結尾（開頭）的區塊完全在畫面中時，連按兩下往下（往上）捲動的鍵換本，同點擊區塊：往下是「向下捲動」「向下捲動一個畫面」（↓；Space、PageDown），往上是「向上捲動」「向上捲動一個畫面」（↑；Shift+Space、PageUp），兩者可以混合。按一下、按住與 →、← 只以 toast 提示「切換下一本：連按兩下 下鍵」（「回到第一頁：連按兩下 下鍵」「切換上一本：連按兩下 上鍵」），只寫「向下捲動」（「向上捲動」）的快速鍵（實作時的決定 65）
+  - M27-08、M27-09 (1)：拖曳拉動時，進度條換成兩本並排的書：頁面跟著拖曳移動，停住時（最晚拉到一半）區塊的文字之下一行出現「這本 › 下一本」（之前只有背景色），之後拉的進度是下一本由下往上填滿強調色，拉滿時整本填滿，「放開，切換下一本」在書之下；開頭時是「上一本 ‹ 這本」，在區塊的文字之上，上一本由上往下填滿；「翻過最後一頁時」是回到第一頁時，是圓圈中往上指到一條橫線的箭頭。強調色在背景色上不清楚時（對比低於 3:1，例如灰），填滿的部分的外框與線是文字色（實作時的決定 66、67；M27-08 的翻頁的書在交付前換掉）
+  - M27-09 (2)：工具列拿掉「上一個資料夾」「下一個資料夾」，工具列同 1.2.0；預定放進 M28 的資料夾樹（roadmap v2.72）。「前往」選單、右鍵選單與 Alt+↑、Alt+↓ 照舊
+  - 文件：project_plan（v3.55）、roadmap（v2.72；「之後的節點」的 M27 也照 M27-01、M27-02、M27-06 改）、使用手冊（英文、正體中文）、`CHANGELOG.md` 的 1.3.0、README 的截圖（工具列同 1.2.0）
+  - 程式碼審查：第三次交付之後的 M27-06～M27-08，8 項；之後的 M27-09，8 項與範圍之外的 1 項；見工作紀錄
+  - 測試與檢查（`c1c283a`）：Windows 全部 112 個測試通過（M27-06、M27-08、M27-09 (1) 與審查的程式的修正各跑一次；最後的測試修改只改了 `test_ReadingPanel`，跑它的 172 個），建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49306805152 ）全部通過（Sanitizers 第一次因 GitHub 執行環境的套件庫回應 403 而失敗，重新執行之後通過）；發布流程的試跑（tag `test-release-m27-5`，https://github.com/terry0174/tsuzuku/actions/runs/49306822576 ）做出 windows、linux 與 draft-release，tag 已刪除
+- **要驗收的檔案**：發布流程做出的 1.3.0（https://github.com/terry0174/tsuzuku/actions/runs/49306822576 ，`c1c283a` 的程式），同之前：在那次執行的頁面下載 `windows` artifact；本機的 `build\dev-release\tsuzuku.exe` 也是這次的程式
+- **測試資料**：同第一次交付（`build\scratch\m27-acceptance`）
+- **要驗收的**：驗收清單第 24 項（新的，M27-06）與改了的第 1、4、15～23 項；之前還沒驗收的第 2、3、5、6、8、13、14 項一起驗收。第 12 項（工具列的資料夾按鈕）拿掉，不驗收。第 21 項照負責人的決定（A）寫明窄視窗時文字被切掉的範圍。裝在之前的 1.3.0 上即可，設定照舊
+- **拿掉的測試**（M27 加的，隨工具列的按鈕拿掉）：`test_MainWindow` 的 `toolBar_folderButtons_afterTheSeparatorInEachMode`、`toolBar_folderButtons_noFolderOpen_disabled`、`toolBar_folderButtons_eachMode_goToTheFoldersBeside`、`toolBar_folderTooltips_theKeysAsSet`
+- **改了的既有測試**（照新的提示與畫面改，情境照舊，不放寬；各項見工作紀錄）：
+  - M27-06：`test_ReadingPanel` 的 `goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn`、`goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack`（新的提示；每一下隔開雙擊時間，各算第一下）；`goingOnBeforeTheStart_keysAtTheStartLastPageSet_sayToClickTheBlock` 改為 `goingOnBeforeTheStart_keysAtTheStartLastPageSet_notTheFolderKey`（提示連按兩下上鍵，不是 Alt+↑）
+  - M27-08、M27-09 (1)（與第三次交付比較）：`test_PullMeter` 的 `getShift_draggedPast_halfAsFarAtMostTheMostThereBeforeFull`（最多移動拉滿的一半，三列資料改了）；`getProgressAndShift_noView_nothingPulled` 改為 `getProgressShiftAndFill_noView_nothingPulled`（加上填滿的進度）；`test_ReadingPanel` 的 4 個改寫為兩本書：`pull_pagesUpAndTheProgressBelow_onTheBackground` → `pull_pagesUpAndTheBooksBelow_onTheBackground`、`pull_draggedDownBeforeTheStart_barAtTheTopOnlyTheProgressGrows` → `pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTextAboveIt`、`pull_shortView_barInViewOnceFull` → `pull_shortView_iconInViewOnceFull`、`getMaxPullShift_shortView_atMostAQuarterOfIt` → `getMaxPullShift_shortView_atMostAnEighthOfIt`
+  - M27-09 (2)：`test_MainWindow` 的 `toolBar_viewingButtons_followTheMode`、`animation_page_showsItsControlsInTheBars`、`readingMode_toolBar_hasThePageWidth` 與 `test_Icons` 的清單改回 1.2.0（拿掉兩個按鈕與圖示）
+  - 程式碼審查（M27-06～M27-08）：`test_ReadingPanel` 的 `goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted`（M27-06 加的；補強：捲離結尾再回來之後按一下 ↓ 只提示，之後的數目跟著加一）
+  - 程式碼審查（M27-09）：`test_ReadingPanel` 的 `pull_blockTextLongerThanTheBlock_iconFromItsEdge`（M27-06～M27-08 的審查加的；改為兩本書與回到第一頁的箭頭兩列，加上左右沒有被切掉的檢查）、`pull_pagesUpAndTheBooksBelow_onTheBackground`、`pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTextAboveIt`（加上角括號的方向）；`test_Theme` 中對照用的算式改名 `ExpectedContrast`（與公開的 `ContrastRatio()` 同名），用到它的 3 個測試只改了呼叫的名稱
+- **請負責人確認**：實作時的決定 65～67，特別是：
+  - 65：連按兩下的間隔是系統的雙擊時間（Windows 預設 500 毫秒，在滑鼠的設定中可以改）
+  - 65：捲到結尾的那一下不算，所以從中間按 ↓ 捲到結尾之後，要在結尾再按兩下；按住捲到結尾、在結尾按住都不換本；→、← 只提示
+  - 66：頁面最多移動放得下圖示與文字的高（系統的字體 75 像素；第三次交付的進度條是 42 像素），最多畫面高度的 1/8；為了最晚在拉到一半時停住，頁面移動得比拖曳距離的一半快（系統的字體、畫面高 751 時約 0.8 倍）
+  - 66：沒滿放開時，頁面彈回的第一步圖示就消失（圖示只在頁面停住時畫，不會只出現一部分）
+  - 66：32 點、視窗很矮時（例如畫面高 212）沒有「放開，切換下一本」，只有圖示（約 110 像素）
+  - 67：兩本書是闔上的書的正面（書背與書名各一條線），填滿的那一本上的線是背景色；回到第一頁的箭頭同樣由下往上填滿
+  - 67：強調色與背景色的對比低於 3:1 時（灰，或與強調色相近的自訂顏色），填滿的部分的外框與線改為文字色（程式碼審查）：灰的背景時看起來與其他背景不同；背景就是強調色時看不出填滿，只有外框與線，拉滿時照常出現「放開，切換下一本」
+- **通過後**：同第一次交付
+
 ## 工作紀錄
 
 ### 2026-12-10
@@ -882,6 +912,29 @@
 - 交付之前，負責人看了 M27-08 的書的回饋（同日）：拉動是從這一本換到下一本（例如第一卷換到第二卷），用翻頁表達不太對，請找其他適合的圖示。負責人：先確定方向，不改程式
 - 討論與原型（`build/scratch/m27-09`，放進真正的閱讀模式的截圖；深色、淺色主題，32 點）：A. 資料夾（同工具列的「下一個資料夾」「上一個資料夾」，填滿；建議：與工具列的按鈕一樣，填滿之後也清楚）、B. 換書（這本往上移出，下一本從下方移入）、B'. 兩本並排（這本 › 下一本，下一本填滿）、C. 書背（三本並排，下一本抽出）；「翻過最後一頁時」是回到第一頁時（同一本）都是回到頂端的箭頭。負責人傾向 B'，問工具列的按鈕能否改成同樣的風格：做了工具列圖示的原型（`build/scratch/m27-09/toolbar`，16 與 48 像素）
 - 負責人的決定（同日）：拉動的圖示用 B'；工具列拿掉「上一個資料夾」「下一個資料夾」（M27 加入，還沒有發布；在工具列，離閱讀時點擊的地方遠），預定放進 M28 的資料夾樹；回到第一頁用回到頂端的箭頭（建議）；窄視窗時區塊的文字照舊（A，建議），驗收清單第 21 項寫明範圍。見驗收紀錄（M27-09）
+- M27-09 (2) 的修正（`86c8f3e`）：工具列拿掉分隔線之後的「上一個資料夾」「下一個資料夾」，圖示 `folder-previous.svg`、`folder-next.svg` 一起拿掉；「前往」選單、右鍵選單與 Alt+↑、Alt+↓ 照舊。roadmap v2.72（`05d74cb`）：M28 加上資料夾樹中的兩個按鈕。設計重點 5.2、8，圖 3，工作項目 9，實作時的決定 40 註明；驗收清單第 12 項標為拿掉、第 15 項改為工具列同 1.2.0；project_plan v3.55、使用手冊、`CHANGELOG.md` 拿掉按鈕。翻譯沒有少（按鈕用動作的文字），只更新行號
+  - 拿掉的測試（M27 加的，隨按鈕拿掉；交付時列出）：`test_MainWindow` 的 `toolBar_folderButtons_afterTheSeparatorInEachMode`、`toolBar_folderButtons_noFolderOpen_disabled`、`toolBar_folderButtons_eachMode_goToTheFoldersBeside`、`toolBar_folderTooltips_theKeysAsSet`
+  - 改回 1.2.0 的測試：`test_MainWindow` 的 `toolBar_viewingButtons_followTheMode`、`animation_page_showsItsControlsInTheBars`、`readingMode_toolBar_hasThePageWidth`（工具列的按鈕的清單）與 `test_Icons` 的圖示清單；修改前前三個失敗（多了兩個按鈕）
+- M27-09 (1) 的修正（`dfed1c7`）：拉動的圖示換成兩本並排的書（`DrawBooks()`）：結尾是「這本 › 下一本」，下一本隨拉的進度由下往上填滿強調色；開頭是「上一本 ‹ 這本」，上一本由上往下填滿。「翻過最後一頁時」是回到第一頁時，是圓圈中往上指到一條橫線的箭頭（`DrawBackToTheTop()`），同樣由下往上填滿。位置、出現的時機與縮小的順序同 M27-08；圖示寬是高的 2.1 倍（箭頭 1 倍），視窗窄時最多到畫面的寬。`PullMeter::GetTurn()` 改名 `GetFill()`、`ReadingPanel::GetPullTurn()` 改名 `GetPullFill()`。實作時的決定 67；53、66 註明；設計重點 7.6、7.8，圖 1、圖 2；驗收清單第 4、19、23 項；project_plan v3.55、使用手冊、`CHANGELOG.md`。翻譯沒有改變，只更新行號
+  - 改了的既有測試（照新的圖示改寫，情境照舊，不放寬；交付時列出）：`test_ReadingPanel` 的 `pull_pagesUpAndTheBookBelow_onTheBackground` → `pull_pagesUpAndTheBooksBelow_onTheBackground`、`pull_draggedDownBeforeTheStart_bookAboveTheBlockAndTheTextAboveIt` → `pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTextAboveIt`（圖示寬是高的約 2 倍，填滿的部分在要去的那一本、由下往上（開頭由上往下））；M27-08 加的 3 個只改名（書改稱圖示，內容不變）：`pull_shortView_bookInViewOnceFull` → `pull_shortView_iconInViewOnceFull`、`pull_blockTextLongerThanTheBlock_bookFromItsEdge` → `pull_blockTextLongerThanTheBlock_iconFromItsEdge`、`pull_letGoWithTheBookShown_goneAsItSpringsBack` → `pull_letGoWithTheIconShown_goneAsItSpringsBack`；其他 11 處的 `GetPullTurn()` 改為 `GetPullFill()`；`test_PullMeter` 的 `getTurn_draggedPast_fromTheMostToFull` → `getFill_draggedPast_fromTheMostToFull`、`getProgressShiftAndTurn_noView_nothingPulled` → `getProgressShiftAndFill_noView_nothingPulled`（只改名）
+  - 新的測試：`test_ReadingPanel` 的 `pull_firstPageSet_anArrowInACircleFillingUp`；與改寫的兩個在修改前都失敗（翻頁的書寬 44、高 27 像素）
+  - 截圖（`build/scratch/m27-09/impl`，以真正的面板拖曳）：深色、淺色主題，系統的字體與 32 點，中文、英文的介面，長的名稱，矮的視窗。系統的字體（畫面高 751）：頁面最多移動 75 像素，圖示高 38、離區塊的文字 15～17，拉滿時文字離圖示 9、離畫面的邊緣 30～32，開頭對稱；32 點（畫面高 592）：圖示高 89，文字之間 21、到邊緣 22；32 點、畫面高 212：只有圖示，高 110。圖示的範圍同 M27-08 的書；兩本書畫滿這個範圍（翻頁的書上下留了一點），所以量到的圖示高一點、離文字近一點（例如 32 點時離區塊的文字 21 像素，翻頁的書是 32）
+- README 的截圖（`745c94d`，WSL 的 `make-screenshots.sh`）：工具列拿掉按鈕之後重新產生，與加上按鈕之前（`d5a2c7f` 之前）的截圖逐位元組相同。工作項目 13 註明
+- 程式碼審查（M27-09，`50cc4df` 之後的 `86c8f3e`～`dfed1c7`）：8 項：修正程式 1 項（加上的測試在修正前失敗），補 2 項測試，修正文件 4 項，補上工作紀錄；另有範圍之外的 1 項：
+  1. project_plan 的「一本的結尾」仍是翻頁的書（兩頁與封面、寬是高的 1.45 倍、往左翻）：改為兩本並排的書與回到第一頁的箭頭的畫法、大小與縮小的順序（`6cb4a6c`）
+  2. 使用手冊（英文、正體中文）的往前翻過第一頁仍是「Alt+↑ 與「上一個資料夾」按鈕到它的第一頁」：改為 Alt+↑ 與「前往 → 上一個資料夾」（`80bcc7e`）
+  3. 驗收清單第 1、16 項仍有工具列的換資料夾按鈕：第 1 項註明驗收時拿掉，第 16 項改為「前往 → 上一個資料夾」（`6cb4a6c`）；工作項目 13 的 README 截圖的理由已在 `745c94d` 改
+  4. 工作紀錄沒有 M27-09 的修正：補上（以上各項）
+  5. 圖示的寬度限制（兩本書的寬是高的 2.1 倍、箭頭 1 倍，最多到畫面的寬）沒有測試，窄視窗的測試只看上下：改為兩列，加上回到第一頁的箭頭，檢查左右沒有被切掉（`4c4677f`；寬度的限制放寬時兩列都失敗）
+  6. 強調色與頁面的背景色相近時（與強調色相近的自訂顏色；灰與強調色的對比只有 1.15～1.6），填滿的部分看不清楚，拉滿時只剩「這本 ›」：對比低於 3:1 時，填滿的部分的外框與其上的線是文字色，填滿的仍是強調色（`e335df1`，實作時的決定 67，設計重點 7.8）；加上的測試在修正前失敗（背景是強調色、灰的 3 列；黑的 2 列照舊通過）
+  7. 角括號的方向（結尾 ›、開頭 ‹）沒有測試：兩本書的兩個測試加上檢查（`4c4677f`；左右顛倒時都失敗）
+  8. 實作時的決定 67 的角括號「寬 17%」不清楚是圖示的寬還是高：改為「寬是圖示高的 17%」（`6cb4a6c`）
+  - 範圍之外：roadmap「之後的節點」的 M27 仍是 M27-01、M27-02 之前的範圍與驗收重點（「往回翻頁時停在上一頁的結尾」「快速捲到結尾不換本…停手時彈回」）：照驗收時的修正改（`c1c283a`，v2.72）
+  - 新的測試：`test_ReadingPanel` 的 `pull_accentNotClearOnThePages_filledPartLinedInTheInk`；`test_Theme` 的 `contrastRatio_twoColours_wcagEitherWayRound`
+  - 改了的既有測試（補強，交付時列出）：`test_ReadingPanel` 的 `pull_blockTextLongerThanTheBlock_iconFromItsEdge`（改為兩列：兩本書與回到第一頁的箭頭，加上左右的檢查）、`pull_pagesUpAndTheBooksBelow_onTheBackground`、`pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTextAboveIt`（加上角括號的方向）；`test_Theme` 中對照用的算式改名 `ExpectedContrast`（與公開的 `ContrastRatio()` 同名），用到它的 3 個測試只改了呼叫的名稱
+  - 截圖（`build/scratch/m27-09/contrast`）：灰的背景時填滿的部分有文字色的外框與線，強調色仍看得到；黑、白照舊；背景正好是強調色時看不到填滿，外框與線仍在
+- 檢查（`c1c283a`）：Windows 全部 112 個測試通過（`dfed1c7` 682 秒、`e335df1` 646 秒；`4c4677f` 只改了 `test_ReadingPanel`，它的 172 個通過），建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49306805152 ）全部通過（Sanitizers 第一次在安裝套件時失敗：GitHub 執行環境內建的 packages.microsoft.com 套件庫回應 403，與程式無關；只重新執行它，通過）；發布流程的試跑（tag `test-release-m27-5`，https://github.com/terry0174/tsuzuku/actions/runs/49306822576 ）做出 windows、linux 與 draft-release，tag 已刪除；本機的 `build\dev-release` 也已建置（174 個步驟，沒有警告）
+- 停在：M27-09 的修正與程式碼審查完成，交付驗收（驗收說明的第四次交付）
 
 ## 驗收紀錄
 
