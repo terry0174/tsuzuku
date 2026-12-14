@@ -87,7 +87,7 @@ qint64 Pulled(const ReadingPanel& panel, qint64 past)
     const QWidget* viewport = panel.viewport();
     return std::llround(PullMeter::GetShift(
         static_cast<double>(past), static_cast<double>(panel.GetMaxPullShift(past > 0 ? 1 : -1)),
-        std::floor(viewport->height() * viewport->devicePixelRatioF())));
+        std::floor(viewport->height() * viewport->devicePixelRatioF() + 1e-6)));  // as the panel
 }
 
 // A font of a fixed pixel size on widget: what a pull shows about as high on
@@ -3279,6 +3279,7 @@ void TestReadingPanel::pull_pagesUpAndTheProgressBelow_onTheBackground()
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(400, 800));
     QVERIFY(panel);
+    UseFixedFont(*panel);
     panel->SetSmoothScrolling(false);
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
     panel->SetPageBackground(gray);
@@ -3345,14 +3346,17 @@ void TestReadingPanel::pull_draggedDownBeforeTheStart_barAtTheTopOnlyTheProgress
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(400, 800));
     QVERIFY(panel);
+    UseFixedFont(*panel);
     panel->SetSmoothScrolling(false);
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(WaitForTheFoldersBeside(*panel));
     panel->SetScroll(panel->GetLayout().GetMinScroll());
     const qint64 most = panel->GetMaxPullShift(-1);
-    QVERIFY2(most > 0 && 2 * most + 60 < 200, qPrintable(QString::number(most)));
+    QVERIFY2(most > 10 && 2 * most + 60 < 200, qPrintable(QString::number(most)));
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(200, 200));
+    QTest::mouseMove(viewport, QPoint(200, 220));
+    QCOMPARE(panel->GetPullShift(), -10);  // half as far
     QTest::mouseMove(viewport, QPoint(200, 200 + static_cast<int>(2 * most) + 20));
     QCOMPARE(panel->GetPullShift(), -most);
     const PullBar shorter = FindPullBar(*panel);
