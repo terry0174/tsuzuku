@@ -88,7 +88,7 @@ When Tsuzuku already runs, what you open goes to its window instead of a new one
 
 ## The three modes
 
-Press 1, 2 and 3 to switch: **1** the thumbnail mode, **2** the preview mode, **3** the reading mode (also in the View menu). The two folder buttons on the toolbar, left of the location bar, go to the previous and next folder or archive beside this one in every mode (as Alt+↑ and Alt+↓ do).
+Press 1, 2 and 3 to switch: **1** the thumbnail mode, **2** the preview mode, **3** the reading mode (also in the View menu).
 
 ### Thumbnail mode
 
