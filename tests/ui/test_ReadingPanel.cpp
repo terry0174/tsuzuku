@@ -168,6 +168,37 @@ int CountNearer(const QImage& shown, const QColor& colour, const QList<QColor>& 
     return count;
 }
 
+// Which way the chevron between two books points, their rows top to bottom
+// and columns left to right in shown: how much further right what is drawn
+// near it is in its middle rows than a sixth of their height above and
+// below them; more than 0, to the right.
+double ChevronLean(const QImage& shown, QRgb background, int top, int bottom, int left, int right)
+{
+    const double height = bottom - top + 1;
+    const double middle_y = (top + bottom) / 2.0;
+    const double middle_x = (left + right) / 2.0;
+    // The mean column of what is drawn between the books in the rows from
+    // and to away from the middle row.
+    const auto mean_x = [&](double from, double to) {
+        double sum = 0;
+        int count = 0;
+        for (int y = static_cast<int>(std::ceil(middle_y + from));
+             y <= static_cast<int>(std::floor(middle_y + to)); ++y) {
+            for (int x = static_cast<int>(std::ceil(middle_x - height / 4));
+                 x <= static_cast<int>(std::floor(middle_x + height / 4)); ++x) {
+                if (shown.pixel(x, y) != background) {
+                    sum += x;
+                    ++count;
+                }
+            }
+        }
+        return count > 0 ? sum / count : middle_x;
+    };
+    const double arms =
+        (mean_x(-height * 0.17, -height * 0.1) + mean_x(height * 0.1, height * 0.17)) / 2;
+    return mean_x(-height * 0.04, height * 0.04) - arms;
+}
+
 QString PageName(int index)
 {
     return QStringLiteral("%1.png").arg(index + 1, 3, 10, QLatin1Char('0'));
@@ -405,6 +436,7 @@ private slots:
     void pull_accentNotClearOnThePages_filledPartLinedInTheInk_data();
     void pull_accentNotClearOnThePages_filledPartLinedInTheInk();
     void pull_shortView_iconInViewOnceFull();
+    void pull_blockTextLongerThanTheBlock_iconFromItsEdge_data();
     void pull_blockTextLongerThanTheBlock_iconFromItsEdge();
     void pull_viewALittleShort_lessRoomBelowTheTextFirst();
     void getMaxPullShift_shortView_atMostAnEighthOfIt();
@@ -3824,6 +3856,10 @@ void TestReadingPanel::pull_pagesUpAndTheBooksBelow_onTheBackground()
     QCOMPARE(FindAccent(shown, below + 1, height - 1).count, 0);
     QCOMPARE(shown.pixel(0, icon.first), background);
     QCOMPARE(shown.pixel(width - 1, icon.first), background);
+    // This one › the next: the chevron pointing right.
+    const double lean =
+        ChevronLean(shown, background, icon.first, icon.last, icon.left, icon.right);
+    QVERIFY2(lean > 1.5, qPrintable(QString::number(lean)));
 
     // Pulled on halfway to full: the next book half filled, from its bottom;
     // the pages no further.
@@ -3936,6 +3972,10 @@ void TestReadingPanel::pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTe
     const int icon_height = icon.first - icon.last + 1;
     QVERIFY2(icon_width > 1.9 * icon_height && icon_width < 2.3 * icon_height, qPrintable(where));
     QCOMPARE(icon.text_first, -1);
+    // The previous one ‹ this one: the chevron pointing left.
+    const double lean = ChevronLean(viewport->grab().toImage(), background, icon.last, icon.first,
+                                    icon.left, icon.right);
+    QVERIFY2(lean < -1.5, qPrintable(QString::number(lean)));
 
     // Halfway to full: the previous book half filled, from its top.
     const int full_past = static_cast<int>(std::ceil(height * PullMeter::kFullRatio));
@@ -4183,22 +4223,42 @@ void TestReadingPanel::pull_shortView_iconInViewOnceFull()
     QCOMPARE(panel->GetPullShift(), 0);
 }
 
+void TestReadingPanel::pull_blockTextLongerThanTheBlock_iconFromItsEdge_data()
+{
+    QTest::addColumn<bool>("first_page");
+    QTest::addColumn<int>("width");
+    // Both narrower than the icon 2.5 lines high (the font 12 pixels, its
+    // lines that high or more: the books 63 wide or more, the arrow 30).
+    QTest::newRow("books") << false << 40;
+    QTest::newRow("arrow") << true << 20;
+}
+
 void TestReadingPanel::pull_blockTextLongerThanTheBlock_iconFromItsEdge()
 {
     // The block's text in more lines than the block has (a narrow view: the
     // lines beyond it cut at its edges): the icon a pull shows from the
     // block's edge as from its text, no room beyond the text then (code
-    // review, M27-08: further away by the lines cut before).
+    // review, M27-08: further away by the lines cut before). As wide as
+    // the view at most, none of it cut at its sides (code review, M27-09):
+    // the books twice as wide as high and more, as wide as the view; the
+    // arrow as wide as high.
+    QFETCH(bool, first_page);
+    QFETCH(int, width);
     QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(40, 800));
+    const auto panel = MakePanel(QSize(width, 800));
     QVERIFY(panel);
     UseFixedFont(*panel);
     panel->SetSmoothScrolling(false);
+    if (first_page) {
+        panel->SetAtLastPage(AtLastPage::FirstPage);
+    }
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
     panel->SetPageBackground(gray);
     const QRgb background = gray.GetColor()->rgb();
     QVERIFY(ShowAndSettle(*panel, 0));
-    QVERIFY(WaitForTheFoldersBeside(*panel));
+    if (!first_page) {
+        QVERIFY(WaitForTheFoldersBeside(*panel));
+    }
     QVERIFY(ScrollToTheEnd(*panel));
     QWidget* viewport = panel->viewport();
     const int height = viewport->height();
@@ -4212,7 +4272,7 @@ void TestReadingPanel::pull_blockTextLongerThanTheBlock_iconFromItsEdge()
             .height();
     QVERIFY2(text > block + line, qPrintable(QStringLiteral("%1 in %2").arg(text).arg(block)));
     const qint64 most = panel->GetMaxPullShift(1);
-    const QPoint from(20, height - 20);
+    const QPoint from(width / 2, height - 20);
     QTest::mousePress(viewport, Qt::LeftButton, {}, from);
     int past = 0;
     while (panel->GetPullShift() < most && past < 400) {
@@ -4224,8 +4284,25 @@ void TestReadingPanel::pull_blockTextLongerThanTheBlock_iconFromItsEdge()
     const auto edge = static_cast<int>(panel->GetLayout().GetHeight() - panel->GetScroll() -
                                        panel->GetPullShift());
     const PullRows icon = FindPullRows(viewport->grab().toImage(), background, edge, height - 1);
+    const QString where = QStringLiteral("%1: %2 to %3, %4 to %5; %6 wide")
+                              .arg(edge)
+                              .arg(icon.first)
+                              .arg(icon.last)
+                              .arg(icon.left)
+                              .arg(icon.right)
+                              .arg(viewport->width());
     QVERIFY2(icon.first >= edge && icon.first < edge + line && icon.last > icon.first + line,
-             qPrintable(QStringLiteral("%1: %2 to %3").arg(edge).arg(icon.first).arg(icon.last)));
+             qPrintable(where));
+    const int icon_width = icon.right - icon.left + 1;
+    const int icon_height = icon.last - icon.first + 1;
+    if (first_page) {
+        QVERIFY2(std::abs(icon_width - icon_height) <= 2 && icon_width <= viewport->width(),
+                 qPrintable(where));
+    } else {
+        QVERIFY2(icon_width > 1.9 * icon_height && icon_width < 2.3 * icon_height &&
+                     icon_width >= viewport->width() - 2,
+                 qPrintable(where));
+    }
     QTest::mouseMove(viewport, from);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
     QCOMPARE(panel->GetPullShift(), 0);
