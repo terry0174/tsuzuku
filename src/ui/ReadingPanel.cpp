@@ -439,6 +439,7 @@ void ReadingPanel::Clear()
     spring_start_ = -1;
     pull_timer_.stop();
     pull_shown_ = {};
+    end_press_ = {};  // as OnLocationChanged()
     if (opening_folder_) {
         opening_folder_ = false;
         navigator_.CancelFolderSearch();  // not to go there in another mode
@@ -1307,11 +1308,13 @@ void ReadingPanel::scrollContentsBy(int /*dx*/, int /*dy*/)
 void ReadingPanel::OnLocationChanged()
 {
     StopScrolling();
-    // The pages go, and the pull with them (the folder pulled to, M27).
+    // The pages go, and the pull with them (the folder pulled to, M27), and a
+    // press at the end (code review, M27-06: not the first of two there).
     past_ = 0;
     spring_start_ = -1;
     pull_timer_.stop();
     pull_shown_ = {};
+    end_press_ = {};
     CloseAnimation();  // its page still listed: its frames kept with it
     pages_.clear();
     loaded_.clear();
@@ -1532,6 +1535,7 @@ void ReadingPanel::GoOn(int direction)
     if (!CanGoOn(direction)) {
         return;
     }
+    end_press_ = {};  // gone on: a press there a first one (back at the first page too)
     if (direction < 0) {
         GoToFolder(-1, previous_folder_page_ == PreviousFolderPage::LastPage);
     } else if (at_last_page_ == AtLastPage::FirstPage) {

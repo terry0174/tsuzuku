@@ -360,6 +360,7 @@ private slots:
     void goingOnPastTheEnd_keyHeldAtTheEnd_onlySaysHow();
     void goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted();
     void goingOnPastTheEnd_keyPressedTwiceFirstPageSet_backToIt();
+    void goingOnPastTheEnd_pressedOnceThenGoneOnOrLeft_aFirstPressAgain();
     void goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack();
     void goingOnBeforeTheStart_keysAtTheStartLastPageSet_notTheFolderKey();
     void goingOnBeforeTheStart_keyPressedTwiceAtTheStart_previousFolder();
@@ -3300,6 +3301,71 @@ void TestReadingPanel::goingOnPastTheEnd_keyPressedTwiceFirstPageSet_backToIt()
     QCOMPARE(panel->GetScroll(), 0);
     QCOMPARE(notices.count(), 2);
     QCOMPARE(notices.last().at(0).toString(), QStringLiteral("Back to the first page"));
+}
+
+void TestReadingPanel::goingOnPastTheEnd_pressedOnceThenGoneOnOrLeft_aFirstPressAgain()
+{
+    // A press at the end, then the panel gone on or left: a press in time
+    // after it is a first one, said how only (code review, M27-06): at the
+    // next folder (Alt+↓; its column within the view, at its end at once),
+    // shown again after the reading mode was left, back at the first page
+    // (its block clicked).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    qint64 now = 0;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    // At the end of other, its sizes read, going on at a press in time.
+    const auto at_the_end = [&panel] {
+        return QTest::qWaitFor(
+                   [&panel] {
+                       return !panel->GetLayout().IsEstimated(0) &&
+                              panel->GetScroll() == panel->GetLayout().GetMaxScroll();
+                   },
+                   kTimeoutMs) &&
+               WaitForTheFoldersBeside(*panel);
+    };
+    const QString next =
+        QStringLiteral("Press %1 twice to go to the next folder").arg(KeyName(Qt::Key_Down));
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(notices.count(), 1);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(panel.get(), Qt::Key_Down, Qt::AltModifier);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+    QVERIFY(at_the_end());
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(notices.last().at(0).toString(), next);
+    panel->Clear();  // the reading mode left
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QVERIFY(at_the_end());
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QVERIFY(!navigator_->IsFindingFolder());
+    QCOMPARE(notices.last().at(0).toString(), next);
+    now += QApplication::doubleClickInterval();  // that press too late
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    const QString first =
+        QStringLiteral("Press %1 twice to go back to the first page").arg(KeyName(Qt::Key_Down));
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(notices.last().at(0).toString(), first);
+    const ReadingLayout& layout = panel->GetLayout();
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {},
+                      QPoint(50, static_cast<int>(layout.GetEndTop() - panel->GetScroll() +
+                                                  layout.GetOptions().end_height / 2)));
+    QCOMPARE(notices.last().at(0).toString(), QStringLiteral("Back to the first page"));
+    const qsizetype told = notices.count();
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(notices.count(), told + 1);
+    QCOMPARE(notices.last().at(0).toString(), first);
 }
 
 void TestReadingPanel::goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack()

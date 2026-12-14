@@ -695,7 +695,8 @@ private:
     // override, event()): until a key handler takes it (M27-06).
     bool key_repeated_ = false;
     // The last press of a key scrolling at an end that counts (M27-06): its
-    // end (0 for none) and when (Now()).
+    // end (0 for none) and when (Now()). None once the panel goes on, its
+    // pages go or it is left (code review).
     struct EndPress {
         int direction = 0;
         qint64 time = 0;
