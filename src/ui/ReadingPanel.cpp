@@ -91,11 +91,21 @@ bool IsIn(const QRectF& rect, const QPointF& pos)
            pos.y() < rect.bottom();
 }
 
-// line in font on one line width wide (logical pixels), elided in the
-// middle; as it is with no width.
-QString OnOneLine(const QFont& font, const QString& line, qreal width)
+// sentence with name for its %1, in font in a line width wide (logical
+// pixels): the name elided in the middle to the room the rest leaves, on
+// the one line; with too little room (the rest wraps), to a line of its
+// own at most. As it is with no width.
+QString WithName(const QFont& font, const QString& sentence, const QString& name, qreal width)
 {
-    return width > 0 ? QFontMetricsF(font).elidedText(line, Qt::ElideMiddle, width) : line;
+    if (width <= 0) {
+        return sentence.arg(name);
+    }
+    const QFontMetricsF metrics(font);
+    qreal room = width - metrics.horizontalAdvance(sentence.arg(QString())) - 1;
+    if (room < width / 3) {
+        room = width;
+    }
+    return sentence.arg(metrics.elidedText(name, Qt::ElideMiddle, room));
 }
 
 }  // namespace
@@ -658,10 +668,11 @@ void ReadingPanel::SetGoOnKeys(const GoOnKeys& keys)
     viewport()->update();
 }
 
-QString ReadingPanel::GetEndText(qreal name_width) const
+QString ReadingPanel::GetEndText(qreal width) const
 {
     // docs/milestones/M27-display-and-switching.md, 圖 1 (M27-02: the
-    // owner's words).
+    // owner's words; M27-04: two lines, the next folder's name in the
+    // second, no key).
     QString text = tr("This is the last page");
     switch (at_last_page_) {
         case AtLastPage::NextFolder:
@@ -673,13 +684,8 @@ QString ReadingPanel::GetEndText(qreal name_width) const
                 text += SiblingNotFoundText(1, *next_folder_);
                 break;
             }
-            text +=
-                OnOneLine(font(), tr("Next: %1").arg(next_folder_->folder->GetName()), name_width) +
-                QLatin1Char('\n');
-            text += go_on_keys_.next_folder.isEmpty()
-                        ? tr("Click here or drag the pages up to go to the next folder")
-                        : tr("Click here or drag the pages up to go to the next folder (%1)")
-                              .arg(go_on_keys_.next_folder);
+            text += WithName(font(), tr("Click here or drag the pages up to go to %1"),
+                             next_folder_->folder->GetName(), width);
             break;
         case AtLastPage::FirstPage:
             text += QLatin1Char('\n');
@@ -694,7 +700,7 @@ QString ReadingPanel::GetEndText(qreal name_width) const
     return text;
 }
 
-QString ReadingPanel::GetStartText(qreal name_width) const
+QString ReadingPanel::GetStartText(qreal width) const
 {
     // 圖 2, as the end's.
     QString text = tr("This is the first page");
@@ -705,13 +711,8 @@ QString ReadingPanel::GetStartText(qreal name_width) const
     if (!previous_folder_->folder) {
         return text + SiblingNotFoundText(-1, *previous_folder_);
     }
-    text +=
-        OnOneLine(font(), tr("Previous: %1").arg(previous_folder_->folder->GetName()), name_width) +
-        QLatin1Char('\n');
-    return text + (go_on_keys_.previous_folder.isEmpty()
-                       ? tr("Click here or drag the pages down to go to the previous folder")
-                       : tr("Click here or drag the pages down to go to the previous folder (%1)")
-                             .arg(go_on_keys_.previous_folder));
+    return text + WithName(font(), tr("Click here or drag the pages down to go to %1"),
+                           previous_folder_->folder->GetName(), width);
 }
 
 QString ReadingPanel::GetPullText() const

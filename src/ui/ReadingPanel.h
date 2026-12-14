@@ -255,9 +255,10 @@ public:
     // at its first page.
     void SetPreviousFolderPage(PreviousFolderPage page) { previous_folder_page_ = page; }
     PreviousFolderPage GetPreviousFolderPage() const { return previous_folder_page_; }
-    // The keys of going on, as the blocks and the notices name them (the
-    // menus' text of the keys): NextFolder(), PreviousFolder(), and
-    // ScrollToTop() for going back to the first page. None unless set. (The
+    // The keys of going on, as the notices name them (the menus' text of
+    // the keys): NextFolder(), PreviousFolder(), and ScrollToTop() for going
+    // back to the first page, in the block after the last page too. None
+    // unless set. (The
     // initial values: GCC's -Wmissing-field-initializers with some named.)
     struct GoOnKeys {
         QString next_folder{};
@@ -266,10 +267,10 @@ public:
     };
     void SetGoOnKeys(const GoOnKeys& keys);
     // The texts of the blocks after the last page and before the first. As
-    // drawn in a view name_width wide (logical pixels): the folder's name on
-    // a line of its own, elided (code review, M27-02).
-    QString GetEndText(qreal name_width = 0) const;
-    QString GetStartText(qreal name_width = 0) const;
+    // drawn in a view width wide (logical pixels): the folder's name elided,
+    // on the line that goes there (code review, M27-02; M27-04).
+    QString GetEndText(qreal width = 0) const;
+    QString GetStartText(qreal width = 0) const;
     // The pull of the pages dragged on past an end: how far they are moved,
     // in physical pixels (up, past the end: above 0; down, before the start:
     // below 0), and how far it is pulled (0 to 1, full). Let go before it is

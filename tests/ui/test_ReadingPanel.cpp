@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
 
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
@@ -295,7 +296,7 @@ private slots:
     void arrowKeys_nextAndPreviousPage_notTurnedRightOrLeft();
     void shortcuts_severalKeysOfAnAction_eachWorks();
     void shortcuts_keysForTheWindow_askIt();
-    void shortcuts_goOnKeys_shownInTheBlocksAsTheyAre();
+    void shortcuts_firstPageKey_shownInTheEndBlockAsItIs();
     void widthActions_checkedAsTheWidth_chooseIt();
     void isLoading_untilThePagesInViewArrive_thenPagesShown();
     void loadingChanged_pagesAskedForThenArrivedOrLeft_toldEachTime();
@@ -2465,9 +2466,11 @@ void TestReadingPanel::getAnimationFrameOf_thePagePlaying_itsFrameShown()
 
 void TestReadingPanel::endBlock_belowTheLastPage_saysWhatComesNext()
 {
-    // The block after the last page (一本的結尾; M27-02, 圖 1): the next
-    // folder's name once found, and how to go on, by what going on past the
-    // last page does.
+    // The block after the last page (一本的結尾; M27-02, 圖 1): once the
+    // next folder is found, how to go on, by what going on past the last
+    // page does; to the next folder, its name in that line (M27-04, the
+    // owner: two lines, no longer the name on a line of its own), no key
+    // (the notice at the end tells it); back to the first page, its key.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -2476,17 +2479,12 @@ void TestReadingPanel::endBlock_belowTheLastPage_saysWhatComesNext()
     QVERIFY(end > 0);
     QCOMPARE(panel->GetLayout().GetHeight(), 900 + end);
     const QString last = QStringLiteral("This is the last page");
-    QTRY_COMPARE_WITH_TIMEOUT(
-        panel->GetEndText(),
-        last + QStringLiteral(
-                   "\nNext: other\nClick here or drag the pages up to go to the next folder"),
-        kTimeoutMs);
+    const QString next = last + QStringLiteral("\nClick here or drag the pages up to go to other");
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(), next, kTimeoutMs);
     panel->SetGoOnKeys({.next_folder = QStringLiteral("Alt+Down"),
                         .previous_folder = QStringLiteral("Alt+Up"),
                         .first_page = QStringLiteral("Home")});
-    QCOMPARE(panel->GetEndText(),
-             last + QStringLiteral("\nNext: other\nClick here or drag the pages up to go to the "
-                                   "next folder (Alt+Down)"));
+    QCOMPARE(panel->GetEndText(), next);
     panel->SetAtLastPage(AtLastPage::FirstPage);
     QCOMPARE(panel->GetEndText(),
              last + QStringLiteral(
@@ -2620,11 +2618,11 @@ void TestReadingPanel::startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp()
     QCOMPARE(start, layout.GetOptions().end_height);
     QCOMPARE(layout.GetMinScroll(), -start);
     QCOMPARE(panel->GetScroll(), 0);
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetStartText(),
-                              QStringLiteral("This is the first page\nPrevious: animation\nClick "
-                                             "here or drag the pages down to go to the previous "
-                                             "folder"),
-                              kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(
+        panel->GetStartText(),
+        QStringLiteral("This is the first page\nClick here or drag the pages down to go to "
+                       "animation"),
+        kTimeoutMs);
     for (int step = 0; step < 5; ++step) {
         Wheel(*panel, 120);
     }
@@ -2671,10 +2669,13 @@ void TestReadingPanel::startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicke
 
 void TestReadingPanel::blocks_longFolderNames_elidedOnALineAsDrawn()
 {
-    // The folders beside with long names: as drawn, each name is on a line
-    // of its own, elided in the middle to the view's width (code review: it
-    // wrapped, the block, six lines high, cutting off its first and last
-    // lines, M27-02). The texts as they are, the whole names.
+    // The folders beside with long names: as drawn, each name is elided in
+    // the middle (code review: it wrapped, the block, six lines high,
+    // cutting off its first and last lines, M27-02), in the line that goes
+    // there (M27-04): in a wide view, that line within its width; in a
+    // narrow one (the rest of the line wider than two thirds of it), the
+    // name on a line of its own at most. The texts as they are, the whole
+    // names.
     const QString before = QString(300, QLatin1Char('a'));
     const QString after = QString(300, QLatin1Char('n'));
     backend_->AddFolder(QStringLiteral("D:/"), {{before, NodeKind::Folder},
@@ -2694,12 +2695,18 @@ void TestReadingPanel::blocks_longFolderNames_elidedOnALineAsDrawn()
     QVERIFY(panel->GetEndText().contains(after));
     QVERIFY(panel->GetStartText().contains(before));
     const QFontMetricsF metrics(panel->font());
-    const qreal width = panel->viewport()->width();
-    for (const QString& text : {panel->GetEndText(width), panel->GetStartText(width)}) {
-        const QStringList lines = text.split(QLatin1Char('\n'));
-        QCOMPARE(lines.size(), 3);
-        QVERIFY2(lines.at(1).contains(QChar(0x2026)), qPrintable(lines.at(1)));
-        QVERIFY(metrics.horizontalAdvance(lines.at(1)) <= width);
+    const QString up = QStringLiteral("Click here or drag the pages up to go to ");
+    const QString down = QStringLiteral("Click here or drag the pages down to go to ");
+    for (const qreal width : {1000.0, 150.0}) {
+        for (const auto& [text, rest] : {std::pair(panel->GetEndText(width), up),
+                                         std::pair(panel->GetStartText(width), down)}) {
+            const QStringList lines = text.split(QLatin1Char('\n'));
+            QCOMPARE(lines.size(), 2);
+            QVERIFY2(lines.at(1).startsWith(rest), qPrintable(lines.at(1)));
+            const QString name = lines.at(1).mid(rest.size());
+            QVERIFY2(name.contains(QChar(0x2026)), qPrintable(name));
+            QVERIFY(metrics.horizontalAdvance(width > 500 ? lines.at(1) : name) <= width);
+        }
     }
 }
 
@@ -3076,7 +3083,7 @@ void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLast
     panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
     QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
     QVERIFY(WaitForTheFoldersBeside(*panel));
-    QVERIFY(panel->GetStartText().contains(QStringLiteral("Previous: book")));
+    QVERIFY(panel->GetStartText().endsWith(QStringLiteral(" to go to book")));
     const auto click_the_start = [&panel] {
         panel->SetScroll(panel->GetLayout().GetMinScroll());
         QTest::mouseClick(panel->viewport(), Qt::LeftButton, {},
@@ -3548,11 +3555,13 @@ void TestReadingPanel::shortcuts_keysForTheWindow_askIt()
     QCOMPARE(leave.count(), 1);
 }
 
-void TestReadingPanel::shortcuts_goOnKeys_shownInTheBlocksAsTheyAre()
+void TestReadingPanel::shortcuts_firstPageKey_shownInTheEndBlockAsItIs()
 {
-    // The keys of going on in the blocks at the ends (M27-02), as they are:
-    // Alt+Down and Alt+Up (M26.5-02; Ctrl+Right in 1.1.0), the global keys
-    // since M26.5, changed or taken off; back to the first page, its key.
+    // Back to the first page set, its key in the block after the last page
+    // (M27-02), as it is: Home, changed. The keys of the folders beside are
+    // not in the blocks, whatever they are (M27-04, the owner: two lines;
+    // the notice at an end tells them): Alt+Down and Alt+Up (M26.5-02), the
+    // global keys since M26.5.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -3560,38 +3569,29 @@ void TestReadingPanel::shortcuts_goOnKeys_shownInTheBlocksAsTheyAre()
     panel->SetShortcuts(shortcuts);
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(WaitForTheFoldersBeside(*panel));
-    const auto native = [](const QKeySequence& key) {
-        return key.toString(QKeySequence::NativeText);
-    };
-    const QString next = QStringLiteral(
-        "This is the last page\nNext: other\nClick here or drag the pages up to go to the next "
-        "folder");
+    const QString next =
+        QStringLiteral("This is the last page\nClick here or drag the pages up to go to other");
     const QString previous = QStringLiteral(
-        "This is the first page\nPrevious: animation\nClick here or drag the pages down to go to "
-        "the previous folder");
-    const QString with_key = QStringLiteral("%1 (%2)");
-    QCOMPARE(panel->GetEndText(), with_key.arg(next, native(QKeySequence(Qt::ALT | Qt::Key_Down))));
-    QCOMPARE(panel->GetStartText(),
-             with_key.arg(previous, native(QKeySequence(Qt::ALT | Qt::Key_Up))));
+        "This is the first page\nClick here or drag the pages down to go to animation");
+    QCOMPARE(panel->GetEndText(), next);
+    QCOMPARE(panel->GetStartText(), previous);
     QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder,
                                    {QKeySequence(Qt::CTRL | Qt::Key_N)}));
     QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::PreviousFolder,
                                    {QKeySequence(Qt::CTRL | Qt::Key_P)}));
-    QCOMPARE(panel->GetEndText(), with_key.arg(next, native(QKeySequence(Qt::CTRL | Qt::Key_N))));
-    QCOMPARE(panel->GetStartText(),
-             with_key.arg(previous, native(QKeySequence(Qt::CTRL | Qt::Key_P))));
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder, {}));
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::PreviousFolder, {}));
     QCOMPARE(panel->GetEndText(), next);
     QCOMPARE(panel->GetStartText(), previous);
     panel->SetAtLastPage(AtLastPage::FirstPage);
-    const QString first = QStringLiteral(
-        "This is the last page\nClick here or drag the pages up to go back to the first page");
-    QCOMPARE(panel->GetEndText(), with_key.arg(first, native(QKeySequence(Qt::Key_Home))));
+    const auto first = [](const QKeySequence& key) {
+        return QStringLiteral(
+                   "This is the last page\nClick here or drag the pages up to go back "
+                   "to the first page (%1)")
+            .arg(key.toString(QKeySequence::NativeText));
+    };
+    QCOMPARE(panel->GetEndText(), first(QKeySequence(Qt::Key_Home)));
     QVERIFY(shortcuts.SetShortcuts(KeyContext::ReadingMode, KeyAction::ScrollToTop,
                                    {QKeySequence(Qt::CTRL | Qt::Key_Home)}));
-    QCOMPARE(panel->GetEndText(),
-             with_key.arg(first, native(QKeySequence(Qt::CTRL | Qt::Key_Home))));
+    QCOMPARE(panel->GetEndText(), first(QKeySequence(Qt::CTRL | Qt::Key_Home)));
 }
 
 void TestReadingPanel::widthActions_checkedAsTheWidth_chooseIt()
