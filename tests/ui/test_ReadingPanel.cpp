@@ -90,6 +90,15 @@ qint64 Pulled(const ReadingPanel& panel, qint64 past)
         std::floor(viewport->height() * viewport->devicePixelRatioF())));
 }
 
+// A font of a fixed pixel size on widget: what a pull shows about as high on
+// every platform (code review, M27-05).
+void UseFixedFont(QWidget& widget)
+{
+    QFont font = widget.font();
+    font.setPixelSize(12);
+    widget.setFont(font);
+}
+
 QString PageName(int index)
 {
     return QStringLiteral("%1.png").arg(index + 1, 3, 10, QLatin1Char('0'));
@@ -300,7 +309,8 @@ private slots:
     void pull_draggedDownBeforeTheStart_previousFolder();
     void pull_pagesUpAndTheProgressBelow_onTheBackground();
     void pull_draggedDownBeforeTheStart_barAtTheTopOnlyTheProgressGrows();
-    void getMaxPullShift_shortView_atMostHalfOfIt();
+    void pull_shortView_barInViewOnceFull();
+    void getMaxPullShift_shortView_atMostAQuarterOfIt();
     void pull_letGoBeforeFull_springsBack();
     void pull_letGoUnseen_springsBackNowhereGone();
     void pull_goingOnNoLongerWhileDragged_springsBack();
@@ -3366,25 +3376,56 @@ void TestReadingPanel::pull_draggedDownBeforeTheStart_barAtTheTopOnlyTheProgress
     QCOMPARE(panel->GetPullShift(), 0);
 }
 
-void TestReadingPanel::getMaxPullShift_shortView_atMostHalfOfIt()
+void TestReadingPanel::pull_shortView_barInViewOnceFull()
+{
+    // A view too short for all a pull shows (the font large, the view
+    // short; code review, M27-05): the pages go as far as it is full, a
+    // quarter of the view, the margins smaller: the bar in view at the
+    // bottom once it is full.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 80));
+    QVERIFY(panel);
+    UseFixedFont(*panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(200, 70));
+    QTest::mouseMove(viewport, QPoint(200, 45));  // 25 past the end: full (20)
+    QCOMPARE(panel->GetPullProgress(), 1.0);
+    QCOMPARE(panel->GetPullShift(), 20);
+    QCOMPARE(panel->GetPullShift(), panel->GetMaxPullShift(1));
+    const PullBar bar = FindPullBar(*panel);
+    const int height = viewport->height();
+    QVERIFY2(bar.length > 0 && bar.first >= height - 20 && bar.last < height,
+             qPrintable(QStringLiteral("%1 %2 %3").arg(bar.length).arg(bar.first).arg(bar.last)));
+    QTest::mouseMove(viewport, QPoint(200, 70));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 70));
+    QCOMPARE(panel->GetPullShift(), 0);
+}
+
+void TestReadingPanel::getMaxPullShift_shortView_atMostAQuarterOfIt()
 {
     // A view too short for all a pull shows (a margin, a line of text, a
-    // gap, the bar, a margin: more than 20 here): the pages pulled at most
-    // half of it, the rest in view (M27-05).
+    // gap, the bar, a margin: more than 10 here): the pages pulled at most
+    // as far as it is full, a quarter of it (M27-05; code review: half of
+    // it, the bar out of view when full).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(400, 800));
     QVERIFY(panel);
+    UseFixedFont(*panel);
     const auto view = [&panel] {
         return static_cast<qint64>(
             qRound(panel->viewport()->height() * panel->viewport()->devicePixelRatioF()));
     };
     QVERIFY(panel->GetMaxPullShift(1) > 0);
-    QVERIFY(panel->GetMaxPullShift(1) < view() / 2);
-    QVERIFY(panel->GetMaxPullShift(-1) < view() / 2);
+    QVERIFY(panel->GetMaxPullShift(1) < view() / 4);
+    QVERIFY(panel->GetMaxPullShift(-1) < view() / 4);
     panel->resize(400, 40);
     QTRY_VERIFY_WITH_TIMEOUT(panel->viewport()->height() <= 40, kTimeoutMs);
-    QCOMPARE(panel->GetMaxPullShift(1), view() / 2);
-    QCOMPARE(panel->GetMaxPullShift(-1), view() / 2);
+    QCOMPARE(panel->GetMaxPullShift(1), view() / 4);
+    QCOMPARE(panel->GetMaxPullShift(-1), view() / 4);
 }
 
 void TestReadingPanel::pull_letGoBeforeFull_springsBack()

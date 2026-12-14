@@ -283,8 +283,9 @@ public:
     QString GetPullText() const;
     // How far the pages are moved at most dragged on past the end (direction
     // 1) or before the start (-1), in physical pixels: until all the pull
-    // shows is in view, its progress bar last (M27-05); at most half the
-    // view.
+    // shows is in view, its progress bar last (M27-05); at most as far as
+    // it is full, a quarter of the view (code review), all of it in view
+    // then.
     qint64 GetMaxPullShift(int direction) const;
     // For tests: the time from now(), in milliseconds, in place of the
     // steady clock (springing back), the timers running as they do.
@@ -467,6 +468,12 @@ private:
         qreal GetHeight() const { return margin + text_height + gap + bar.height() + margin; }
     };
     PullLayout GetPullLayout(int direction) const;
+    // GetMaxPullShift() for what the pull shows.
+    qint64 GetMaxPullShift(const PullLayout& layout) const;
+    // What the pull shows in room (logical pixels): with less than all of
+    // it (the font large, the view short), the margins and the gap smaller;
+    // with too little for the text too, the bar only.
+    static PullLayout FitPullLayout(PullLayout layout, qreal room);
     // Let go: back from what was shown (from), over a moment.
     void SpringBack(const PullShown& from);
     // A tick of the pull's timer: a step of springing back.
