@@ -39,7 +39,7 @@ double PullMeter::GetShift(double past, double max_shift, double view_height)
     return past < 0.0 ? -shift : shift;
 }
 
-double PullMeter::GetTurn(double past, double max_shift, double view_height)
+double PullMeter::GetFill(double past, double max_shift, double view_height)
 {
     const double full = view_height * kFullRatio;
     if (full <= 0.0) {

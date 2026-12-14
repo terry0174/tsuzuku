@@ -277,22 +277,22 @@ public:
     QString GetStartText(qreal width = 0) const;
     // The pull of the pages dragged on past an end: how far they are moved,
     // in physical pixels (up, past the end: above 0; down, before the start:
-    // below 0), how far it is pulled (0 to 1, full) and how far the page of
-    // the book it shows is turned (0 to 1: from the pages moved as far as
-    // they go, the book shown then, to full; M27-08). Let go before it is
-    // full, on the way back to 0.
+    // below 0), how far it is pulled (0 to 1, full) and how far the icon it
+    // shows is filled (0 to 1: from the pages moved as far as they go, the
+    // icon shown then, to full; M27-09, a book's page turned in M27-08). Let
+    // go before it is full, on the way back to 0.
     qint64 GetPullShift() const { return pull_shown_.shift; }
     double GetPullProgress() const { return pull_shown_.progress; }
-    double GetPullTurn() const { return pull_shown_.turn; }
+    double GetPullFill() const { return pull_shown_.fill; }
     // What the pull shows over its progress: pulled full, what letting go
     // does; else nothing.
     QString GetPullText() const;
     // How far the pages are moved at most dragged on past the end (direction
     // 1) or before the start (-1), in physical pixels: until all the pull
-    // shows is in view (M27-05), the book whole (M27-08); at most as far as
+    // shows is in view (M27-05), the icon whole (M27-08); at most as far as
     // they get by half of full (PullMeter::GetMaxShift(), an eighth of the
     // view; M27-08, a quarter before), all of it in view then, the rest of
-    // the pull turning the book's page.
+    // the pull filling the icon.
     qint64 GetMaxPullShift(int direction) const;
     // For tests: the time from now(), in milliseconds, in place of the
     // steady clock (springing back), the timers running as they do.
@@ -463,7 +463,7 @@ private:
     struct PullShown {
         qint64 shift = 0;  // as GetPullShift()
         double progress = 0.0;
-        double turn = 0.0;  // as GetPullTurn()
+        double fill = 0.0;  // as GetPullFill()
     };
     PullShown GetPullShown() const;
     // What letting go of the pull does, past the end (direction 1) or before
@@ -471,28 +471,32 @@ private:
     QString GetReleaseText(int direction) const;
     // What the pull shows (logical pixels), from the text of the block it
     // moves (圖 1; M27-08): a lead (the block's padding, pad, beyond its text
-    // first), the book, a gap, the room of what letting go does (kept before
+    // first), the icon, a gap, the room of what letting go does (kept before
     // it is full), a margin to the view's edge; in lines of the font, line.
     struct PullLayout {
         qreal line = 0;
         qreal pad = 0;
         qreal lead = 0;
-        qreal book = 0;  // high, kPullBookAspect times as wide
+        qreal icon = 0;  // high; as wide back to the top, else kPullBooksAspect times
         qreal gap = 0;
         qreal text_width = 0;
         qreal text_height = 0;
         qreal edge = 0;
         // How far past the block's edge it all goes.
-        qreal GetHeight() const { return lead - pad + book + gap + text_height + edge; }
+        qreal GetHeight() const { return lead - pad + icon + gap + text_height + edge; }
     };
     PullLayout GetPullLayout(int direction) const;
+    // Whether a pull past the end (direction 1) goes back to the first page,
+    // not to another folder (M27-09: its icon an arrow in a circle, not two
+    // books side by side); before the start (-1), never.
+    bool PullsBackToTheTop(int direction) const;
     // GetMaxPullShift() for what the pull shows.
     qint64 GetMaxPullShift(const PullLayout& layout) const;
     // What the pull shows in room (logical pixels): with less than all of
     // it (the font large, the view short), less of it in turn (M27-08): the
     // margin at the edge (to half a line), the lead (a quarter), the gap (a
-    // quarter), the margin (a quarter), the book (a line and a half); with
-    // too little still, the book only, as large as the room lets it be.
+    // quarter), the margin (a quarter), the icon (a line and a half); with
+    // too little still, the icon only, as large as the room lets it be.
     static PullLayout FitPullLayout(PullLayout layout, qreal room);
     // Let go: back from what was shown (from), over a moment.
     void SpringBack(const PullShown& from);
@@ -640,8 +644,9 @@ private:
     void DrawEndBlock(QPainter& painter, const QRectF& rect, const QString& text, bool lit,
                       const PageColors& colors) const;
     // What the pull exposes (圖 1, 圖 2), on the background (GetPullLayout()):
-    // once the pages are moved as far as they go, the book, its page turned
-    // as far as it is pulled on (M27-08); pulled full, what letting go does.
+    // once the pages are moved as far as they go, the icon, filled as far as
+    // it is pulled on (M27-09; a book, its page turned, M27-08); pulled full,
+    // what letting go does.
     void DrawPull(QPainter& painter, const PageColors& colors) const;
     // The text colour of the error placeholders: on a background of its
     // own, one clear on it; not valid, the theme's.

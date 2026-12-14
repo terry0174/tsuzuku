@@ -16,9 +16,9 @@ private slots:
     void getMaxShift_aView_asFarAsHalfOfFull();
     void getShift_draggedPast_halfAsFarAtMostTheMostThereBeforeFull_data();
     void getShift_draggedPast_halfAsFarAtMostTheMostThereBeforeFull();
-    void getTurn_draggedPast_fromTheMostToFull_data();
-    void getTurn_draggedPast_fromTheMostToFull();
-    void getProgressShiftAndTurn_noView_nothingPulled();
+    void getFill_draggedPast_fromTheMostToFull_data();
+    void getFill_draggedPast_fromTheMostToFull();
+    void getProgressShiftAndFill_noView_nothingPulled();
 };
 
 void TestPullMeter::getProgress_draggedPast_fullAtAQuarterOfTheView_data()
@@ -51,7 +51,7 @@ void TestPullMeter::getProgress_draggedPast_fullAtAQuarterOfTheView()
 void TestPullMeter::getMaxShift_aView_asFarAsHalfOfFull()
 {
     // The pages moved by half of full at most (M27-08): there as fast as the
-    // drag by then, the rest of it turning the book's page.
+    // drag by then, the rest of it filling the icon (M27-09).
     QCOMPARE(PullMeter::GetMaxShift(400), 50.0);
     QCOMPARE(PullMeter::GetMaxShift(751), 93.875);
 }
@@ -90,48 +90,48 @@ void TestPullMeter::getShift_draggedPast_halfAsFarAtMostTheMostThereBeforeFull()
     QCOMPARE(PullMeter::GetShift(past, most, 400), shift);
 }
 
-void TestPullMeter::getTurn_draggedPast_fromTheMostToFull_data()
+void TestPullMeter::getFill_draggedPast_fromTheMostToFull_data()
 {
-    // A view 400 high (full 100 past): the book's page turns once the pages
-    // are moved as far as they go (the book shown then, M27-08), as far as
-    // it is pulled on from there to full.
+    // A view 400 high (full 100 past): the icon fills once the pages are
+    // moved as far as they go (the icon shown then, M27-08; M27-09, a book's
+    // page turned before), as far as it is pulled on from there to full.
     QTest::addColumn<double>("past");
     QTest::addColumn<double>("most");
-    QTest::addColumn<double>("turn");
+    QTest::addColumn<double>("fill");
 
     // Half as fast: there by 40.
     QTest::newRow("not pulled") << 0.0 << 20.0 << 0.0;
     QTest::newRow("moving") << 30.0 << 20.0 << 0.0;
     QTest::newRow("there: shown") << 40.0 << 20.0 << 0.0;
-    QTest::newRow("turning") << 70.0 << 20.0 << 0.5;
+    QTest::newRow("filling") << 70.0 << 20.0 << 0.5;
     QTest::newRow("full") << 100.0 << 20.0 << 1.0;
     QTest::newRow("further") << 300.0 << 20.0 << 1.0;
     QTest::newRow("before the start") << -70.0 << 20.0 << 0.5;
     // Faster: there by half of full.
     QTest::newRow("far: shown by half of full") << 50.0 << 40.0 << 0.0;
-    QTest::newRow("far: turning") << 75.0 << 40.0 << 0.5;
+    QTest::newRow("far: filling") << 75.0 << 40.0 << 0.5;
     QTest::newRow("far: full") << 100.0 << 40.0 << 1.0;
-    // Further than the pages go (half of full): there after full only, turned
+    // Further than the pages go (half of full): there after full only, filled
     // all at once then.
     QTest::newRow("farther: not there before full") << 80.0 << 150.0 << 0.0;
     QTest::newRow("farther: full") << 100.0 << 150.0 << 1.0;
 }
 
-void TestPullMeter::getTurn_draggedPast_fromTheMostToFull()
+void TestPullMeter::getFill_draggedPast_fromTheMostToFull()
 {
     QFETCH(double, past);
     QFETCH(double, most);
-    QFETCH(double, turn);
-    QCOMPARE(PullMeter::GetTurn(past, most, 400), turn);
+    QFETCH(double, fill);
+    QCOMPARE(PullMeter::GetFill(past, most, 400), fill);
 }
 
-void TestPullMeter::getProgressShiftAndTurn_noView_nothingPulled()
+void TestPullMeter::getProgressShiftAndFill_noView_nothingPulled()
 {
     QCOMPARE(PullMeter::GetProgress(100, 0), 0.0);
     QVERIFY(!PullMeter::IsFull(100, 0));
     QCOMPARE(PullMeter::GetMaxShift(0), 0.0);
     QCOMPARE(PullMeter::GetShift(100, 0, 0), 0.0);
-    QCOMPARE(PullMeter::GetTurn(100, 0, 0), 0.0);
+    QCOMPARE(PullMeter::GetFill(100, 0, 0), 0.0);
 }
 
 }  // namespace tsuzuku

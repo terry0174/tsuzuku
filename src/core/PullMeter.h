@@ -14,11 +14,11 @@ public:
     static constexpr double kFullRatio = 0.25;
     // The pages follow the drag past it at this part of its speed (harder to
     // pull than to scroll), as far as the reading mode lets them: until
-    // what it shows is in view, its book whole (M27-08; its progress bar
+    // what it shows is in view, its icon whole (M27-08; its progress bar
     // before, M27-05). Faster where they would not get there by this part
     // of full (the view short, the font large), as fast as the drag at most;
-    // the rest of the pull turns the book's page (M27-08: three quarters
-    // before, the bar in view before it was full).
+    // the rest of the pull fills the icon (M27-09; turned a book's page,
+    // M27-08; three quarters before, the bar in view before it was full).
     static constexpr double kFollowRatio = 0.5;
     static constexpr double kThereRatio = 0.5;
 
@@ -30,9 +30,10 @@ public:
     static double GetMaxShift(double view_height);
     // How far the pages are moved, the way of past: at most max_shift.
     static double GetShift(double past, double max_shift, double view_height);
-    // How far the book's page is turned, 0 to 1 (M27-08): from the pages
-    // moved max_shift (the book shown then) to full.
-    static double GetTurn(double past, double max_shift, double view_height);
+    // How far the icon is filled, 0 to 1 (M27-09; how far a book's page was
+    // turned, M27-08): from the pages moved max_shift (the icon shown then)
+    // to full.
+    static double GetFill(double past, double max_shift, double view_height);
 
 private:
     // How fast the pages follow the drag to get max_shift by kThereRatio of
