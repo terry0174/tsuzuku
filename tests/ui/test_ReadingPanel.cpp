@@ -11,6 +11,7 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTranslator>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -292,6 +293,7 @@ private slots:
     void startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp();
     void startBlock_mouseOnTheFirstPagesTopRow_neitherLitNorClicked();
     void blocks_longFolderNames_elidedOnALineAsDrawn();
+    void blocks_chineseWords_aSpaceBeforeTheName();
     void goingOnPastTheEnd_clicked_nextFolderAtItsFirstPage();
     void goingOnPastTheEnd_clickedThenPressedAgain_notADoubleClick();
     void goingOnPastTheEnd_pathsResetWhileFinding_findsAgain();
@@ -2767,6 +2769,27 @@ void TestReadingPanel::blocks_longFolderNames_elidedOnALineAsDrawn()
             QVERIFY(metrics.horizontalAdvance(width > 500 ? lines.at(1) : name) <= width);
         }
     }
+}
+
+void TestReadingPanel::blocks_chineseWords_aSpaceBeforeTheName()
+{
+    // M27-07 (the owner): in Chinese, a space between 前往 and the folder's
+    // name, in both blocks.
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    const auto remove =
+        qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(),
+                              QStringLiteral("這是最後一頁\n點擊此處，或往上拖曳頁面，前往 other"),
+                              kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(
+        panel->GetStartText(),
+        QStringLiteral("這是第一頁\n點擊此處，或往下拖曳頁面，前往 animation"), kTimeoutMs);
 }
 
 void TestReadingPanel::goingOnPastTheEnd_clicked_nextFolderAtItsFirstPage()

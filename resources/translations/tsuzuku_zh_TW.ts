@@ -3185,12 +3185,12 @@ Folders: %4</source>
     <message>
         <location filename="../../src/ui/ReadingPanel.cpp" line="687"/>
         <source>Click here or drag the pages up to go to %1</source>
-        <translation>點擊此處，或往上拖曳頁面，前往%1</translation>
+        <translation>點擊此處，或往上拖曳頁面，前往 %1</translation>
     </message>
     <message>
         <location filename="../../src/ui/ReadingPanel.cpp" line="714"/>
         <source>Click here or drag the pages down to go to %1</source>
-        <translation>點擊此處，或往下拖曳頁面，前往%1</translation>
+        <translation>點擊此處，或往下拖曳頁面，前往 %1</translation>
     </message>
     <message>
         <location filename="../../src/ui/ReadingPanel.cpp" line="693"/>
