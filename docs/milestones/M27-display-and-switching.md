@@ -844,6 +844,31 @@
 - 負責人驗收第三次交付的回饋（同日）：M27-06（在兩端按捲動的鍵時提示按鍵，用鍵盤換本）、M27-07（「前往」與名稱之間加空格）、M27-08（進度條太靠邊，換成置中的翻頁圖示）。負責人：先討論做法，不改程式
 - 討論：照程式（`TellHowToGoOn()`），結尾的提示是 Alt+↓，提示點擊區塊的是「往前翻過第一頁時」是最後一頁時的開頭。M27-06 的做法：A. Enter 按下區塊（建議），B. 「上一個資料夾」也照設定，C. 在兩端再按一次；M27-08 建議由程式繪製、只取線條與單色的頁、約 2.5 行高、圖示與文字一組置中
 - 負責人的決定（同日）：M27-06 以 C 為基礎，區塊完全在畫面中時連按兩下往下、往上的鍵換本，按一下或按住以 toast 提示（同日補充：「向下捲動」「向下捲動一個畫面」與往上的兩個都可以連按，toast 只提示「向下捲動」「向上捲動」的快速鍵）；M27-07 照改；M27-08 照建議，先做原型的截圖。見驗收紀錄
+- 原型（`build/scratch/m27-08`）：照討論的建議，以程式繪製的書放進真正的閱讀模式的截圖（v1）；負責人看過之後改為第二版（v2：書在區塊的文字之下一行，拉到一半時頁面停住、整本書出現，之後翻頁），負責人同意（同日）。見驗收紀錄
+- M27-07 的修正（`0d71e7e`）：兩句的翻譯在「前往」之後加空格。實作時的決定 63 註明；設計重點 7.2、7.3，圖 1、圖 2
+  - 新的測試：`test_ReadingPanel` 的 `blocks_chineseWords_aSpaceBeforeTheName`（修改前失敗）
+- M27-06 的修正（`38c2462`）：在兩端（捲動的目的地在結尾、開頭）連按兩下往下（往上）捲動的鍵換本，同點擊區塊（`ReadingPanel::PressAtAnEnd()`）；按一下、按住（`ShortcutOverride` 事件的 `isAutoRepeat()`）與 →、← 只提示，提示連按兩下「向下捲動」（「向上捲動」）的快速鍵（`TellHowToGoOn()`）。實作時的決定 65；56、62 註明；設計重點 7.7；驗收清單第 17、18、20、22 項與新的第 24 項；project_plan v3.55、使用手冊、`CHANGELOG.md`。翻譯多了 3 句
+  - 改了的既有測試（照新的提示改，情境照舊，不放寬；交付時列出）：`test_ReadingPanel` 的 `goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn`、`goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack`（新的提示；每一下隔開雙擊時間，各算第一下）、`goingOnBeforeTheStart_keysAtTheStartLastPageSet_sayToClickTheBlock` → `goingOnBeforeTheStart_keysAtTheStartLastPageSet_notTheFolderKey`（提示連按兩下上鍵，不是 Alt+↑）
+  - 新的測試：`test_ReadingPanel` 的 `goingOnPastTheEnd_keyPressedTwiceAtTheEnd_nextFolder`、`goingOnPastTheEnd_keyHeldAtTheEnd_onlySaysHow`、`goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted`、`goingOnPastTheEnd_keyPressedTwiceFirstPageSet_backToIt`、`goingOnBeforeTheStart_keyPressedTwiceAtTheStart_previousFolder`；與改了的 3 個在修改前都失敗
+  - 截圖：toast 的「切換下一本：連按兩下 下鍵」「切換上一本：連按兩下 上鍵」，英文與 32 點時也完整
+- M27-08 的修正（`abb295a`）：拖曳拉動時，進度條換成翻頁的書（照第二版的原型）：頁面最多移動放得下書與文字的高（`ReadingPanel::GetMaxPullShift()`），最多拉滿的一半（`PullMeter::GetMaxShift()`，畫面高度的 1/8），停住時才畫出整本書（`DrawBook()`），之後拉的進度是翻頁的進度（`PullMeter::GetTurn()`），拉滿時文字出現；放不下時依序縮小（`FitPullLayout()`）。實作時的決定 66；37、53、64 註明；設計重點 7.6、7.8，圖 1、圖 2；驗收清單第 4、19、23 項；project_plan v3.55、使用手冊、`CHANGELOG.md`
+  - 改了的既有測試（照新的畫面改寫，情境照舊，不放寬；交付時列出）：`test_PullMeter` 的 `getShift_draggedPast_halfAsFarAtMostTheMostThereBeforeFull`（最多移動拉滿的一半，三列資料改了）、`getProgressAndShift_noView_nothingPulled` → `getProgressShiftAndTurn_noView_nothingPulled`（加上翻頁）；`test_ReadingPanel` 的 `pull_pagesUpAndTheProgressBelow_onTheBackground` → `pull_pagesUpAndTheBookBelow_onTheBackground`、`pull_draggedDownBeforeTheStart_barAtTheTopOnlyTheProgressGrows` → `pull_draggedDownBeforeTheStart_bookAboveTheBlockAndTheTextAboveIt`、`pull_shortView_barInViewOnceFull` → `pull_shortView_bookInViewOnceFull`、`getMaxPullShift_shortView_atMostAQuarterOfIt` → `getMaxPullShift_shortView_atMostAnEighthOfIt`（書代替進度條：頁面停住之前只有背景色，之後整本書在區塊的文字之下翻頁，拉滿時文字在書之下）
+  - 新的測試：`test_PullMeter` 的 `getMaxShift_aView_asFarAsHalfOfFull`、`getTurn_draggedPast_fromTheMostToFull`；`test_ReadingPanel` 的 `pull_letGoWithTheBookShown_goneAsItSpringsBack`。修改前（新的函式先是空的）失敗：`test_PullMeter` 11 個（新的兩個與改了的三列資料），`test_ReadingPanel` 5 個
+  - 截圖（`build/scratch/m27-08/v3`，以真正的面板拖曳）：深色、淺色主題，系統的字體與 32 點，中文、英文的介面，長的名稱，矮的視窗；量出的數字記在實作時的決定 66
+- 程式碼審查（第三次交付之後的修改，`3b313cd` 之後的 M27-06～M27-08）：8 項：修正 3 項（加上的測試在修正前都失敗），補強 1 個測試、補 1 個測試，更新翻譯檔的行號，2 項不改：
+  1. 在結尾按一下 ↓ 之後以 Alt+↓ 或點擊區塊換本，下一本的頁比畫面矮（一進去就在結尾）時，雙擊時間之內在那裡按一下 ↓ 就再換本；離開閱讀模式再進來也是：改為換本、換資料夾、回到第一頁、離開閱讀模式之後重新算（`9d9f985`，實作時的決定 65）
+  2. 按住其他動作的鍵（例如放大）之後，以設定為「向下捲動」的滑鼠按鍵在結尾按的第一下被當成按住，要按三下才換本：改為那個按鍵處理完就清掉（`cb9c5fd`，實作時的決定 65）
+  3. 連按的間隔以執行動作時的時間計算，不是輸入的時間：畫面的執行緒卡住時，相隔超過雙擊時間的兩下可能接連處理、算成連按。不改：在兩端時畫面的執行緒沒有長時間的工作（解碼、找資料夾都在其他執行緒），滑鼠觸發的動作也沒有輸入的時間
+  4. 區塊的文字比區塊長時（視窗很窄、字大，超過 6 行），書離區塊的邊更遠，放不下時更小或不畫：改為文字之外的空白當成 0，書從區塊的邊起算（`1495dba`，實作時的決定 66）
+  5. `goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted` 沒有單獨檢查捲離結尾再回來之後重新算（之後按的 → 也會重新算）：補上回來之後按一下 ↓ 只提示（`50cc4df`；改為只在兩端重新算時失敗）
+  6. 放不下時依序縮小的中間幾步沒有測試（只有放得下與只有書的情況）：補上（`50cc4df`；改為先縮小書時失敗）
+  7. 縮放比例不是 1 時沒有測試（offscreen 是 1；像素的測試混用邏輯與實際的像素，只在 1 時成立）：測試不改，以截圖確認 125%、150%（`build/scratch/m27-08/review`）：頁面最多移動的距離、書、文字到畫面的邊緣都與 100% 時的邏輯像素相同，開頭對稱
+  8. 翻譯檔的行號在 M27-08 之後過時（文字沒變）：隨 1、2 的修正更新
+  - 新的測試（`test_ReadingPanel`）：`goingOnPastTheEnd_pressedOnceThenGoneOnOrLeft_aFirstPressAgain`、`goingOnPastTheEnd_scrollActionAfterAKeyHeld_countedAsAPress`、`pull_blockTextLongerThanTheBlock_bookFromItsEdge`、`pull_viewALittleShort_lessRoomBelowTheTextFirst`
+  - 改了的既有測試（補強，交付時列出）：`goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted`（M27-06 加的）
+- 看到的其他問題（M27-02 起）：結尾、開頭區塊固定 6 行高（實作時的決定 60），視窗很窄時文字超過 6 行，超過的行被區塊的邊切掉：32 點時中文的視窗寬約 225 像素以下、英文約 280 以下（中文在最窄的 85 時只剩「這是最後一頁」）；系統的字體只有最窄時（英文 54 像素，中文 70 時仍放得下）。驗收清單第 21 項寫「視窗窄時文字折行，不被切掉」，請負責人決定（截圖 `build/scratch/m27-08/review` 的 `sheet-narrow-*.png`）
+- 檢查（`50cc4df`）：Windows 全部 112 個測試通過（`38c2462` 710 秒、`abb295a` 667 秒，審查的修正 `9d9f985`、`cb9c5fd`、`1495dba` 各一次；`50cc4df` 只改了 `test_ReadingPanel`，它的 165 個通過），建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49255074112 ）全部通過；發布流程的試跑（tag `test-release-m27-4`，https://github.com/terry0174/tsuzuku/actions/runs/49255090038 ）做出 windows、linux 與 draft-release，tag 已刪除；本機的 `build\dev-release` 也已建置（125 個步驟，沒有警告）
+- 停在：M27-06～M27-08 的修正與程式碼審查完成，準備交付
 
 ## 驗收紀錄
 
