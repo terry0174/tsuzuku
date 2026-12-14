@@ -374,6 +374,7 @@ private slots:
     void pull_draggedDownBeforeTheStart_bookAboveTheBlockAndTheTextAboveIt();
     void pull_shortView_bookInViewOnceFull();
     void pull_blockTextLongerThanTheBlock_bookFromItsEdge();
+    void pull_viewALittleShort_lessRoomBelowTheTextFirst();
     void getMaxPullShift_shortView_atMostAnEighthOfIt();
     void pull_letGoBeforeFull_springsBack();
     void pull_letGoWithTheBookShown_goneAsItSpringsBack();
@@ -3274,8 +3275,9 @@ void TestReadingPanel::goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted(
 {
     // M27-06: twice in a row at the end: the press scrolling there is not
     // one (gliding there too: the view going to the end), nor one
-    // scrolling away and back in between; → (the next page) says how only
-    // (the owner: the keys scrolling), and a press after it is a first one.
+    // scrolling away and back in between (the press after it a first one,
+    // code review); → (the next page) says how only (the owner: the keys
+    // scrolling), and a press after it is a first one.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -3300,11 +3302,14 @@ void TestReadingPanel::goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted(
     QTest::keyClick(panel.get(), Qt::Key_Down);  // back
     QCOMPARE(panel->GetScrollTarget(), end);
     QCOMPARE(notices.count(), 1);
+    QTest::keyClick(panel.get(), Qt::Key_Down);  // a first one
+    QCOMPARE(notices.count(), 2);
+    QVERIFY(!navigator_->IsFindingFolder());
     QTest::keyClick(panel.get(), Qt::Key_Right);
     QTest::keyClick(panel.get(), Qt::Key_Right);
-    QCOMPARE(notices.count(), 3);
-    QTest::keyClick(panel.get(), Qt::Key_Down);
     QCOMPARE(notices.count(), 4);
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(notices.count(), 5);
     QVERIFY(!navigator_->IsFindingFolder());
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     QTest::keyClick(panel.get(), Qt::Key_Down);
@@ -3997,6 +4002,112 @@ void TestReadingPanel::pull_blockTextLongerThanTheBlock_bookFromItsEdge()
     QTest::mouseMove(viewport, from);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
     QCOMPARE(panel->GetPullShift(), 0);
+}
+
+void TestReadingPanel::pull_viewALittleShort_lessRoomBelowTheTextFirst()
+{
+    // A view too short for all a pull shows, not by much (an eighth of it
+    // under the height of all of it): less room below the text of letting
+    // go first, by as much as is missing, the book and the text whole; by
+    // more, all of that room less and the book smaller, the text still
+    // shown (M27-08, 實作時的決定 66: the edge to half a line, the room
+    // around the book, the edge to a quarter, the book). The view wide: no
+    // text wrapped, whatever the platform's font (the block's two lines,
+    // the text of letting go one: the room beyond the block's text two
+    // lines, about).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(2000, 800));
+    QVERIFY(panel);
+    UseFixedFont(*panel);
+    panel->SetSmoothScrolling(false);
+    panel->ChooseWidthPercent(20);
+    const PageBackground gray{.kind = PageBackground::Kind::Gray};
+    panel->SetPageBackground(gray);
+    const QRgb background = gray.GetColor()->rgb();
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QWidget* viewport = panel->viewport();
+    const qreal line = QFontMetricsF(panel->font()).height();
+    // Pulled at the end as far as the pages go (the book alone), then full,
+    // then back (not let go there): how far the pages went, the book's
+    // height (its rows) then, the rows below what is drawn lowest once full
+    // and whether that is below the book (the text of letting go, close to
+    // the book when the room around it is less); -1 for none.
+    struct Full {
+        qint64 most = -1;
+        int book = -1;
+        int below = -1;
+        bool text = false;
+    };
+    const auto pull_full = [&] {
+        Full full;
+        if (!ScrollToTheEnd(*panel)) {
+            return full;
+        }
+        const int height = viewport->height();
+        const int text_bottom =
+            FindPullRows(viewport->grab().toImage(), background, height - 1, 0).first;
+        const QPoint from(viewport->width() / 2, height - 20);
+        QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+        const qint64 most = panel->GetMaxPullShift(1);
+        int past = 0;
+        while (panel->GetPullShift() < most && past < height) {
+            ++past;
+            QTest::mouseMove(viewport, from - QPoint(0, past));
+        }
+        const int moved = text_bottom - static_cast<int>(most);  // the block's text now
+        const PullRows book =
+            FindPullRows(viewport->grab().toImage(), background, moved + 1, height - 1);
+        QTest::mouseMove(
+            viewport,
+            from - QPoint(0, static_cast<int>(std::ceil(height * PullMeter::kFullRatio)) + 2));
+        const PullRows lowest =
+            FindPullRows(viewport->grab().toImage(), background, height - 1, moved + 1);
+        if (panel->GetPullShift() == most && !panel->GetPullText().isEmpty() && book.first >= 0 &&
+            book.text_first < 0 && lowest.first >= 0) {
+            full.most = most;
+            full.book = book.last - book.first + 1;
+            full.below = height - 1 - lowest.first;
+            full.text = lowest.first > book.last + 1;
+        }
+        QTest::mouseMove(viewport, from);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
+        return full;
+    };
+    // The view of an eighth of most.
+    const auto make_view = [&](qreal most) {
+        const int view = static_cast<int>(most * 8);
+        panel->resize(panel->width(), view + panel->height() - viewport->height());
+        return QTest::qWaitFor([&] { return viewport->height() == view; }, kTimeoutMs);
+    };
+    const auto where = [](const Full& full) {
+        return QStringLiteral("%1, book %2, %3 below, text %4")
+            .arg(full.most)
+            .arg(full.book)
+            .arg(full.below)
+            .arg(full.text);
+    };
+    const Full all = pull_full();
+    QVERIFY2(all.book > line && all.below > line && all.text, qPrintable(where(all)));
+    QVERIFY2(all.most < viewport->height() / 8, qPrintable(where(all)));
+    QCOMPARE(panel->GetPullShift(), 0);
+    // Three quarters of a line missing: the room below the text that much
+    // less.
+    QVERIFY(make_view(all.most - 0.75 * line));
+    const Full less = pull_full();
+    QCOMPARE(less.most, static_cast<qint64>(viewport->height() / 8));
+    QVERIFY2(less.most < all.most && less.text && std::abs(less.book - all.book) <= 1 &&
+                 std::abs((all.below - less.below) - (all.most - less.most)) <= 2 &&
+                 less.below > line / 2,
+             qPrintable(where(all) + QStringLiteral("; ") + where(less)));
+    // Three lines and a quarter: all of that room less (to a quarter of a
+    // line from two), the book smaller.
+    QVERIFY(make_view(all.most - 3.25 * line));
+    const Full book = pull_full();
+    QCOMPARE(book.most, static_cast<qint64>(viewport->height() / 8));
+    QVERIFY2(book.text && book.book > 0 && book.book < all.book - line / 4 &&
+                 book.below < all.below - 1.25 * line,
+             qPrintable(where(all) + QStringLiteral("; ") + where(book)));
 }
 
 void TestReadingPanel::getMaxPullShift_shortView_atMostAnEighthOfIt()
