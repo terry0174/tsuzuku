@@ -680,6 +680,28 @@
     - B. 這時不寫按鍵：開頭區塊沒有括號，提示改為「切換上一本：點擊開頭的區塊」，同沒有快速鍵時（**建議**：寫出的按鍵與點擊的結果不同，照提示按了反而到第一頁）
 - **通過後**：同第一次交付
 
+**第三次交付（2026-12-14）**：
+
+- **完成**：第二次交付的回饋（2026-12-14）：
+  - M27-04：閱讀模式結尾、開頭區塊的文字改為兩行，「這是最後一頁」「點擊此處，或往上拖曳頁面，前往」接著下一本的名稱（開頭是「這是第一頁」「點擊此處，或往下拖曳頁面，前往」接著上一本的名稱）。名稱太長時以「…」省略中間；資料夾的快速鍵不再寫在區塊中，在兩端按捲動的鍵時的 toast 照舊提示；回到第一頁的文字照舊有（Home）（實作時的決定 63）
+  - 實作時的決定 62 照負責人選的 B：「往前翻過第一頁時」是最後一頁時，在開頭按往上的鍵提示「切換上一本：點擊開頭的區塊」
+  - M27-05：拖曳拉動時，露出的部分最高到放得下拉滿時的文字與進度條（系統的字體 42 像素）：進度條從畫面的邊緣最後出現，之後頁面不再移動，只有進度增加，拉滿時文字出現、頁面不動；開頭時進度條在上緣。畫面矮或字大時頁面移動得快一點，讓進度條在拉滿之前出現；頁面最多移動拉滿的距離（畫面高度的 1/4），放不下時間距縮小，連文字也放不下時只有進度條（實作時的決定 64）
+  - 文件：project_plan（v3.54）
+  - 程式碼審查（第二次交付之後的修改）：6 項，修正 5 項（加上的測試在修正前都失敗），1 項只做一部分（繪製時少量一次文字，不另外快取）；見工作紀錄
+  - 測試與檢查（`3c645b9`）：Windows 全部 112 個測試通過（M27-04、M27-05 與審查的修正各跑一次；最後的測試修改只改了 `test_ReadingPanel`，跑它的 154 個），建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49212483611 ）全部通過；發布流程的試跑（tag `test-release-m27-3`，https://github.com/terry0174/tsuzuku/actions/runs/49212493003 ）做出 windows、linux 與 draft-release，tag 已刪除
+- **要驗收的檔案**：發布流程做出的 1.3.0（https://github.com/terry0174/tsuzuku/actions/runs/49212493003 ，`3c645b9` 的程式），同之前：在那次執行的頁面下載 `windows` artifact；本機的 `build\dev-release\tsuzuku.exe` 也是這次的程式
+- **測試資料**：同第一次交付（`build\scratch\m27-acceptance`）
+- **要驗收的**：驗收清單第 21～23 項；之前還沒驗收的第 1～6、8、12～20 項一起驗收。裝在之前的 1.3.0 上即可，設定照舊
+- **改了的既有測試**（照新的文字與規則改，情境照舊，不放寬）：
+  - M27-04：`test_ReadingPanel` 的 `endBlock_belowTheLastPage_saysWhatComesNext`、`startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp`、`goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage`、`blocks_longFolderNames_elidedOnALineAsDrawn`（新的文字）；`shortcuts_goOnKeys_shownInTheBlocksAsTheyAre` 改為 `shortcuts_firstPageKey_shownInTheEndBlockAsItIs`（資料夾的按鍵不在區塊中，回到第一頁的按鍵照舊在）
+  - M27-05：`test_PullMeter` 的 `getShift_draggedPast_halfAsFarAtMostAFifthOfTheView` 改寫為 `getShift_draggedPast_halfAsFarAtMostTheMostThereBeforeFull`，`getProgressAndShift_noView_nothingPulled` 加上新的參數；`test_ReadingPanel` 的 `pull_pagesUpAndTheProgressBelow_onTheBackground` 改寫（進度條在下緣，頁面停住之後只有進度增加；審查時固定字的大小）；8 個拖曳的測試預期的移動距離改由畫面的最高計算（它們的畫面寬 100，文字折成多行，頁面與拖曳一樣快）：`pull_sizesOfPagesAboveRead_stillPulled`、`pull_draggedFullAndLetGo_nextFolder`、`pull_draggedDownBeforeTheStart_previousFolder`、`pull_letGoBeforeFull_springsBack`、`pull_letGoUnseen_springsBackNowhereGone`、`pull_goingOnNoLongerWhileDragged_springsBack`、`pull_scrolledAwayWhileDragged_springsBack`、`pull_draggedBack_followsTheMouse`
+- **請負責人確認**：實作時的決定 63、64，特別是：
+  - 63：名稱直接接在「前往」之後，不加引號或空格（「前往vol3」，照負責人的文字）；英文是「Click here or drag the pages up to go to vol3」
+  - 64：進度條從畫面的邊緣滑入，完整出現之後再上移半行（系統的字體約 8 像素，留在離邊緣半行的地方）才停；要進度條一出現就完全不動的話，進度條會貼著畫面的邊緣
+  - 64：畫面矮或字大時（例如 32 點），頁面移動得比拖曳距離的一半快，最多與拖曳一樣快
+  - 64：頁面最多移動拉滿的距離（程式碼審查），所以 32 點、視窗很矮時拉滿也只有進度條，沒有「放開，切換下一本」
+- **通過後**：同第一次交付
+
 ## 工作紀錄
 
 ### 2026-12-10
@@ -784,6 +806,24 @@
 
 - 檢查（`27ea81e`）：Windows 全部 112 個測試通過，建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49130056493 ）全部通過；發布流程的試跑（tag `test-release-m27-2`，https://github.com/terry0174/tsuzuku/actions/runs/49130065080 ）做出 windows、linux 與 draft-release，tag 已刪除；本機的 `build\dev-release` 也已建置（176 個步驟，沒有警告）
 - 停在：M27-01、M27-02 的修正與程式碼審查完成，交付驗收（驗收說明的第二次交付）
+- 負責人驗收第二次交付的回饋（同日）：實作時的決定 62 選 B；M27-04（結尾、開頭區塊的文字三行太長，第 2、3 行合併）；M27-05（拖曳拉動時，進度條出現之後露出的部分仍然變高，固定最大高度）。見驗收紀錄
+- M27-04 的修正（`77863b9`）：區塊的文字改為兩行，名稱直接接在「前往」之後；資料夾的快速鍵只在 toast，回到第一頁照舊有（Home）。實作時的決定 63；56、57、60 註明；設計重點 7.2、7.3，圖 1、圖 2 照新的改。翻譯少了 6 句、多了 2 句
+  - 改了的既有測試（照新的文字改，情境照舊，不放寬；交付時列出）：`test_ReadingPanel` 的 `endBlock_belowTheLastPage_saysWhatComesNext`、`startBlock_aboveTheFirstPage_outOfViewUntilScrolledUp`、`goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage`、`blocks_longFolderNames_elidedOnALineAsDrawn`；`shortcuts_goOnKeys_shownInTheBlocksAsTheyAre` → `shortcuts_firstPageKey_shownInTheEndBlockAsItIs`（資料夾的按鍵不在區塊中）
+- 實作時的決定 62 的 B（`709f185`）：「往前翻過第一頁時」是最後一頁時，在開頭按往上的鍵提示「切換上一本：點擊開頭的區塊」；設計重點 7.7
+  - 新的測試：`test_ReadingPanel` 的 `goingOnBeforeTheStart_keysAtTheStartLastPageSet_sayToClickTheBlock`（修改前失敗：提示 Alt+↑）
+- M27-05 的修正（`fe16c3d`）：露出的部分最高到放得下拉滿時的文字與進度條（`ReadingPanel::GetMaxPullShift()`），內容跟著區塊移動、進度條離區塊最遠；到不了拉滿的 3/4 時頁面移動得快一點（`PullMeter::GetShift()` 改為取最多移動的距離與畫面的高）。實作時的決定 64；37、53 註明；設計重點 7.6，圖 1
+  - 改了的既有測試（交付時列出）：`test_PullMeter` 的 `getShift_draggedPast_halfAsFarAtMostAFifthOfTheView` → `getShift_draggedPast_halfAsFarAtMostTheMostThereBeforeFull`、`getProgressAndShift_noView_nothingPulled`（新的參數）；`test_ReadingPanel` 的 `pull_pagesUpAndTheProgressBelow_onTheBackground`（改寫：進度條在下緣，頁面停住之後只有進度增加）與 8 個拖曳的測試（預期的移動距離改由 `Pulled()` 計算：它們的畫面寬 100，文字折成多行，頁面與拖曳一樣快）
+  - 新的測試：`test_ReadingPanel` 的 `pull_draggedDownBeforeTheStart_barAtTheTopOnlyTheProgressGrows`、`getMaxPullShift_shortView_atMostHalfOfIt`（審查時改為 `getMaxPullShift_shortView_atMostAQuarterOfIt`），與改寫的一起在修改前失敗
+  - 截圖（`build/scratch/m27-05`）：深色、淺色主題，系統的字體與 32 點，中文、英文的介面，窄的、矮的視窗；量出的最高與頁面停住的位置記在實作時的決定 64
+- 程式碼審查（第二次交付之後的修改，`adaf0ca` 之後的 M27-04、決定 62 的 B、M27-05）：6 項：修正 5 項（加上的測試在修正前都失敗），1 項只做一部分：
+  1. 字大、畫面矮時，頁面最多移動畫面高度的一半，比拉滿的距離（1/4）遠，拉滿時頁面還沒移到最高：32 點、畫面高 400 時進度條還在畫面外。改為最多移動拉滿的距離（`2a088c4`，實作時的決定 64）；加上 `pull_shortView_barInViewOnceFull`
+  2. 同樣的情況拉滿時文字被切掉（32 點、畫面高 300 時）：放不下時三段間距一樣縮小，連文字也放不下時只有進度條（`2a088c4`）
+  3. 拖曳的每一步與每次繪製都量拉滿時的文字，繪製時量兩次：改為繪製時量一次（`2a088c4`）；不另外快取（字體、寬度、設定改變時都要重算，量的只是一段文字）
+  4. 新的拖曳測試依字高，各平台的預設字體不同：固定字的大小（`2a088c4`、`3c645b9`）
+  5. 測試的 `Pulled()` 與面板以同樣的算式計算，只比較兩者時一起錯也看不出來：加上固定的預期值（`3c645b9`）
+  6. `Pulled()` 的畫面高度少了面板的容許值，縮放比例不是整數時可能差一個像素：加上（`3c645b9`）
+- 檢查（`3c645b9`）：Windows 全部 112 個測試通過（`2a088c4`，663 秒；`3c645b9` 只改了 `test_ReadingPanel`，它的 154 個通過），建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49212483611 ）全部通過；發布流程的試跑（tag `test-release-m27-3`，https://github.com/terry0174/tsuzuku/actions/runs/49212493003 ）做出 windows、linux 與 draft-release，tag 已刪除；本機的 `build\dev-release` 也已建置（130 個步驟，沒有警告）
+- 停在：M27-04、M27-05、實作時的決定 62 的 B 與程式碼審查完成，交付驗收（驗收說明的第三次交付）
 
 ## 驗收紀錄
 
