@@ -373,6 +373,7 @@ private slots:
     void pull_pagesUpAndTheBookBelow_onTheBackground();
     void pull_draggedDownBeforeTheStart_bookAboveTheBlockAndTheTextAboveIt();
     void pull_shortView_bookInViewOnceFull();
+    void pull_blockTextLongerThanTheBlock_bookFromItsEdge();
     void getMaxPullShift_shortView_atMostAnEighthOfIt();
     void pull_letGoBeforeFull_springsBack();
     void pull_letGoWithTheBookShown_goneAsItSpringsBack();
@@ -3947,6 +3948,54 @@ void TestReadingPanel::pull_shortView_bookInViewOnceFull()
                             .arg(height)));
     QTest::mouseMove(viewport, QPoint(200, 70));
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 70));
+    QCOMPARE(panel->GetPullShift(), 0);
+}
+
+void TestReadingPanel::pull_blockTextLongerThanTheBlock_bookFromItsEdge()
+{
+    // The block's text in more lines than the block has (a narrow view: the
+    // lines beyond it cut at its edges): the book a pull shows from the
+    // block's edge as from its text, no room beyond the text then (code
+    // review, M27-08: further away by the lines cut before).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(40, 800));
+    QVERIFY(panel);
+    UseFixedFont(*panel);
+    panel->SetSmoothScrolling(false);
+    const PageBackground gray{.kind = PageBackground::Kind::Gray};
+    panel->SetPageBackground(gray);
+    const QRgb background = gray.GetColor()->rgb();
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QWidget* viewport = panel->viewport();
+    const int height = viewport->height();
+    const QFontMetricsF metrics(panel->font());
+    const qreal line = metrics.height();
+    const int block = panel->GetLayout().GetOptions().end_height;
+    const qreal text =
+        metrics
+            .boundingRect(QRectF(0, 0, viewport->width(), line), Qt::AlignCenter | Qt::TextWordWrap,
+                          panel->GetEndText(viewport->width()))
+            .height();
+    QVERIFY2(text > block + line, qPrintable(QStringLiteral("%1 in %2").arg(text).arg(block)));
+    const qint64 most = panel->GetMaxPullShift(1);
+    const QPoint from(20, height - 20);
+    QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+    int past = 0;
+    while (panel->GetPullShift() < most && past < 400) {
+        ++past;
+        QTest::mouseMove(viewport, from - QPoint(0, past));
+    }
+    QCOMPARE(panel->GetPullShift(), most);
+    // The block's edge, moved up with the pages.
+    const auto edge = static_cast<int>(panel->GetLayout().GetHeight() - panel->GetScroll() -
+                                       panel->GetPullShift());
+    const PullRows book = FindPullRows(viewport->grab().toImage(), background, edge, height - 1);
+    QVERIFY2(book.first >= edge && book.first < edge + line && book.last > book.first + line,
+             qPrintable(QStringLiteral("%1: %2 to %3").arg(edge).arg(book.first).arg(book.last)));
+    QTest::mouseMove(viewport, from);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
     QCOMPARE(panel->GetPullShift(), 0);
 }
 

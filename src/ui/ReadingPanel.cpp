@@ -2872,7 +2872,8 @@ ReadingPanel::PullLayout ReadingPanel::GetPullLayout(int direction) const
     // The block's padding beyond its text, as DrawEndBlock() puts it in the
     // middle (圖 1, M27-08): the book a line after the text, the text of
     // letting go as far from the view's edge as the block's from the page
-    // before it.
+    // before it. None for a text longer than the block (a narrow view): its
+    // lines beyond the block cut at its edges (code review).
     const QRectF block = direction > 0 ? GetEndRect() : GetStartRect();
     const QString block_text = direction > 0 ? GetEndText(width) : GetStartText(width);
     const qreal block_text_height =
@@ -2880,7 +2881,7 @@ ReadingPanel::PullLayout ReadingPanel::GetPullLayout(int direction) const
             .boundingRect(QRectF(QPointF(0, 0), block.size()), Qt::AlignCenter | Qt::TextWordWrap,
                           block_text)
             .height();
-    parts.pad = (block.height() - block_text_height) / 2;
+    parts.pad = std::max((block.height() - block_text_height) / 2, 0.0);
     parts.lead = line;
     parts.book = std::min(line * kPullBookLines, width / kPullBookAspect);
     parts.gap = line / 2;
