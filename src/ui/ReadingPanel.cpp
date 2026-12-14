@@ -278,21 +278,24 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     UpdateWidthActions();
 
     // The blocks at the ends and the notices name the keys of going on, as
-    // they are (M27-02).
+    // they are (M27-02; the keys scrolling, M27-06).
     const auto show_keys = [this] {
         const auto key = [this](KeyAction action) {
             return GetAction(action)->shortcut().toString(QKeySequence::NativeText);
         };
         SetGoOnKeys({.next_folder = key(KeyAction::NextFolder),
                      .previous_folder = key(KeyAction::PreviousFolder),
-                     .first_page = key(KeyAction::ScrollToTop)});
+                     .first_page = key(KeyAction::ScrollToTop),
+                     .scroll_down = key(KeyAction::ScrollDown),
+                     .scroll_up = key(KeyAction::ScrollUp)});
     };
     show_keys();
     // The folders' global, the animation's in their group (M26.5).
     connect(&shortcuts, &KeyboardShortcutManager::ShortcutChanged, this,
             [this, show_keys](KeyContext context, KeyAction action) {
                 if (action == KeyAction::NextFolder || action == KeyAction::PreviousFolder ||
-                    action == KeyAction::ScrollToTop) {
+                    action == KeyAction::ScrollToTop || action == KeyAction::ScrollDown ||
+                    action == KeyAction::ScrollUp) {
                     show_keys();
                 }
                 if (context == KeyContext::Animation) {
@@ -576,28 +579,28 @@ qint64 ReadingPanel::GetScrollTarget() const
 
 void ReadingPanel::ScrollDown()
 {
-    if (!TellHowToGoOn(1)) {
+    if (!PressAtAnEnd(1, true)) {
         ScrollBy(GetScrollStep());
     }
 }
 
 void ReadingPanel::ScrollUp()
 {
-    if (!TellHowToGoOn(-1)) {
+    if (!PressAtAnEnd(-1, true)) {
         ScrollBy(-GetScrollStep());
     }
 }
 
 void ReadingPanel::ScreenDown()
 {
-    if (!TellHowToGoOn(1)) {
+    if (!PressAtAnEnd(1, true)) {
         ScrollBy(GetScreenStep());
     }
 }
 
 void ReadingPanel::ScreenUp()
 {
-    if (!TellHowToGoOn(-1)) {
+    if (!PressAtAnEnd(-1, true)) {
         ScrollBy(-GetScreenStep());
     }
 }
@@ -616,7 +619,7 @@ void ReadingPanel::ScrollToBottom()
 
 void ReadingPanel::NextPage()
 {
-    if (TellHowToGoOn(1)) {
+    if (PressAtAnEnd(1, false)) {
         return;
     }
     // The next page's top; from the last page, the end; from the block
@@ -630,7 +633,7 @@ void ReadingPanel::NextPage()
 
 void ReadingPanel::PreviousPage()
 {
-    if (TellHowToGoOn(-1)) {
+    if (PressAtAnEnd(-1, false)) {
         return;
     }
     // This page's top; at its top, the one before's; at the first page's,
@@ -1180,6 +1183,12 @@ void ReadingPanel::resizeEvent(QResizeEvent* event)
 
 bool ReadingPanel::event(QEvent* event)
 {
+    if (event->type() == QEvent::ShortcutOverride) {
+        // Before a shortcut goes, from the focus up to here, not taken (the
+        // shortcut goes on): whether the system repeats its key, a key held,
+        // which the actions do not tell (M27-06).
+        key_repeated_ = static_cast<const QKeyEvent*>(event)->isAutoRepeat();
+    }
     if (event->type() == QEvent::DevicePixelRatioChange) {
         error_heights_.clear();
         UpdateLayoutOptions();  // as PreviewPanel does (code review)
@@ -1441,40 +1450,69 @@ void ReadingPanel::GoOn(int direction)
     }
 }
 
-bool ReadingPanel::TellHowToGoOn(int direction)
+bool ReadingPanel::PressAtAnEnd(int direction, bool scrolling)
 {
+    // Twice in a row (M27-06): the key taken, whether held; any other press
+    // of these keys in between, a held key repeated too, starts again.
+    const bool repeated = std::exchange(key_repeated_, false);
+    const EndPress last = std::exchange(end_press_, {});
     if (!active_ || pages_.isEmpty()) {
         return false;
     }
     const qint64 target = GetScrollTarget();
     if (direction > 0 ? target < layout_.GetMaxScroll() : target > layout_.GetMinScroll()) {
-        return false;  // scrolls there
+        return false;  // scrolls there: not one at the end
     }
-    // At the end, the key of going on (M27-02, the owner: a notice at the
-    // bottom right); none going nowhere (the block says why), or without a
-    // key, its block. Its block too going to the previous folder's last
-    // page: its key goes to the first (M27-01; 實作時的決定 62, the owner:
-    // B).
-    if (CanGoOn(direction)) {
-        if (direction < 0) {
-            emit NoticeShown(
-                go_on_keys_.previous_folder.isEmpty() ||
-                        previous_folder_page_ == PreviousFolderPage::LastPage
-                    ? tr("Click the block at the start to go to the previous folder")
-                    : tr("Press %1 to go to the previous folder").arg(go_on_keys_.previous_folder));
-        } else if (at_last_page_ == AtLastPage::FirstPage) {
-            emit NoticeShown(
-                go_on_keys_.first_page.isEmpty()
-                    ? tr("Click the block at the end to go back to the first page")
-                    : tr("Press %1 to go back to the first page").arg(go_on_keys_.first_page));
-        } else {
-            emit NoticeShown(
-                go_on_keys_.next_folder.isEmpty()
-                    ? tr("Click the block at the end to go to the next folder")
-                    : tr("Press %1 to go to the next folder").arg(go_on_keys_.next_folder));
+    if (scrolling && !repeated && CanGoOn(direction)) {
+        const qint64 now = Now();
+        if (last.direction == direction && now - last.time < QApplication::doubleClickInterval()) {
+            GoOn(direction);  // as its block clicked (the owner)
+            return true;
         }
+        end_press_ = {.direction = direction, .time = now};
     }
+    TellHowToGoOn(direction);
     return true;
+}
+
+void ReadingPanel::TellHowToGoOn(int direction)
+{
+    // At an end, how to go on (M27-02, the owner: a notice at the bottom
+    // right): the key scrolling there pressed twice (M27-06, the owner:
+    // that key only). Without one, the key of going on, or its block; its
+    // block too going to the previous folder's last page: its key goes to
+    // the first (M27-01; 實作時的決定 62, the owner: B). None going nowhere
+    // (the block says why).
+    if (!CanGoOn(direction)) {
+        return;
+    }
+    const QString& twice = direction > 0 ? go_on_keys_.scroll_down : go_on_keys_.scroll_up;
+    QString notice;
+    if (direction < 0) {
+        if (!twice.isEmpty()) {
+            notice = tr("Press %1 twice to go to the previous folder").arg(twice);
+        } else if (go_on_keys_.previous_folder.isEmpty() ||
+                   previous_folder_page_ == PreviousFolderPage::LastPage) {
+            notice = tr("Click the block at the start to go to the previous folder");
+        } else {
+            notice = tr("Press %1 to go to the previous folder").arg(go_on_keys_.previous_folder);
+        }
+    } else if (at_last_page_ == AtLastPage::FirstPage) {
+        if (!twice.isEmpty()) {
+            notice = tr("Press %1 twice to go back to the first page").arg(twice);
+        } else if (go_on_keys_.first_page.isEmpty()) {
+            notice = tr("Click the block at the end to go back to the first page");
+        } else {
+            notice = tr("Press %1 to go back to the first page").arg(go_on_keys_.first_page);
+        }
+    } else if (!twice.isEmpty()) {
+        notice = tr("Press %1 twice to go to the next folder").arg(twice);
+    } else if (go_on_keys_.next_folder.isEmpty()) {
+        notice = tr("Click the block at the end to go to the next folder");
+    } else {
+        notice = tr("Press %1 to go to the next folder").arg(go_on_keys_.next_folder);
+    }
+    emit NoticeShown(notice);
 }
 
 void ReadingPanel::DragBy(qint64 step)

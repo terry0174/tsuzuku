@@ -256,8 +256,9 @@ public:
     void SetPreviousFolderPage(PreviousFolderPage page) { previous_folder_page_ = page; }
     PreviousFolderPage GetPreviousFolderPage() const { return previous_folder_page_; }
     // The keys of going on, as the notices name them (the menus' text of
-    // the keys): NextFolder(), PreviousFolder() (not with the previous
-    // folder gone to at its last page: it goes to its first), and
+    // the keys): ScrollDown() and ScrollUp(), pressed twice at the ends
+    // (M27-06); without them, NextFolder(), PreviousFolder() (not with the
+    // previous folder gone to at its last page: it goes to its first), and
     // ScrollToTop() for going back to the first page, in the block after the
     // last page too. None unless set. (The
     // initial values: GCC's -Wmissing-field-initializers with some named.)
@@ -265,6 +266,8 @@ public:
         QString next_folder{};
         QString previous_folder{};
         QString first_page{};
+        QString scroll_down{};
+        QString scroll_up{};
     };
     void SetGoOnKeys(const GoOnKeys& keys);
     // The texts of the blocks after the last page and before the first. As
@@ -427,9 +430,14 @@ private:
     // Goes on from that end, if it goes anywhere.
     void GoOn(int direction);
     // A key scrolling on towards an end (1 down, -1 up) where the view goes:
-    // at that end, how to go on said (a notice) if it goes anywhere, and
-    // nothing scrolled. Whether it was there.
-    bool TellHowToGoOn(int direction);
+    // at that end, nothing scrolled, and how to go on said (a notice) if it
+    // goes anywhere; the keys scrolling (scrolling, not the pages')
+    // pressed twice in a row there go on instead (M27-06): a press, not a
+    // held key repeated, within the system's double-click time of the one
+    // before it, both at that end. Whether it was there.
+    bool PressAtAnEnd(int direction, bool scrolling);
+    // How to go on from that end said, if it goes anywhere.
+    void TellHowToGoOn(int direction);
     // The pages dragged by step (physical pixels, down the column) from where
     // the drag holds them: scrolled within the column, on past an end pulled
     // if it goes on.
@@ -670,6 +678,16 @@ private:
     std::optional<QPointF> mouse_position_;
     // A block clicked went on: the second press of a double click is not one.
     bool clicked_on_ = false;
+    // Whether the system repeats the key of the shortcut about to go (its
+    // override, event()): until a key handler takes it (M27-06).
+    bool key_repeated_ = false;
+    // The last press of a key scrolling at an end that counts (M27-06): its
+    // end (0 for none) and when (Now()).
+    struct EndPress {
+        int direction = 0;
+        qint64 time = 0;
+    };
+    EndPress end_press_;
     // The pull: how far the drag went on past an end, in physical pixels
     // (above 0 past the end, below 0 before the start; PullMeter). Let go,
     // the pages spring back, on its clock (Now()), the timer ticking.
