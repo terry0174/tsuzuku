@@ -279,6 +279,7 @@ private slots:
     void goingOnPastTheEnd_wheelAndTouchpad_stopAtTheEnds();
     void goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn();
     void goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack();
+    void goingOnBeforeTheStart_keysAtTheStartLastPageSet_sayToClickTheBlock();
     void goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy();
     void goingOnBeforeTheStart_clicked_previousFolderAtItsFirstPage();
     void goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage();
@@ -3004,6 +3005,39 @@ void TestReadingPanel::goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack()
     panel->SetAtLastPage(AtLastPage::FirstPage);
     QTest::keyClick(panel.get(), Qt::Key_Up);
     QCOMPARE(notices.count(), 3);
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_keysAtTheStartLastPageSet_sayToClickTheBlock()
+{
+    // The previous folder gone to at its last page (M27-01), the notice at
+    // the start says to click the block, as with no key: the key goes to
+    // its first page (實作時的決定 62, the owner: B). At its first page, the
+    // key again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    const qint64 start = panel->GetLayout().GetMinScroll();
+    panel->SetScroll(start);
+    QTest::keyClick(panel.get(), Qt::Key_Up);
+    QCOMPARE(panel->GetScroll(), start);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Click the block at the start to go to the previous folder"));
+    panel->SetPreviousFolderPage(PreviousFolderPage::FirstPage);
+    QTest::keyClick(panel.get(), Qt::Key_Up);
+    QCOMPARE(notices.count(), 2);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Press %1 to go to the previous folder")
+                 .arg(QKeySequence(Qt::ALT | Qt::Key_Up).toString(QKeySequence::NativeText)));
+    QVERIFY(!navigator_->IsFindingFolder());
 }
 
 void TestReadingPanel::goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy()

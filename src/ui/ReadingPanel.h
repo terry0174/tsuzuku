@@ -256,9 +256,10 @@ public:
     void SetPreviousFolderPage(PreviousFolderPage page) { previous_folder_page_ = page; }
     PreviousFolderPage GetPreviousFolderPage() const { return previous_folder_page_; }
     // The keys of going on, as the notices name them (the menus' text of
-    // the keys): NextFolder(), PreviousFolder(), and ScrollToTop() for going
-    // back to the first page, in the block after the last page too. None
-    // unless set. (The
+    // the keys): NextFolder(), PreviousFolder() (not with the previous
+    // folder gone to at its last page: it goes to its first), and
+    // ScrollToTop() for going back to the first page, in the block after the
+    // last page too. None unless set. (The
     // initial values: GCC's -Wmissing-field-initializers with some named.)
     struct GoOnKeys {
         QString next_folder{};

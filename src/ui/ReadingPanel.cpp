@@ -1417,11 +1417,14 @@ bool ReadingPanel::TellHowToGoOn(int direction)
     }
     // At the end, the key of going on (M27-02, the owner: a notice at the
     // bottom right); none going nowhere (the block says why), or without a
-    // key, its block.
+    // key, its block. Its block too going to the previous folder's last
+    // page: its key goes to the first (M27-01; 實作時的決定 62, the owner:
+    // B).
     if (CanGoOn(direction)) {
         if (direction < 0) {
             emit NoticeShown(
-                go_on_keys_.previous_folder.isEmpty()
+                go_on_keys_.previous_folder.isEmpty() ||
+                        previous_folder_page_ == PreviousFolderPage::LastPage
                     ? tr("Click the block at the start to go to the previous folder")
                     : tr("Press %1 to go to the previous folder").arg(go_on_keys_.previous_folder));
         } else if (at_last_page_ == AtLastPage::FirstPage) {
