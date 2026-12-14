@@ -26,6 +26,7 @@
 #include "core/KeyboardShortcutManager.h"
 #include "core/MouseInput.h"
 #include "core/PageBackground.h"
+#include "core/PullMeter.h"
 #include "image/ImageCache.h"
 #include "image/ImageLoader.h"
 #include "image/Resampler.h"
@@ -75,6 +76,18 @@ QByteArray Png(QSize size, const QColor& colour)
 QColor PageColour(int index)
 {
     return QColor::fromHsv((index * 47) % 360, 200, 220);
+}
+
+// How far the pages of panel move dragged past (physical pixels) on past
+// the end (above 0) or before the start (below 0): as PullMeter has it, as
+// far as the panel lets them (M27-05; in a narrow view, the text of letting
+// go on several lines, as fast as the drag).
+qint64 Pulled(const ReadingPanel& panel, qint64 past)
+{
+    const QWidget* viewport = panel.viewport();
+    return std::llround(PullMeter::GetShift(
+        static_cast<double>(past), static_cast<double>(panel.GetMaxPullShift(past > 0 ? 1 : -1)),
+        std::floor(viewport->height() * viewport->devicePixelRatioF())));
 }
 
 QString PageName(int index)
@@ -286,6 +299,8 @@ private slots:
     void pull_draggedFullAndLetGo_nextFolder();
     void pull_draggedDownBeforeTheStart_previousFolder();
     void pull_pagesUpAndTheProgressBelow_onTheBackground();
+    void pull_draggedDownBeforeTheStart_barAtTheTopOnlyTheProgressGrows();
+    void getMaxPullShift_shortView_atMostHalfOfIt();
     void pull_letGoBeforeFull_springsBack();
     void pull_letGoUnseen_springsBackNowhereGone();
     void pull_goingOnNoLongerWhileDragged_springsBack();
@@ -333,6 +348,15 @@ private:
     // Scrolls panel to its end once the pages there arrived (the broken page
     // a block of its own height then, M14-02).
     static bool ScrollToTheEnd(ReadingPanel& panel);
+    // The progress bar of a pull as drawn (physical pixels): the first and
+    // last rows of what is exposed with the theme's accent, and the most of
+    // it on a row; none, -1, -1 and 0.
+    struct PullBar {
+        int first = -1;
+        int last = -1;
+        int length = 0;
+    };
+    static PullBar FindPullBar(ReadingPanel& panel);
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -456,6 +480,28 @@ bool TestReadingPanel::ScrollToTheEnd(ReadingPanel& panel)
     return panel.GetScroll() == end;
 }
 
+TestReadingPanel::PullBar TestReadingPanel::FindPullBar(ReadingPanel& panel)
+{
+    const QImage shown = panel.viewport()->grab().toImage();
+    const QRgb accent = panel.palette().color(QPalette::Accent).rgb();
+    const qint64 shift = panel.GetPullShift();
+    const int exposed = static_cast<int>(std::abs(shift));
+    const int top = shift > 0 ? shown.height() - exposed : 0;
+    PullBar bar;
+    for (int y = std::max(top, 0); y < std::min(top + exposed, shown.height()); ++y) {
+        int count = 0;
+        for (int x = 0; x < shown.width(); ++x) {
+            count += shown.pixel(x, y) == accent ? 1 : 0;
+        }
+        if (count > 0) {
+            bar.first = bar.first < 0 ? y : bar.first;
+            bar.last = y;
+            bar.length = std::max(bar.length, count);
+        }
+    }
+    return bar;
+}
+
 void TestReadingPanel::showPage_listed_thatPageAtTheTopOfTheView()
 {
     QVERIFY(NavigateAndWait());
@@ -550,7 +596,9 @@ void TestReadingPanel::pull_sizesOfPagesAboveRead_stillPulled()
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 140));  // 60 past the end
-    QCOMPARE(panel->GetPullShift(), 30);
+    const qint64 pulled = Pulled(*panel, 60);
+    QVERIFY(pulled > 0);
+    QCOMPARE(panel->GetPullShift(), pulled);
     QVERIFY(panel->GetLayout().IsEstimated(1));
     const qint64 scroll = panel->GetScroll();
     backend_->UnblockHeadRead(PagePath(1));
@@ -558,7 +606,7 @@ void TestReadingPanel::pull_sizesOfPagesAboveRead_stillPulled()
         !panel->GetLayout().IsEstimated(0) && !panel->GetLayout().IsEstimated(1), kTimeoutMs);
     QVERIFY(panel->GetScroll() != scroll);  // with the pages above
     QCOMPARE(panel->GetScroll(), panel->GetLayout().GetMaxScroll());
-    QCOMPARE(panel->GetPullShift(), 30);
+    QCOMPARE(panel->GetPullShift(), pulled);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
 }
 
@@ -3148,8 +3196,9 @@ void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLast
 void TestReadingPanel::pull_draggedFullAndLetGo_nextFolder()
 {
     // M27-02 (the owner): the pages dragged up on past the end pull (圖 1):
-    // they follow at half the speed; the progress below them is full a
-    // quarter of the view past it, what letting go does said over it then.
+    // they follow (half as fast; M27-05: as far as the bar below them is in
+    // view, here faster, the view narrow); the progress is full a quarter
+    // of the view past it, what letting go does said over it then.
     // Let go full: the next folder, the pages back at once.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
@@ -3164,11 +3213,11 @@ void TestReadingPanel::pull_draggedFullAndLetGo_nextFolder()
     QTest::mouseMove(viewport, QPoint(50, 150));  // 50 past the end: half of 100
     QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(panel->GetPullProgress(), 0.5);
-    QCOMPARE(panel->GetPullShift(), 25);
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 50));
     QVERIFY(panel->GetPullText().isEmpty());
     QTest::mouseMove(viewport, QPoint(50, 50));  // 150: full
     QCOMPARE(panel->GetPullProgress(), 1.0);
-    QCOMPARE(panel->GetPullShift(), 75);
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 150));
     QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the next folder"));
     QVERIFY(!navigator_->IsFindingFolder());
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
@@ -3197,7 +3246,7 @@ void TestReadingPanel::pull_draggedDownBeforeTheStart_previousFolder()
     QTest::mouseMove(viewport, QPoint(50, 250));
     QCOMPARE(panel->GetScroll(), start);
     QCOMPARE(panel->GetPullProgress(), 0.5);
-    QCOMPARE(panel->GetPullShift(), -25);  // down
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, -50));  // down
     QTest::mouseMove(viewport, QPoint(50, 350));
     QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the previous folder"));
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
@@ -3213,9 +3262,12 @@ void TestReadingPanel::pull_pagesUpAndTheProgressBelow_onTheBackground()
     // 圖 1: the pages dragged on past the end, they and the end block move
     // up, further as they are dragged; below them, on the pages' background
     // (設計重點 7.8, here grey), the progress in the theme's accent, longer
-    // as it is pulled.
+    // as it is pulled. M27-05 (the owner): the pages go no further once the
+    // bar is in view, at the bottom (the room of what letting go does above
+    // it); then only the progress grows. Full, what letting go does there,
+    // the pages where they were.
     QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(100, 400));
+    const auto panel = MakePanel(QSize(400, 800));
     QVERIFY(panel);
     panel->SetSmoothScrolling(false);
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
@@ -3225,41 +3277,114 @@ void TestReadingPanel::pull_pagesUpAndTheProgressBelow_onTheBackground()
     QVERIFY(ScrollToTheEnd(*panel));
     const qint64 end = panel->GetScroll();
     const int bottom = static_cast<int>(panel->GetLayout().GetEndTop() - end);  // of page 6
-    QCOMPARE(panel->GetPageAt(QPoint(50, bottom - 1)), 5);
-    const QRgb background = gray.GetColor()->rgb();
-    const QRgb accent = panel->palette().color(QPalette::Accent).rgb();
-    // Along the middle of what is exposed (the bottom of the view, as high
-    // as the pages moved): the pixels of the accent; the background at the
-    // sides.
-    const auto accents = [&panel, background, accent] {
-        const QImage shown = panel->viewport()->grab().toImage();
-        const qreal ratio = shown.devicePixelRatio();
-        const int y = shown.height() - qRound(static_cast<qreal>(panel->GetPullShift()) / 2);
-        if (shown.pixel(0, y) != background || shown.pixel(shown.width() - 1, y) != background ||
-            shown.pixel(0, shown.height() - 1) != background) {
-            return -1;
-        }
-        int count = 0;
-        for (int x = 0; x < shown.width(); ++x) {
-            count += shown.pixel(x, y) == accent ? 1 : 0;
-        }
-        return qRound(count / ratio);
-    };
+    QCOMPARE(panel->GetPageAt(QPoint(200, bottom - 1)), 5);
+    // Room to drag on before it is full (a quarter of the view, 200).
+    const qint64 most = panel->GetMaxPullShift(1);
+    QVERIFY2(most > 30 && 2 * most + 60 < 200, qPrintable(QString::number(most)));
     QWidget* viewport = panel->viewport();
-    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 140));  // 60 past the end
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(200, 600));
+    QTest::mouseMove(viewport, QPoint(200, 540));  // 60 past the end
     const qint64 shift = panel->GetPullShift();
     QCOMPARE(shift, 30);
     QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPageAt(QPoint(50, bottom - 1)), -1);  // the end block now
-    QCOMPARE(panel->GetPageAt(QPoint(50, bottom - 1 - static_cast<int>(shift))), 5);
-    const int shorter = accents();
-    QVERIFY2(shorter > 0, qPrintable(QString::number(shorter)));
-    QTest::mouseMove(viewport, QPoint(50, 110));  // 90
-    QVERIFY(panel->GetPullShift() > shift);
-    const int longer = accents();
-    QVERIFY2(longer > shorter, qPrintable(QStringLiteral("%1 %2").arg(shorter).arg(longer)));
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 110));
+    QCOMPARE(panel->GetPageAt(QPoint(200, bottom - 1)), -1);  // the end block now
+    QCOMPARE(panel->GetPageAt(QPoint(200, bottom - 1 - static_cast<int>(shift))), 5);
+
+    QTest::mouseMove(viewport, QPoint(200, 600 - static_cast<int>(2 * most) - 20));
+    QCOMPARE(panel->GetPullShift(), most);
+    QVERIFY(panel->GetPullText().isEmpty());
+    const PullBar shorter = FindPullBar(*panel);
+    const QImage shown = panel->viewport()->grab().toImage();
+    const int height = shown.height();
+    // In what is exposed, the bottom of the view: the half away from the
+    // block, the background at its sides and below it.
+    QVERIFY2(shorter.length > 0, qPrintable(QString::number(shorter.length)));
+    QVERIFY2(shorter.first >= height - most / 2 && shorter.last < height - 1,
+             qPrintable(QStringLiteral("%1 %2 %3").arg(shorter.first).arg(shorter.last).arg(most)));
+    const QRgb background = gray.GetColor()->rgb();
+    QCOMPARE(shown.pixel(0, shorter.first), background);
+    QCOMPARE(shown.pixel(shown.width() - 1, shorter.first), background);
+    QCOMPARE(shown.pixel(shown.width() / 2, height - 1), background);
+
+    QTest::mouseMove(viewport, QPoint(200, 600 - static_cast<int>(2 * most) - 60));
+    QCOMPARE(panel->GetPullShift(), most);  // no further
+    const PullBar longer = FindPullBar(*panel);
+    QVERIFY2(longer.length > shorter.length,
+             qPrintable(QStringLiteral("%1 %2").arg(shorter.length).arg(longer.length)));
+    QCOMPARE(longer.first, shorter.first);
+    QCOMPARE(longer.last, shorter.last);
+
+    QTest::mouseMove(viewport, QPoint(200, 380));  // 220: full
+    QCOMPARE(panel->GetPullProgress(), 1.0);
+    QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the next folder"));
+    QCOMPARE(panel->GetPullShift(), most);
+    const PullBar full = FindPullBar(*panel);
+    QCOMPARE(full.first, shorter.first);
+    QVERIFY(full.length > longer.length);
+    QCOMPARE(panel->GetPageAt(QPoint(200, bottom - 1 - static_cast<int>(most))), 5);
+    QTest::mouseMove(viewport, QPoint(200, 600));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 600));
+    QCOMPARE(panel->GetPullShift(), 0);
+}
+
+void TestReadingPanel::pull_draggedDownBeforeTheStart_barAtTheTopOnlyTheProgressGrows()
+{
+    // The same down before the start (圖 2), the other way round (M27-05):
+    // the bar at the top of the view, the room of what letting go does
+    // below it, by the block before the first page.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 800));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
+    const qint64 most = panel->GetMaxPullShift(-1);
+    QVERIFY2(most > 0 && 2 * most + 60 < 200, qPrintable(QString::number(most)));
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(200, 200));
+    QTest::mouseMove(viewport, QPoint(200, 200 + static_cast<int>(2 * most) + 20));
+    QCOMPARE(panel->GetPullShift(), -most);
+    const PullBar shorter = FindPullBar(*panel);
+    QVERIFY2(shorter.length > 0 && shorter.first > 0 && shorter.last < most / 2,
+             qPrintable(QStringLiteral("%1 %2 %3 %4")
+                            .arg(shorter.length)
+                            .arg(shorter.first)
+                            .arg(shorter.last)
+                            .arg(most)));
+    QTest::mouseMove(viewport, QPoint(200, 200 + static_cast<int>(2 * most) + 60));
+    QCOMPARE(panel->GetPullShift(), -most);
+    const PullBar longer = FindPullBar(*panel);
+    QVERIFY(longer.length > shorter.length);
+    QCOMPARE(longer.first, shorter.first);
+    QTest::mouseMove(viewport, QPoint(200, 420));  // 220: full
+    QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the previous folder"));
+    QCOMPARE(panel->GetPullShift(), -most);
+    QCOMPARE(FindPullBar(*panel).first, shorter.first);
+    QTest::mouseMove(viewport, QPoint(200, 200));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 200));
+    QCOMPARE(panel->GetPullShift(), 0);
+}
+
+void TestReadingPanel::getMaxPullShift_shortView_atMostHalfOfIt()
+{
+    // A view too short for all a pull shows (a margin, a line of text, a
+    // gap, the bar, a margin: more than 20 here): the pages pulled at most
+    // half of it, the rest in view (M27-05).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 800));
+    QVERIFY(panel);
+    const auto view = [&panel] {
+        return static_cast<qint64>(
+            qRound(panel->viewport()->height() * panel->viewport()->devicePixelRatioF()));
+    };
+    QVERIFY(panel->GetMaxPullShift(1) > 0);
+    QVERIFY(panel->GetMaxPullShift(1) < view() / 2);
+    QVERIFY(panel->GetMaxPullShift(-1) < view() / 2);
+    panel->resize(400, 40);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->viewport()->height() <= 40, kTimeoutMs);
+    QCOMPARE(panel->GetMaxPullShift(1), view() / 2);
+    QCOMPARE(panel->GetMaxPullShift(-1), view() / 2);
 }
 
 void TestReadingPanel::pull_letGoBeforeFull_springsBack()
@@ -3279,12 +3404,14 @@ void TestReadingPanel::pull_letGoBeforeFull_springsBack()
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 140));  // 60: not full
-    QCOMPARE(panel->GetPullShift(), 30);
+    const qint64 pulled = Pulled(*panel, 60);
+    QCOMPARE(panel->GetPullShift(), pulled);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
-    QCOMPARE(panel->GetPullShift(), 30);  // from where it was
+    QCOMPARE(panel->GetPullShift(), pulled);  // from where it was
     QVERIFY(panel->GetPullText().isEmpty());
     now += 100;  // half the time: an eighth of the way left
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 4, kTimeoutMs);  // 30 / 8, rounded
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), std::llround(static_cast<double>(pulled) / 8),
+                              kTimeoutMs);
     now += 100;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
     QCOMPARE(panel->GetPullProgress(), 0.0);
@@ -3293,7 +3420,7 @@ void TestReadingPanel::pull_letGoBeforeFull_springsBack()
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 140));
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
-    QCOMPARE(panel->GetPullShift(), 30);
+    QCOMPARE(panel->GetPullShift(), pulled);
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 50));  // a page
     QCOMPARE(panel->GetPullShift(), 0);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
@@ -3323,7 +3450,7 @@ void TestReadingPanel::pull_letGoUnseen_springsBackNowhereGone()
     QCOMPARE(panel->GetPullProgress(), 1.0);
     Hover(*panel, QPoint(50, 60));  // moved, no button held
     QVERIFY(!navigator_->IsFindingFolder());
-    QCOMPARE(panel->GetPullShift(), 75);  // springing back from there
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 150));  // springing back from there
     now += 200;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
     QCOMPARE(panel->GetScroll(), end);
@@ -3357,11 +3484,12 @@ void TestReadingPanel::pull_goingOnNoLongerWhileDragged_springsBack()
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 140));  // 60
-    QCOMPARE(panel->GetPullShift(), 30);
+    const qint64 pulled = Pulled(*panel, 60);
+    QCOMPARE(panel->GetPullShift(), pulled);
     panel->SetAtLastPage(AtLastPage::Stay);
     QTest::mouseMove(viewport, QPoint(50, 130));
     QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPullShift(), 30);  // springing back from there
+    QCOMPARE(panel->GetPullShift(), pulled);  // springing back from there
     now += 200;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 130));
@@ -3388,10 +3516,10 @@ void TestReadingPanel::pull_scrolledAwayWhileDragged_springsBack()
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 140));  // 60
-    QCOMPARE(panel->GetPullShift(), 30);
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 60));
     panel->ScrollUp();
     QVERIFY(panel->GetScroll() < end);
-    QCOMPARE(panel->GetPullShift(), 30);  // springing back from there
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 60));  // springing back from there
     now += 200;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
@@ -3400,10 +3528,10 @@ void TestReadingPanel::pull_scrolledAwayWhileDragged_springsBack()
     panel->SetScroll(start);
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 260));  // 60
-    QCOMPARE(panel->GetPullShift(), -30);
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, -60));
     Wheel(*panel, -120);
     QVERIFY(panel->GetScroll() > start);
-    QCOMPARE(panel->GetPullShift(), -30);
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, -60));
     now += 200;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 260));
@@ -3428,7 +3556,7 @@ void TestReadingPanel::pull_draggedBack_followsTheMouse()
     QCOMPARE(panel->GetPullProgress(), 1.0);
     QTest::mouseMove(viewport, QPoint(50, 160));  // back to 40
     QCOMPARE(panel->GetPullProgress(), 0.4);
-    QCOMPARE(panel->GetPullShift(), 20);
+    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 40));
     QCOMPARE(panel->GetScroll(), end);
     QTest::mouseMove(viewport, QPoint(50, 260));  // 60 within the column
     QCOMPARE(panel->GetPullShift(), 0);

@@ -721,11 +721,22 @@ QString ReadingPanel::GetPullText() const
         !PullMeter::IsFull(static_cast<double>(past_), static_cast<double>(GetViewHeight()))) {
         return {};
     }
-    if (past_ < 0) {
+    return GetReleaseText(past_ > 0 ? 1 : -1);
+}
+
+QString ReadingPanel::GetReleaseText(int direction) const
+{
+    if (direction < 0) {
         return tr("Release to go to the previous folder");
     }
     return at_last_page_ == AtLastPage::FirstPage ? tr("Release to go back to the first page")
                                                   : tr("Release to go to the next folder");
+}
+
+qint64 ReadingPanel::GetMaxPullShift(int direction) const
+{
+    const qint64 all = std::llround(GetPullLayout(direction).GetHeight() * GetRatio());
+    return std::min(all, GetViewHeight() / 2);
 }
 
 void ReadingPanel::NextFolder()
@@ -1549,7 +1560,8 @@ ReadingPanel::PullShown ReadingPanel::GetPullShown() const
     if (past_ != 0) {
         const auto past = static_cast<double>(past_);
         const auto view = static_cast<double>(GetViewHeight());
-        return {.shift = std::llround(PullMeter::GetShift(past, view)),
+        const auto most = static_cast<double>(GetMaxPullShift(past_ > 0 ? 1 : -1));
+        return {.shift = std::llround(PullMeter::GetShift(past, most, view)),
                 .progress = PullMeter::GetProgress(past, view)};
     }
     if (spring_start_ < 0) {
@@ -2683,6 +2695,25 @@ void ReadingPanel::DrawEndBlock(QPainter& painter, const QRectF& rect, const QSt
     painter.restore();
 }
 
+ReadingPanel::PullLayout ReadingPanel::GetPullLayout(int direction) const
+{
+    const QFontMetricsF metrics(font());
+    const qreal line = metrics.height();
+    const qreal width = GetViewRect().width();
+    PullLayout parts;
+    parts.margin = line / 2;
+    parts.gap = line / 2;
+    parts.bar = QSizeF(std::min(line * kPullBarLines, width * kPullBarMaxWidth),
+                       std::max(kPullBarMinHeight, line / 5));
+    parts.text_width = std::max(width - 2 * line, line);
+    parts.text_height =
+        metrics
+            .boundingRect(QRectF(0, 0, parts.text_width, line), Qt::AlignHCenter | Qt::TextWordWrap,
+                          GetReleaseText(direction))
+            .height();
+    return parts;
+}
+
 void ReadingPanel::DrawPull(QPainter& painter, const PageColors& colors) const
 {
     const qint64 shift = pull_shown_.shift;
@@ -2701,31 +2732,38 @@ void ReadingPanel::DrawPull(QPainter& painter, const PageColors& colors) const
     if (!exposed.intersects(GetShownRect())) {
         return;
     }
-    const QFontMetricsF metrics(font());
-    const qreal line = metrics.height();
-    const QSizeF bar(std::min(line * kPullBarLines, width * kPullBarMaxWidth),
-                     std::max(kPullBarMinHeight, line / 5));
-    // The bar in the middle; pulled full, what letting go does above it.
-    const QString text = GetPullText();
-    const qreal text_width = std::max(width - 2 * line, line);
-    const qreal text_height = text.isEmpty()
-                                  ? 0.0
-                                  : metrics
-                                        .boundingRect(QRectF(0, 0, text_width, line),
-                                                      Qt::AlignHCenter | Qt::TextWordWrap, text)
-                                        .height();
-    const qreal block = text.isEmpty() ? bar.height() : text_height + line / 2 + bar.height();
-    const qreal block_top = exposed.center().y() - block / 2;
+    // Away from the block, moving with it (M27-05): the room of what letting
+    // go does, then the bar, at the edge of the view once the pages go no
+    // further (the bar in view last; before the start, the other way
+    // round). With too little room (half the view), the bar there still,
+    // the text only if it fits.
+    const int direction = shift > 0 ? 1 : -1;
+    const PullLayout pull = GetPullLayout(direction);
+    const qreal most = static_cast<qreal>(GetMaxPullShift(direction)) / ratio;
+    const qreal bar_from = std::max(
+        std::min(pull.margin + pull.text_height + pull.gap, most - pull.margin - pull.bar.height()),
+        0.0);
+    // The top of a part from (logical pixels) away from the block, size
+    // high.
+    const qreal edge = direction > 0 ? exposed.top() : exposed.bottom();
+    const auto top_of = [edge, direction](qreal from, qreal size) {
+        return direction > 0 ? edge + from : edge - from - size;
+    };
     painter.save();
     painter.setClipRect(exposed, Qt::IntersectClip);
-    if (!text.isEmpty()) {
+    // What letting go does, if all of it fits (its room up to a pixel short:
+    // the most in whole pixels).
+    const QString text = GetPullText();
+    if (!text.isEmpty() && bar_from - pull.gap - pull.margin + 1 >= pull.text_height) {
         painter.setPen(colors.text);
-        painter.drawText(QRectF((width - text_width) / 2, block_top, text_width, text_height),
-                         Qt::AlignHCenter | Qt::TextWordWrap, text);
+        painter.drawText(
+            QRectF((width - pull.text_width) / 2, top_of(pull.margin, pull.text_height),
+                   pull.text_width, pull.text_height),
+            Qt::AlignHCenter | Qt::TextWordWrap, text);
     }
-    const QRectF bar_rect(QPointF((width - bar.width()) / 2, block_top + block - bar.height()),
-                          bar);
-    const qreal radius = bar.height() / 2;
+    const QRectF bar_rect(
+        QPointF((width - pull.bar.width()) / 2, top_of(bar_from, pull.bar.height())), pull.bar);
+    const qreal radius = pull.bar.height() / 2;
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
     QColor track = colors.text;

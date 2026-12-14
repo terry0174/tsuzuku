@@ -20,10 +20,12 @@ bool PullMeter::IsFull(double past, double view_height)
     return full > 0.0 && std::abs(past) >= full;
 }
 
-double PullMeter::GetShift(double past, double view_height)
+double PullMeter::GetShift(double past, double max_shift, double view_height)
 {
-    const double shift =
-        std::min(std::abs(past) * kFollowRatio, std::max(view_height, 0.0) * kMaxShiftRatio);
+    const double most = std::max(max_shift, 0.0);
+    const double there = std::max(view_height, 0.0) * kFullRatio * kThereRatio;
+    const double follow = there > 0.0 ? std::clamp(most / there, kFollowRatio, 1.0) : kFollowRatio;
+    const double shift = std::min(std::abs(past) * follow, most);
     return past < 0.0 ? -shift : shift;
 }
 

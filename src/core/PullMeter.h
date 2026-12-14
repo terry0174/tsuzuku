@@ -13,15 +13,19 @@ public:
     // Full when dragged past by this part of the view's height.
     static constexpr double kFullRatio = 0.25;
     // The pages follow the drag past it at this part of its speed (harder to
-    // pull than to scroll), at most this part of the view's height.
+    // pull than to scroll), as far as the reading mode lets them: until
+    // its progress bar is in view (M27-05; a fifth of the view's height
+    // before). Faster where they would not get there by this part of full
+    // (the view short, the font large), as fast as the drag at most: the
+    // bar in view before it is full.
     static constexpr double kFollowRatio = 0.5;
-    static constexpr double kMaxShiftRatio = 0.2;
+    static constexpr double kThereRatio = 0.75;
 
     // 0 not pulled, to 1 full (and further).
     static double GetProgress(double past, double view_height);
     static bool IsFull(double past, double view_height);
-    // How far the pages are moved, the way of past.
-    static double GetShift(double past, double view_height);
+    // How far the pages are moved, the way of past: at most max_shift.
+    static double GetShift(double past, double max_shift, double view_height);
 };
 
 }  // namespace tsuzuku
