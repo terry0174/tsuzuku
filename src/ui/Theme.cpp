@@ -32,15 +32,14 @@ double Luminance(const QColor& color)
            0.0722 * linear(color.blueF());
 }
 
-// WCAG contrast ratio between two opaque colours: 1 (none) to 21.
+}  // namespace
+
 double ContrastRatio(const QColor& a, const QColor& b)
 {
     const double la = Luminance(a);
     const double lb = Luminance(b);
     return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
 }
-
-}  // namespace
 
 const ThemeColors& DarkTheme()
 {

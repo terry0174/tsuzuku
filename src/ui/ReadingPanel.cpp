@@ -70,6 +70,11 @@ constexpr qreal kPullIconLines = 2.5;
 constexpr qreal kPullIconMinLines = 1.5;
 constexpr qreal kPullBooksAspect = 2.1;
 constexpr float kPullIconInkOpacity = 0.85F;
+// The accent clear on the pages' background from this contrast on (WCAG 2.x
+// for graphics, 3:1): less (gray, or a colour of one's own like the accent),
+// the part a pull fills is outlined and lined in the text's colour, seen as
+// it fills (M27-09, code review).
+constexpr double kPullIconClearContrast = 3.0;
 // The animation's page at another size (the window's edge dragged): its
 // frames made again once the size has rested this long, as the preview
 // mode's pages (M12).
@@ -99,6 +104,17 @@ QPen IconPen(const QColor& color, qreal width)
     return QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 }
 
+// The outline and the lines of the part a pull filled in accent, on paper
+// (M27-09): the accent and paper, all of it the accent; the accent not clear
+// on paper, ink (the lines of the rest).
+std::pair<QColor, QColor> FilledLines(const QColor& accent, const QColor& paper, const QColor& ink)
+{
+    if (ContrastRatio(accent, paper) >= kPullIconClearContrast) {
+        return {accent, paper};
+    }
+    return {ink, ink};
+}
+
 // A closed book from the front in rect (M27-09): its cover in line, filled
 // with fill (not if it is not valid); the edge of its spine near the left
 // and a line of its title in detail.
@@ -122,7 +138,8 @@ void DrawClosedBook(QPainter& painter, const QRectF& rect, qreal stroke, const Q
 // one on the right, filling up from its bottom as fill goes from 0 to 1;
 // else the previous one on the left, filling down from its top, and this
 // one on the right. Their lines in ink, the one filled in accent, its lines
-// on it in paper (the colour they are on).
+// on it in paper (the colour they are on); the accent not clear on paper,
+// its outline and lines in ink.
 void DrawBooks(QPainter& painter, const QRectF& box, double fill, bool forward, const QColor& ink,
                const QColor& accent, const QColor& paper)
 {
@@ -151,7 +168,8 @@ void DrawBooks(QPainter& painter, const QRectF& box, double fill, bool forward, 
         painter.setClipRect(
             FilledPart(other.adjusted(-stroke, -stroke, stroke, stroke), fill, forward),
             Qt::IntersectClip);
-        DrawClosedBook(painter, other, stroke, accent, accent, paper);
+        const auto [outline, detail] = FilledLines(accent, paper, lines);
+        DrawClosedBook(painter, other, stroke, outline, accent, detail);
     }
     painter.restore();
 }
@@ -159,7 +177,8 @@ void DrawBooks(QPainter& painter, const QRectF& box, double fill, bool forward, 
 // Back to the first page (圖 1; M27-09): an arrow up to a line in a circle in
 // box (as wide as high), filling up from its bottom as fill goes from 0 to
 // 1. Its lines in ink; filled, the circle in accent, the arrow on it in
-// paper (the colour it is on).
+// paper (the colour it is on); the accent not clear on paper, the circle's
+// outline and the arrow in ink.
 void DrawBackToTheTop(QPainter& painter, const QRectF& box, double fill, const QColor& ink,
                       const QColor& accent, const QColor& paper)
 {
@@ -190,7 +209,8 @@ void DrawBackToTheTop(QPainter& painter, const QRectF& box, double fill, const Q
         painter.setClipRect(
             FilledPart(circle.adjusted(-stroke, -stroke, stroke, stroke), fill, true),
             Qt::IntersectClip);
-        draw(accent, accent, paper);
+        const auto [outline, detail] = FilledLines(accent, paper, lines);
+        draw(outline, accent, detail);
     }
     painter.restore();
 }

@@ -20,8 +20,9 @@ double Luminance(const QColor& color)
            0.0722 * linear(color.blueF());
 }
 
-// WCAG contrast ratio between two opaque colours: 1 (none) to 21.
-double ContrastRatio(const QColor& a, const QColor& b)
+// WCAG contrast ratio between two opaque colours: 1 (none) to 21. Worked
+// out here, the theme's colours checked against it (ContrastRatio() too).
+double ExpectedContrast(const QColor& a, const QColor& b)
 {
     const double la = Luminance(a);
     const double lb = Luminance(b);
@@ -54,6 +55,7 @@ private slots:
     void colorsOfPages_aColour_textAndBlockByItsLightness_data();
     void colorsOfPages_aColour_textAndBlockByItsLightness();
     void colorsOfPages_anyGray_textClearAndBlockBeside();
+    void contrastRatio_twoColours_wcagEitherWayRound();
 };
 
 void TestTheme::themes_darkAndLight_followVsCodeModern()
@@ -152,8 +154,8 @@ void TestTheme::makePalette_disabled_isFainterThanText()
     QCOMPARE(palette.color(QPalette::Disabled, QPalette::WindowText), disabled);
     QCOMPARE(palette.color(QPalette::Disabled, QPalette::ButtonText), disabled);
     // Readable, but clearly weaker than the normal text.
-    const double normal = ContrastRatio(colors.text, colors.content);
-    const double weaker = ContrastRatio(disabled, colors.content);
+    const double normal = ExpectedContrast(colors.text, colors.content);
+    const double weaker = ExpectedContrast(disabled, colors.content);
     QVERIFY2(weaker < normal * 0.6, qPrintable(QString::number(weaker)));
     QVERIFY2(weaker > 1.5, qPrintable(QString::number(weaker)));
 }
@@ -198,7 +200,7 @@ void TestTheme::textColors_onTheirBackgrounds_haveEnoughContrast()
     QFETCH(QColor, text);
     QFETCH(QColor, background);
     // WCAG AA for normal text.
-    const double ratio = ContrastRatio(text, background);
+    const double ratio = ExpectedContrast(text, background);
     QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1 on %2: %3")
                                           .arg(text.name(), background.name())
                                           .arg(ratio, 0, 'f', 2)));
@@ -271,13 +273,34 @@ void TestTheme::colorsOfPages_anyGray_textClearAndBlockBeside()
     for (int level = 0; level <= 255; ++level) {
         const QColor background(level, level, level);
         const PageColors pages = ColorsOfPages(background, MakePalette(DarkTheme()));
-        const double ratio = ContrastRatio(pages.text, background);
+        const double ratio = ExpectedContrast(pages.text, background);
         QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1 on %2: %3")
                                               .arg(pages.text.name(), background.name())
                                               .arg(ratio, 0, 'f', 2)));
         QCOMPARE(std::abs(pages.block.red() - level), 7);
         QCOMPARE(pages.block.green(), pages.block.red());
         QCOMPARE(pages.block.blue(), pages.block.red());
+    }
+}
+
+void TestTheme::contrastRatio_twoColours_wcagEitherWayRound()
+{
+    // WCAG's: black on white 21, a colour on itself 1, mid gray on white
+    // 3.95; the same either way round (what a pull's icon is drawn by,
+    // M27-09).
+    const QColor white(0xFF, 0xFF, 0xFF);
+    const QColor black(0x00, 0x00, 0x00);
+    const QColor gray(0x80, 0x80, 0x80);
+    QCOMPARE(ContrastRatio(black, white), 21.0);
+    QCOMPARE(ContrastRatio(white, black), 21.0);
+    QCOMPARE(ContrastRatio(gray, gray), 1.0);
+    QVERIFY(std::abs(ContrastRatio(gray, white) - 3.95) < 0.01);
+    for (const QColor& colour :
+         {DarkTheme().accent, LightTheme().accent, QColor(0x33, 0x66, 0x99), gray}) {
+        for (const QColor& on : {DarkTheme().content, LightTheme().content, white, black, gray}) {
+            QVERIFY(std::abs(ContrastRatio(colour, on) - ExpectedContrast(colour, on)) < 1e-9);
+            QCOMPARE(ContrastRatio(colour, on), ContrastRatio(on, colour));
+        }
     }
 }
 

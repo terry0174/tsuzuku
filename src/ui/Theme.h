@@ -96,6 +96,10 @@ struct PageColors {
 // content, lighter on a dark colour and darker on a light one.
 PageColors ColorsOfPages(const std::optional<QColor>& background, const QPalette& palette);
 
+// The WCAG 2.x contrast ratio between two opaque colours: 1 (none) to 21,
+// the same either way round.
+double ContrastRatio(const QColor& a, const QColor& b);
+
 // The application style sheet: the VS Code look of the menus, toolbar,
 // fields, status bar, scroll bars, tooltips and buttons. Colours and spacing
 // only, so that ui.font_size still applies.

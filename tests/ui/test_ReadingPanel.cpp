@@ -143,6 +143,31 @@ AccentPixels FindAccent(const QImage& shown, int from, int to)
     return found;
 }
 
+// The pixels of shown between the columns left and right and the rows top
+// and bottom (all included) nearer colour than each of others: drawn in it.
+int CountNearer(const QImage& shown, const QColor& colour, const QList<QColor>& others, int left,
+                int right, int top, int bottom)
+{
+    const auto distance = [](const QColor& a, const QColor& b) {
+        const int red = a.red() - b.red();
+        const int green = a.green() - b.green();
+        const int blue = a.blue() - b.blue();
+        return red * red + green * green + blue * blue;
+    };
+    int count = 0;
+    for (int y = std::max(top, 0); y <= std::min(bottom, shown.height() - 1); ++y) {
+        for (int x = std::max(left, 0); x <= std::min(right, shown.width() - 1); ++x) {
+            const QColor pixel = shown.pixelColor(x, y);
+            const int near = distance(pixel, colour);
+            if (std::all_of(others.cbegin(), others.cend(),
+                            [&](const QColor& other) { return near < distance(pixel, other); })) {
+                ++count;
+            }
+        }
+    }
+    return count;
+}
+
 QString PageName(int index)
 {
     return QStringLiteral("%1.png").arg(index + 1, 3, 10, QLatin1Char('0'));
@@ -377,6 +402,8 @@ private slots:
     void pull_pagesUpAndTheBooksBelow_onTheBackground();
     void pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTextAboveIt();
     void pull_firstPageSet_anArrowInACircleFillingUp();
+    void pull_accentNotClearOnThePages_filledPartLinedInTheInk_data();
+    void pull_accentNotClearOnThePages_filledPartLinedInTheInk();
     void pull_shortView_iconInViewOnceFull();
     void pull_blockTextLongerThanTheBlock_iconFromItsEdge();
     void pull_viewALittleShort_lessRoomBelowTheTextFirst();
@@ -4005,6 +4032,107 @@ void TestReadingPanel::pull_firstPageSet_anArrowInACircleFillingUp()
     const AccentPixels filled = FindAccent(full, all.first, all.last);
     QVERIFY2(filled.count > filling.count && std::abs(filled.x - (width - 1) / 2.0) < 2,
              qPrintable(QStringLiteral("%1 %2").arg(filled.count).arg(filled.x)));
+    QTest::mouseMove(viewport, from);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
+    QCOMPARE(panel->GetPullShift(), 0);
+}
+
+void TestReadingPanel::pull_accentNotClearOnThePages_filledPartLinedInTheInk_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::addColumn<QColor>("custom");
+    QTest::addColumn<bool>("first_page");
+    QTest::addColumn<bool>("lined");
+    using Kind = PageBackground::Kind;
+    // The accent's contrast on them (WCAG): 1, 1.15 and 4.6.
+    QTest::newRow("books, the accent's colour")
+        << static_cast<int>(Kind::Custom) << QColor(kAccent) << false << true;
+    QTest::newRow("books, gray") << static_cast<int>(Kind::Gray) << QColor() << false << true;
+    QTest::newRow("books, black") << static_cast<int>(Kind::Black) << QColor() << false << false;
+    QTest::newRow("arrow, the accent's colour")
+        << static_cast<int>(Kind::Custom) << QColor(kAccent) << true << true;
+    QTest::newRow("arrow, black") << static_cast<int>(Kind::Black) << QColor() << true << false;
+}
+
+void TestReadingPanel::pull_accentNotClearOnThePages_filledPartLinedInTheInk()
+{
+    // The accent not clear on the pages' background (under WCAG's 3:1 for
+    // graphics; code review, M27-09: on a colour of one's own like the
+    // accent the next book went from view as it filled): the part a pull
+    // fills outlined and lined in the text's colour, all of the icon still
+    // seen when full. The accent clear (on black): all of that part the
+    // accent, its lines the background's colour, as before.
+    QFETCH(int, kind);
+    QFETCH(QColor, custom);
+    QFETCH(bool, first_page);
+    QFETCH(bool, lined);
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 800));
+    QVERIFY(panel);
+    UseFixedFont(*panel);
+    UseAccent(*panel);
+    panel->SetSmoothScrolling(false);
+    if (first_page) {
+        panel->SetAtLastPage(AtLastPage::FirstPage);
+    }
+    const PageBackground pages{.kind = static_cast<PageBackground::Kind>(kind), .custom = custom};
+    panel->SetPageBackground(pages);
+    const QRgb background = pages.GetColor()->rgb();
+    const QColor ink = ColorsOfPages(pages.GetColor(), panel->palette()).text;
+    QVERIFY(ShowAndSettle(*panel, 0));
+    if (!first_page) {
+        QVERIFY(WaitForTheFoldersBeside(*panel));
+    }
+    QVERIFY(ScrollToTheEnd(*panel));
+    QWidget* viewport = panel->viewport();
+    const int height = viewport->height();
+    const int text_bottom =
+        FindPullRows(viewport->grab().toImage(), background, height - 1, 0).first;
+    QVERIFY(text_bottom > 0);
+    const qint64 most = panel->GetMaxPullShift(1);
+    const QPoint from(200, 600);
+    QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+    int past = 0;
+    while (panel->GetPullShift() < most && past < 200) {
+        ++past;
+        QTest::mouseMove(viewport, from - QPoint(0, past));
+    }
+    QCOMPARE(panel->GetPullShift(), most);
+    QCOMPARE(panel->GetPullFill(), 0.0);
+    const int below = text_bottom - static_cast<int>(most);  // the block's text now
+    const PullRows there =
+        FindPullRows(viewport->grab().toImage(), background, below + 1, height - 1);
+    QVERIFY2(
+        there.first > below + 1 && there.last > there.first && there.text_first == -1,
+        qPrintable(QStringLiteral("%1: %2 to %3").arg(below).arg(there.first).arg(there.last)));
+
+    // Full: all of the icon there still; where it filled (right of the
+    // chevron, the books; the circle), drawn in the text's colour or not.
+    const int full_past = static_cast<int>(std::ceil(height * PullMeter::kFullRatio));
+    QTest::mouseMove(viewport, from - QPoint(0, full_past + 20));
+    QCOMPARE(panel->GetPullFill(), 1.0);
+    const QImage full = viewport->grab().toImage();
+    const PullRows all = FindPullRows(full, background, below + 1, height - 1);
+    QVERIFY2(std::abs(all.first - there.first) <= 1 && std::abs(all.last - there.last) <= 1 &&
+                 std::abs(all.left - there.left) <= 1 && std::abs(all.right - there.right) <= 1,
+             qPrintable(QStringLiteral("%1 to %2, %3 to %4; full: %5 to %6, %7 to %8")
+                            .arg(there.first)
+                            .arg(there.last)
+                            .arg(there.left)
+                            .arg(there.right)
+                            .arg(all.first)
+                            .arg(all.last)
+                            .arg(all.left)
+                            .arg(all.right)));
+    const int filled_left =
+        first_page ? there.left : there.left + (there.right - there.left) * 3 / 5;
+    const int inked = CountNearer(full, ink, {QColor(kAccent), QColor(background)}, filled_left,
+                                  there.right, there.first, there.last);
+    if (lined) {
+        QVERIFY2(inked > there.last - there.first, qPrintable(QString::number(inked)));
+    } else {
+        QCOMPARE(inked, 0);
+    }
     QTest::mouseMove(viewport, from);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
     QCOMPARE(panel->GetPullShift(), 0);
