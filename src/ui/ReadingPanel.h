@@ -692,7 +692,8 @@ private:
     // A block clicked went on: the second press of a double click is not one.
     bool clicked_on_ = false;
     // Whether the system repeats the key of the shortcut about to go (its
-    // override, event()): until a key handler takes it (M27-06).
+    // override, event()): until a key handler takes it (M27-06), or that key
+    // is done with (code review).
     bool key_repeated_ = false;
     // The last press of a key scrolling at an end that counts (M27-06): its
     // end (0 for none) and when (Now()). None once the panel goes on, its

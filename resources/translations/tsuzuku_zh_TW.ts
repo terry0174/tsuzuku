@@ -3223,108 +3223,108 @@ Folders: %4</source>
         <translation>放開，切換下一本</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1543"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1549"/>
         <source>Back to the first page</source>
         <translation>回到第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1589"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1595"/>
         <source>Press %1 twice to go to the previous folder</source>
         <translation>切換上一本：連按兩下 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1592"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1598"/>
         <source>Click the block at the start to go to the previous folder</source>
         <translation>切換上一本：點擊開頭的區塊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1594"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1600"/>
         <source>Press %1 to go to the previous folder</source>
         <translation>切換上一本：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1598"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1604"/>
         <source>Press %1 twice to go back to the first page</source>
         <translation>回到第一頁：連按兩下 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1600"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1606"/>
         <source>Click the block at the end to go back to the first page</source>
         <translation>回到第一頁：點擊結尾的區塊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1602"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1608"/>
         <source>Press %1 to go back to the first page</source>
         <translation>回到第一頁：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1605"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1611"/>
         <source>Press %1 twice to go to the next folder</source>
         <translation>切換下一本：連按兩下 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1607"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1613"/>
         <source>Click the block at the end to go to the next folder</source>
         <translation>切換下一本：點擊結尾的區塊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1609"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1615"/>
         <source>Press %1 to go to the next folder</source>
         <translation>切換下一本：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1898"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1904"/>
         <source>Playback speed: %1</source>
         <translation>播放速度：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1919"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1925"/>
         <source>%1 (%2)</source>
         <comment>a button and its key</comment>
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1922"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1928"/>
         <source>&amp;Pause</source>
         <translation>暫停(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1922"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1928"/>
         <source>&amp;Play</source>
         <translation>播放(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1924"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1930"/>
         <source>Pause</source>
         <translation>暫停</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1924"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1930"/>
         <source>Play</source>
         <translation>播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1937"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1943"/>
         <source>Autoplay</source>
         <translation>自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="1938"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="1944"/>
         <source>Loop</source>
         <translation>循環播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2103"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2109"/>
         <source>Frame: %1 / %2</source>
         <translation>影格：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2117"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2123"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2120"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2126"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself. Press %3 to play it.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放；按 %3 播放</translation>
     </message>

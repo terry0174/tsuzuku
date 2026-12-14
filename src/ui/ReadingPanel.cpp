@@ -1279,8 +1279,14 @@ bool ReadingPanel::event(QEvent* event)
     if (event->type() == QEvent::ShortcutOverride) {
         // Before a shortcut goes, from the focus up to here, not taken (the
         // shortcut goes on): whether the system repeats its key, a key held,
-        // which the actions do not tell (M27-06).
+        // which the actions do not tell (M27-06). For that key only: not
+        // once it is done with (code review: an action triggered without a
+        // key after it, a mouse button's, is no key held).
         key_repeated_ = static_cast<const QKeyEvent*>(event)->isAutoRepeat();
+        if (key_repeated_) {
+            QMetaObject::invokeMethod(
+                this, [this] { key_repeated_ = false; }, Qt::QueuedConnection);
+        }
     }
     if (event->type() == QEvent::DevicePixelRatioChange) {
         error_heights_.clear();

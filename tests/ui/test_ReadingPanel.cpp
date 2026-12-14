@@ -358,6 +358,7 @@ private slots:
     void goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn();
     void goingOnPastTheEnd_keyPressedTwiceAtTheEnd_nextFolder();
     void goingOnPastTheEnd_keyHeldAtTheEnd_onlySaysHow();
+    void goingOnPastTheEnd_scrollActionAfterAKeyHeld_countedAsAPress();
     void goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted();
     void goingOnPastTheEnd_keyPressedTwiceFirstPageSet_backToIt();
     void goingOnPastTheEnd_pressedOnceThenGoneOnOrLeft_aFirstPressAgain();
@@ -3228,6 +3229,42 @@ void TestReadingPanel::goingOnPastTheEnd_keyHeldAtTheEnd_onlySaysHow()
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+}
+
+void TestReadingPanel::goingOnPastTheEnd_scrollActionAfterAKeyHeld_countedAsAPress()
+{
+    // The action scrolling down triggered without a key (a mouse button set
+    // to it, M26) after a key was held, whatever that key does: each
+    // trigger a press, the second in time going on (code review, M27-06:
+    // the key held is not taken for it).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    qint64 now = 0;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QVERIFY(panel->windowHandle());
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_A, false);  // no key of the reading mode
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_A, true);   // held
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_A, false);
+    QCoreApplication::processEvents();  // the keys done with before the mouse
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QAction* scroll_down = panel->GetAction(KeyAction::ScrollDown);
+    QVERIFY(scroll_down);
+    scroll_down->trigger();
+    QCOMPARE(notices.count(), 1);
+    QVERIFY(!navigator_->IsFindingFolder());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    scroll_down->trigger();
+    QVERIFY(navigator_->IsFindingFolder());
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kOther);
 }
