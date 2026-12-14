@@ -8,9 +8,11 @@
 #include <QFont>
 #include <QFontMetricsF>
 #include <QKeyEvent>
+#include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QWheelEvent>
@@ -19,6 +21,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <numbers>
 #include <utility>
 
 #include "core/AnimationSpeed.h"
@@ -61,13 +64,13 @@ constexpr int kWidthSteps[] = {20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 20
 // ticks this often meanwhile.
 constexpr qint64 kSpringBackAnimationMs = 200;
 constexpr int kPullTickMs = 16;
-// The pull's progress bar: this many lines of the font wide, at most this
-// part of the view's width; a fifth of a line high, at least this many
-// logical pixels; its track the text's colour at this opacity.
-constexpr qreal kPullBarLines = 12;
-constexpr qreal kPullBarMaxWidth = 0.6;
-constexpr qreal kPullBarMinHeight = 4;
-constexpr float kPullTrackOpacity = 0.25F;
+// The book a pull shows (M27-08): this many lines of the font high at most
+// (at the view's width at most), at least this many with the text, this
+// many times as wide; its lines the text's colour at this opacity.
+constexpr qreal kPullBookLines = 2.5;
+constexpr qreal kPullBookMinLines = 1.5;
+constexpr qreal kPullBookAspect = 1.45;
+constexpr float kPullBookInkOpacity = 0.85F;
 // The animation's page at another size (the window's edge dragged): its
 // frames made again once the size has rested this long, as the preview
 // mode's pages (M12).
@@ -82,6 +85,85 @@ constexpr int kMenuWidths[] = {90, 80, 70, 60, 50};
 // per second over this long.
 constexpr int kOverlayIntervalMs = 250;
 constexpr qint64 kFrameWindowMs = 1000;
+
+// An open book in box (圖 1, M27-08): forward, its right page turning over
+// to the left as turn goes from 0 to 1; else the other way round. Its lines
+// in ink, the page turning in accent.
+void DrawBook(QPainter& painter, const QRectF& box, double turn, bool forward, const QColor& ink,
+              const QColor& accent)
+{
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.translate(box.topLeft());
+    if (!forward) {
+        painter.translate(box.width(), 0);
+        painter.scale(-1, 1);
+    }
+    const qreal width = box.width();
+    const qreal height = box.height();
+    const auto at = [width, height](qreal x, qreal y) {
+        return QPointF(x * width, y * height);
+    };
+    const qreal stroke = std::max(1.5, height / 20);
+    QColor lines = ink;
+    lines.setAlphaF(kPullBookInkOpacity);
+    painter.setPen(QPen(lines, stroke, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+    // The pages: their top edges up to the outer corners, the bottom ones
+    // down to the spine.
+    const auto page = [&at](bool right) {
+        const auto x = [right](qreal from_left) {
+            return right ? from_left : 1.0 - from_left;
+        };
+        QPainterPath path(at(0.5, 0.26));
+        path.cubicTo(at(x(0.62), 0.17), at(x(0.80), 0.11), at(x(0.95), 0.16));
+        path.lineTo(at(x(0.95), 0.80));
+        path.cubicTo(at(x(0.80), 0.75), at(x(0.62), 0.82), at(0.5, 0.90));
+        path.closeSubpath();
+        return path;
+    };
+    painter.drawPath(page(false));
+    painter.drawPath(page(true));
+    // The cover under them.
+    QPainterPath cover(at(0.02, 0.86));
+    cover.cubicTo(at(0.20, 0.84), at(0.40, 0.90), at(0.5, 0.97));
+    cover.cubicTo(at(0.60, 0.90), at(0.80, 0.84), at(0.98, 0.86));
+    painter.drawPath(cover);
+    if (turn > 0) {
+        // The page turning over, lying to the right (flat 1) or the left
+        // (-1), standing up between: its free edge leaning the way it came
+        // from as it stands up, bowed, the page higher meanwhile (seen a
+        // little from above).
+        const double angle = std::min(turn, 1.0) * std::numbers::pi;
+        const double flat = std::cos(angle);
+        const double standing = std::sin(angle);
+        const qreal free = 0.5 + 0.45 * flat + 0.20 * standing;
+        const qreal lift = 0.13 * standing;
+        const qreal inner = 0.5 + 0.12 * flat + 0.08 * standing;
+        const qreal outer = 0.5 + 0.30 * flat + 0.16 * standing;
+        QPainterPath turning(at(0.5, 0.26));
+        turning.cubicTo(at(inner, 0.17 - lift * 0.6), at(outer, 0.10 - lift),
+                        at(free, 0.16 - lift));
+        turning.quadTo(at(free + 0.06 * standing, 0.48 - lift), at(free, 0.80 - lift));
+        turning.cubicTo(at(outer, 0.75 - lift), at(inner, 0.83 - lift * 0.6), at(0.5, 0.90));
+        turning.closeSubpath();
+        // Fading in as it starts, darker by the spine.
+        const auto opacity = static_cast<float>(std::min(1.0, turn / 0.15));
+        QColor spine = accent.darker(112);
+        QColor edge = accent.lighter(122);
+        QColor outline = accent.darker(125);
+        spine.setAlphaF(opacity);
+        edge.setAlphaF(opacity);
+        outline.setAlphaF(opacity);
+        QLinearGradient fill(at(0.5, 0.5), at(free, 0.5));
+        fill.setColorAt(0, spine);
+        fill.setColorAt(1, edge);
+        painter.setPen(QPen(outline, stroke * 0.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(fill);
+        painter.drawPath(turning);
+    }
+    painter.restore();
+}
 
 // Whether pos is in rect, its right and bottom edges not: the row below a
 // block is the page's (code review, M27-02: QRectF::contains() has them).
@@ -744,25 +826,35 @@ qint64 ReadingPanel::GetMaxPullShift(int direction) const
 qint64 ReadingPanel::GetMaxPullShift(const PullLayout& layout) const
 {
     const qint64 all = std::llround(layout.GetHeight() * GetRatio());
-    const auto full =
-        static_cast<qint64>(static_cast<double>(GetViewHeight()) * PullMeter::kFullRatio);
-    return std::min(all, full);
+    const auto most =
+        static_cast<qint64>(PullMeter::GetMaxShift(static_cast<double>(GetViewHeight())));
+    return std::min(all, most);
 }
 
 ReadingPanel::PullLayout ReadingPanel::FitPullLayout(PullLayout layout, qreal room)
 {
-    if (layout.GetHeight() <= room + 1) {
-        return layout;  // (up to a pixel short: the most in whole pixels)
+    const qreal line = layout.line;
+    const qreal book = layout.book;  // as large as it gets
+    const auto excess = [&layout, room] {
+        return layout.GetHeight() - room;
+    };
+    const auto less = [&excess](qreal& part, qreal least) {
+        if (excess() > 0) {
+            part = std::max(std::min(least, part), part - excess());
+        }
+    };
+    less(layout.edge, line / 2);
+    less(layout.lead, line / 4);
+    less(layout.gap, line / 4);
+    less(layout.edge, line / 4);
+    less(layout.book, line * kPullBookMinLines);
+    if (excess() <= 1) {
+        return layout;  // (up to a pixel over: the most in whole pixels)
     }
-    const qreal bar = layout.bar.height();
-    if (room < layout.text_height + bar) {
-        layout.text_height = 0;
-        layout.gap = 0;
-        layout.margin = std::max(room - bar, 0.0) / 2;
-        return layout;
-    }
-    layout.margin = (room - layout.text_height - bar) / 3;
-    layout.gap = layout.margin;
+    // No room for the text: the book only, as large as it fits.
+    layout.text_height = 0;
+    layout.gap = 0;
+    layout.book = std::clamp(room - (layout.lead - layout.pad) - layout.edge, 0.0, book);
     return layout;
 }
 
@@ -1624,7 +1716,8 @@ ReadingPanel::PullShown ReadingPanel::GetPullShown() const
         const auto view = static_cast<double>(GetViewHeight());
         const auto most = static_cast<double>(GetMaxPullShift(past_ > 0 ? 1 : -1));
         return {.shift = std::llround(PullMeter::GetShift(past, most, view)),
-                .progress = PullMeter::GetProgress(past, view)};
+                .progress = PullMeter::GetProgress(past, view),
+                .turn = PullMeter::GetTurn(past, most, view)};
     }
     if (spring_start_ < 0) {
         return {};
@@ -1635,7 +1728,8 @@ ReadingPanel::PullShown ReadingPanel::GetPullShown() const
         0.0, 1.0);
     const double left = std::pow(1.0 - done, 3);
     return {.shift = std::llround(static_cast<double>(spring_from_.shift) * left),
-            .progress = spring_from_.progress * left};
+            .progress = spring_from_.progress * left,
+            .turn = spring_from_.turn * left};
 }
 
 void ReadingPanel::SpringBack(const PullShown& from)
@@ -1662,7 +1756,8 @@ void ReadingPanel::OnPullTick()
 void ReadingPanel::UpdatePullView()
 {
     const PullShown shown = GetPullShown();
-    if (shown.shift == pull_shown_.shift && shown.progress == pull_shown_.progress) {
+    if (shown.shift == pull_shown_.shift && shown.progress == pull_shown_.progress &&
+        shown.turn == pull_shown_.turn) {
         return;  // a move that pulled nothing
     }
     pull_shown_ = shown;
@@ -2763,10 +2858,23 @@ ReadingPanel::PullLayout ReadingPanel::GetPullLayout(int direction) const
     const qreal line = metrics.height();
     const qreal width = GetViewRect().width();
     PullLayout parts;
-    parts.margin = line / 2;
+    parts.line = line;
+    // The block's padding beyond its text, as DrawEndBlock() puts it in the
+    // middle (圖 1, M27-08): the book a line after the text, the text of
+    // letting go as far from the view's edge as the block's from the page
+    // before it.
+    const QRectF block = direction > 0 ? GetEndRect() : GetStartRect();
+    const QString block_text = direction > 0 ? GetEndText(width) : GetStartText(width);
+    const qreal block_text_height =
+        metrics
+            .boundingRect(QRectF(QPointF(0, 0), block.size()), Qt::AlignCenter | Qt::TextWordWrap,
+                          block_text)
+            .height();
+    parts.pad = (block.height() - block_text_height) / 2;
+    parts.lead = line;
+    parts.book = std::min(line * kPullBookLines, width / kPullBookAspect);
     parts.gap = line / 2;
-    parts.bar = QSizeF(std::min(line * kPullBarLines, width * kPullBarMaxWidth),
-                       std::max(kPullBarMinHeight, line / 5));
+    parts.edge = std::max(parts.pad, line / 2);
     parts.text_width = std::max(width - 2 * line, line);
     parts.text_height =
         metrics
@@ -2782,58 +2890,46 @@ void ReadingPanel::DrawPull(QPainter& painter, const PageColors& colors) const
     if (shift == 0 || pages_.isEmpty()) {
         return;
     }
-    const qreal ratio = GetRatio();
-    const qreal width = GetViewRect().width();
-    const qreal height = static_cast<qreal>(std::abs(shift)) / ratio;
-    // Exposed (on the background drawn already): below the end block pulled
-    // up past it, above the block before the first page pulled down.
-    const qreal top =
-        shift > 0 ? static_cast<qreal>(layout_.GetHeight() - GetDrawnScroll()) / ratio
-                  : static_cast<qreal>(layout_.GetMinScroll() - GetDrawnScroll()) / ratio - height;
-    const QRectF exposed(0, top, width, height);
-    if (!exposed.intersects(GetShownRect())) {
-        return;
-    }
-    // Away from the block, moving with it (M27-05): the room of what letting
-    // go does, then the bar, at the edge of the view once the pages go no
-    // further (the bar in view last; before the start, the other way
-    // round). All of it in view once full (code review: with too little
-    // room, closer together; the bar only at least).
+    // Nothing until the pages are moved as far as they go (M27-08: the book
+    // whole only).
     const int direction = shift > 0 ? 1 : -1;
     const PullLayout all = GetPullLayout(direction);
-    const PullLayout pull = FitPullLayout(all, static_cast<qreal>(GetMaxPullShift(all)) / ratio);
-    const qreal bar_from = pull.margin + pull.text_height + pull.gap;
-    // The top of a part from (logical pixels) away from the block, size
-    // high.
-    const qreal edge = direction > 0 ? exposed.top() : exposed.bottom();
+    const qint64 most = GetMaxPullShift(all);
+    if (std::abs(shift) < most) {
+        return;
+    }
+    const qreal ratio = GetRatio();
+    const PullLayout pull = FitPullLayout(all, static_cast<qreal>(most) / ratio);
+    if (pull.book < 1) {
+        return;  // no room
+    }
+    // From the edge of the block moved (moving with it, M27-05): below the
+    // end block pulled up past it, above the block before the first page
+    // pulled down.
+    const qreal edge = direction > 0
+                           ? static_cast<qreal>(layout_.GetHeight() - GetDrawnScroll()) / ratio
+                           : static_cast<qreal>(layout_.GetMinScroll() - GetDrawnScroll()) / ratio;
+    // The top of a part from (logical pixels) away from the block, size high.
     const auto top_of = [edge, direction](qreal from, qreal size) {
         return direction > 0 ? edge + from : edge - from - size;
     };
+    const QRectF view(QPointF(0, 0), QSizeF(GetViewRect().size()));
+    const qreal book_from = pull.lead - pull.pad;  // in the block's padding
+    const qreal book_width = pull.book * kPullBookAspect;
+    const QRectF book((view.width() - book_width) / 2, top_of(book_from, pull.book), book_width,
+                      pull.book);
     painter.save();
-    painter.setClipRect(exposed, Qt::IntersectClip);
+    painter.setClipRect(view, Qt::IntersectClip);
+    DrawBook(painter, book, pull_shown_.turn, direction > 0, colors.text,
+             palette().color(QPalette::Accent));
     const QString text = GetPullText();
     if (!text.isEmpty() && pull.text_height > 0) {
         painter.setPen(colors.text);
-        painter.drawText(
-            QRectF((width - pull.text_width) / 2, top_of(pull.margin, pull.text_height),
-                   pull.text_width, pull.text_height),
-            Qt::AlignHCenter | Qt::TextWordWrap, text);
+        painter.drawText(QRectF((view.width() - pull.text_width) / 2,
+                                top_of(book_from + pull.book + pull.gap, pull.text_height),
+                                pull.text_width, pull.text_height),
+                         Qt::AlignHCenter | Qt::TextWordWrap, text);
     }
-    const QRectF bar_rect(
-        QPointF((width - pull.bar.width()) / 2, top_of(bar_from, pull.bar.height())), pull.bar);
-    const qreal radius = pull.bar.height() / 2;
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    QColor track = colors.text;
-    track.setAlphaF(kPullTrackOpacity);
-    painter.setBrush(track);
-    painter.drawRoundedRect(bar_rect, radius, radius);
-    // How far it is pulled, in the theme's accent, its end straight.
-    painter.setClipRect(QRectF(bar_rect.topLeft(),
-                               QSizeF(bar_rect.width() * pull_shown_.progress, bar_rect.height())),
-                        Qt::IntersectClip);
-    painter.setBrush(palette().color(QPalette::Accent));
-    painter.drawRoundedRect(bar_rect, radius, radius);
     painter.restore();
 }
 
