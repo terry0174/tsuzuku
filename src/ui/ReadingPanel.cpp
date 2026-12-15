@@ -1263,6 +1263,9 @@ void ReadingPanel::mouseDoubleClickEvent(QMouseEvent* event)
         return;
     }
     event->accept();
+    if (key_pull_.direction != 0) {
+        CancelKeyPull();  // the second press, as the first (code review, M27-11)
+    }
     // After a click on a block that went on (M27-02, the owner): not a
     // double click (full screen by default), nor a press.
     if (std::exchange(clicked_on_, false)) {
@@ -1274,8 +1277,10 @@ void ReadingPanel::mouseDoubleClickEvent(QMouseEvent* event)
 void ReadingPanel::keyReleaseEvent(QKeyEvent* event)
 {
     // Not the system's repeat of a key held: some send a release before
-    // each repeated press (X11, Wayland), marked repeated as it is.
-    if (key_pull_.direction != 0 && !event->isAutoRepeat() && event->key() == key_pull_.key) {
+    // each repeated press (X11, Wayland), marked repeated as it is. The
+    // physical key: Qt's may be another with the modifiers let go first.
+    if (key_pull_.direction != 0 && !event->isAutoRepeat() &&
+        IsTheKeyPulling(event->key(), event->nativeScanCode())) {
         LetGoOfTheKeyPull();
         event->accept();
         return;
@@ -1424,15 +1429,20 @@ bool ReadingPanel::event(QEvent* event)
         // and which key, the one let go (keyReleaseEvent()), which the
         // actions do not tell (M27-06). For that key only: not once it is
         // done with (code review: an action triggered without a key after
-        // it, a mouse button's, is no key held).
+        // it, a mouse button's, is no key held). A key scrolling only: not
+        // another key just before such an action, handled in the same turn
+        // of the event loop (code review, M27-11).
         const auto* key = static_cast<const QKeyEvent*>(event);
-        key_repeated_ = key->isAutoRepeat();
-        override_key_ = key->key();
+        const bool scrolling = IsScrollKey(*key);
+        key_repeated_ = scrolling && key->isAutoRepeat();
+        override_key_ = scrolling ? key->key() : 0;
+        override_scan_ = scrolling ? key->nativeScanCode() : 0;
         QMetaObject::invokeMethod(
             this,
             [this] {
                 key_repeated_ = false;
                 override_key_ = 0;
+                override_scan_ = 0;
             },
             Qt::QueuedConnection);
     }
@@ -1714,12 +1724,19 @@ bool ReadingPanel::IsAtAnEnd(int direction) const
 void ReadingPanel::ScrollKey(int direction, qint64 step)
 {
     // The key taken, whether held, and which (M27-11: held, not pressed
-    // twice as in M27-06). The key pulling, held, repeated: the pull goes
-    // on by itself; any other press, back.
+    // twice as in M27-06). The key pulling, held, pressed again: the pull
+    // goes on by itself, marked repeated or not (Windows: a press after a
+    // modifier let go, Shift+Space becoming Space; code review); pressed
+    // anew, it was let go first. Any other press, back.
     const bool repeated = std::exchange(key_repeated_, false);
     const int key = std::exchange(override_key_, 0);
+    const quint32 scan = std::exchange(override_scan_, 0);
     if (key_pull_.direction != 0) {
-        if (repeated && key == key_pull_.key) {
+        if (key != 0 && IsTheKeyPulling(key, scan)) {
+            if (!key_pull_.held) {
+                key_pull_.held = true;  // pressed scrolling there: held, counted from now
+                UpdateKeyPull();
+            }
             return;
         }
         CancelKeyPull();
@@ -1738,11 +1755,47 @@ void ReadingPanel::ScrollKey(int direction, qint64 step)
     if (!CanGoOn(direction) || pressed_) {
         return;  // going nowhere (the block says why), or the pages held by the mouse
     }
-    if (key != 0) {
-        StartKeyPull(direction, key, scrolled);  // how to go on said if let go before full
-    } else if (!scrolled) {
-        TellHowToGoOn(direction);
+    if (key == 0) {
+        if (!scrolled) {
+            TellHowToGoOn(direction);
+        }
+        return;
     }
+    if (repeated && !scrolled) {
+        // Held on after its pull was broken off (the mouse, another key,
+        // the focus gone): nothing until let go and pressed again (code
+        // review, M27-11; 實作時的決定 69: a press starts it, not a repeat).
+        return;
+    }
+    // Pressed there, or held scrolling there (a repeat): pulled, how to go
+    // on said if let go before full. Pressed once scrolling there: a scroll
+    // only until the system repeats it (code review; 實作時的決定 56).
+    StartKeyPull(direction, key, scan, scrolled, /*held=*/repeated || !scrolled);
+}
+
+bool ReadingPanel::IsTheKeyPulling(int key, quint32 scan) const
+{
+    return key_pull_.scan != 0 && scan != 0 ? scan == key_pull_.scan : key == key_pull_.key;
+}
+
+bool ReadingPanel::IsScrollKey(const QKeyEvent& key) const
+{
+    // As the shortcuts take it: the keypad's arrows as the others.
+    const QKeySequence pressed = KeyboardShortcutManager::Normalized(QKeySequence(
+        QKeyCombination(key.modifiers() & ~Qt::KeypadModifier, static_cast<Qt::Key>(key.key()))));
+    for (const KeyAction action :
+         {KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp}) {
+        const QAction* scrolling = GetAction(action);
+        if (scrolling == nullptr) {
+            continue;
+        }
+        for (const QKeySequence& shortcut : scrolling->shortcuts()) {
+            if (KeyboardShortcutManager::Normalized(shortcut) == pressed) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool ReadingPanel::PressAtAnEnd(int direction)
@@ -1750,6 +1803,7 @@ bool ReadingPanel::PressAtAnEnd(int direction)
     // Not a key scrolling: a key's pull under way, back.
     key_repeated_ = false;
     override_key_ = 0;
+    override_scan_ = 0;
     if (key_pull_.direction != 0) {
         CancelKeyPull();
     }
@@ -1850,9 +1904,14 @@ void ReadingPanel::LetGoOfThePull()
     UpdateHover();
 }
 
-void ReadingPanel::StartKeyPull(int direction, int key, bool scrolled)
+void ReadingPanel::StartKeyPull(int direction, int key, quint32 scan, bool scrolled, bool held)
 {
-    key_pull_ = {.direction = direction, .key = key, .start = -1, .scrolled = scrolled};
+    key_pull_ = {.direction = direction,
+                 .key = key,
+                 .scan = scan,
+                 .start = -1,
+                 .scrolled = scrolled,
+                 .held = held};
     if (!pull_timer_.isActive()) {
         pull_timer_.start();
     }
@@ -1867,8 +1926,10 @@ void ReadingPanel::UpdateKeyPull()
         return;
     }
     if (key_pull_.start < 0) {
-        if (IsGliding()) {
-            return;  // on its way there (smooth scrolling): pulled once there
+        if (IsGliding() || !key_pull_.held) {
+            // On its way there (smooth scrolling): pulled once there.
+            // Pressed scrolling there, not repeated yet: a scroll only.
+            return;
         }
         // From what is shown: a pull just let go springing back, on from
         // there.
