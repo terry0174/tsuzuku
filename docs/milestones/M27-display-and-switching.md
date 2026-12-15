@@ -771,6 +771,28 @@
   - 67：強調色與背景色的對比低於 3:1 時（灰，或與強調色相近的自訂顏色），填滿的部分的外框與線改為文字色（程式碼審查）：灰的背景時看起來與其他背景不同；背景就是強調色時看不出填滿，只有外框與線，拉滿時照常出現「放開，切換下一本」
 - **通過後**：同第一次交付
 
+**第五次交付（2026-12-15）**：
+
+- **完成**：第四次交付之後的回饋（2026-12-15）：
+  - M27-10：拖曳拉動時頁面不動，圖示在覆蓋在頁面上的圖層上，從畫面的邊緣（結尾是下緣、開頭是上緣）先快後慢地滑入，進入與進度同時；拉滿是畫面高度的 1/8（之前 1/4）。區塊的文字在拉到 1/5 之前淡出；拉滿時圖層與「放開，切換下一本」一組在區塊的正中，上下的邊一樣高。填法 A：強調色從這本經過角括號移到另一本；回到第一頁時圖層是圓形，由下往上填滿（實作時的決定 68）
+  - 交付只做本機的檢查（`c336171`：CLAUDE.md、development_process v1.14）
+  - 文件：project_plan（v3.56）、使用手冊（英文、正體中文）、`CHANGELOG.md` 的 1.3.0
+  - 程式碼審查：6 項，都已修正，見工作紀錄。其中兩項改了畫面：Linux 的中文介面拉滿時的文字照畫出時的行高置中（之前 32 點時開頭的上下差 10 像素）；有比欄寬的英文單字時（視窗窄、字大）欄加寬到那個字，不被左右切掉
+  - 測試與檢查（`bb37862`）：Windows 全部 112 個測試通過，建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過。CI 與發布流程的試跑在功能驗收完畢、介面定稿之後的交付（development_process v1.14）
+- **要驗收的檔案**：本機的 `build\dev-release\tsuzuku.exe`（`bb37862` 的程式，已建置）。這次沒有發布流程做出的 1.3.0
+- **測試資料**：同第一次交付（`build\scratch\m27-acceptance`）
+- **要驗收的**：驗收清單改了的第 4、19、23 項（M27-10；第 23 項加上 32 點、英文的介面把視窗縮窄）；第四次交付要驗收、還沒驗收的其他項目一起驗收。第 1 項（安裝檔）等介面定稿之後的交付
+- **拿掉與改了的測試**（照新的畫面改寫，情境照舊，不放寬）：
+  - M27-10：`test_ReadingPanel` 拿掉 9 個、新增 8 個（拿掉的 → 取代的）：`getMaxPullShift_shortView_atMostAnEighthOfIt`、`pull_shortView_iconInViewOnceFull`、`pull_viewALittleShort_lessRoomBelowTheTextFirst` → `pull_shortView_textLeftOutThenTheLayerSmaller`；`pull_accentNotClearOnThePages_filledPartLinedInTheInk` → `pull_accentNotClearOnTheLayer_filledPartLinedInTheInk`（加上深色主題的兩列）；`pull_blockTextLongerThanTheBlock_iconFromItsEdge` → `pull_narrowView_layerAsWideAsTheViewAtMost`；`pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTextAboveIt` → `pull_draggedDownBeforeTheStart_layerFromTheTopTheTextAboveIt`；`pull_firstPageSet_anArrowInACircleFillingUp` → `pull_firstPageSet_aCircleFillingUpFromItsBottom`；`pull_letGoWithTheIconShown_goneAsItSpringsBack` → `pull_letGoBeforeFull_layerOutAndTheBlockTextBack`；`pull_pagesUpAndTheBooksBelow_onTheBackground` → `pull_layerOverThePages_inFromTheBottomWithTheBooks`；新增 `pull_layerSurface_raisedOnDarkPagesTheirColourOnLight`
+  - M27-10：`test_ReadingPanel` 名稱照舊、改了內容的 14 個（頁面不動、拉滿的距離 1/8、圖層畫在哪裡）：`goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy`、`goingOnPastTheEnd_firstPage_backToIt`、`goingOnPastTheEnd_lastFolder_neitherClickedNorPulled`、`goingOnPastTheEnd_stay_staysThere`、`goingOnPastTheEnd_wheelAndTouchpad_stopAtTheEnds`、`nextFolder_altDown_atOnceWithoutAPull`、`pull_draggedBack_followsTheMouse`、`pull_draggedDownBeforeTheStart_previousFolder`、`pull_draggedFullAndLetGo_nextFolder`、`pull_goingOnNoLongerWhileDragged_springsBack`、`pull_letGoBeforeFull_springsBack`、`pull_letGoUnseen_springsBackNowhereGone`、`pull_scrolledAwayWhileDragged_springsBack`、`pull_sizesOfPagesAboveRead_stillPulled`
+  - M27-10：`test_PullMeter` 拿掉 `getMaxShift_aView_asFarAsHalfOfFull`、`getShift_draggedPast_halfAsFarAtMostTheMostThereBeforeFull`、`getFill_draggedPast_fromTheMostToFull`；改名 `getProgress_draggedPast_fullAtAQuarterOfTheView` → `getProgress_draggedPast_fullAtAnEighthOfTheView`（1/4 改 1/8）、`getProgressShiftAndFill_noView_nothingPulled` → `getProgress_noView_nothingPulled`；新增 `getEntry_progress_inQuicklyThenSlowerThereWhenFull`、`getFade_progress_goneByAFifthOfFull`
+  - 程式碼審查：`test_ReadingPanel` 新增 `pull_wordWiderThanTheColumn_columnAsWideAsTheWord`；`pull_narrowView_layerAsWideAsTheViewAtMost`（說明照實際的檢查改，加上欄在畫面的寬之內的檢查）；`pull_layerOverThePages_inFromTheBottomWithTheBooks`、`pull_draggedDownBeforeTheStart_layerFromTheTopTheTextAboveIt`（先拖過系統開始拖曳的距離，之後的步驟照舊）
+- **請負責人確認**：實作時的決定 68，特別是：
+  - 深色主題的圖層是 #2D2D2D，比參考圖（#2E2E2E）暗一階：往文字色調 8%。原先的 10%（#303030）時強調色的對比 2.91:1，低於 3:1（實作時的決定 67），強調色的部分的外框與線改為文字色，強調色經過時角括號不變色，與參考圖不同
+  - 視窗矮時（例如 32 點、畫面高 212）沒有「放開，切換下一本」，圖層縮小到放得下；視窗窄時圖層最寬到畫面的寬，拉滿時的文字折成多行（一組比區塊高時伸到頁面上）
+  - 沒滿放開時 0.2 秒彈回：圖層退出，區塊的文字回來
+- **之後**：功能與介面定稿之後再交付一次：跑 CI 與發布流程的試跑，以做出的 1.3.0 驗收第 1 項（安裝檔）；那次通過後同第一次交付
+
 ## 工作紀錄
 
 ### 2026-12-10
@@ -955,6 +977,19 @@
 - 參考圖（`build/scratch/m27-10`，放進真正的閱讀模式的截圖與動畫；深色、淺色主題，32 點）：頁面不動，圖層從畫面的邊緣先快後慢地滑入（拉到約 40% 時完整出現），進度從一開始就增加；區塊的文字在拉到 20% 之前淡出；拉滿時的文字在圖層與畫面的邊緣之間。建議拉滿的距離減半，為畫面高度的 1/8
 - 負責人的回覆（同日）：照建議，兩個細節仍先看圖：(a) 拉滿時圖示上下的邊一樣高；(b) 試另一種填法（測試，非定案）：這本一開始全是強調色，經過角括號移到另一本。第二版的圖（`build/scratch/m27-10/v2`）：(a) 圖層與拉滿時的文字一組在區塊的正中（文字以看得見的字計算），圖層的陰影縮小到上 3、下 5 像素（淺色主題時不蓋住圖層與文字之間的空隙）；(b) 目前的填法、A（強調色移過去）、B（強調色延伸過去）的動畫
 - 負責人的決定（同日）：(a) 照建議；(b) 選 A。見驗收紀錄（M27-10）
+- M27-10 的修正（`a1e4419`）：拖曳時頁面不動，圖示在從畫面的邊緣滑入的圖層上，拉滿是畫面高度的 1/8，填法 A（實作時的決定 68）。`PullMeter` 拿掉頁面移動的距離與填滿的進度，加上圖層進入的比例 `GetEntry()` 與區塊的文字淡出 `GetFade()`；`ReadingPanel` 拿掉 `GetPullShift()`、`GetPullFill()`、`GetMaxPullShift()`，加上 `GetPullDrawn()`（圖層、圖示與文字畫在哪裡）
+  - 以真正的面板截圖（`build/scratch/m27-10/impl`）時發現：深色主題的圖層往文字色調 10%（#303030）時，強調色在圖層上的對比 2.91:1，低於實作時的決定 67 的 3:1，強調色經過時角括號是文字色，與參考圖不同（參考圖的 #2E2E2E 沒有套用這個規則）。改為 8%（#2D2D2D，3.04:1）；先加上深色主題的兩列測試，10% 時失敗
+  - 拉滿時區塊中一組的上下（深色主題，量到的整列）：系統的字體 結尾 6、7，開頭 7、7；32 點 26、26 與 26、26；英文的介面結尾 5、6；矮的視窗（畫面高 371）同系統的字體；32 點、畫面高 212 時沒有文字，圖層高 184.5，離上下各 13.75
+  - 改了的既有測試：見驗收說明（第五次交付）；commit 訊息也列出
+- 程式碼審查（`/code-review`，M27-10 的修改）：6 項，都已修正：
+  1. 拉滿時的文字以介面字型的 `ascent()`、`descent()` 找第一行與最後一行的基線，但畫的時候一行的高照行中用到的字型：Linux 的中文介面中，中文以較高的後備字型畫，置中偏移。改為以 `QTextLayout` 照 `drawText()` 的方式折行，取第一行與最後一行的高（`867f130`；以 Qt 6.12.1 的原始碼確認：排版時每段文字的高取用到的每個字型中最高的）。以真正的面板在 WSL（Xvfb）量：中文 32 點開頭 25、15 → 20、20，結尾 16、19 → 17、17；系統的字體開頭 7、3 → 6、5；英文照舊。Windows 修正前後一樣（介面的字型改為 Arial、Segoe UI 時也是）。沒有新的測試：測試的環境（offscreen）在 Windows 沒有字型，在 Linux 用系統的字型，無法在每個平台一樣地重現後備字型比介面的字型高
+  2. 有比欄寬的英文單字時（視窗窄、字大；之前的交付就有）單字左右被切掉：欄加寬到那個字，最多畫面的寬（`a11a021`；新的測試 `pull_wordWiderThanTheColumn_columnAsWideAsTheWord`，修改前欄 72、單字 84，畫出的字只有 72 寬；驗收清單第 23 項加上縮窄的視窗）。截圖：`build/scratch/m27-10/column`（32 點的英文、視窗寬 250）
+  3. `pull_narrowView_layerAsWideAsTheViewAtMost` 的說明說拉滿的文字也整個在畫面之中，只檢查了上下：說明照實際的檢查改，加上欄在畫面的寬之內的檢查（`a11a021`）
+  4. 圖層的兩個測試第一次移動剛好是 offscreen 開始拖曳的距離（10 像素，判斷是 >=）：先拖過系統的距離（`3e70e88`；暫時把距離設為 11 時修改前兩個都失敗，修改後 11、20 都通過）
+  5. 實作時的決定 38 與設計重點 7.9 還寫頁面跟著移動：註明（`bb37862`，決定 31 一起）
+  6. M27-10 的 commit 訊息說測試的清單在工作紀錄，其實沒有：push 之前改為在訊息中列出（`d0c0e3a` → `a1e4419`，內容不變）
+- 測試與檢查（`bb37862`）：Windows 全部 112 個測試通過，建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；本機的 `build\dev-release\tsuzuku.exe` 已建置。照 development_process v1.14，CI 與發布流程的試跑在功能驗收完畢、介面定稿之後的交付
+- 停在：第五次交付，等負責人驗收。下一步：照負責人的回饋修改；功能與介面定稿之後跑 CI 與發布流程的試跑，以做出的 1.3.0 驗收第 1 項
 
 ## 驗收紀錄
 
@@ -969,4 +1004,4 @@
 | M27-07 | 調整 | — | 第三次交付的驗收時：區塊的文字在「前往」與名稱之間加一個空格（「前往 vol3」） | 負責人決定（2026-12-14）：結尾、開頭的區塊都加，名稱是中文時也加。修正：兩句的翻譯加上空格（實作時的決定 63；設計重點 7.2、7.3，圖 1、圖 2；驗收清單第 21 項） | 已修正 |
 | M27-08 | 調整 | — | 第三次交付的驗收時：拖曳拉動時進度條太靠畫面的邊緣（開頭時離上緣只有幾個像素）。負責人提出換成翻頁的圖示（打開的書，頁隨拉的進度翻過去），置中於露出的部分 | 負責人決定（2026-12-14）照討論的建議：由程式繪製的線條圖示，書是文字色，翻動的頁是主題的強調色（同進度條），約 2.5 行高、跟著字體大小；拉的進度是翻頁的進度（0% 書打開，100% 頁翻到另一邊），拉滿時「放開，切換下一本」在圖示之下；圖示與文字一組置中於露出的部分；開頭的頁往反方向翻，翻的方向固定（不照閱讀方向）；字大、視窗矮時放不下的同現在。先在 `build/scratch` 做原型的截圖，負責人看過再修改程式。負責人看過原型的第一版之後（同日）：書與區塊的文字距離太遠、離畫面的邊緣太近；書不要只出現一部分，拉到書完整看得見時才出現，之後才開始翻頁。第二版：書在區塊的文字之下一行，拉滿時的文字離畫面的邊緣與區塊的文字離區塊的邊一樣遠；拉到一半時頁面不再移動、整本書出現，之後翻頁；負責人同意（同日）。修正：照第二版（實作時的決定 66；設計重點 7.6、7.8，圖 1、圖 2；驗收清單第 4、19、23 項） | 已修正 |
 | M27-09 | 調整 | — | 第三次交付的回饋的修正之後（交付之前）：拉動的翻頁的書（M27-08）不合換本的意思：拉動是從這一本換到下一本，不是翻頁 | 負責人決定（2026-12-14），看過原型（資料夾、換書、兩本並排、書背）之後：(1) 拉動的圖示是兩本並排的書：結尾是「這本 › 下一本」，之後拉的進度是下一本由下往上填滿主題的強調色，拉滿時整本是強調色；開頭左右相反，「上一本 ‹ 這本」，上一本由上往下填滿；方向固定（不照閱讀方向）。「翻過最後一頁時」是回到第一頁時（同一本）是回到頂端的箭頭（圓圈中往上指到一條橫線），同樣填滿。線條、大小、位置與出現的時機同 M27-08 (2) 工具列拿掉「上一個資料夾」「下一個資料夾」（設計重點 8；M27 加入，還沒有發布）：在工具列，離閱讀時點擊的地方遠。預定放進 M28 的資料夾樹（roadmap）；「前往」選單、右鍵選單與 Alt+↑、Alt+↓ 照舊。修正：(1) 拉動的圖示換成兩本並排的書，回到第一頁時是回到頂端的箭頭（實作時的決定 67；設計重點 7.6、7.8，圖 1、圖 2；驗收清單第 4、19、23 項） (2) 工具列拿掉兩個按鈕與圖示（設計重點 8，圖 3，工作項目 9，實作時的決定 40；驗收清單第 12、15 項；roadmap 的 M28） | 已修正 |
-| M27-10 | 調整 | — | 第四次交付之後：拖曳拉動的手感不好。要先拉到圖示完整出現（頁面不再移動），再拉才開始進度，整體拉動的幅度太大 | 負責人決定（2026-12-15），看過參考圖（第一版、第二版）之後：(1) 頁面不動，圖示在覆蓋在頁面上的圖層上，從畫面的邊緣（結尾是下緣、開頭是上緣）先快後慢地滑入，進入與進度同時；拉滿的距離減半，為畫面高度的 1/8 (2) 拉動時區塊的文字淡出；拉滿時「放開，切換下一本」在圖層與畫面的邊緣之間 (3) 拉滿時圖層與文字一組在區塊的正中，上下的邊一樣高 (4) 填法改為 A：這本一開始是強調色，強調色經過角括號移到另一本，拉滿時只有另一本是強調色。回到第一頁時圖層是圓形，強調色由下往上填滿。修正：拖曳時頁面不動，圖示在滑入的圖層上，拉滿是畫面高度的 1/8，填法 A；深色主題的圖層比參考圖暗一階（#2D2D2D），強調色在圖層上清楚，強調色經過時角括號變色，同參考圖（實作時的決定 68；36、37、53、64、66、67 註明；設計重點 2、7.6、7.8，圖 1、圖 2；驗收清單第 4、19、23 項） | 已修正 |
+| M27-10 | 調整 | — | 第四次交付之後：拖曳拉動的手感不好。要先拉到圖示完整出現（頁面不再移動），再拉才開始進度，整體拉動的幅度太大 | 負責人決定（2026-12-15），看過參考圖（第一版、第二版）之後：(1) 頁面不動，圖示在覆蓋在頁面上的圖層上，從畫面的邊緣（結尾是下緣、開頭是上緣）先快後慢地滑入，進入與進度同時；拉滿的距離減半，為畫面高度的 1/8 (2) 拉動時區塊的文字淡出；拉滿時「放開，切換下一本」在圖層與畫面的邊緣之間 (3) 拉滿時圖層與文字一組在區塊的正中，上下的邊一樣高 (4) 填法改為 A：這本一開始是強調色，強調色經過角括號移到另一本，拉滿時只有另一本是強調色。回到第一頁時圖層是圓形，強調色由下往上填滿。修正：拖曳時頁面不動，圖示在滑入的圖層上，拉滿是畫面高度的 1/8，填法 A；深色主題的圖層比參考圖暗一階（#2D2D2D），強調色在圖層上清楚，強調色經過時角括號變色，同參考圖；程式碼審查之後，拉滿時的文字照畫出時的行高置中（Linux 的中文介面），有比欄寬的英文單字時欄加寬到那個字（實作時的決定 68；31、36、37、38、53、64、66、67 註明；設計重點 2、7.6、7.8、7.9，圖 1、圖 2；驗收清單第 4、19、23 項） | 已修正 |
