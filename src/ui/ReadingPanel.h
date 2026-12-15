@@ -759,6 +759,10 @@ private:
     PullShown pull_shown_;      // GetPullShown() when last shown
     PullShown spring_from_;     // springing back: what was shown when let go
     qint64 spring_start_ = -1;  // and when (Now()); -1 when not
+    // That spring back is of a key's pull let go before full: the key pressed
+    // again meanwhile pulls on from there. Broken off (another key, the
+    // focus gone), from nothing: full at once otherwise (code review, M27-11).
+    bool spring_of_a_key_ = false;
     AtLastPage at_last_page_ = AtLastPage::NextFolder;
     GoOnKeys go_on_keys_;
     std::optional<SiblingResult> next_folder_;  // beside the location, once found

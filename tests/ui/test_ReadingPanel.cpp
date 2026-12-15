@@ -512,6 +512,9 @@ private slots:
     void keyPull_heldOnAfterBrokenOff_nothingUntilLetGo();
     void keyPull_pressedOnceScrollingThere_aScrollOnly();
     void keyPull_doubleClickedWhileHeld_springsBack();
+    void keyPull_windowLeftFocusInAChild_springsBack();
+    void keyPull_mousePressGoneUnseen_keysPullAgain();
+    void keyPull_brokenOffFullThenPressedAgain_fromNothing();
     void pull_draggedFullAndLetGo_nextFolder();
     void pull_draggedDownBeforeTheStart_previousFolder();
     void pull_layerOverThePages_inFromTheBottomWithTheBooks();
@@ -5021,6 +5024,119 @@ void TestReadingPanel::keyPull_doubleClickedWhileHeld_springsBack()
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(notices.count(), 0);
+    QVERIFY(!navigator_->IsFindingFolder());
+}
+
+void TestReadingPanel::keyPull_windowLeftFocusInAChild_springsBack()
+{
+    // Code review (M27-11): the focus in a child of the panel (as the text of
+    // a page that could not be read, selectable with the mouse), its window
+    // left while a key pulls: the child loses the focus, not the panel, and
+    // the key is let go where the panel does not see it: back all the same,
+    // and the key let go after it does nothing (it stayed pulled before).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    qint64 now = 1000;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    auto* child = new QWidget(panel->viewport());
+    child->setFocusPolicy(Qt::ClickFocus);
+    child->setGeometry(0, 0, 10, 10);
+    child->show();
+    child->setFocus();
+    QVERIFY(child->hasFocus());
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QVERIFY(panel->windowHandle());
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
+    now += kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
+    QWidget other;
+    other.resize(50, 50);
+    other.show();
+    other.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&other));
+    now += kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
+    QVERIFY(Focus(*panel));
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
+    QCOMPARE(notices.count(), 0);
+    QVERIFY(!navigator_->IsFindingFolder());
+}
+
+void TestReadingPanel::keyPull_mousePressGoneUnseen_keysPullAgain()
+{
+    // Code review (M27-11): the mouse pressed on the pages, then the focus
+    // gone (a dialog came up, the mouse let go there): the press done with
+    // when the focus goes, so that the keys at the end pull again; they did
+    // nothing, said nothing, until the mouse moved over the pages.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    qint64 now = 1000;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QVERIFY(panel->windowHandle());
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 50));
+    QWidget dialog;  // up while the mouse is held, let go there
+    dialog.resize(50, 50);
+    dialog.show();
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    QTest::mouseRelease(&dialog, Qt::LeftButton, {}, QPoint(10, 10));
+    dialog.hide();
+    QVERIFY(Focus(*panel));
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
+    now += kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
+    QCOMPARE(notices.count(), 1);
+    QVERIFY(!navigator_->IsFindingFolder());
+}
+
+void TestReadingPanel::keyPull_brokenOffFullThenPressedAgain_fromNothing()
+{
+    // Code review (M27-11): a pull broken off full (the focus gone) springs
+    // back; the key pressed again meanwhile pulls from nothing, not on from
+    // where that spring back is (full at once: let go, it went on).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    qint64 now = 1000;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QVERIFY(panel->windowHandle());
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
+    now += kKeyPullFullMs;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
+    panel->clearFocus();  // springing back from full
+    QVERIFY(Focus(*panel));
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);  // let go unseen before
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
+    QCOMPARE(notices.count(), 1);  // let go before full
     QVERIFY(!navigator_->IsFindingFolder());
 }
 

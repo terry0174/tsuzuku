@@ -7,6 +7,7 @@
 #include <QEvent>
 #include <QFont>
 #include <QFontMetricsF>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPaintEvent>
@@ -1293,6 +1294,20 @@ void ReadingPanel::focusOutEvent(QFocusEvent* event)
     if (key_pull_.direction != 0) {
         CancelKeyPull();  // let go where the panel does not see it: back, not on
     }
+    if (pressed_) {
+        // The mouse let go where the panel does not see it (a dialog came
+        // up while it was held), as mouseMoveEvent() takes it: no click,
+        // a pull springs back; the keys at the end not waiting for the
+        // mouse (code review, M27-11: until it moved over the pages).
+        pressed_ = false;
+        dragging_ = false;
+        pressed_block_ = EndBlock::None;
+        if (past_ != 0) {
+            SpringBack(GetPullShown());
+            UpdatePullView();
+        }
+        UpdateHover();
+    }
     QAbstractScrollArea::focusOutEvent(event);
 }
 
@@ -1445,6 +1460,12 @@ bool ReadingPanel::event(QEvent* event)
                 override_scan_ = 0;
             },
             Qt::QueuedConnection);
+    }
+    if (event->type() == QEvent::WindowDeactivate && key_pull_.direction != 0) {
+        // Its window left (Qt tells the children too, the focus in one or
+        // not): its key let go where the panel does not see it. Back, at
+        // once (code review, M27-11).
+        CancelKeyPull();
     }
     if (event->type() == QEvent::DevicePixelRatioChange) {
         error_heights_.clear();
@@ -1925,6 +1946,18 @@ void ReadingPanel::UpdateKeyPull()
         CancelKeyPull();  // moved from the end (another key, the wheel), or going nowhere now
         return;
     }
+    // Its key let go where the panel may not see it: its window left (the
+    // focus in a child of the panel, as a page's error text, does not go
+    // out of the panel), a menu up, the focus elsewhere, a mouse button
+    // held (the bookmarks' drag takes the keys let go). Back, not on (code
+    // review, M27-11: it stayed pulled, and a press after it went on).
+    const QWidget* focus = QApplication::focusWidget();
+    if (!isActiveWindow() || QApplication::activePopupWidget() != nullptr ||
+        (focus != this && !isAncestorOf(focus)) ||
+        QGuiApplication::mouseButtons() != Qt::NoButton) {
+        CancelKeyPull();
+        return;
+    }
     if (key_pull_.start < 0) {
         if (IsGliding() || !key_pull_.held) {
             // On its way there (smooth scrolling): pulled once there.
@@ -1934,7 +1967,7 @@ void ReadingPanel::UpdateKeyPull()
         // From what is shown: a pull just let go springing back, on from
         // there.
         const PullShown shown = GetPullShown();
-        const double from = shown.direction == direction ? shown.progress : 0.0;
+        const double from = shown.direction == direction && spring_of_a_key_ ? shown.progress : 0.0;
         spring_start_ = -1;
         key_pull_.start = Now() - std::llround(from * static_cast<double>(kKeyPullFullMs));
     }
@@ -1956,6 +1989,7 @@ void ReadingPanel::LetGoOfTheKeyPull()
     const bool full = past_ != 0 && PullMeter::IsFull(static_cast<double>(past_),
                                                       static_cast<double>(GetViewHeight()));
     LetGoOfThePull();
+    spring_of_a_key_ = !full;  // springing back: pressed again, on from there
     if (!full && (!pull.scrolled || pull.start >= 0)) {
         TellHowToGoOn(pull.direction);
     }
@@ -2044,6 +2078,7 @@ ReadingPanel::PullShown ReadingPanel::GetPullShown() const
 void ReadingPanel::SpringBack(const PullShown& from)
 {
     past_ = 0;
+    spring_of_a_key_ = false;  // LetGoOfTheKeyPull() says so after
     spring_from_ = from;
     spring_start_ = from.progress > 0 ? Now() : -1;
     if (spring_start_ >= 0 && !pull_timer_.isActive()) {
