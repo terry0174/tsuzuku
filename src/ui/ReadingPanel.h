@@ -256,9 +256,10 @@ public:
     void SetPreviousFolderPage(PreviousFolderPage page) { previous_folder_page_ = page; }
     PreviousFolderPage GetPreviousFolderPage() const { return previous_folder_page_; }
     // The keys of going on, as the notices name them (the menus' text of
-    // the keys): ScrollDown() and ScrollUp(), pressed twice at the ends
-    // (M27-06); without them, NextFolder(), PreviousFolder() (not with the
-    // previous folder gone to at its last page: it goes to its first), and
+    // the keys): ScrollDown() and ScrollUp(), held at the ends (M27-11;
+    // pressed twice in M27-06); without them, NextFolder(), PreviousFolder()
+    // (not with the previous folder gone to at its last page: it goes to its
+    // first), and
     // ScrollToTop() for going back to the first page, in the block after the
     // last page too. None unless set. (The
     // initial values: GCC's -Wmissing-field-initializers with some named.)
@@ -393,6 +394,11 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    // The key pulling on past an end let go (ScrollKey()): pulled full,
+    // goes on; else springs back, and how to go on said. The focus gone
+    // (its key let go where the panel does not see it): springs back.
+    void keyReleaseEvent(QKeyEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
     // The mouse leaving the viewport: no block lit.
     bool viewportEvent(QEvent* event) override;
     // The mouse onto the text over a page that could not be read (a child
@@ -431,13 +437,31 @@ private:
     bool CanGoOn(int direction) const;
     // Goes on from that end, if it goes anywhere.
     void GoOn(int direction);
-    // A key scrolling on towards an end (1 down, -1 up) where the view goes:
-    // at that end, nothing scrolled, and how to go on said (a notice) if it
-    // goes anywhere; the keys scrolling (scrolling, not the pages')
-    // pressed twice in a row there go on instead (M27-06): a press, not a
-    // held key repeated, within the system's double-click time of the one
-    // before it, both at that end. Whether it was there.
-    bool PressAtAnEnd(int direction, bool scrolling);
+    // Whether the view is at that end (1 the end, -1 the start), or going
+    // there.
+    bool IsAtAnEnd(int direction) const;
+    // A key scrolling (ScrollDown() and the others) by step towards an end
+    // (1 down, -1 up): at that end, it pulls on past it while held, if it
+    // goes anywhere (M27-11; pressed twice in M27-06), let go as a drag
+    // (keyReleaseEvent()); short of it, it scrolls, and scrolled there,
+    // held on, it pulls on once the view is there (the owner: as one
+    // press). Without a key (an action of a mouse button), how to go on
+    // said there.
+    void ScrollKey(int direction, qint64 step);
+    // A key turning the pages towards an end where the view goes: at that
+    // end, nothing turned, and how to go on said (a notice) if it goes
+    // anywhere. Whether it was there.
+    bool PressAtAnEnd(int direction);
+    // The pull of a key held (ScrollKey()): once the view is there, from
+    // what is shown, full in kKeyPullFullMs; a step of it (the pull's
+    // timer, the glide's last), back once the view is no longer at that end
+    // or it goes nowhere; let go; back (another press, the focus gone).
+    // Scrolled there, let go before the view is there: a press scrolling,
+    // nothing said.
+    void StartKeyPull(int direction, int key, bool scrolled);
+    void UpdateKeyPull();
+    void LetGoOfTheKeyPull();
+    void CancelKeyPull();
     // How to go on from that end said, if it goes anywhere.
     void TellHowToGoOn(int direction);
     // The pages dragged by step (physical pixels, down the column) from where
@@ -682,18 +706,22 @@ private:
     std::optional<QPointF> mouse_position_;
     // A block clicked went on: the second press of a double click is not one.
     bool clicked_on_ = false;
-    // Whether the system repeats the key of the shortcut about to go (its
-    // override, event()): until a key handler takes it (M27-06), or that key
-    // is done with (code review).
+    // Whether the system repeats the key of the shortcut about to go, and
+    // that key (Qt::Key; 0, none), from its override (event()): until a key
+    // handler takes them (M27-06), or that key is done with (code review).
     bool key_repeated_ = false;
-    // The last press of a key scrolling at an end that counts (M27-06): its
-    // end (0 for none) and when (Now()). None once the panel goes on, its
-    // pages go or it is left (code review).
-    struct EndPress {
+    int override_key_ = 0;
+    // The pull of a key held at an end (ScrollKey()): its end (0 for none),
+    // its key, when it would have started from nothing (Now(); -1 until the
+    // view is there), and whether its press scrolled there. None once let
+    // go, the panel goes on, its pages go or it is left.
+    struct KeyPull {
         int direction = 0;
-        qint64 time = 0;
+        int key = 0;
+        qint64 start = -1;
+        bool scrolled = false;
     };
-    EndPress end_press_;
+    KeyPull key_pull_;
     // The pull: how far the drag went on past an end, in physical pixels
     // (above 0 past the end, below 0 before the start; PullMeter). Let go,
     // what it shows springs back, on its clock (Now()), the timer ticking.
