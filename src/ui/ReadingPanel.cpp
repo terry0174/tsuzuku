@@ -1545,7 +1545,9 @@ void ReadingPanel::OnItemsReady()
     const VfsPath anchor_path =
         anchor.page >= 0 && anchor.page < GetPageCount() ? pages_.at(anchor.page).path : VfsPath();
     // The page jumped to, while the view is there: its place may change.
+    // The last page's bottom gone to (M27-13): there in the new list too.
     const int jumped = IsAtJump() ? jumped_ : -1;
+    const bool at_last_page_bottom = jumped >= 0 && jumped_to_bottom_;
     const VfsPath jumped_path = jumped >= 0 ? pages_.at(jumped).path : VfsPath();
     pages_ = navigator_.GetImages();
     error_heights_.clear();  // the files may be others
@@ -1582,6 +1584,13 @@ void ReadingPanel::OnItemsReady()
         if (arrived) {
             emit NoticeShown(navigator_.GetLocation().GetName());
         }
+        return;
+    }
+    if (at_last_page_bottom) {
+        // Listed again (F5) while at the last page's bottom: at the bottom of
+        // the last page listed, still the current one (code review, M27-13:
+        // the page at the middle of the view became the current one).
+        GoToTheLastPageBottom();
         return;
     }
     if (const int index = IndexOf(anchor_path); index >= 0) {

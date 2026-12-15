@@ -501,6 +501,8 @@ private slots:
     void goingOnBeforeTheStart_clicked_previousFolderAtItsFirstPage();
     void goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage();
     void goingOnBeforeTheStart_lastPageSet_itsSizeReadLateStillAtItsBottom();
+    void goingOnBeforeTheStart_lastPageSet_listedAgainStillAtItsBottom();
+    void goingOnBeforeTheStart_lastPageSet_thePagesAbovePreloaded();
     void keyPull_heldAtTheEnd_inAsHeldOnWhenLetGoFull();
     void keyPull_letGoBeforeFull_springsBackSaysHold();
     void keyPull_heldScrollingThere_onIntoThePull();
@@ -3791,6 +3793,68 @@ void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_itsSizeReadLateStillAtI
     panel->resize(100, 350);
     QTRY_COMPARE_WITH_TIMEOUT(panel->viewport()->height(), 350, kTimeoutMs);
     QCOMPARE(panel->GetScroll(), scrolled);  // not the bottom, 20 lower
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_listedAgainStillAtItsBottom()
+{
+    // Code review (M27-13): at the previous folder's last page, at its
+    // bottom, the folder listed again (F5) while the view stays there: at
+    // the bottom of its last page still, that page the current one (the
+    // page at the middle of the view is the one above it, the last page
+    // lower than half the view).
+    QVERIFY(NavigateAndWait(kOther));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {},
+                      QPoint(50, panel->GetLayout().GetOptions().start_height / 2));
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kBook);
+    const ReadingLayout& layout = panel->GetLayout();
+    QTRY_VERIFY_WITH_TIMEOUT(!layout.IsEstimated(5), kTimeoutMs);
+    QCOMPARE(panel->GetScroll(), LastPageBottomScroll(layout, 400));
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    QCOMPARE(panel->GetScroll(), LastPageBottomScroll(layout, 400));
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_thePagesAbovePreloaded()
+{
+    // Code review (M27-13): at the previous folder's last page, at its
+    // bottom, nothing below it: the pages preloaded are those above it, as
+    // many as set (half as many before, as gone to its top, the way on
+    // down).
+    QVERIFY(NavigateAndWait(kOther));
+    const auto panel = MakePanel(QSize(100, 120));  // the last page alone in view
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    panel->SetPreloadPages(2);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    qint64 now = 1000;
+    UseClock(*panel, now);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(panel->windowHandle());
+    QVERIFY(HoldKeyFull(*panel, now, Qt::Key_Up));
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kBook);
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(4) != nullptr, kTimeoutMs);  // broken: failed
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(3) != nullptr, kTimeoutMs);
 }
 
 void TestReadingPanel::pull_draggedFullAndLetGo_nextFolder()

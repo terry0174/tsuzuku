@@ -251,8 +251,8 @@ public:
     // Where going on before the first page opens the previous folder
     // (viewer.preview_mode.previous_folder_page, shared with the preview
     // mode; docs/milestones/M27-display-and-switching.md, M27-01): at the top
-    // of its first page unless set, or of its last. PreviousFolder() opens it
-    // at its first page.
+    // of its first page unless set, or at the bottom of its last (M27-13).
+    // PreviousFolder() opens it at its first page.
     void SetPreviousFolderPage(PreviousFolderPage page) { previous_folder_page_ = page; }
     PreviousFolderPage GetPreviousFolderPage() const { return previous_folder_page_; }
     // The keys of going on, as the notices name them (the menus' text of
