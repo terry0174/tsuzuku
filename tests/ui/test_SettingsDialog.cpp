@@ -113,7 +113,7 @@ private slots:
     void preview_widePageRatio_besideTheWidePagesEditableOnlyWhenChecked();
     void preview_widePageRatio_chineseWords_asThePlanHasThem();
     void preview_widePageRatio_eachFontSize_twoSpacesAfterTheCheckBox();
-    void preview_autoRotate_underTheDoublePageWrittenAndRestored();
+    void preview_autoRotate_afterThePageTurnDirectionWrittenAndRestored();
     void preview_autoRotate_chineseNames_asTheOwnerNamedThem();
     void directionPicture_eachWay_fromThePageFirstToTheOther();
     void animation_doublePage_choosesHowTwoAnimationsSideBySidePlay();
@@ -995,8 +995,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
             {QStringLiteral("&Preview Mode"),
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "doublePageCheck", "firstPageSingleCheck",
-                "widePageSingleCheck", "widePageRatioSpin", "autoRotateCombo",
-                "readingDirectionCombo", "arrowKeysCombo"}},
+                "widePageSingleCheck", "widePageRatioSpin", "readingDirectionCombo",
+                "arrowKeysCombo", "autoRotateCombo"}},
               // The mouse's group on the mouse's own tab since M26.
               {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
             {QStringLiteral("&Reading Mode"),
@@ -3419,10 +3419,11 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     QVERIFY(first_page->isEnabled());
     QVERIFY(wide_page->isEnabled());
 
-    // The double page right after the display mode, above the auto-rotation
-    // (M27, 圖 9), the reading and the page turn directions (M26.5-04, 圖 2),
-    // its two rules under it with the note saying so (M15); the reading
-    // direction's note right under it.
+    // The double page right after the display mode, above the reading and
+    // the page turn directions (M26.5-04, 圖 2) and the auto-rotation after
+    // them (M27-14; before them until then, 圖 9), its two rules under it
+    // with the note saying so (M15); the reading direction's note right
+    // under it.
     QComboBox* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
     const QFormLayout* form = FormOf(direction);
     QVERIFY(form != nullptr);
@@ -3435,9 +3436,9 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     for (QCheckBox* box : {double_page, first_page, wide_page}) {
         QCOMPARE(FormRow(form, box), row);
     }
-    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "autoRotateCombo")), row + 1);
-    QCOMPARE(FormRow(form, direction), row + 2);
-    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")), row + 3);
+    QCOMPARE(FormRow(form, direction), row + 1);
+    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")), row + 2);
+    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "autoRotateCombo")), row + 3);
     const QLayout* stack = double_page->parentWidget()->layout();
     QCOMPARE(stack->count(), 4);
     const auto* rules = stack->itemAt(3)->widget()->findChild<QLabel*>();
@@ -3453,8 +3454,8 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     QCOMPARE(changed.count(), 3);
 
     // Tab as they are laid out: from the display mode to the double page's,
-    // then the auto-rotation (M27), the reading and the page turn
-    // directions, and the control bars.
+    // then the reading and the page turn directions, the auto-rotation
+    // (M27-14), and the control bars.
     ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
     Find<QComboBox>(dialog, "displayModeCombo")->setFocus();
     QStringList order;
@@ -3462,11 +3463,11 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
         order << dialog.focusWidget()->objectName();
     }
-    QCOMPARE(order,
-             (QStringList{QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
-                          QStringLiteral("widePageSingleCheck"), QStringLiteral("autoRotateCombo"),
-                          QStringLiteral("readingDirectionCombo"), QStringLiteral("arrowKeysCombo"),
-                          QStringLiteral("autoHideTopBarCheck")}));
+    QCOMPARE(order, (QStringList{
+                        QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
+                        QStringLiteral("widePageSingleCheck"),
+                        QStringLiteral("readingDirectionCombo"), QStringLiteral("arrowKeysCombo"),
+                        QStringLiteral("autoRotateCombo"), QStringLiteral("autoHideTopBarCheck")}));
 }
 
 void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRestored()
@@ -3611,17 +3612,18 @@ void TestSettingsDialog::preview_widePageRatio_besideTheWidePagesEditableOnlyWhe
     QCOMPARE(settings_->GetDoublePageWidePageRatio(), 1.08);
     QCOMPARE(ratio->text(), QStringLiteral("1.08"));
 
-    // Tab from the check box to it, then to the auto-rotation; past it
-    // while it cannot be changed.
+    // Tab from the check box to it, then to the reading direction (the
+    // auto-rotation after the page turn direction, M27-14); past it while
+    // it cannot be changed.
     wide_page->setFocus();
     QTest::keyClick(wide_page, Qt::Key_Tab);
     QCOMPARE(dialog.focusWidget(), ratio);
     QTest::keyClick(ratio, Qt::Key_Tab);
-    QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "autoRotateCombo"));
+    QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "readingDirectionCombo"));
     wide_page->setChecked(false);
     wide_page->setFocus();
     QTest::keyClick(wide_page, Qt::Key_Tab);
-    QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "autoRotateCombo"));
+    QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "readingDirectionCombo"));
 
     // Restored with the tab's defaults: 1.00, the wide pages alone.
     Find<QPushButton>(dialog, "previewDefaults")->click();
@@ -3683,11 +3685,12 @@ void TestSettingsDialog::preview_widePageRatio_eachFontSize_twoSpacesAfterTheChe
     }
 }
 
-void TestSettingsDialog::preview_autoRotate_underTheDoublePageWrittenAndRestored()
+void TestSettingsDialog::preview_autoRotate_afterThePageTurnDirectionWrittenAndRestored()
 {
-    // M27, 圖 9 (2, 3): the three ways, in the row under the double page's,
-    // above the reading direction, with its note and a letter of its own
-    // (mnemonics_eachTab_eachLetterOnce()); written at once, restored to
+    // M27, 圖 9 (2, 3): the three ways, in the row after the page turn
+    // direction's, the last before the control bars (M27-14, the owner;
+    // under the double page's before), with its note and a letter of its
+    // own (mnemonics_eachTab_eachLetterOnce()); written at once, restored to
     // not turning.
     settings_->SetAutoRotation(AutoRotation::Counterclockwise);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -3703,9 +3706,9 @@ void TestSettingsDialog::preview_autoRotate_underTheDoublePageWrittenAndRestored
     QCOMPARE(LabelOf(rotate), QStringLiteral("Auto-rotate &wide pages:"));
     const QFormLayout* form = FormOf(rotate);
     QVERIFY(form != nullptr);
-    const int row = FormRow(form, Find<QCheckBox>(dialog, "doublePageCheck")) + 1;
+    const int row = FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")) + 1;
     QCOMPARE(FormRow(form, rotate), row);
-    QCOMPARE(FormRow(form, Find<QComboBox>(dialog, "readingDirectionCombo")), row + 1);
+    QVERIFY(FormRow(form, Find<QCheckBox>(dialog, "autoHideTopBarCheck")) > row);
     const auto* note = qobject_cast<QLabel*>(rotate->parentWidget()->layout()->itemAt(1)->widget());
     QVERIFY(note != nullptr);
     QCOMPARE(

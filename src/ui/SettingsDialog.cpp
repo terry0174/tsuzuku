@@ -1597,26 +1597,6 @@ QWidget* SettingsDialog::CreatePreviewPage()
            Stack({double_page, Indented(first_page_single), Indented(wide_page_row),
                   Indented(Note(tr("These two are for the double page."), page))}));
 
-    // Turning wide pages in a tall window (docs/milestones/M27-display-and-
-    // switching.md, 設計重點 3, 圖 9): under the double page, whose pages
-    // shown alone it turns.
-    auto* auto_rotate = new QComboBox(page);
-    auto_rotate->setObjectName(QStringLiteral("autoRotateCombo"));
-    auto_rotate->addItem(tr("Don't Rotate"), static_cast<int>(AutoRotation::None));
-    auto_rotate->addItem(tr("Rotate Right 90°"), static_cast<int>(AutoRotation::Clockwise));
-    auto_rotate->addItem(tr("Rotate Left 90°"), static_cast<int>(AutoRotation::Counterclockwise));
-    auto_rotate->setCurrentIndex(
-        auto_rotate->findData(static_cast<int>(settings_.GetAutoRotation())));
-    connect(auto_rotate, &QComboBox::currentIndexChanged, this, [this, auto_rotate] {
-        settings_.SetAutoRotation(static_cast<AutoRotation>(auto_rotate->currentData().toInt()));
-        Changed("viewer.preview_mode.auto_rotate");
-    });
-    AddRow(form, tr("Auto-rotate &wide pages:"), auto_rotate,
-           Stack({auto_rotate,
-                  Note(tr("In a portrait window, a landscape page shown alone is turned to "
-                          "portrait"),
-                       page)}));
-
     auto* direction = new QComboBox(page);
     direction->setObjectName(QStringLiteral("readingDirectionCombo"));
     direction->addItem(tr("Right to Left"), static_cast<int>(ReadingDirection::RightToLeft));
@@ -1671,6 +1651,27 @@ QWidget* SettingsDialog::CreatePreviewPage()
     show_directions();
     connect(direction, &QComboBox::currentIndexChanged, this, show_directions);
     connect(arrows, &QComboBox::currentIndexChanged, this, show_directions);
+
+    // Turning wide pages in a tall window (docs/milestones/M27-display-and-
+    // switching.md, 設計重點 3, 圖 9): after the page turn direction (M27-14,
+    // the owner; under the double page, whose pages shown alone it turns,
+    // before).
+    auto* auto_rotate = new QComboBox(page);
+    auto_rotate->setObjectName(QStringLiteral("autoRotateCombo"));
+    auto_rotate->addItem(tr("Don't Rotate"), static_cast<int>(AutoRotation::None));
+    auto_rotate->addItem(tr("Rotate Right 90°"), static_cast<int>(AutoRotation::Clockwise));
+    auto_rotate->addItem(tr("Rotate Left 90°"), static_cast<int>(AutoRotation::Counterclockwise));
+    auto_rotate->setCurrentIndex(
+        auto_rotate->findData(static_cast<int>(settings_.GetAutoRotation())));
+    connect(auto_rotate, &QComboBox::currentIndexChanged, this, [this, auto_rotate] {
+        settings_.SetAutoRotation(static_cast<AutoRotation>(auto_rotate->currentData().toInt()));
+        Changed("viewer.preview_mode.auto_rotate");
+    });
+    AddRow(form, tr("Auto-rotate &wide pages:"), auto_rotate,
+           Stack({auto_rotate,
+                  Note(tr("In a portrait window, a landscape page shown alone is turned to "
+                          "portrait"),
+                       page)}));
 
     // The wheel and the click on the mouse's tab since M26.
 
