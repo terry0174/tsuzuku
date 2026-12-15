@@ -14,6 +14,7 @@
 #include <QPolygonF>
 #include <QResizeEvent>
 #include <QShowEvent>
+#include <QTextLayout>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -297,6 +298,32 @@ QString WithName(const QFont& font, const QString& sentence, const QString& name
         room = width;
     }
     return sentence.arg(metrics.elidedText(name, Qt::ElideMiddle, room));
+}
+
+// text in font wrapped at width as QPainter::drawText() wraps it
+// (Qt::TextWordWrap): the ascent of its first line, the descent of its
+// last. A line is as tall as the fonts in it: with a fallback font taller
+// than the font (Chinese in a Latin font, as on Linux) more than
+// QFontMetricsF tells (code review, M27-10).
+struct LineEnds {
+    qreal ascent = 0;
+    qreal descent = 0;
+};
+
+LineEnds GetLineEnds(const QFont& font, const QString& text, qreal width)
+{
+    QTextLayout layout(text, font);
+    LineEnds ends;
+    layout.beginLayout();
+    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+        line.setLineWidth(width);
+        if (line.lineNumber() == 0) {
+            ends.ascent = line.ascent();
+        }
+        ends.descent = line.descent();
+    }
+    layout.endLayout();
+    return ends;
 }
 
 }  // namespace
@@ -2971,13 +2998,16 @@ ReadingPanel::PullLayout ReadingPanel::GetPullLayout(int direction) const
     // Full, the layer and the text of letting go (after it, towards the
     // view's edge) in the middle of the block pulled, as far from the pages
     // as from the view's edge as seen: the text by its glyphs (the owner,
-    // 2026-12-15). Over the pages, beyond the block, when taller than it
-    // (the text on several lines); in the part of it in view, at least a
-    // quarter of a line from the view's edges. With no room for the text,
-    // the layer alone; with no room for that either, smaller (a short view).
+    // 2026-12-15), from its first and last baselines as drawn (a fallback
+    // font's lines taller; code review). Over the pages, beyond the block,
+    // when taller than it (the text on several lines); in the part of it in
+    // view, at least a quarter of a line from the view's edges. With no room
+    // for the text, the layer alone; with no room for that either, smaller
+    // (a short view).
     const QRectF glyphs = metrics.tightBoundingRect(text);
-    const qreal text_seen = direction > 0 ? pull.text_height - metrics.descent() + glyphs.bottom()
-                                          : pull.text_height - metrics.ascent() - glyphs.top();
+    const LineEnds ends = GetLineEnds(font(), text, pull.text_width);
+    const qreal text_seen = direction > 0 ? pull.text_height - ends.descent + glyphs.bottom()
+                                          : pull.text_height - ends.ascent - glyphs.top();
     const QRectF block = (direction > 0 ? GetEndRect() : GetStartRect()).intersected(view);
     // From the block's edge (the view's but in a folder shorter than it) to
     // the other side of the view.
