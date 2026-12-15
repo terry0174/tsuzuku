@@ -570,6 +570,7 @@ void ReadingPanel::Clear()
     active_ = false;
     wanted_ = VfsPath();
     jumped_ = -1;
+    jumped_to_bottom_ = false;
     // No current page until it is shown again (M22): the pages may change
     // meanwhile, and the main window reads them by it when the reading mode
     // is entered again, before a page is shown. Not told: it is being left.
@@ -613,7 +614,28 @@ void ReadingPanel::GoToPage(int index)
     scroll_ = layout_.ClampScroll(layout_.GetPageTop(index));
     jumped_ = index;
     jumped_scroll_ = scroll_;
+    jumped_to_bottom_ = false;
     UpdateView();
+}
+
+void ReadingPanel::GoToTheLastPageBottom()
+{
+    const int last = GetPageCount() - 1;
+    if (last < 0) {
+        return;
+    }
+    StopScrolling();
+    scrolling_down_ = false;  // nothing below: those above loaded first
+    scroll_ = GetLastPageBottomScroll();
+    jumped_ = last;
+    jumped_scroll_ = scroll_;
+    jumped_to_bottom_ = true;
+    UpdateView();
+}
+
+qint64 ReadingPanel::GetLastPageBottomScroll() const
+{
+    return layout_.ClampScroll(std::max<qint64>(layout_.GetEndTop() - GetViewHeight(), 0));
 }
 
 VfsPath ReadingPanel::GetCurrentPath() const
@@ -832,7 +854,7 @@ void ReadingPanel::ScrollToBottom()
 {
     // The last page's bottom at the view's; a column shorter than the view
     // from its top, the block before it out of view (code review, M27-02).
-    JumpTo(GetPageCount() - 1, std::max<qint64>(layout_.GetEndTop() - GetViewHeight(), 0));
+    JumpTo(GetPageCount() - 1, GetLastPageBottomScroll());
 }
 
 void ReadingPanel::NextPage()
@@ -1457,6 +1479,7 @@ void ReadingPanel::OnLocationChanged()
     next_folder_.reset();
     previous_folder_.reset();
     jumped_ = -1;
+    jumped_to_bottom_ = false;
     loader_.Cancel();
     scanner_.Stop();
     layout_.SetPages({});
@@ -1520,7 +1543,11 @@ void ReadingPanel::OnItemsReady()
     scanner_.Scan(pages_, near, /*animated_too=*/false);
     UpdateLayout();
     if (wanted >= 0) {
-        GoToPage(wanted);
+        if (arrived && at_last_page) {
+            GoToTheLastPageBottom();  // M27-13: its bottom, not its top
+        } else {
+            GoToPage(wanted);
+        }
         if (arrived) {
             emit NoticeShown(navigator_.GetLocation().GetName());
         }
@@ -1538,6 +1565,7 @@ void ReadingPanel::OnItemsReady()
     // While the view is at its top, the page jumped to stays the current
     // page where it is listed now; deleted, the page now in its place.
     jumped_ = -1;
+    jumped_to_bottom_ = false;
     if (jumped >= 0) {
         const int index = IndexOf(jumped_path);
         const int page = index >= 0 ? index : jumped;
@@ -2427,6 +2455,7 @@ void ReadingPanel::JumpTo(int page, qint64 scroll)
         return;
     }
     jumped_ = page;
+    jumped_to_bottom_ = false;
     jumped_scroll_ = layout_.ClampScroll(scroll);
     if (!ScrollTo(jumped_scroll_)) {
         UpdateView();  // there, or on its way, already: the current page now
@@ -2584,6 +2613,19 @@ void ReadingPanel::KeepJump(bool at_jump)
     // End, then the pages wider: the last page went below the view, and was
     // still the current page (M23).
     if (!at_jump) {
+        jumped_to_bottom_ = false;
+        return;
+    }
+    if (jumped_to_bottom_) {
+        // The previous folder at its last page, its sizes being read (the
+        // last page's first, M27-01): at its bottom still (M27-13).
+        const qint64 bottom = GetLastPageBottomScroll();
+        if (IsGliding()) {
+            target_ = bottom;
+        } else {
+            scroll_ = bottom;
+        }
+        jumped_scroll_ = bottom;
         return;
     }
     const qint64 target = GetScrollTarget();
@@ -2616,6 +2658,7 @@ void ReadingPanel::UpdateView()
         current = jumped_;  // there, or on its way
     } else {
         jumped_ = -1;  // moved since
+        jumped_to_bottom_ = false;
     }
     // Also another page listed in its place (M23: one deleted).
     const VfsPath current_path =

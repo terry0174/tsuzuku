@@ -539,8 +539,17 @@ private:
     bool IsAtJump() const;
     // After the column was laid out again, the view kept on the same place:
     // at_jump, it stays at the jump while the page jumped to is in view
-    // there; else the page at the middle is the current page (M23).
+    // there; else the page at the middle is the current page (M23). At a
+    // jump to the last page's bottom, it goes to that bottom again (the
+    // sizes read since, the view resized).
     void KeepJump(bool at_jump);
+    // The previous folder gone to at its last page (M27-01): the view at its
+    // bottom, as End puts it (M27-13; its top before), the last page the
+    // current one; there while the view stays there (KeepJump()).
+    void GoToTheLastPageBottom();
+    // Where that is: the last page's bottom at the view's, no higher than the
+    // first page's top (End, ScrollToBottom()).
+    qint64 GetLastPageBottomScroll() const;
     // The glide under way ends where the view is.
     void StopScrolling();
     // In physical pixels: a tenth of the view, at least 20 logical pixels; a
@@ -766,6 +775,9 @@ private:
     // once the view moved.
     int jumped_ = -1;
     qint64 jumped_scroll_ = 0;
+    // That jump went to the last page's bottom (GoToTheLastPageBottom()):
+    // there it stays while the view is at the jump, the pages laid out again.
+    bool jumped_to_bottom_ = false;
     QHash<int, LoadedPage> loaded_;  // the pages in view and around them
     // The width and the interpolation each of those was last asked for at,
     // and whether it arrived for them: what arrived not as wanted (a failure

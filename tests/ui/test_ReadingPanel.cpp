@@ -319,6 +319,13 @@ void SystemKey(ReadingPanel& panel, QEvent::Type type, Qt::Key key, bool repeate
 // A key scrolling held at an end pulls full in this long (M27-11).
 constexpr qint64 kKeyPullFullMs = 500;
 
+// Where End puts the view of layout, view_height high: the last page's
+// bottom at the view's, no higher than the first page's top (M27-13).
+qint64 LastPageBottomScroll(const ReadingLayout& layout, qint64 view_height)
+{
+    return layout.ClampScroll(std::max<qint64>(layout.GetEndTop() - view_height, 0));
+}
+
 // Presses key in panel's window at an end, holds it until the pull is full
 // (now, its clock, moved on) and lets go. Whether it was full.
 bool HoldKeyFull(ReadingPanel& panel, qint64& now, Qt::Key key,
@@ -473,6 +480,7 @@ private slots:
     void goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy();
     void goingOnBeforeTheStart_clicked_previousFolderAtItsFirstPage();
     void goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage();
+    void goingOnBeforeTheStart_lastPageSet_itsSizeReadLateStillAtItsBottom();
     void keyPull_heldAtTheEnd_inAsHeldOnWhenLetGoFull();
     void keyPull_letGoBeforeFull_springsBackSaysHold();
     void keyPull_heldScrollingThere_onIntoThePull();
@@ -3563,8 +3571,8 @@ void TestReadingPanel::goingOnBeforeTheStart_keyHeldFullAtTheStart_previousFolde
 {
     // M27-11: the same up at the start (↑; Shift+Space, PageUp): a press says
     // how; Shift+Space held full and let go, the previous folder, as its
-    // block clicked: at its last page so set (M27-01), as far down as the
-    // view goes.
+    // block clicked: at its last page so set (M27-01), at its bottom
+    // (M27-13).
     QVERIFY(NavigateAndWait(kOther));
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -3591,8 +3599,7 @@ void TestReadingPanel::goingOnBeforeTheStart_keyHeldFullAtTheStart_previousFolde
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kBook);
     QCOMPARE(panel->GetCurrentPage(), 5);
-    const ReadingLayout& layout = panel->GetLayout();
-    QCOMPARE(panel->GetScroll(), layout.ClampScroll(layout.GetPageTop(5)));
+    QCOMPARE(panel->GetScroll(), LastPageBottomScroll(panel->GetLayout(), 400));
 }
 
 void TestReadingPanel::goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy()
@@ -3664,8 +3671,9 @@ void TestReadingPanel::goingOnBeforeTheStart_clicked_previousFolderAtItsFirstPag
 void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage()
 {
     // M27-01: set, the previous folder (the book, before "other") opens at
-    // the top of its last page, as far down as the view goes: that page the
-    // current one, as when it is gone to. Its block clicked (M27-02).
+    // its last page, at its bottom as End goes (M27-13; its top before):
+    // that page the current one, as when it is gone to. Its block clicked
+    // (M27-02).
     QVERIFY(NavigateAndWait(kOther));
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -3685,8 +3693,9 @@ void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLast
     QCOMPARE(navigator_->GetLocation().host, kBook);
     QCOMPARE(panel->GetCurrentPage(), 5);
     const ReadingLayout& layout = panel->GetLayout();
-    QCOMPARE(panel->GetScroll(), layout.ClampScroll(layout.GetPageTop(5)));
-    QVERIFY(panel->GetScroll() > 0);
+    QCOMPARE(panel->GetScroll(), LastPageBottomScroll(layout, 400));
+    QCOMPARE(panel->GetScroll() + 400, layout.GetEndTop());  // its bottom at the view's
+    QVERIFY(panel->GetScroll() < layout.GetMaxScroll());     // the block after it below
 
     // The first page otherwise, as before.
     panel->SetPreviousFolderPage(PreviousFolderPage::FirstPage);
@@ -3699,6 +3708,51 @@ void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLast
     QCOMPARE(navigator_->GetLocation().host, kBook);
     QCOMPARE(panel->GetCurrentPage(), 0);
     QCOMPARE(panel->GetScroll(), 0);
+}
+
+void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_itsSizeReadLateStillAtItsBottom()
+{
+    // M27-13: at the previous folder's last page, its bottom held while the
+    // view stays there: the last page's size read after the view went there
+    // (twice as high as estimated), the view another height, the bottom
+    // still at the view's. Scrolled from there, the view stays on what it
+    // shows, as anywhere (its top).
+    backend_->AddFile(PagePath(5).host, Png(QSize(200, 600), PageColour(5)));
+    backend_->BlockHeadRead(PagePath(5));
+    const auto unblock = qScopeGuard([this] { backend_->UnblockHeadRead(PagePath(5)); });
+    QVERIFY(NavigateAndWait(kOther));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QCOMPARE(panel->viewport()->height(), 400);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {},
+                      QPoint(50, panel->GetLayout().GetOptions().start_height / 2));
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kBook);
+    const ReadingLayout& layout = panel->GetLayout();
+    QVERIFY(layout.IsEstimated(5));
+    QCOMPARE(panel->GetScroll(), LastPageBottomScroll(layout, 400));
+    const qint64 estimated = panel->GetScroll();
+    backend_->UnblockHeadRead(PagePath(5));
+    QTRY_VERIFY_WITH_TIMEOUT(!layout.IsEstimated(5), kTimeoutMs);
+    QCOMPARE(layout.GetPageHeight(5), 300);  // 150 estimated
+    QCOMPARE(panel->GetScroll(), LastPageBottomScroll(layout, 400));
+    QVERIFY(panel->GetScroll() > estimated);
+    QCOMPARE(panel->GetCurrentPage(), 5);
+    panel->resize(100, 300);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->viewport()->height(), 300, kTimeoutMs);
+    QCOMPARE(panel->GetScroll(), LastPageBottomScroll(layout, 300));
+    const qint64 scrolled = panel->GetScroll() - 30;
+    panel->SetScroll(scrolled);
+    panel->resize(100, 350);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->viewport()->height(), 350, kTimeoutMs);
+    QCOMPARE(panel->GetScroll(), scrolled);  // not the bottom, 20 lower
 }
 
 void TestReadingPanel::pull_draggedFullAndLetGo_nextFolder()
