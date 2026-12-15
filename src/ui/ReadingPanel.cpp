@@ -302,12 +302,14 @@ QString WithName(const QFont& font, const QString& sentence, const QString& name
 
 // text in font wrapped at width as QPainter::drawText() wraps it
 // (Qt::TextWordWrap): the ascent of its first line, the descent of its
-// last. A line is as tall as the fonts in it: with a fallback font taller
-// than the font (Chinese in a Latin font, as on Linux) more than
-// QFontMetricsF tells (code review, M27-10).
+// last, and the widest line (wider than width with a word wider than it).
+// A line is as tall as the fonts in it: with a fallback font taller than
+// the font (Chinese in a Latin font, as on Linux) more than QFontMetricsF
+// tells (code review, M27-10).
 struct LineEnds {
     qreal ascent = 0;
     qreal descent = 0;
+    qreal widest = 0;
 };
 
 LineEnds GetLineEnds(const QFont& font, const QString& text, qreal width)
@@ -321,6 +323,7 @@ LineEnds GetLineEnds(const QFont& font, const QString& text, qreal width)
             ends.ascent = line.ascent();
         }
         ends.descent = line.descent();
+        ends.widest = std::max(ends.widest, line.naturalTextWidth());
     }
     layout.endLayout();
     return ends;
@@ -2989,8 +2992,17 @@ ReadingPanel::PullLayout ReadingPanel::GetPullLayout(int direction) const
     }
     PullLayout pull;
     pull.gap = line / 2;
-    pull.text_width = std::max(view.width() - 2 * line, line);
+    // The text of letting go in a column a line in from each side of the
+    // view, a line wide at least; with a word wider than that (a narrow
+    // view, a large font, English), as wide as the word, the view at most
+    // (wider, cut at its sides as the block's text; code review, M27-10).
     const QString text = GetReleaseText(direction);
+    pull.text_width = std::max(view.width() - 2 * line, line);
+    LineEnds ends = GetLineEnds(font(), text, pull.text_width);
+    if (ends.widest > pull.text_width) {
+        pull.text_width = std::max(pull.text_width, std::min(ends.widest, view.width()));
+        ends = GetLineEnds(font(), text, pull.text_width);
+    }
     pull.text_height = metrics
                            .boundingRect(QRectF(0, 0, pull.text_width, line),
                                          Qt::AlignHCenter | Qt::TextWordWrap, text)
@@ -3005,7 +3017,6 @@ ReadingPanel::PullLayout ReadingPanel::GetPullLayout(int direction) const
     // for the text, the layer alone; with no room for that either, smaller
     // (a short view).
     const QRectF glyphs = metrics.tightBoundingRect(text);
-    const LineEnds ends = GetLineEnds(font(), text, pull.text_width);
     const qreal text_seen = direction > 0 ? pull.text_height - ends.descent + glyphs.bottom()
                                           : pull.text_height - ends.ascent - glyphs.top();
     const QRectF block = (direction > 0 ? GetEndRect() : GetStartRect()).intersected(view);

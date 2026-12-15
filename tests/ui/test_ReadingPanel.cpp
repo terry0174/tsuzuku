@@ -467,6 +467,7 @@ private slots:
     void pull_accentNotClearOnTheLayer_filledPartLinedInTheInk();
     void pull_narrowView_layerAsWideAsTheViewAtMost_data();
     void pull_narrowView_layerAsWideAsTheViewAtMost();
+    void pull_wordWiderThanTheColumn_columnAsWideAsTheWord();
     void pull_shortView_textLeftOutThenTheLayerSmaller();
     void pull_letGoBeforeFull_springsBack();
     void pull_letGoBeforeFull_layerOutAndTheBlockTextBack();
@@ -4255,9 +4256,11 @@ void TestReadingPanel::pull_narrowView_layerAsWideAsTheViewAtMost()
     // cut at its sides): the layer as wide as the view, the icon and the
     // room on it smaller as they were; the books' twice as wide as high and
     // less (the room), the circle as wide as high. Whole in view, full; what
-    // letting go does too, on several lines (code review, M27-08: the
+    // letting go does below it, on several lines (code review, M27-08: the
     // block's text longer than the block then, its lines beyond it cut;
-    // faded now).
+    // faded now), in a column as wide as the view at most: its words wider
+    // than the view cut at its sides, as the block's (code review, M27-10;
+    // pull_wordWiderThanTheColumn_columnAsWideAsTheWord).
     QFETCH(bool, first_page);
     QFETCH(int, width);
     QVERIFY(NavigateAndWait());
@@ -4297,7 +4300,8 @@ void TestReadingPanel::pull_narrowView_layerAsWideAsTheViewAtMost()
                  qPrintable(where));
     }
     QVERIFY2(there.layer.top() >= 0 && there.layer.bottom() <= height && !there.text.isEmpty() &&
-                 there.text.top() > there.layer.bottom() && there.text.bottom() <= height,
+                 there.text.top() > there.layer.bottom() && there.text.bottom() <= height &&
+                 there.text.left() > -0.01 && there.text.right() < width + 0.01,
              qPrintable(where));
     // Drawn as wide as the view: its outline at both sides.
     const QImage shown = viewport->grab().toImage();
@@ -4307,6 +4311,79 @@ void TestReadingPanel::pull_narrowView_layerAsWideAsTheViewAtMost()
     QTest::mouseMove(viewport, from);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
     QCOMPARE(panel->GetPullProgress(), 0.0);
+}
+
+void TestReadingPanel::pull_wordWiderThanTheColumn_columnAsWideAsTheWord()
+{
+    // The text of letting go in a column a line in from each side of the
+    // view; a word wider than that (a narrow view, a large font, English):
+    // the column as wide as the word, the word drawn whole, not cut at its
+    // sides (code review, M27-10). As wide as the view at most
+    // (pull_narrowView_layerAsWideAsTheViewAtMost).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 800));
+    QVERIFY(panel);
+    UseFixedFont(*panel);
+    panel->SetSmoothScrolling(false);
+    const PageBackground gray{.kind = PageBackground::Kind::Gray};
+    panel->SetPageBackground(gray);
+    const QColor background = *gray.GetColor();
+    const QColor ink = ColorsOfPages(gray.GetColor(), panel->palette()).text;
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QWidget* viewport = panel->viewport();
+    const QFontMetricsF metrics(panel->font());
+    const qreal line = metrics.height();
+    // Pulled full at the end from the middle of the view: the text, where
+    // it is drawn and the view then (dragged back before it is let go:
+    // nowhere gone).
+    QString text;
+    ReadingPanel::PullDrawn drawn;
+    QImage shown;
+    const auto pull_full = [&] {
+        if (!ScrollToTheEnd(*panel)) {
+            return false;
+        }
+        const int height = viewport->height();
+        const int past = std::max(static_cast<int>(std::ceil(height * PullMeter::kFullRatio)),
+                                  QApplication::startDragDistance()) +
+                         2;
+        const QPoint from(viewport->width() / 2, height / 2);
+        QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+        QTest::mouseMove(viewport, from - QPoint(0, past));
+        const bool full = panel->GetPullProgress() == 1.0;
+        text = panel->GetPullText();
+        drawn = panel->GetPullDrawn();
+        shown = viewport->grab().toImage();
+        QTest::mouseMove(viewport, from);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
+        return full && !text.isEmpty();
+    };
+    QVERIFY(pull_full());
+    qreal widest = 0;
+    for (const QString& word : text.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+        widest = std::max(widest, metrics.horizontalAdvance(word));
+    }
+    // A line wider than the widest word: the column a line narrower.
+    const int width = static_cast<int>(std::ceil(widest + line));
+    panel->resize(width + panel->width() - viewport->width(), panel->height());
+    QVERIFY(QTest::qWaitFor([&] { return viewport->width() == width; }, kTimeoutMs));
+    QVERIFY(pull_full());
+    const QString where =
+        QStringLiteral("%1 wide at most in %2: %3").arg(widest).arg(width).arg(Where(drawn.text));
+    QVERIFY2(drawn.text.width() > widest - 1 && drawn.text.left() > -0.01 &&
+                 drawn.text.right() < width + 0.01,
+             qPrintable(where));
+    // Drawn whole: its glyphs (boxes in the tests' environment, inside their
+    // advances) about as wide as the word. The text over the block alone,
+    // nothing else drawn there.
+    const int block_top = viewport->height() - panel->GetLayout().GetOptions().end_height;
+    QVERIFY2(drawn.text.top() >= block_top, qPrintable(where));
+    const int top = RowAfter(drawn.text.top());
+    const QRect glyphs = DrawnIn(shown, ink, {background},
+                                 QRect(0, top, width, RowBefore(drawn.text.bottom()) - top + 1));
+    QVERIFY2(glyphs.width() > widest - line / 2,
+             qPrintable(where + QStringLiteral("; glyphs ") + Where(glyphs)));
 }
 
 void TestReadingPanel::pull_shortView_textLeftOutThenTheLayerSmaller()
