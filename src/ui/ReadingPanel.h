@@ -275,25 +275,23 @@ public:
     // on the line that goes there (code review, M27-02; M27-04).
     QString GetEndText(qreal width = 0) const;
     QString GetStartText(qreal width = 0) const;
-    // The pull of the pages dragged on past an end: how far they are moved,
-    // in physical pixels (up, past the end: above 0; down, before the start:
-    // below 0), how far it is pulled (0 to 1, full) and how far the icon it
-    // shows is filled (0 to 1: from the pages moved as far as they go, the
-    // icon shown then, to full; M27-09, a book's page turned in M27-08). Let
-    // go before it is full, on the way back to 0.
-    qint64 GetPullShift() const { return pull_shown_.shift; }
+    // The pull of the pages dragged on past an end, as shown: how far it is
+    // pulled, 0 to 1 (full); let go before it is full, on the way back to 0.
+    // The pages stay (M27-10; they moved with the drag before).
     double GetPullProgress() const { return pull_shown_.progress; }
-    double GetPullFill() const { return pull_shown_.fill; }
     // What the pull shows over its progress: pulled full, what letting go
     // does; else nothing.
     QString GetPullText() const;
-    // How far the pages are moved at most dragged on past the end (direction
-    // 1) or before the start (-1), in physical pixels: until all the pull
-    // shows is in view (M27-05), the icon whole (M27-08); at most as far as
-    // they get by half of full (PullMeter::GetMaxShift(), an eighth of the
-    // view; M27-08, a quarter before), all of it in view then, the rest of
-    // the pull filling the icon.
-    qint64 GetMaxPullShift(int direction) const;
+    // Where what the pull shows is drawn in the view (GetViewRect(), logical
+    // pixels from its top left; M27-10): a layer over the pages, the icon on
+    // it, and pulled full the text of letting go (none with no room for it);
+    // empty, not drawn.
+    struct PullDrawn {
+        QRectF layer;
+        QRectF icon;
+        QRectF text;
+    };
+    PullDrawn GetPullDrawn() const;
     // For tests: the time from now(), in milliseconds, in place of the
     // steady clock (springing back), the timers running as they do.
     void SetClockForTesting(std::function<qint64()> now) { clock_for_testing_ = std::move(now); }
@@ -458,54 +456,41 @@ private:
     void GoToFolder(int step, bool at_last_page = false);
     // The pull's time: the steady clock's, or the test's (ms).
     qint64 Now() const;
-    // How far the pages are moved by the pull and how far it is pulled (0 to
-    // 1), as shown: pulled, or springing back.
+    // Which way the pull goes (1 past the end, -1 before the start; 0, none)
+    // and how far it is pulled (0 to 1), as shown: pulled, or springing back.
     struct PullShown {
-        qint64 shift = 0;  // as GetPullShift()
-        double progress = 0.0;
-        double fill = 0.0;  // as GetPullFill()
+        int direction = 0;
+        double progress = 0.0;  // as GetPullProgress()
     };
     PullShown GetPullShown() const;
     // What letting go of the pull does, past the end (direction 1) or before
     // the start (-1): GetPullText() once full.
     QString GetReleaseText(int direction) const;
-    // What the pull shows (logical pixels), from the text of the block it
-    // moves (圖 1; M27-08): a lead (the block's padding, pad, beyond its text
-    // first), the icon, a gap, the room of what letting go does (kept before
-    // it is full), a margin to the view's edge; in lines of the font, line.
+    // What the pull shows past the end (direction 1) or before the start
+    // (-1), in logical pixels (圖 1, 圖 2; M27-10): the layer (size), the
+    // icon on it, the gap between it and the text of letting go (no height
+    // with no room for it), and how far the layer's far edge comes in from
+    // the view's edge, full (stop).
     struct PullLayout {
-        qreal line = 0;
-        qreal pad = 0;
-        qreal lead = 0;
         qreal icon = 0;  // high; as wide back to the top, else kPullBooksAspect times
+        qreal icon_width = 0;
+        QSizeF layer;
         qreal gap = 0;
         qreal text_width = 0;
         qreal text_height = 0;
-        qreal edge = 0;
-        // How far past the block's edge it all goes.
-        qreal GetHeight() const { return lead - pad + icon + gap + text_height + edge; }
+        qreal stop = 0;
     };
     PullLayout GetPullLayout(int direction) const;
     // Whether a pull past the end (direction 1) goes back to the first page,
     // not to another folder (M27-09: its icon an arrow in a circle, not two
     // books side by side); before the start (-1), never.
     bool PullsBackToTheTop(int direction) const;
-    // GetMaxPullShift() for what the pull shows.
-    qint64 GetMaxPullShift(const PullLayout& layout) const;
-    // What the pull shows in room (logical pixels): with less than all of
-    // it (the font large, the view short), less of it in turn (M27-08): the
-    // margin at the edge (to half a line), the lead (a quarter), the gap (a
-    // quarter), the margin (a quarter), the icon (a line and a half); with
-    // too little still, the icon only, as large as the room lets it be.
-    static PullLayout FitPullLayout(PullLayout layout, qreal room);
     // Let go: back from what was shown (from), over a moment.
     void SpringBack(const PullShown& from);
     // A tick of the pull's timer: a step of springing back.
     void OnPullTick();
-    // The pull shown as it is now: the pages, the error views over them.
+    // The pull shown as it is now.
     void UpdatePullView();
-    // The top of the view in the column as drawn: moved by the pull.
-    qint64 GetDrawnScroll() const { return scroll_ + pull_shown_.shift; }
     // The next folder's name for the end block: found in the background.
     void LookUpNextFolder();
     bool IsGliding() const { return scroll_timer_.isActive(); }
@@ -639,14 +624,15 @@ private:
     // top left, across its width.
     QRectF GetStartRect() const;
     QRectF GetEndRect() const;
-    // A block's text in the middle of it; lit (the colour of the pages being
-    // loaded) under the mouse when it goes on.
+    // A block's text in the middle of it, at opacity (fading out as it is
+    // pulled, M27-10); lit (the colour of the pages being loaded) under the
+    // mouse when it goes on.
     void DrawEndBlock(QPainter& painter, const QRectF& rect, const QString& text, bool lit,
-                      const PageColors& colors) const;
-    // What the pull exposes (圖 1, 圖 2), on the background (GetPullLayout()):
-    // once the pages are moved as far as they go, the icon, filled as far as
-    // it is pulled on (M27-09; a book, its page turned, M27-08); pulled full,
-    // what letting go does.
+                      qreal opacity, const PageColors& colors) const;
+    // What the pull shows (圖 1, 圖 2; GetPullDrawn()): a layer over the
+    // pages coming in from the view's edge, the icon on it filling as far as
+    // it is pulled (M27-10; on the background below the pages moved before,
+    // M27-08, M27-09); pulled full, what letting go does.
     void DrawPull(QPainter& painter, const PageColors& colors) const;
     // The text colour of the error placeholders: on a background of its
     // own, one clear on it; not valid, the theme's.
@@ -710,7 +696,7 @@ private:
     EndPress end_press_;
     // The pull: how far the drag went on past an end, in physical pixels
     // (above 0 past the end, below 0 before the start; PullMeter). Let go,
-    // the pages spring back, on its clock (Now()), the timer ticking.
+    // what it shows springs back, on its clock (Now()), the timer ticking.
     qint64 past_ = 0;
     QElapsedTimer pull_clock_;
     std::function<qint64()> clock_for_testing_;

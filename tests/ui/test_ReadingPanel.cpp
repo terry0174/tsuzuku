@@ -80,18 +80,6 @@ QColor PageColour(int index)
     return QColor::fromHsv((index * 47) % 360, 200, 220);
 }
 
-// How far the pages of panel move dragged past (physical pixels) on past
-// the end (above 0) or before the start (below 0): as PullMeter has it, as
-// far as the panel lets them (M27-05; in a narrow view, the text of letting
-// go on several lines, as fast as the drag).
-qint64 Pulled(const ReadingPanel& panel, qint64 past)
-{
-    const QWidget* viewport = panel.viewport();
-    return std::llround(PullMeter::GetShift(
-        static_cast<double>(past), static_cast<double>(panel.GetMaxPullShift(past > 0 ? 1 : -1)),
-        std::floor(viewport->height() * viewport->devicePixelRatioF() + 1e-6)));  // as the panel
-}
-
 // A font of a fixed pixel size on widget: what a pull shows about as high on
 // every platform (code review, M27-05).
 void UseFixedFont(QWidget& widget)
@@ -166,6 +154,46 @@ int CountNearer(const QImage& shown, const QColor& colour, const QList<QColor>& 
         }
     }
     return count;
+}
+
+// Where in rect of shown the pixels nearer colour than each of others are
+// (drawn in it): the rows and columns from the first to the last of them;
+// none, an empty rect.
+QRect DrawnIn(const QImage& shown, const QColor& colour, const QList<QColor>& others,
+              const QRect& rect)
+{
+    QRect drawn;
+    const QRect in = rect.intersected(shown.rect());
+    for (int y = in.top(); y <= in.bottom(); ++y) {
+        for (int x = in.left(); x <= in.right(); ++x) {
+            if (CountNearer(shown, colour, others, x, x, y, y) > 0) {
+                drawn |= QRect(x, y, 1, 1);
+            }
+        }
+    }
+    return drawn;
+}
+
+// rect as text, for what a test says when it fails.
+QString Where(const QRectF& rect)
+{
+    return QStringLiteral("%1, %2, %3 x %4")
+        .arg(rect.x())
+        .arg(rect.y())
+        .arg(rect.width())
+        .arg(rect.height());
+}
+
+// The first row of pixels wholly below an edge at y (logical pixels, as the
+// panel draws it, a ratio of 1), and the last wholly above it.
+int RowAfter(qreal y)
+{
+    return static_cast<int>(std::ceil(y));
+}
+
+int RowBefore(qreal y)
+{
+    return static_cast<int>(std::floor(y)) - 1;
 }
 
 // Which way the chevron between two books points, their rows top to bottom
@@ -430,18 +458,18 @@ private slots:
     void goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage();
     void pull_draggedFullAndLetGo_nextFolder();
     void pull_draggedDownBeforeTheStart_previousFolder();
-    void pull_pagesUpAndTheBooksBelow_onTheBackground();
-    void pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTextAboveIt();
-    void pull_firstPageSet_anArrowInACircleFillingUp();
-    void pull_accentNotClearOnThePages_filledPartLinedInTheInk_data();
-    void pull_accentNotClearOnThePages_filledPartLinedInTheInk();
-    void pull_shortView_iconInViewOnceFull();
-    void pull_blockTextLongerThanTheBlock_iconFromItsEdge_data();
-    void pull_blockTextLongerThanTheBlock_iconFromItsEdge();
-    void pull_viewALittleShort_lessRoomBelowTheTextFirst();
-    void getMaxPullShift_shortView_atMostAnEighthOfIt();
+    void pull_layerOverThePages_inFromTheBottomWithTheBooks();
+    void pull_draggedDownBeforeTheStart_layerFromTheTopTheTextAboveIt();
+    void pull_firstPageSet_aCircleFillingUpFromItsBottom();
+    void pull_layerSurface_raisedOnDarkPagesTheirColourOnLight_data();
+    void pull_layerSurface_raisedOnDarkPagesTheirColourOnLight();
+    void pull_accentNotClearOnTheLayer_filledPartLinedInTheInk_data();
+    void pull_accentNotClearOnTheLayer_filledPartLinedInTheInk();
+    void pull_narrowView_layerAsWideAsTheViewAtMost_data();
+    void pull_narrowView_layerAsWideAsTheViewAtMost();
+    void pull_shortView_textLeftOutThenTheLayerSmaller();
     void pull_letGoBeforeFull_springsBack();
-    void pull_letGoWithTheIconShown_goneAsItSpringsBack();
+    void pull_letGoBeforeFull_layerOutAndTheBlockTextBack();
     void pull_letGoUnseen_springsBackNowhereGone();
     void pull_goingOnNoLongerWhileDragged_springsBack();
     void pull_scrolledAwayWhileDragged_springsBack();
@@ -488,21 +516,6 @@ private:
     // Scrolls panel to its end once the pages there arrived (the broken page
     // a block of its own height then, M14-02).
     static bool ScrollToTheEnd(ReadingPanel& panel);
-    // What a pull shows as drawn on background (physical pixels): from the
-    // row from to the row to (either way, both included), the rows with
-    // anything else in them, in runs with none between them: the first run
-    // (the icon, M27-08), its first and last rows in that order and its
-    // leftmost and rightmost columns; the second (the text of letting go),
-    // its first and last rows. None, -1.
-    struct PullRows {
-        int first = -1;
-        int last = -1;
-        int left = -1;
-        int right = -1;
-        int text_first = -1;
-        int text_last = -1;
-    };
-    static PullRows FindPullRows(const QImage& shown, QRgb background, int from, int to);
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -626,41 +639,6 @@ bool TestReadingPanel::ScrollToTheEnd(ReadingPanel& panel)
     return panel.GetScroll() == end;
 }
 
-TestReadingPanel::PullRows TestReadingPanel::FindPullRows(const QImage& shown, QRgb background,
-                                                          int from, int to)
-{
-    const int step = from <= to ? 1 : -1;
-    PullRows rows;
-    int run = 0;
-    bool in_run = false;
-    for (int y = from; y != to + step; y += step) {
-        int left = -1;
-        int right = -1;
-        for (int x = 0; y >= 0 && y < shown.height() && x < shown.width(); ++x) {
-            if (shown.pixel(x, y) != background) {
-                left = left < 0 ? x : left;
-                right = x;
-            }
-        }
-        const bool drawn = left >= 0;
-        run += drawn && !in_run ? 1 : 0;
-        in_run = drawn;
-        if (!drawn) {
-            continue;
-        }
-        if (run == 1) {
-            rows.first = rows.first < 0 ? y : rows.first;
-            rows.last = y;
-            rows.left = rows.left < 0 ? left : std::min(rows.left, left);
-            rows.right = std::max(rows.right, right);
-        } else if (run == 2) {
-            rows.text_first = rows.text_first < 0 ? y : rows.text_first;
-            rows.text_last = y;
-        }
-    }
-    return rows;
-}
-
 void TestReadingPanel::showPage_listed_thatPageAtTheTopOfTheView()
 {
     QVERIFY(NavigateAndWait());
@@ -739,8 +717,8 @@ void TestReadingPanel::pull_sizesOfPagesAboveRead_stillPulled()
     // move the view with them, to stay on what it shows; that was taken for
     // scrolling (going on past the end said to pause again and again while a
     // book's sizes were read). The pages pulled on past the end (M27-02:
-    // dragged) stay pulled. 001.png twice as high as the others; 002.png's
-    // size read last.
+    // dragged) stay pulled (M27-10: as far, what it shows where it was).
+    // 001.png twice as high as the others; 002.png's size read last.
     backend_->AddFile(PagePath(0).host, Png(QSize(200, 600), PageColour(0)));
     backend_->AddFile(PagePath(4).host, Png(QSize(200, 300), PageColour(4)));
     backend_->BlockHeadRead(PagePath(1));
@@ -754,10 +732,10 @@ void TestReadingPanel::pull_sizesOfPagesAboveRead_stillPulled()
     QVERIFY(ScrollToTheEnd(*panel));
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 140));  // 60 past the end
-    const qint64 pulled = Pulled(*panel, 60);
-    QVERIFY(pulled > 0);
-    QCOMPARE(panel->GetPullShift(), pulled);
+    QTest::mouseMove(viewport, QPoint(50, 170));  // 30 past the end: 0.6 of 50
+    QCOMPARE(panel->GetPullProgress(), 0.6);
+    const QRectF layer = panel->GetPullDrawn().layer;
+    QVERIFY(!layer.isEmpty());
     QVERIFY(panel->GetLayout().IsEstimated(1));
     const qint64 scroll = panel->GetScroll();
     backend_->UnblockHeadRead(PagePath(1));
@@ -765,8 +743,9 @@ void TestReadingPanel::pull_sizesOfPagesAboveRead_stillPulled()
         !panel->GetLayout().IsEstimated(0) && !panel->GetLayout().IsEstimated(1), kTimeoutMs);
     QVERIFY(panel->GetScroll() != scroll);  // with the pages above
     QCOMPARE(panel->GetScroll(), panel->GetLayout().GetMaxScroll());
-    QCOMPARE(panel->GetPullShift(), pulled);
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
+    QCOMPARE(panel->GetPullProgress(), 0.6);
+    QCOMPARE(panel->GetPullDrawn().layer, layer);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 170));
 }
 
 void TestReadingPanel::loading_pagesInView_scaledToTheColumnWidth()
@@ -3047,7 +3026,8 @@ void TestReadingPanel::goingOnPastTheEnd_firstPage_backToIt()
     QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go back to the first page"));
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
     QCOMPARE(panel->GetScroll(), 0);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QVERIFY(panel->GetPullDrawn().layer.isEmpty());
     QCOMPARE(notices.count(), 2);
     QVERIFY(!navigator_->IsFindingFolder());
 }
@@ -3073,7 +3053,8 @@ void TestReadingPanel::goingOnPastTheEnd_stay_staysThere()
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 50));
     QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QVERIFY(panel->GetPullDrawn().layer.isEmpty());
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
     panel->NextPage();
     panel->ScreenDown();
@@ -3107,7 +3088,8 @@ void TestReadingPanel::goingOnPastTheEnd_lastFolder_neitherClickedNorPulled()
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 50));
     QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QVERIFY(panel->GetPullDrawn().layer.isEmpty());
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
     panel->ScreenDown();
     QCOMPARE(panel->GetPullProgress(), 0.0);
@@ -3141,7 +3123,7 @@ void TestReadingPanel::goingOnPastTheEnd_wheelAndTouchpad_stopAtTheEnds()
         Wheel(*panel, 15, QPoint(0, 30), {}, Qt::ScrollUpdate);
     }
     QCOMPARE(panel->GetScroll(), layout.GetMinScroll());  // the block before the first page
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QVERIFY(!navigator_->IsFindingFolder());
     QCOMPARE(notices.count(), 0);
 }
@@ -3625,7 +3607,8 @@ void TestReadingPanel::goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy()
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 350));
     QCOMPARE(panel->GetScroll(), start);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QVERIFY(panel->GetPullDrawn().layer.isEmpty());
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 350));
     panel->ScrollUp();
     panel->ScreenUp();
@@ -3701,11 +3684,11 @@ void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLast
 
 void TestReadingPanel::pull_draggedFullAndLetGo_nextFolder()
 {
-    // M27-02 (the owner): the pages dragged up on past the end pull (圖 1):
-    // they follow (half as fast; M27-05: as far as the bar below them is in
-    // view, here faster, the view narrow); the progress is full a quarter
-    // of the view past it, what letting go does said over it then.
-    // Let go full: the next folder, the pages back at once.
+    // M27-02 (the owner): the pages dragged up on past the end pull (圖 1);
+    // the progress is full an eighth of the view past it (M27-10; a quarter
+    // before), what letting go does said then. The pages stay where they are
+    // (M27-10: a layer over them shows the pull; they followed the drag
+    // before). Let go full: the next folder, the layer gone at once.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -3716,19 +3699,20 @@ void TestReadingPanel::pull_draggedFullAndLetGo_nextFolder()
     const qint64 end = panel->GetScroll();
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 150));  // 50 past the end: half of 100
+    QTest::mouseMove(viewport, QPoint(50, 175));  // 25 past the end: half of 50
     QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(panel->GetPullProgress(), 0.5);
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 50));
+    QVERIFY(!panel->GetPullDrawn().layer.isEmpty());
     QVERIFY(panel->GetPullText().isEmpty());
-    QTest::mouseMove(viewport, QPoint(50, 50));  // 150: full
+    QTest::mouseMove(viewport, QPoint(50, 140));  // 60: full
+    QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(panel->GetPullProgress(), 1.0);
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 150));
     QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the next folder"));
     QVERIFY(!navigator_->IsFindingFolder());
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
-    QCOMPARE(panel->GetPullShift(), 0);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QVERIFY(panel->GetPullDrawn().layer.isEmpty());
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kOther);
     QCOMPARE(panel->GetScroll(), 0);
@@ -3749,41 +3733,46 @@ void TestReadingPanel::pull_draggedDownBeforeTheStart_previousFolder()
     const qint64 start = panel->GetScroll();
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 250));
+    QTest::mouseMove(viewport, QPoint(50, 225));  // down
     QCOMPARE(panel->GetScroll(), start);
     QCOMPARE(panel->GetPullProgress(), 0.5);
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, -50));  // down
-    QTest::mouseMove(viewport, QPoint(50, 350));
+    QTest::mouseMove(viewport, QPoint(50, 260));
+    QCOMPARE(panel->GetScroll(), start);
     QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the previous folder"));
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 350));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 260));
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kAnimation);
     QCOMPARE(panel->GetScroll(), 0);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
 }
 
-void TestReadingPanel::pull_pagesUpAndTheBooksBelow_onTheBackground()
+void TestReadingPanel::pull_layerOverThePages_inFromTheBottomWithTheBooks()
 {
-    // 圖 1: the pages dragged on past the end, they and the end block move
-    // up, further as they are dragged, slower than the drag; below them, on
-    // the pages' background (設計重點 7.8, here grey), nothing until they go
-    // no further (M27-05), the icon whole then, a line after the block's
-    // text (M27-08: the progress bar at the view's edge before, the icon
-    // shown in part as it came into view in the first prototype): this book
-    // and the next one side by side, the next one on the right filling up
-    // from its bottom in the theme's accent as it is pulled on (M27-09: a
-    // book's page turning in M27-08). Full, what letting go does below it,
-    // the pages where they were.
+    // 圖 1 (M27-10, the owner: the icon in as the pull goes on): the pages
+    // dragged on past the end stay where they are, the end block's text
+    // fading out (gone by a fifth of full); a layer comes in over them from
+    // the bottom of the view, quickly at first, slower on. On it two books
+    // side by side, this one › the next (M27-09), the accent on this one at
+    // first, moving through the chevron onto the next one as it is pulled
+    // (the owner: A; before, the next one filled up from its bottom once the
+    // pages had moved as far as they went). Full, an eighth of the view past
+    // the end: the next one alone in the accent, what letting go does below
+    // the layer, the two in the middle of the block as seen (the owner: from
+    // the block's top to the layer as far as from the text's glyphs to the
+    // view's bottom). On the pages' background (設計重點 7.8, here grey), the
+    // layer of its colour, raised by its outline and shadow. The view wide:
+    // the text of letting go on a line, whatever the platform's font.
     QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(400, 800));
+    const auto panel = MakePanel(QSize(800, 800));
     QVERIFY(panel);
     UseFixedFont(*panel);
     UseAccent(*panel);
     panel->SetSmoothScrolling(false);
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
     panel->SetPageBackground(gray);
-    const QRgb background = gray.GetColor()->rgb();
+    const QColor background = *gray.GetColor();
+    const QColor ink = ColorsOfPages(gray.GetColor(), panel->palette()).text;
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(WaitForTheFoldersBeside(*panel));
     QVERIFY(ScrollToTheEnd(*panel));
@@ -3792,225 +3781,253 @@ void TestReadingPanel::pull_pagesUpAndTheBooksBelow_onTheBackground()
     const int height = viewport->height();
     const int width = viewport->width();
     const qreal line = QFontMetricsF(panel->font()).height();
-    // The last row of the end block's text, at the bottom of the view.
-    const int text_bottom =
-        FindPullRows(viewport->grab().toImage(), background, height - 1, 0).first;
-    QVERIFY2(text_bottom > height - panel->GetLayout().GetOptions().end_height,
-             qPrintable(QString::number(text_bottom)));
-    const int bottom = static_cast<int>(panel->GetLayout().GetEndTop() - end);  // of page 6
-    QCOMPARE(panel->GetPageAt(QPoint(200, bottom - 1)), 5);
-    // All of it in an eighth of the view (100): half of full.
-    const qint64 most = panel->GetMaxPullShift(1);
-    QVERIFY2(most > 2 * line && most < height / 8, qPrintable(QString::number(most)));
+    // The end block at the bottom of the view, its text in it; the pages
+    // above it, and above the layer's shadow over it (3 pixels at most).
+    const int block_top = height - panel->GetLayout().GetOptions().end_height;
+    const QImage before = viewport->grab().toImage();
+    QVERIFY(!DrawnIn(before, ink, {background}, QRect(0, block_top, width, height - block_top))
+                 .isEmpty());
+    const QRect pages(0, 0, width, block_top - 4);
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(200, 600));
-    int past = 0;
-    const auto drag_to = [&](int to) {
-        past = to;
+    const auto drag_to = [&](int past) {
         QTest::mouseMove(viewport, QPoint(200, 600 - past));
     };
-    drag_to(60);
-    const qint64 shift = panel->GetPullShift();
-    QCOMPARE(shift, Pulled(*panel, 60));
-    QVERIFY2(shift > 0 && shift < 60, qPrintable(QString::number(shift)));
+    const int full = static_cast<int>(height * PullMeter::kFullRatio);
+
+    // A tenth of full: the pages where they were, the layer coming in at the
+    // bottom of the view.
+    drag_to(full / 10);
+    QCOMPARE(panel->GetPullProgress(), 0.1);
     QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPageAt(QPoint(200, bottom - 1)), -1);  // the end block now
-    QCOMPARE(panel->GetPageAt(QPoint(200, bottom - 1 - static_cast<int>(shift))), 5);
+    const ReadingPanel::PullDrawn coming = panel->GetPullDrawn();
+    QVERIFY2(coming.layer.top() < height && coming.layer.bottom() > height,
+             qPrintable(Where(coming.layer)));
+    QVERIFY(coming.text.isEmpty());
+    QCOMPARE(viewport->grab().toImage().copy(pages), before.copy(pages));
 
-    // A pixel at a time: a pixel short of as far as they go, nothing below
-    // the block's text yet.
-    while (panel->GetPullShift() < most - 1 && past < 200) {
-        drag_to(past + 1);
-    }
-    QCOMPARE(panel->GetPullShift(), most - 1);
-    QCOMPARE(FindPullRows(viewport->grab().toImage(), background,
-                          text_bottom - static_cast<int>(most - 1) + 1, height - 1)
-                 .first,
-             -1);
-    // There, by half of full: the books whole, about twice as wide as high,
-    // nothing filled yet.
-    while (panel->GetPullShift() < most && past < 200) {
-        drag_to(past + 1);
-    }
-    QCOMPARE(panel->GetPullShift(), most);
-    QVERIFY2(std::abs(panel->GetPullProgress() - 0.5) < 0.02,
-             qPrintable(QString::number(panel->GetPullProgress())));
-    QCOMPARE(panel->GetPullFill(), 0.0);
-    const int there = past;
-    const int below = text_bottom - static_cast<int>(most);  // the block's text now
-    const QImage shown = viewport->grab().toImage();
-    const PullRows icon = FindPullRows(shown, background, below + 1, height - 1);
-    const QString where = QStringLiteral("%1: %2 to %3, %4 to %5; %6 high")
-                              .arg(below)
-                              .arg(icon.first)
-                              .arg(icon.last)
-                              .arg(icon.left)
-                              .arg(icon.right)
-                              .arg(height);
-    QVERIFY2(icon.first > below + 1 && icon.first < below + 2 * line, qPrintable(where));
-    QVERIFY2(icon.last > icon.first + line && icon.last < height - 1 - 2 * line, qPrintable(where));
-    QVERIFY2(std::abs(icon.left + icon.right - (width - 1)) <= 3, qPrintable(where));
-    const int icon_width = icon.right - icon.left + 1;
-    const int icon_height = icon.last - icon.first + 1;
-    QVERIFY2(icon_width > 1.9 * icon_height && icon_width < 2.3 * icon_height, qPrintable(where));
-    QCOMPARE(icon.text_first, -1);
-    QCOMPARE(FindAccent(shown, below + 1, height - 1).count, 0);
-    QCOMPARE(shown.pixel(0, icon.first), background);
-    QCOMPARE(shown.pixel(width - 1, icon.first), background);
-    // This one › the next: the chevron pointing right.
-    const double lean =
-        ChevronLean(shown, background, icon.first, icon.last, icon.left, icon.right);
-    QVERIFY2(lean > 1.5, qPrintable(QString::number(lean)));
+    // A fifth: the block's text gone, the layer further in.
+    drag_to(full / 5);
+    const ReadingPanel::PullDrawn faded = panel->GetPullDrawn();
+    QVERIFY2(faded.layer.top() < coming.layer.top(), qPrintable(Where(faded.layer)));
+    const QImage fading = viewport->grab().toImage();
+    QCOMPARE(fading.copy(pages), before.copy(pages));
+    const int above_layer = RowBefore(faded.layer.top());
+    QCOMPARE(
+        DrawnIn(fading, ink, {background}, QRect(0, block_top, width, above_layer - block_top + 1)),
+        QRect());
 
-    // Pulled on halfway to full: the next book half filled, from its bottom;
-    // the pages no further.
-    const int full_past = static_cast<int>(std::ceil(height * PullMeter::kFullRatio));
-    drag_to((there + full_past) / 2);
-    QCOMPARE(panel->GetPullShift(), most);
-    QVERIFY2(panel->GetPullFill() > 0.4 && panel->GetPullFill() < 0.6,
-             qPrintable(QString::number(panel->GetPullFill())));
-    QVERIFY(panel->GetPullText().isEmpty());
-    const QImage turning = viewport->grab().toImage();
-    const PullRows turned = FindPullRows(turning, background, below + 1, height - 1);
-    QVERIFY2(turned.first > below + 1 && turned.text_first == -1,
-             qPrintable(QStringLiteral("%1 %2").arg(turned.first).arg(turned.text_first)));
-    const AccentPixels filling = FindAccent(turning, below + 1, height - 1);
+    // A third: the accent on this book, left of the chevron.
+    drag_to(full / 3);
+    const ReadingPanel::PullDrawn third = panel->GetPullDrawn();
+    const AccentPixels on_this = FindAccent(viewport->grab().toImage(), RowAfter(third.icon.top()),
+                                            std::min(RowBefore(third.icon.bottom()), height - 1));
     QVERIFY2(
-        filling.count > 0 && filling.x > width / 2.0 && filling.y > (icon.first + icon.last) / 2.0,
-        qPrintable(QStringLiteral("%1 %2 %3").arg(filling.count).arg(filling.x).arg(filling.y)));
+        on_this.count > 0 && on_this.x < third.icon.center().x() - third.icon.height() / 4,
+        qPrintable(
+            QStringLiteral("%1 %2; %3").arg(on_this.count).arg(on_this.x).arg(Where(third.icon))));
 
-    // Full: the next book filled, what letting go does below the books, away
-    // from the view's edge.
-    drag_to(full_past + 20);
+    // Half: the layer all in view, still coming in; the accent about the
+    // chevron.
+    drag_to(full / 2);
+    const ReadingPanel::PullDrawn half = panel->GetPullDrawn();
+    QVERIFY2(half.layer.bottom() <= height && half.layer.top() < third.layer.top(),
+             qPrintable(Where(half.layer)));
+    const AccentPixels between = FindAccent(viewport->grab().toImage(), RowAfter(half.icon.top()),
+                                            RowBefore(half.icon.bottom()));
+    QVERIFY2(
+        between.count > 0 && std::abs(between.x - half.icon.center().x()) < half.icon.height() / 8,
+        qPrintable(
+            QStringLiteral("%1 %2; %3").arg(between.count).arg(between.x).arg(Where(half.icon))));
+
+    // Full: the next book alone in the accent, the chevron pointing to it;
+    // the layer 3.7 lines high (the icon 2.5, 0.6 of room around it) across
+    // the middle of the view, the books 2.1 times as wide as high.
+    drag_to(full + 20);
     QCOMPARE(panel->GetPullProgress(), 1.0);
-    QCOMPARE(panel->GetPullFill(), 1.0);
-    QCOMPARE(panel->GetPullShift(), most);
+    QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the next folder"));
-    const QImage full = viewport->grab().toImage();
-    const PullRows all = FindPullRows(full, background, below + 1, height - 1);
-    const QString text = QStringLiteral("%1 to %2, %3 to %4; %5 high")
-                             .arg(all.first)
-                             .arg(all.last)
-                             .arg(all.text_first)
-                             .arg(all.text_last)
-                             .arg(height);
-    QVERIFY2(std::abs(all.first - icon.first) <= 1 && std::abs(all.last - icon.last) <= 1,
-             qPrintable(text));
-    QVERIFY2(all.text_first > all.last + 1 && all.text_last < height - 1 - line, qPrintable(text));
-    const AccentPixels over = FindAccent(full, all.first, all.last);
-    QVERIFY2(over.count > filling.count && over.x > width / 2.0 &&
-                 std::abs(over.y - (all.first + all.last) / 2.0) < (all.last - all.first) / 8.0,
-             qPrintable(QStringLiteral("%1 %2 %3").arg(over.count).arg(over.x).arg(over.y)));
-    QCOMPARE(panel->GetPageAt(QPoint(200, bottom - 1 - static_cast<int>(most))), 5);
+    const ReadingPanel::PullDrawn there = panel->GetPullDrawn();
+    const QImage shown = viewport->grab().toImage();
+    QCOMPARE(shown.copy(pages), before.copy(pages));
+    const QString where = Where(there.layer) + QStringLiteral("; ") + Where(there.icon);
+    QVERIFY2(std::abs(there.layer.center().x() - width / 2.0) < 0.5 &&
+                 std::abs(there.layer.height() - 3.7 * line) < 0.5 &&
+                 std::abs(there.icon.height() - 2.5 * line) < 0.5 &&
+                 std::abs(there.icon.width() - 2.1 * there.icon.height()) < 0.5 &&
+                 there.layer.contains(there.icon),
+             qPrintable(where));
+    const int icon_top = RowAfter(there.icon.top());
+    const int icon_bottom = RowBefore(there.icon.bottom());
+    const AccentPixels next = FindAccent(shown, icon_top, icon_bottom);
+    QVERIFY2(
+        next.count > between.count && next.x > there.icon.center().x() + there.icon.height() / 4,
+        qPrintable(QStringLiteral("%1 %2; %3").arg(next.count).arg(next.x).arg(where)));
+    QCOMPARE(DrawnIn(shown, QColor(kAccent), {background, ink},
+                     QRect(0, icon_top, static_cast<int>(there.icon.center().x()),
+                           icon_bottom - icon_top + 1)),
+             QRect());
+    const double lean = ChevronLean(shown, background.rgb(), icon_top, icon_bottom,
+                                    qRound(there.icon.left()), qRound(there.icon.right()));
+    QVERIFY2(lean > 1.5, qPrintable(QString::number(lean)));
+    // Drawn there: its outline across its top; above its shadow, as before.
+    const int top_row = static_cast<int>(std::floor(there.layer.top()));
+    QVERIFY(shown.pixelColor(width / 2, top_row) != background);
+    QCOMPARE(shown.pixelColor(width / 2, top_row - 5), before.pixelColor(width / 2, top_row - 5));
+
+    // What letting go does below the layer, drawn there; it and the layer in
+    // the middle of the block as seen, the text by the bottom of the font's
+    // glyphs (the boxes the tests' font draws offscreen stop short of it).
+    QVERIFY2(!there.text.isEmpty() && there.text.top() > there.layer.bottom(),
+             qPrintable(Where(there.text)));
+    const int below_layer = RowAfter(there.layer.bottom());
+    const QRect glyphs =
+        DrawnIn(shown, ink, {background}, QRect(0, below_layer, width, height - below_layer));
+    QVERIFY2(!glyphs.isEmpty() && glyphs.top() >= there.text.top() - 1 &&
+                 glyphs.bottom() <= there.text.bottom() + 1,
+             qPrintable(QStringLiteral("%1 to %2; %3")
+                            .arg(glyphs.top())
+                            .arg(glyphs.bottom())
+                            .arg(Where(there.text))));
+    const QFontMetricsF metrics(panel->font());
+    const qreal glyphs_bottom = there.text.top() + metrics.ascent() +
+                                metrics.tightBoundingRect(panel->GetPullText()).bottom();
+    const qreal above = there.layer.top() - block_top;
+    const qreal under = height - glyphs_bottom;
+    QVERIFY2(
+        above > line / 4 && std::abs(above - under) < 0.01,
+        qPrintable(QStringLiteral("%1 above the layer, %2 below the text").arg(above).arg(under)));
+
+    // Dragged back: nothing pulled, nothing over the pages.
     drag_to(0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QVERIFY(panel->GetPullDrawn().layer.isEmpty());
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 600));
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(viewport->grab().toImage(), before);
 }
 
-void TestReadingPanel::pull_draggedDownBeforeTheStart_booksAboveTheBlockAndTheTextAboveIt()
+void TestReadingPanel::pull_draggedDownBeforeTheStart_layerFromTheTopTheTextAboveIt()
 {
-    // The same down before the start (圖 2), the other way round (M27-05,
-    // M27-08): the icon a line above the text of the block before the first
-    // page once the pages go no further, the previous book on the left
-    // filling down from its top (M27-09); full, what letting go does above
-    // it, away from the top of the view.
+    // The same down before the start (圖 2), the other way round (M27-10):
+    // the layer in from the top of the view, the previous book on the left,
+    // the accent on this one (on the right) at first, moving left; full,
+    // what letting go does above the layer, the two in the middle of the
+    // block before the first page (the view wide, the text on a line).
     QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(400, 800));
+    const auto panel = MakePanel(QSize(800, 800));
     QVERIFY(panel);
     UseFixedFont(*panel);
     UseAccent(*panel);
     panel->SetSmoothScrolling(false);
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
     panel->SetPageBackground(gray);
-    const QRgb background = gray.GetColor()->rgb();
+    const QColor background = *gray.GetColor();
+    const QColor ink = ColorsOfPages(gray.GetColor(), panel->palette()).text;
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(WaitForTheFoldersBeside(*panel));
     panel->SetScroll(panel->GetLayout().GetMinScroll());
+    const qint64 start = panel->GetScroll();
     QWidget* viewport = panel->viewport();
     const int height = viewport->height();
     const int width = viewport->width();
     const qreal line = QFontMetricsF(panel->font()).height();
-    // The first row of the start block's text, at the top of the view.
-    const int text_top = FindPullRows(viewport->grab().toImage(), background, 0, height - 1).first;
-    QVERIFY2(text_top > 0 && text_top < panel->GetLayout().GetOptions().start_height,
-             qPrintable(QString::number(text_top)));
-    const qint64 most = panel->GetMaxPullShift(-1);
-    QVERIFY2(most > 2 * line && most < height / 8, qPrintable(QString::number(most)));
+    // The start block at the top of the view; the pages below it, and below
+    // the layer's shadow (5 pixels at most).
+    const int block_bottom = panel->GetLayout().GetOptions().start_height;
+    const QImage before = viewport->grab().toImage();
+    QVERIFY(!DrawnIn(before, ink, {background}, QRect(0, 0, width, block_bottom)).isEmpty());
+    const QRect pages(0, block_bottom + 6, width, height - block_bottom - 6);
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(200, 200));
-    int past = 0;
-    const auto drag_to = [&](int to) {
-        past = to;
+    const auto drag_to = [&](int past) {
         QTest::mouseMove(viewport, QPoint(200, 200 + past));
     };
-    drag_to(20);
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, -20));  // down
-    while (-panel->GetPullShift() < most - 1 && past < 200) {
-        drag_to(past + 1);
-    }
-    QCOMPARE(panel->GetPullShift(), -(most - 1));
-    QCOMPARE(FindPullRows(viewport->grab().toImage(), background,
-                          text_top + static_cast<int>(most - 1) - 1, 0)
-                 .first,
-             -1);
-    while (-panel->GetPullShift() < most && past < 200) {
-        drag_to(past + 1);
-    }
-    QCOMPARE(panel->GetPullShift(), -most);
-    QCOMPARE(panel->GetPullFill(), 0.0);
-    const int there = past;
-    const int above = text_top + static_cast<int>(most);  // the block's text now
-    const PullRows icon = FindPullRows(viewport->grab().toImage(), background, above - 1, 0);
-    const QString where = QStringLiteral("%1: %2 to %3, %4 to %5")
-                              .arg(above)
-                              .arg(icon.first)
-                              .arg(icon.last)
-                              .arg(icon.left)
-                              .arg(icon.right);
-    QVERIFY2(icon.first < above - 1 && icon.first > above - 2 * line, qPrintable(where));
-    QVERIFY2(icon.last < icon.first - line && icon.last > 2 * line, qPrintable(where));
-    QVERIFY2(std::abs(icon.left + icon.right - (width - 1)) <= 3, qPrintable(where));
-    const int icon_width = icon.right - icon.left + 1;
-    const int icon_height = icon.first - icon.last + 1;
-    QVERIFY2(icon_width > 1.9 * icon_height && icon_width < 2.3 * icon_height, qPrintable(where));
-    QCOMPARE(icon.text_first, -1);
-    // The previous one ‹ this one: the chevron pointing left.
-    const double lean = ChevronLean(viewport->grab().toImage(), background, icon.last, icon.first,
-                                    icon.left, icon.right);
-    QVERIFY2(lean < -1.5, qPrintable(QString::number(lean)));
+    const int full = static_cast<int>(height * PullMeter::kFullRatio);
 
-    // Halfway to full: the previous book half filled, from its top.
-    const int full_past = static_cast<int>(std::ceil(height * PullMeter::kFullRatio));
-    drag_to((there + full_past) / 2);
-    const AccentPixels filling = FindAccent(viewport->grab().toImage(), icon.last, icon.first);
+    drag_to(full / 10);
+    QCOMPARE(panel->GetPullProgress(), 0.1);
+    QCOMPARE(panel->GetScroll(), start);
+    const ReadingPanel::PullDrawn coming = panel->GetPullDrawn();
+    QVERIFY2(coming.layer.top() < 0 && coming.layer.bottom() > 0, qPrintable(Where(coming.layer)));
+    QCOMPARE(viewport->grab().toImage().copy(pages), before.copy(pages));
+
+    // A fifth: the block's text gone below the layer.
+    drag_to(full / 5);
+    const ReadingPanel::PullDrawn faded = panel->GetPullDrawn();
+    QVERIFY2(faded.layer.bottom() > coming.layer.bottom(), qPrintable(Where(faded.layer)));
+    const QImage fading = viewport->grab().toImage();
+    QCOMPARE(fading.copy(pages), before.copy(pages));
+    const int below_layer = RowAfter(faded.layer.bottom());
+    QCOMPARE(DrawnIn(fading, ink, {background},
+                     QRect(0, below_layer, width, block_bottom - below_layer)),
+             QRect());
+
+    // A third: the accent on this book, right of the chevron.
+    drag_to(full / 3);
+    const ReadingPanel::PullDrawn third = panel->GetPullDrawn();
+    const AccentPixels on_this =
+        FindAccent(viewport->grab().toImage(), std::max(RowAfter(third.icon.top()), 0),
+                   RowBefore(third.icon.bottom()));
     QVERIFY2(
-        filling.count > 0 && filling.x < width / 2.0 && filling.y < (icon.first + icon.last) / 2.0,
-        qPrintable(QStringLiteral("%1 %2 %3").arg(filling.count).arg(filling.x).arg(filling.y)));
+        on_this.count > 0 && on_this.x > third.icon.center().x() + third.icon.height() / 4,
+        qPrintable(
+            QStringLiteral("%1 %2; %3").arg(on_this.count).arg(on_this.x).arg(Where(third.icon))));
 
-    drag_to(220);  // full
-    QCOMPARE(panel->GetPullFill(), 1.0);
-    QCOMPARE(panel->GetPullShift(), -most);
+    // Full: the previous book alone in the accent, the chevron pointing to
+    // it; what letting go does above the layer, the two in the middle of the
+    // block as seen.
+    drag_to(full + 20);
+    QCOMPARE(panel->GetPullProgress(), 1.0);
+    QCOMPARE(panel->GetScroll(), start);
     QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the previous folder"));
-    const QImage full = viewport->grab().toImage();
-    const PullRows all = FindPullRows(full, background, above - 1, 0);
-    const QString text = QStringLiteral("%1 to %2, %3 to %4")
-                             .arg(all.first)
-                             .arg(all.last)
-                             .arg(all.text_first)
-                             .arg(all.text_last);
-    QVERIFY2(all.text_first < all.last - 1 && all.text_last > line, qPrintable(text));
-    const AccentPixels over = FindAccent(full, all.first, all.last);
-    QVERIFY2(over.count > filling.count && over.x < width / 2.0,
-             qPrintable(QStringLiteral("%1 %2").arg(over.count).arg(over.x)));
+    const ReadingPanel::PullDrawn there = panel->GetPullDrawn();
+    const QImage shown = viewport->grab().toImage();
+    QCOMPARE(shown.copy(pages), before.copy(pages));
+    const QString where = Where(there.layer) + QStringLiteral("; ") + Where(there.icon);
+    QVERIFY2(
+        std::abs(there.layer.center().x() - width / 2.0) < 0.5 && there.layer.contains(there.icon),
+        qPrintable(where));
+    const int icon_top = RowAfter(there.icon.top());
+    const int icon_bottom = RowBefore(there.icon.bottom());
+    const AccentPixels previous = FindAccent(shown, icon_top, icon_bottom);
+    QVERIFY2(
+        previous.count > 0 && previous.x < there.icon.center().x() - there.icon.height() / 4,
+        qPrintable(QStringLiteral("%1 %2; %3").arg(previous.count).arg(previous.x).arg(where)));
+    const int middle = static_cast<int>(std::ceil(there.icon.center().x()));
+    QCOMPARE(DrawnIn(shown, QColor(kAccent), {background, ink},
+                     QRect(middle, icon_top, width - middle, icon_bottom - icon_top + 1)),
+             QRect());
+    const double lean = ChevronLean(shown, background.rgb(), icon_top, icon_bottom,
+                                    qRound(there.icon.left()), qRound(there.icon.right()));
+    QVERIFY2(lean < -1.5, qPrintable(QString::number(lean)));
+    QVERIFY2(!there.text.isEmpty() && there.text.bottom() < there.layer.top(),
+             qPrintable(Where(there.text)));
+    const int above_layer = RowBefore(there.layer.top());
+    const QRect glyphs = DrawnIn(shown, ink, {background}, QRect(0, 0, width, above_layer + 1));
+    QVERIFY2(!glyphs.isEmpty() && glyphs.top() >= there.text.top() - 1 &&
+                 glyphs.bottom() <= there.text.bottom() + 1,
+             qPrintable(QStringLiteral("%1 to %2; %3")
+                            .arg(glyphs.top())
+                            .arg(glyphs.bottom())
+                            .arg(Where(there.text))));
+    const QFontMetricsF metrics(panel->font());
+    const qreal glyphs_top =
+        there.text.top() + metrics.ascent() + metrics.tightBoundingRect(panel->GetPullText()).top();
+    const qreal below = block_bottom - there.layer.bottom();
+    QVERIFY2(
+        below > line / 4 && std::abs(below - glyphs_top) < 0.01,
+        qPrintable(
+            QStringLiteral("%1 below the layer, %2 above the text").arg(below).arg(glyphs_top)));
     drag_to(0);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 200));
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QCOMPARE(viewport->grab().toImage(), before);
 }
 
-void TestReadingPanel::pull_firstPageSet_anArrowInACircleFillingUp()
+void TestReadingPanel::pull_firstPageSet_aCircleFillingUpFromItsBottom()
 {
     // Back to the first page set (M27-09): staying in this folder, the pull
-    // past the end shows no books but an arrow up to a line in a circle, as
-    // wide as high, where they would be, filling up from its bottom as it
-    // is pulled on; full, filled, what letting go does below it.
+    // past the end shows no books but an arrow up to a line, on a layer that
+    // is a circle (M27-10), filling up from its bottom in the accent as it
+    // is pulled; full, all of it, what letting go does below it.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(400, 800));
     QVERIFY(panel);
@@ -4020,104 +4037,165 @@ void TestReadingPanel::pull_firstPageSet_anArrowInACircleFillingUp()
     panel->SetAtLastPage(AtLastPage::FirstPage);
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
     panel->SetPageBackground(gray);
-    const QRgb background = gray.GetColor()->rgb();
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(ScrollToTheEnd(*panel));
     QWidget* viewport = panel->viewport();
     const int height = viewport->height();
     const int width = viewport->width();
-    const qreal line = QFontMetricsF(panel->font()).height();
-    const int text_bottom =
-        FindPullRows(viewport->grab().toImage(), background, height - 1, 0).first;
-    QVERIFY(text_bottom > 0);
-    const qint64 most = panel->GetMaxPullShift(1);
+    const int full = static_cast<int>(height * PullMeter::kFullRatio);
     const QPoint from(200, 600);
     QTest::mousePress(viewport, Qt::LeftButton, {}, from);
-    int past = 0;
-    while (panel->GetPullShift() < most && past < 200) {
-        ++past;
-        QTest::mouseMove(viewport, from - QPoint(0, past));
-    }
-    QCOMPARE(panel->GetPullShift(), most);
-    QCOMPARE(panel->GetPullFill(), 0.0);
-    const int below = text_bottom - static_cast<int>(most);  // the block's text now
-    const PullRows icon =
-        FindPullRows(viewport->grab().toImage(), background, below + 1, height - 1);
-    const QString where = QStringLiteral("%1: %2 to %3, %4 to %5")
-                              .arg(below)
-                              .arg(icon.first)
-                              .arg(icon.last)
-                              .arg(icon.left)
-                              .arg(icon.right);
-    QVERIFY2(icon.first > below + 1 && icon.last > icon.first + line && icon.text_first == -1,
+    QTest::mouseMove(viewport, from - QPoint(0, full / 2));
+    const ReadingPanel::PullDrawn half = panel->GetPullDrawn();
+    const QString where = Where(half.layer) + QStringLiteral("; ") + Where(half.icon);
+    QVERIFY2(std::abs(half.layer.width() - half.layer.height()) < 0.01 &&
+                 std::abs(half.icon.width() - half.icon.height()) < 0.01 &&
+                 half.layer.contains(half.icon) && half.layer.bottom() <= height,
              qPrintable(where));
-    QVERIFY2(std::abs((icon.right - icon.left) - (icon.last - icon.first)) <= 2 &&
-                 std::abs(icon.left + icon.right - (width - 1)) <= 3,
-             qPrintable(where));
-    // Halfway to full: half filled, from its bottom.
-    const int full_past = static_cast<int>(std::ceil(height * PullMeter::kFullRatio));
-    QTest::mouseMove(viewport, from - QPoint(0, (past + full_past) / 2));
-    const AccentPixels filling = FindAccent(viewport->grab().toImage(), icon.first, icon.last);
-    QVERIFY2(filling.count > 0 && filling.y > (icon.first + icon.last) / 2.0,
-             qPrintable(QStringLiteral("%1 %2").arg(filling.count).arg(filling.y)));
-    // Full: filled, what letting go does below it.
-    QTest::mouseMove(viewport, from - QPoint(0, full_past + 20));
+    // Half: the circle half filled, from its bottom.
+    const AccentPixels filling = FindAccent(viewport->grab().toImage(), RowAfter(half.layer.top()),
+                                            RowBefore(half.layer.bottom()));
+    QVERIFY2(filling.count > 0 && filling.y > half.layer.center().y() + half.layer.height() / 8,
+             qPrintable(QStringLiteral("%1 %2; %3").arg(filling.count).arg(filling.y).arg(where)));
+    // Full: all of it, what letting go does below it.
+    QTest::mouseMove(viewport, from - QPoint(0, full + 20));
     QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go back to the first page"));
-    const QImage full = viewport->grab().toImage();
-    const PullRows all = FindPullRows(full, background, below + 1, height - 1);
-    QVERIFY2(std::abs(all.first - icon.first) <= 1 && std::abs(all.last - icon.last) <= 1 &&
-                 all.text_first > all.last + 1,
-             qPrintable(
-                 QStringLiteral("%1 to %2, %3").arg(all.first).arg(all.last).arg(all.text_first)));
-    const AccentPixels filled = FindAccent(full, all.first, all.last);
-    QVERIFY2(filled.count > filling.count && std::abs(filled.x - (width - 1) / 2.0) < 2,
-             qPrintable(QStringLiteral("%1 %2").arg(filled.count).arg(filled.x)));
+    const ReadingPanel::PullDrawn there = panel->GetPullDrawn();
+    QVERIFY2(!there.text.isEmpty() && there.text.top() > there.layer.bottom(),
+             qPrintable(Where(there.text)));
+    const AccentPixels filled = FindAccent(viewport->grab().toImage(), RowAfter(there.layer.top()),
+                                           RowBefore(there.layer.bottom()));
+    QVERIFY2(filled.count > filling.count && std::abs(filled.x - width / 2.0) < 2 &&
+                 std::abs(filled.y - there.layer.center().y()) < there.layer.height() / 16,
+             qPrintable(QStringLiteral("%1 %2 %3; %4")
+                            .arg(filled.count)
+                            .arg(filled.x)
+                            .arg(filled.y)
+                            .arg(Where(there.layer))));
     QTest::mouseMove(viewport, from);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
 }
 
-void TestReadingPanel::pull_accentNotClearOnThePages_filledPartLinedInTheInk_data()
+void TestReadingPanel::pull_layerSurface_raisedOnDarkPagesTheirColourOnLight_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::addColumn<bool>("dark");
+    QTest::newRow("black") << static_cast<int>(PageBackground::Kind::Black) << true;
+    QTest::newRow("white") << static_cast<int>(PageBackground::Kind::White) << false;
+}
+
+void TestReadingPanel::pull_layerSurface_raisedOnDarkPagesTheirColourOnLight()
+{
+    // The layer (M27-10, the drawings the owner chose): on dark pages a
+    // little lighter than they are (towards the text's colour); on light
+    // ones their colour; raised by a faint outline in the text's colour and
+    // a soft shadow below it.
+    QFETCH(int, kind);
+    QFETCH(bool, dark);
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 800));
+    QVERIFY(panel);
+    UseFixedFont(*panel);
+    panel->SetSmoothScrolling(false);
+    const PageBackground pages{.kind = static_cast<PageBackground::Kind>(kind)};
+    panel->SetPageBackground(pages);
+    const QColor background = *pages.GetColor();
+    const QColor ink = ColorsOfPages(pages.GetColor(), panel->palette()).text;
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QWidget* viewport = panel->viewport();
+    const int full = static_cast<int>(viewport->height() * PullMeter::kFullRatio);
+    const QPoint from(200, 600);
+    QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+    QTest::mouseMove(viewport, from - QPoint(0, full + 20));
+    const ReadingPanel::PullDrawn there = panel->GetPullDrawn();
+    const QImage shown = viewport->grab().toImage();
+    // Inside it, beside the icon (in the room at its round left end).
+    const QColor inside = shown.pixelColor(qRound((there.layer.left() + there.icon.left()) / 2),
+                                           qRound(there.layer.center().y()));
+    const int middle = viewport->width() / 2;
+    const QColor outline =
+        shown.pixelColor(middle, static_cast<int>(std::floor(there.layer.top())));
+    const QColor shadow = shown.pixelColor(middle, RowAfter(there.layer.bottom()) + 1);
+    const QString colours =
+        QStringLiteral("%1 %2 %3 on %4, %5")
+            .arg(inside.name(), outline.name(), shadow.name(), background.name(), ink.name());
+    if (dark) {
+        QVERIFY2(inside.lightness() > background.lightness() + 8 &&
+                     inside.lightness() < ink.lightness() / 2,
+                 qPrintable(colours));
+        QVERIFY2(outline.lightness() > inside.lightness(), qPrintable(colours));
+    } else {
+        QVERIFY2(inside == background, qPrintable(colours));
+        QVERIFY2(outline.lightness() < background.lightness(), qPrintable(colours));
+        QVERIFY2(shadow.lightness() < background.lightness(), qPrintable(colours));
+    }
+    QTest::mouseMove(viewport, from);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
+}
+
+void TestReadingPanel::pull_accentNotClearOnTheLayer_filledPartLinedInTheInk_data()
 {
     QTest::addColumn<int>("kind");
     QTest::addColumn<QColor>("custom");
+    QTest::addColumn<QColor>("accent");
     QTest::addColumn<bool>("first_page");
     QTest::addColumn<bool>("lined");
     using Kind = PageBackground::Kind;
-    // The accent's contrast on them (WCAG): 1, 1.15 and 4.6.
+    const QColor accent(kAccent);
+    const ThemeColors& dark = DarkTheme();
+    // The accent's contrast on the layer (WCAG): 1 (the pages' colour), 1.14
+    // (as the pages: gray), 4.2 (a little lighter than black) and 3.0 (the
+    // dark theme's pages a little lighter, its accent; 2.9 on the layer a
+    // little lighter still, the chevron not lit as the accent went through
+    // it, unlike the drawings the owner chose).
     QTest::newRow("books, the accent's colour")
-        << static_cast<int>(Kind::Custom) << QColor(kAccent) << false << true;
-    QTest::newRow("books, gray") << static_cast<int>(Kind::Gray) << QColor() << false << true;
-    QTest::newRow("books, black") << static_cast<int>(Kind::Black) << QColor() << false << false;
+        << static_cast<int>(Kind::Custom) << accent << accent << false << true;
+    QTest::newRow("books, gray") << static_cast<int>(Kind::Gray) << QColor() << accent << false
+                                 << true;
+    QTest::newRow("books, black") << static_cast<int>(Kind::Black) << QColor() << accent << false
+                                  << false;
+    QTest::newRow("books, the dark theme's")
+        << static_cast<int>(Kind::Custom) << dark.content << dark.accent << false << false;
     QTest::newRow("arrow, the accent's colour")
-        << static_cast<int>(Kind::Custom) << QColor(kAccent) << true << true;
-    QTest::newRow("arrow, black") << static_cast<int>(Kind::Black) << QColor() << true << false;
+        << static_cast<int>(Kind::Custom) << accent << accent << true << true;
+    QTest::newRow("arrow, black") << static_cast<int>(Kind::Black) << QColor() << accent << true
+                                  << false;
+    QTest::newRow("arrow, the dark theme's")
+        << static_cast<int>(Kind::Custom) << dark.content << dark.accent << true << false;
 }
 
-void TestReadingPanel::pull_accentNotClearOnThePages_filledPartLinedInTheInk()
+void TestReadingPanel::pull_accentNotClearOnTheLayer_filledPartLinedInTheInk()
 {
-    // The accent not clear on the pages' background (under WCAG's 3:1 for
-    // graphics; code review, M27-09: on a colour of one's own like the
-    // accent the next book went from view as it filled): the part a pull
-    // fills outlined and lined in the text's colour, all of the icon still
-    // seen when full. The accent clear (on black): all of that part the
-    // accent, its lines the background's colour, as before.
+    // The accent not clear on the layer (under WCAG's 3:1 for graphics; code
+    // review, M27-09: on a colour of one's own like the accent the next book
+    // went from view as it filled; M27-10: on the layer, of the pages'
+    // colour or a little lighter): the part a pull fills outlined and lined
+    // in the text's colour, seen when full. The accent clear (on black, on
+    // the dark theme's pages): all of that part the accent, its lines the
+    // layer's colour, as before; half way, the chevron in the accent going
+    // through it (the owner: A).
     QFETCH(int, kind);
     QFETCH(QColor, custom);
+    QFETCH(QColor, accent);
     QFETCH(bool, first_page);
     QFETCH(bool, lined);
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(400, 800));
     QVERIFY(panel);
     UseFixedFont(*panel);
-    UseAccent(*panel);
+    QPalette palette = panel->palette();
+    palette.setColor(QPalette::Accent, accent);
+    panel->setPalette(palette);
     panel->SetSmoothScrolling(false);
     if (first_page) {
         panel->SetAtLastPage(AtLastPage::FirstPage);
     }
     const PageBackground pages{.kind = static_cast<PageBackground::Kind>(kind), .custom = custom};
     panel->SetPageBackground(pages);
-    const QRgb background = pages.GetColor()->rgb();
+    const QColor background = *pages.GetColor();
     const QColor ink = ColorsOfPages(pages.GetColor(), panel->palette()).text;
     QVERIFY(ShowAndSettle(*panel, 0));
     if (!first_page) {
@@ -4125,123 +4203,61 @@ void TestReadingPanel::pull_accentNotClearOnThePages_filledPartLinedInTheInk()
     }
     QVERIFY(ScrollToTheEnd(*panel));
     QWidget* viewport = panel->viewport();
-    const int height = viewport->height();
-    const int text_bottom =
-        FindPullRows(viewport->grab().toImage(), background, height - 1, 0).first;
-    QVERIFY(text_bottom > 0);
-    const qint64 most = panel->GetMaxPullShift(1);
+    const int full = static_cast<int>(viewport->height() * PullMeter::kFullRatio);
     const QPoint from(200, 600);
     QTest::mousePress(viewport, Qt::LeftButton, {}, from);
-    int past = 0;
-    while (panel->GetPullShift() < most && past < 200) {
-        ++past;
-        QTest::mouseMove(viewport, from - QPoint(0, past));
+    if (!first_page && !lined) {
+        QTest::mouseMove(viewport, from - QPoint(0, full / 2));
+        QCOMPARE(panel->GetPullProgress(), 0.5);
+        const QRectF icon = panel->GetPullDrawn().icon;
+        // The chevron's columns, in the middle between the books.
+        const qreal chevron = icon.height() * 0.1;
+        const int lit =
+            CountNearer(viewport->grab().toImage(), accent, {ink, background},
+                        qRound(icon.center().x() - chevron), qRound(icon.center().x() + chevron),
+                        RowAfter(icon.top()), RowBefore(icon.bottom()));
+        QVERIFY2(lit > 0, qPrintable(Where(icon)));
     }
-    QCOMPARE(panel->GetPullShift(), most);
-    QCOMPARE(panel->GetPullFill(), 0.0);
-    const int below = text_bottom - static_cast<int>(most);  // the block's text now
-    const PullRows there =
-        FindPullRows(viewport->grab().toImage(), background, below + 1, height - 1);
-    QVERIFY2(
-        there.first > below + 1 && there.last > there.first && there.text_first == -1,
-        qPrintable(QStringLiteral("%1: %2 to %3").arg(below).arg(there.first).arg(there.last)));
-
-    // Full: all of the icon there still; where it filled (right of the
-    // chevron, the books; the circle), drawn in the text's colour or not.
-    const int full_past = static_cast<int>(std::ceil(height * PullMeter::kFullRatio));
-    QTest::mouseMove(viewport, from - QPoint(0, full_past + 20));
-    QCOMPARE(panel->GetPullFill(), 1.0);
-    const QImage full = viewport->grab().toImage();
-    const PullRows all = FindPullRows(full, background, below + 1, height - 1);
-    QVERIFY2(std::abs(all.first - there.first) <= 1 && std::abs(all.last - there.last) <= 1 &&
-                 std::abs(all.left - there.left) <= 1 && std::abs(all.right - there.right) <= 1,
-             qPrintable(QStringLiteral("%1 to %2, %3 to %4; full: %5 to %6, %7 to %8")
-                            .arg(there.first)
-                            .arg(there.last)
-                            .arg(there.left)
-                            .arg(there.right)
-                            .arg(all.first)
-                            .arg(all.last)
-                            .arg(all.left)
-                            .arg(all.right)));
-    const int filled_left =
-        first_page ? there.left : there.left + (there.right - there.left) * 3 / 5;
-    const int inked = CountNearer(full, ink, {QColor(kAccent), QColor(background)}, filled_left,
-                                  there.right, there.first, there.last);
+    QTest::mouseMove(viewport, from - QPoint(0, full + 20));
+    QCOMPARE(panel->GetPullProgress(), 1.0);
+    const ReadingPanel::PullDrawn there = panel->GetPullDrawn();
+    // Where it filled: the next book (right of the chevron); the circle.
+    const QRectF part =
+        first_page ? there.layer
+                   : QRectF(QPointF(there.icon.left() + there.icon.width() * 0.6, there.icon.top()),
+                            there.icon.bottomRight());
+    const int inked =
+        CountNearer(viewport->grab().toImage(), ink, {accent, background}, qRound(part.left()),
+                    qRound(part.right()), qRound(part.top()), qRound(part.bottom()));
     if (lined) {
-        QVERIFY2(inked > there.last - there.first, qPrintable(QString::number(inked)));
+        QVERIFY2(inked > part.height(), qPrintable(QString::number(inked)));
     } else {
         QCOMPARE(inked, 0);
     }
     QTest::mouseMove(viewport, from);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
 }
 
-void TestReadingPanel::pull_shortView_iconInViewOnceFull()
-{
-    // A view too short for all a pull shows (the font large, the view
-    // short; code review, M27-05): the pages go as far as half of full, an
-    // eighth of the view (M27-08), less room around the icon, then no text:
-    // the icon whole in view by the block's text once they go no further.
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(400, 80));
-    QVERIFY(panel);
-    UseFixedFont(*panel);
-    panel->SetSmoothScrolling(false);
-    const PageBackground gray{.kind = PageBackground::Kind::Gray};
-    panel->SetPageBackground(gray);
-    const QRgb background = gray.GetColor()->rgb();
-    QVERIFY(ShowAndSettle(*panel, 0));
-    QVERIFY(WaitForTheFoldersBeside(*panel));
-    QVERIFY(ScrollToTheEnd(*panel));
-    QWidget* viewport = panel->viewport();
-    const int height = viewport->height();
-    const qreal line = QFontMetricsF(panel->font()).height();
-    const int text_bottom =
-        FindPullRows(viewport->grab().toImage(), background, height - 1, 0).first;
-    QVERIFY2(text_bottom > 0, qPrintable(QString::number(text_bottom)));
-    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(200, 70));
-    QTest::mouseMove(viewport, QPoint(200, 45));  // 25 past the end: full (20)
-    QCOMPARE(panel->GetPullProgress(), 1.0);
-    const auto view = static_cast<qint64>(qRound(height * viewport->devicePixelRatioF()));
-    QCOMPARE(panel->GetPullShift(), view / 8);
-    QCOMPARE(panel->GetPullShift(), panel->GetMaxPullShift(1));
-    const int below = text_bottom - static_cast<int>(panel->GetPullShift());
-    const PullRows icon =
-        FindPullRows(viewport->grab().toImage(), background, below + 1, height - 1);
-    QVERIFY2(icon.first > below + 1 && icon.last > icon.first + line && icon.last < height - 1 &&
-                 icon.text_first == -1,
-             qPrintable(QStringLiteral("%1: %2 to %3, %4; %5 high")
-                            .arg(below)
-                            .arg(icon.first)
-                            .arg(icon.last)
-                            .arg(icon.text_first)
-                            .arg(height)));
-    QTest::mouseMove(viewport, QPoint(200, 70));
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 70));
-    QCOMPARE(panel->GetPullShift(), 0);
-}
-
-void TestReadingPanel::pull_blockTextLongerThanTheBlock_iconFromItsEdge_data()
+void TestReadingPanel::pull_narrowView_layerAsWideAsTheViewAtMost_data()
 {
     QTest::addColumn<bool>("first_page");
     QTest::addColumn<int>("width");
-    // Both narrower than the icon 2.5 lines high (the font 12 pixels, its
-    // lines that high or more: the books 63 wide or more, the arrow 30).
+    // Both narrower than the layer (the font 12 pixels, its lines that high
+    // or more: the books' 84 wide or more, the circle 44).
     QTest::newRow("books") << false << 40;
     QTest::newRow("arrow") << true << 20;
 }
 
-void TestReadingPanel::pull_blockTextLongerThanTheBlock_iconFromItsEdge()
+void TestReadingPanel::pull_narrowView_layerAsWideAsTheViewAtMost()
 {
-    // The block's text in more lines than the block has (a narrow view: the
-    // lines beyond it cut at its edges): the icon a pull shows from the
-    // block's edge as from its text, no room beyond the text then (code
-    // review, M27-08: further away by the lines cut before). As wide as
-    // the view at most, none of it cut at its sides (code review, M27-09):
-    // the books twice as wide as high and more, as wide as the view; the
-    // arrow as wide as high.
+    // A view narrower than the layer (code review, M27-09: none of the icon
+    // cut at its sides): the layer as wide as the view, the icon and the
+    // room on it smaller as they were; the books' twice as wide as high and
+    // less (the room), the circle as wide as high. Whole in view, full; what
+    // letting go does too, on several lines (code review, M27-08: the
+    // block's text longer than the block then, its lines beyond it cut;
+    // faded now).
     QFETCH(bool, first_page);
     QFETCH(int, width);
     QVERIFY(NavigateAndWait());
@@ -4254,7 +4270,7 @@ void TestReadingPanel::pull_blockTextLongerThanTheBlock_iconFromItsEdge()
     }
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
     panel->SetPageBackground(gray);
-    const QRgb background = gray.GetColor()->rgb();
+    const QColor background = *gray.GetColor();
     QVERIFY(ShowAndSettle(*panel, 0));
     if (!first_page) {
         QVERIFY(WaitForTheFoldersBeside(*panel));
@@ -4262,186 +4278,111 @@ void TestReadingPanel::pull_blockTextLongerThanTheBlock_iconFromItsEdge()
     QVERIFY(ScrollToTheEnd(*panel));
     QWidget* viewport = panel->viewport();
     const int height = viewport->height();
-    const QFontMetricsF metrics(panel->font());
-    const qreal line = metrics.height();
-    const int block = panel->GetLayout().GetOptions().end_height;
-    const qreal text =
-        metrics
-            .boundingRect(QRectF(0, 0, viewport->width(), line), Qt::AlignCenter | Qt::TextWordWrap,
-                          panel->GetEndText(viewport->width()))
-            .height();
-    QVERIFY2(text > block + line, qPrintable(QStringLiteral("%1 in %2").arg(text).arg(block)));
-    const qint64 most = panel->GetMaxPullShift(1);
+    const int full = static_cast<int>(height * PullMeter::kFullRatio);
     const QPoint from(width / 2, height - 20);
     QTest::mousePress(viewport, Qt::LeftButton, {}, from);
-    int past = 0;
-    while (panel->GetPullShift() < most && past < 400) {
-        ++past;
-        QTest::mouseMove(viewport, from - QPoint(0, past));
-    }
-    QCOMPARE(panel->GetPullShift(), most);
-    // The block's edge, moved up with the pages.
-    const auto edge = static_cast<int>(panel->GetLayout().GetHeight() - panel->GetScroll() -
-                                       panel->GetPullShift());
-    const PullRows icon = FindPullRows(viewport->grab().toImage(), background, edge, height - 1);
-    const QString where = QStringLiteral("%1: %2 to %3, %4 to %5; %6 wide")
-                              .arg(edge)
-                              .arg(icon.first)
-                              .arg(icon.last)
-                              .arg(icon.left)
-                              .arg(icon.right)
-                              .arg(viewport->width());
-    QVERIFY2(icon.first >= edge && icon.first < edge + line && icon.last > icon.first + line,
+    QTest::mouseMove(viewport, from - QPoint(0, full + 20));
+    QCOMPARE(panel->GetPullProgress(), 1.0);
+    const ReadingPanel::PullDrawn there = panel->GetPullDrawn();
+    const QString where = Where(there.layer) + QStringLiteral("; ") + Where(there.icon) +
+                          QStringLiteral("; ") + Where(there.text);
+    QVERIFY2(there.layer.left() > -0.01 && there.layer.right() < width + 0.01 &&
+                 there.layer.width() > width - 0.5 && there.layer.contains(there.icon),
              qPrintable(where));
-    const int icon_width = icon.right - icon.left + 1;
-    const int icon_height = icon.last - icon.first + 1;
     if (first_page) {
-        QVERIFY2(std::abs(icon_width - icon_height) <= 2 && icon_width <= viewport->width(),
-                 qPrintable(where));
+        QVERIFY2(std::abs(there.layer.width() - there.layer.height()) < 0.01, qPrintable(where));
     } else {
-        QVERIFY2(icon_width > 1.9 * icon_height && icon_width < 2.3 * icon_height &&
-                     icon_width >= viewport->width() - 2,
+        QVERIFY2(there.layer.width() > 1.8 * there.layer.height() &&
+                     std::abs(there.icon.width() - 2.1 * there.icon.height()) < 0.01,
                  qPrintable(where));
     }
+    QVERIFY2(there.layer.top() >= 0 && there.layer.bottom() <= height && !there.text.isEmpty() &&
+                 there.text.top() > there.layer.bottom() && there.text.bottom() <= height,
+             qPrintable(where));
+    // Drawn as wide as the view: its outline at both sides.
+    const QImage shown = viewport->grab().toImage();
+    const int middle = qRound(there.layer.center().y());
+    QVERIFY(shown.pixelColor(0, middle) != background);
+    QVERIFY(shown.pixelColor(width - 1, middle) != background);
     QTest::mouseMove(viewport, from);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
 }
 
-void TestReadingPanel::pull_viewALittleShort_lessRoomBelowTheTextFirst()
+void TestReadingPanel::pull_shortView_textLeftOutThenTheLayerSmaller()
 {
-    // A view too short for all a pull shows, not by much (an eighth of it
-    // under the height of all of it): less room below the text of letting
-    // go first, by as much as is missing, the icon and the text whole; by
-    // more, all of that room less and the icon smaller, the text still
-    // shown (M27-08, 實作時的決定 66: the edge to half a line, the room
-    // around the icon, the edge to a quarter, the icon). The view wide: no
-    // text wrapped, whatever the platform's font (the block's two lines,
-    // the text of letting go one: the room beyond the block's text two
-    // lines, about).
-    QVERIFY(NavigateAndWait());
-    const auto panel = MakePanel(QSize(2000, 800));
-    QVERIFY(panel);
-    UseFixedFont(*panel);
-    panel->SetSmoothScrolling(false);
-    panel->ChooseWidthPercent(20);
-    const PageBackground gray{.kind = PageBackground::Kind::Gray};
-    panel->SetPageBackground(gray);
-    const QRgb background = gray.GetColor()->rgb();
-    QVERIFY(ShowAndSettle(*panel, 0));
-    QVERIFY(WaitForTheFoldersBeside(*panel));
-    QWidget* viewport = panel->viewport();
-    const qreal line = QFontMetricsF(panel->font()).height();
-    // Pulled at the end as far as the pages go (the icon alone), then full,
-    // then back (not let go there): how far the pages went, the icon's
-    // height (its rows) then, the rows below what is drawn lowest once full
-    // and whether that is below the icon (the text of letting go, close to
-    // the icon when the room around it is less); -1 for none.
-    struct Full {
-        qint64 most = -1;
-        int icon = -1;
-        int below = -1;
-        bool text = false;
-    };
-    const auto pull_full = [&] {
-        Full full;
-        if (!ScrollToTheEnd(*panel)) {
-            return full;
-        }
-        const int height = viewport->height();
-        const int text_bottom =
-            FindPullRows(viewport->grab().toImage(), background, height - 1, 0).first;
-        const QPoint from(viewport->width() / 2, height - 20);
-        QTest::mousePress(viewport, Qt::LeftButton, {}, from);
-        const qint64 most = panel->GetMaxPullShift(1);
-        int past = 0;
-        while (panel->GetPullShift() < most && past < height) {
-            ++past;
-            QTest::mouseMove(viewport, from - QPoint(0, past));
-        }
-        const int moved = text_bottom - static_cast<int>(most);  // the block's text now
-        const PullRows icon =
-            FindPullRows(viewport->grab().toImage(), background, moved + 1, height - 1);
-        QTest::mouseMove(
-            viewport,
-            from - QPoint(0, static_cast<int>(std::ceil(height * PullMeter::kFullRatio)) + 2));
-        const PullRows lowest =
-            FindPullRows(viewport->grab().toImage(), background, height - 1, moved + 1);
-        if (panel->GetPullShift() == most && !panel->GetPullText().isEmpty() && icon.first >= 0 &&
-            icon.text_first < 0 && lowest.first >= 0) {
-            full.most = most;
-            full.icon = icon.last - icon.first + 1;
-            full.below = height - 1 - lowest.first;
-            full.text = lowest.first > icon.last + 1;
-        }
-        QTest::mouseMove(viewport, from);
-        QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
-        return full;
-    };
-    // The view of an eighth of most.
-    const auto make_view = [&](qreal most) {
-        const int view = static_cast<int>(most * 8);
-        panel->resize(panel->width(), view + panel->height() - viewport->height());
-        return QTest::qWaitFor([&] { return viewport->height() == view; }, kTimeoutMs);
-    };
-    const auto where = [](const Full& full) {
-        return QStringLiteral("%1, icon %2, %3 below, text %4")
-            .arg(full.most)
-            .arg(full.icon)
-            .arg(full.below)
-            .arg(full.text);
-    };
-    const Full all = pull_full();
-    QVERIFY2(all.icon > line && all.below > line && all.text, qPrintable(where(all)));
-    QVERIFY2(all.most < viewport->height() / 8, qPrintable(where(all)));
-    QCOMPARE(panel->GetPullShift(), 0);
-    // Three quarters of a line missing: the room below the text that much
-    // less.
-    QVERIFY(make_view(all.most - 0.75 * line));
-    const Full less = pull_full();
-    QCOMPARE(less.most, static_cast<qint64>(viewport->height() / 8));
-    QVERIFY2(less.most < all.most && less.text && std::abs(less.icon - all.icon) <= 1 &&
-                 std::abs((all.below - less.below) - (all.most - less.most)) <= 2 &&
-                 less.below > line / 2,
-             qPrintable(where(all) + QStringLiteral("; ") + where(less)));
-    // Three lines and a quarter: all of that room less (to a quarter of a
-    // line from two), the icon smaller.
-    QVERIFY(make_view(all.most - 3.25 * line));
-    const Full smaller = pull_full();
-    QCOMPARE(smaller.most, static_cast<qint64>(viewport->height() / 8));
-    QVERIFY2(smaller.text && smaller.icon > 0 && smaller.icon < all.icon - line / 4 &&
-                 smaller.below < all.below - 1.25 * line,
-             qPrintable(where(all) + QStringLiteral("; ") + where(smaller)));
-}
-
-void TestReadingPanel::getMaxPullShift_shortView_atMostAnEighthOfIt()
-{
-    // A view too short for all a pull shows (a lead, the icon, a gap, a line
-    // of text, a margin: more than 5 here): the pages pulled at most as far
-    // as they get by half of full, an eighth of it (M27-08: the rest filling
-    // the icon, M27-09; a quarter before, M27-05; code review: half of it, the
-    // bar out of view when full).
+    // A view too short for all a pull shows (the font large, the view short;
+    // code review, M27-05, M27-08; M27-10): no text of letting go first, the
+    // layer as large as it is, in the middle of the view; shorter than the
+    // layer, the layer smaller, a quarter of a line from the view's edges.
+    // The pull full all the same, letting go going on.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(400, 800));
     QVERIFY(panel);
     UseFixedFont(*panel);
-    const auto view = [&panel] {
-        return static_cast<qint64>(
-            qRound(panel->viewport()->height() * panel->viewport()->devicePixelRatioF()));
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QWidget* viewport = panel->viewport();
+    const qreal line = QFontMetricsF(panel->font()).height();
+    // Pulled full at the end: what is drawn then (dragged back before it is
+    // let go: nowhere gone); nothing if not full.
+    const auto pull_full = [&] {
+        ReadingPanel::PullDrawn drawn;
+        if (!ScrollToTheEnd(*panel)) {
+            return drawn;
+        }
+        // Full, and as far as a drag starts at least.
+        const int height = viewport->height();
+        const int past = std::max(static_cast<int>(std::ceil(height * PullMeter::kFullRatio)),
+                                  QApplication::startDragDistance()) +
+                         2;
+        const QPoint from(200, height - 2);
+        QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+        QTest::mouseMove(viewport, from - QPoint(0, past));
+        if (panel->GetPullProgress() == 1.0 && !panel->GetPullText().isEmpty()) {
+            drawn = panel->GetPullDrawn();
+        }
+        QTest::mouseMove(viewport, from);
+        QTest::mouseRelease(viewport, Qt::LeftButton, {}, from);
+        return drawn;
     };
-    QVERIFY(panel->GetMaxPullShift(1) > 0);
-    QVERIFY(panel->GetMaxPullShift(1) < view() / 8);
-    QVERIFY(panel->GetMaxPullShift(-1) < view() / 8);
-    panel->resize(400, 40);
-    QTRY_VERIFY_WITH_TIMEOUT(panel->viewport()->height() <= 40, kTimeoutMs);
-    QCOMPARE(panel->GetMaxPullShift(1), view() / 8);
-    QCOMPARE(panel->GetMaxPullShift(-1), view() / 8);
+    const auto make_view = [&](int view) {
+        panel->resize(panel->width(), view + panel->height() - viewport->height());
+        return QTest::qWaitFor([&] { return viewport->height() == view; }, kTimeoutMs);
+    };
+    const ReadingPanel::PullDrawn all = pull_full();
+    QVERIFY2(!all.layer.isEmpty() && !all.text.isEmpty(),
+             qPrintable(Where(all.layer) + QStringLiteral("; ") + Where(all.text)));
+    // As high as the layer, the gap below it and two pixels: no text.
+    const int no_text = static_cast<int>(all.text.top() - all.layer.top()) + 2;
+    QVERIFY(make_view(no_text));
+    const ReadingPanel::PullDrawn alone = pull_full();
+    QVERIFY2(!alone.layer.isEmpty() && alone.text.isEmpty() &&
+                 std::abs(alone.layer.height() - all.layer.height()) < 0.01 &&
+                 std::abs(alone.layer.width() - all.layer.width()) < 0.01 &&
+                 alone.layer.top() > line / 4 - 0.01 &&
+                 alone.layer.bottom() < no_text - line / 4 + 0.01 &&
+                 std::abs(alone.layer.center().y() - no_text / 2.0) < 0.01,
+             qPrintable(QStringLiteral("%1 high: %2").arg(no_text).arg(Where(alone.layer))));
+    // Half as high as the layer: smaller, as wide for its height.
+    const int short_view = static_cast<int>(all.layer.height() / 2);
+    QVERIFY(make_view(short_view));
+    const ReadingPanel::PullDrawn smaller = pull_full();
+    QVERIFY2(!smaller.layer.isEmpty() && smaller.text.isEmpty() &&
+                 smaller.layer.height() < all.layer.height() / 2 &&
+                 smaller.layer.top() > line / 4 - 0.01 &&
+                 smaller.layer.bottom() < short_view - line / 4 + 0.01 &&
+                 std::abs(smaller.layer.width() / smaller.layer.height() -
+                          all.layer.width() / all.layer.height()) < 0.01,
+             qPrintable(QStringLiteral("%1 high: %2").arg(short_view).arg(Where(smaller.layer))));
 }
 
 void TestReadingPanel::pull_letGoBeforeFull_springsBack()
 {
-    // Let go before it is full: the pages back over 0.2 s, fast at first,
-    // and nowhere gone (圖 1 的 4). Pressed again meanwhile, back at once.
+    // Let go before it is full: back over 0.2 s, fast at first (圖 1 的 4;
+    // M27-10: what it shows, the pages where they were), nowhere gone.
+    // Pressed again meanwhile, back at once.
     qint64 now = 1000;
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
@@ -4454,35 +4395,34 @@ void TestReadingPanel::pull_letGoBeforeFull_springsBack()
     const qint64 end = panel->GetScroll();
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 140));  // 60: not full
-    const qint64 pulled = Pulled(*panel, 60);
-    QCOMPARE(panel->GetPullShift(), pulled);
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
-    QCOMPARE(panel->GetPullShift(), pulled);  // from where it was
+    QTest::mouseMove(viewport, QPoint(50, 170));  // 30: not full
+    QCOMPARE(panel->GetPullProgress(), 0.6);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 170));
+    QCOMPARE(panel->GetPullProgress(), 0.6);  // from where it was
     QVERIFY(panel->GetPullText().isEmpty());
     now += 100;  // half the time: an eighth of the way left
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), std::llround(static_cast<double>(pulled) / 8),
-                              kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.075, kTimeoutMs);
     now += 100;
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
-    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
+    QVERIFY(panel->GetPullDrawn().layer.isEmpty());
     QCOMPARE(panel->GetScroll(), end);
     QVERIFY(!navigator_->IsFindingFolder());
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 140));
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
-    QCOMPARE(panel->GetPullShift(), pulled);
+    QTest::mouseMove(viewport, QPoint(50, 170));
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 170));
+    QCOMPARE(panel->GetPullProgress(), 0.6);
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 50));  // a page
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QVERIFY(panel->GetPullDrawn().layer.isEmpty());
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 50));
     QCOMPARE(panel->GetScroll(), end);
 }
 
-void TestReadingPanel::pull_letGoWithTheIconShown_goneAsItSpringsBack()
+void TestReadingPanel::pull_letGoBeforeFull_layerOutAndTheBlockTextBack()
 {
-    // Let go with the icon shown, before it is full (M27-08): the pages
-    // spring back from where they were, the icon gone as they move (shown
-    // whole only), nowhere gone.
+    // Let go before it is full (M27-10): the layer goes back out of the view
+    // as it came, the block's text comes back; nothing else changed, nowhere
+    // gone (M27-08: the icon was gone at once as the pages moved back).
     qint64 now = 1000;
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(400, 800));
@@ -4492,36 +4432,27 @@ void TestReadingPanel::pull_letGoWithTheIconShown_goneAsItSpringsBack()
     panel->SetSmoothScrolling(false);
     const PageBackground gray{.kind = PageBackground::Kind::Gray};
     panel->SetPageBackground(gray);
-    const QRgb background = gray.GetColor()->rgb();
     QVERIFY(ShowAndSettle(*panel, 0));
     QVERIFY(WaitForTheFoldersBeside(*panel));
     QVERIFY(ScrollToTheEnd(*panel));
     const qint64 end = panel->GetScroll();
     QWidget* viewport = panel->viewport();
     const int height = viewport->height();
-    const int text_bottom =
-        FindPullRows(viewport->grab().toImage(), background, height - 1, 0).first;
-    QVERIFY(text_bottom > 0);
-    const qint64 most = panel->GetMaxPullShift(1);
+    const QImage before = viewport->grab().toImage();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(200, 600));
-    QTest::mouseMove(viewport, QPoint(200, 450));  // 150: past half, not full
-    QCOMPARE(panel->GetPullShift(), most);
-    QVERIFY(panel->GetPullFill() > 0.0 && panel->GetPullFill() < 1.0);
-    const int below = text_bottom - static_cast<int>(most);
-    QVERIFY(FindPullRows(viewport->grab().toImage(), background, below + 1, height - 1).first >= 0);
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 450));
-    QCOMPARE(panel->GetPullShift(), most);  // from where it was
+    QTest::mouseMove(viewport, QPoint(200, 520));  // 80 of 100: not full
+    const QRectF pulled = panel->GetPullDrawn().layer;
+    QVERIFY(!pulled.isEmpty() && pulled.bottom() <= height);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(200, 520));
+    QCOMPARE(panel->GetPullDrawn().layer, pulled);  // from where it was
     now += 20;
-    QTRY_VERIFY_WITH_TIMEOUT(panel->GetPullShift() < most, kTimeoutMs);
-    const qint64 shift = panel->GetPullShift();
-    QVERIFY(shift > 0);
-    QCOMPARE(FindPullRows(viewport->grab().toImage(), background,
-                          text_bottom - static_cast<int>(shift) + 1, height - 1)
-                 .first,
-             -1);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetPullDrawn().layer.top() > pulled.top(), kTimeoutMs);
+    const QRectF going = panel->GetPullDrawn().layer;
+    QVERIFY2(going.top() < height && going.left() == pulled.left(), qPrintable(Where(going)));
     now += 200;
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
-    QCOMPARE(panel->GetPullFill(), 0.0);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetPullDrawn().layer.isEmpty(), kTimeoutMs);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QCOMPARE(viewport->grab().toImage(), before);
     QCOMPARE(panel->GetScroll(), end);
     QVERIFY(!navigator_->IsFindingFolder());
 }
@@ -4529,9 +4460,9 @@ void TestReadingPanel::pull_letGoWithTheIconShown_goneAsItSpringsBack()
 void TestReadingPanel::pull_letGoUnseen_springsBackNowhereGone()
 {
     // Pulled full and let go where the panel did not see it (a menu or a
-    // dialog came up while it was held): at the next move the pages spring
-    // back, nowhere gone; pressed again before any move, back at once, the
-    // click going nowhere either (code review: the pull went on then, later,
+    // dialog came up while it was held): at the next move it springs back,
+    // nowhere gone; pressed again before any move, back at once, the click
+    // going nowhere either (code review: the pull went on then, later,
     // M27-02).
     qint64 now = 1000;
     QVERIFY(NavigateAndWait());
@@ -4545,19 +4476,20 @@ void TestReadingPanel::pull_letGoUnseen_springsBackNowhereGone()
     const qint64 end = panel->GetScroll();
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 50));  // 150: full
+    QTest::mouseMove(viewport, QPoint(50, 140));  // 60: full
     QCOMPARE(panel->GetPullProgress(), 1.0);
-    Hover(*panel, QPoint(50, 60));  // moved, no button held
+    Hover(*panel, QPoint(50, 150));  // moved, no button held
     QVERIFY(!navigator_->IsFindingFolder());
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 150));  // springing back from there
+    QCOMPARE(panel->GetPullProgress(), 1.0);  // springing back from there
+    QVERIFY(panel->GetPullText().isEmpty());
     now += 200;
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
     QCOMPARE(panel->GetScroll(), end);
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 50));
+    QTest::mouseMove(viewport, QPoint(50, 140));
     QCOMPARE(panel->GetPullProgress(), 1.0);
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 100));
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 100));
     QVERIFY(!navigator_->IsFindingFolder());
     QCOMPARE(navigator_->GetLocation().host, kBook);
@@ -4568,8 +4500,8 @@ void TestReadingPanel::pull_goingOnNoLongerWhileDragged_springsBack()
 {
     // Pulled, and going on no longer while the drag holds it on past the end
     // (here staying at the last page; F5 looking for the next folder again):
-    // at the next move the pages spring back from where they were, not at
-    // once (code review, M27-02).
+    // at the next move it springs back from where it was, not at once (code
+    // review, M27-02).
     qint64 now = 1000;
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
@@ -4582,16 +4514,15 @@ void TestReadingPanel::pull_goingOnNoLongerWhileDragged_springsBack()
     const qint64 end = panel->GetScroll();
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 140));  // 60
-    const qint64 pulled = Pulled(*panel, 60);
-    QCOMPARE(panel->GetPullShift(), pulled);
+    QTest::mouseMove(viewport, QPoint(50, 170));  // 30
+    QCOMPARE(panel->GetPullProgress(), 0.6);
     panel->SetAtLastPage(AtLastPage::Stay);
-    QTest::mouseMove(viewport, QPoint(50, 130));
+    QTest::mouseMove(viewport, QPoint(50, 160));
     QCOMPARE(panel->GetScroll(), end);
-    QCOMPARE(panel->GetPullShift(), pulled);  // springing back from there
+    QCOMPARE(panel->GetPullProgress(), 0.6);  // springing back from there
     now += 200;
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 130));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 160));
     QCOMPARE(panel->GetScroll(), end);
     QVERIFY(!navigator_->IsFindingFolder());
 }
@@ -4599,9 +4530,9 @@ void TestReadingPanel::pull_goingOnNoLongerWhileDragged_springsBack()
 void TestReadingPanel::pull_scrolledAwayWhileDragged_springsBack()
 {
     // Pulled, the view scrolled away from the end while the drag holds the
-    // pages (↑ here), or from the start (the wheel): the pages spring back
-    // from where they were, nowhere gone (實作時的決定 36; code review: its
-    // test went with the pull by scrolling, M27-02).
+    // pages (↑ here), or from the start (the wheel): it springs back from
+    // where it was, nowhere gone (實作時的決定 36; code review: its test went
+    // with the pull by scrolling, M27-02).
     qint64 now = 1000;
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
@@ -4614,26 +4545,28 @@ void TestReadingPanel::pull_scrolledAwayWhileDragged_springsBack()
     const qint64 end = panel->GetScroll();
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 140));  // 60
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 60));
+    QTest::mouseMove(viewport, QPoint(50, 170));  // 30
+    QCOMPARE(panel->GetPullProgress(), 0.6);
+    QVERIFY(panel->GetPullDrawn().layer.center().y() > 200);  // at the bottom
     panel->ScrollUp();
     QVERIFY(panel->GetScroll() < end);
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 60));  // springing back from there
+    QCOMPARE(panel->GetPullProgress(), 0.6);  // springing back from there
     now += 200;
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 140));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 170));
     QVERIFY(!navigator_->IsFindingFolder());
     const qint64 start = panel->GetLayout().GetMinScroll();
     panel->SetScroll(start);
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
-    QTest::mouseMove(viewport, QPoint(50, 260));  // 60
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, -60));
+    QTest::mouseMove(viewport, QPoint(50, 230));  // 30
+    QCOMPARE(panel->GetPullProgress(), 0.6);
+    QVERIFY(panel->GetPullDrawn().layer.center().y() < 200);  // at the top
     Wheel(*panel, -120);
     QVERIFY(panel->GetScroll() > start);
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, -60));
+    QCOMPARE(panel->GetPullProgress(), 0.6);
     now += 200;
-    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullShift(), 0, kTimeoutMs);
-    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 260));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 230));
     QVERIFY(!navigator_->IsFindingFolder());
 }
 
@@ -4653,16 +4586,15 @@ void TestReadingPanel::pull_draggedBack_followsTheMouse()
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
     QTest::mouseMove(viewport, QPoint(50, 100));  // 100: full
     QCOMPARE(panel->GetPullProgress(), 1.0);
-    QTest::mouseMove(viewport, QPoint(50, 160));  // back to 40
+    QTest::mouseMove(viewport, QPoint(50, 180));  // back to 20
     QCOMPARE(panel->GetPullProgress(), 0.4);
-    QCOMPARE(panel->GetPullShift(), Pulled(*panel, 40));
     QCOMPARE(panel->GetScroll(), end);
     QTest::mouseMove(viewport, QPoint(50, 260));  // 60 within the column
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QCOMPARE(panel->GetScroll(), end - 60);
     QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 260));
     QCOMPARE(panel->GetScroll(), end - 60);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QVERIFY(!navigator_->IsFindingFolder());
 }
 
@@ -4693,12 +4625,12 @@ void TestReadingPanel::nextFolder_altDown_atOnceWithoutAPull()
     QVERIFY(Focus(*panel));
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     QTest::keyClick(panel.get(), Qt::Key_Down, Qt::AltModifier);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kOther);
     QCOMPARE(panel->GetScroll(), 0);
     QTest::keyClick(panel.get(), Qt::Key_Up, Qt::AltModifier);
-    QCOMPARE(panel->GetPullShift(), 0);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kBook);
 }
