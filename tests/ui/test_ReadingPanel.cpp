@@ -3795,8 +3795,10 @@ void TestReadingPanel::pull_layerOverThePages_inFromTheBottomWithTheBooks()
     };
     const int full = static_cast<int>(height * PullMeter::kFullRatio);
 
-    // A tenth of full: the pages where they were, the layer coming in at the
-    // bottom of the view.
+    // A tenth of full (started as a drag first, past the system's distance:
+    // 10 offscreen, a tenth of full here; code review): the pages where they
+    // were, the layer coming in at the bottom of the view.
+    drag_to(std::max(QApplication::startDragDistance(), full / 10));
     drag_to(full / 10);
     QCOMPARE(panel->GetPullProgress(), 0.1);
     QCOMPARE(panel->GetScroll(), end);
@@ -3943,6 +3945,8 @@ void TestReadingPanel::pull_draggedDownBeforeTheStart_layerFromTheTopTheTextAbov
     };
     const int full = static_cast<int>(height * PullMeter::kFullRatio);
 
+    // A tenth of full, started as a drag first (as at the end).
+    drag_to(std::max(QApplication::startDragDistance(), full / 10));
     drag_to(full / 10);
     QCOMPARE(panel->GetPullProgress(), 0.1);
     QCOMPARE(panel->GetScroll(), start);
