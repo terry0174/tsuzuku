@@ -3273,58 +3273,58 @@ Folders: %4</source>
         <translation>切換下一本：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2256"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2261"/>
         <source>Playback speed: %1</source>
         <translation>播放速度：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2277"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2282"/>
         <source>%1 (%2)</source>
         <comment>a button and its key</comment>
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2280"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2285"/>
         <source>&amp;Pause</source>
         <translation>暫停(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2280"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2285"/>
         <source>&amp;Play</source>
         <translation>播放(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2282"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2287"/>
         <source>Pause</source>
         <translation>暫停</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2282"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2287"/>
         <source>Play</source>
         <translation>播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2295"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2300"/>
         <source>Autoplay</source>
         <translation>自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2296"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2301"/>
         <source>Loop</source>
         <translation>循環播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2461"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2466"/>
         <source>Frame: %1 / %2</source>
         <translation>影格：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2475"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2480"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingPanel.cpp" line="2478"/>
+        <location filename="../../src/ui/ReadingPanel.cpp" line="2483"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself. Press %3 to play it.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放；按 %3 播放</translation>
     </message>
