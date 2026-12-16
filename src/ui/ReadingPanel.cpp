@@ -66,8 +66,10 @@ constexpr qint64 kSpringBackAnimationMs = 200;
 constexpr int kPullTickMs = 16;
 // A key held at an end pulls full in this long (M27-11, 實作時的決定 69;
 // pressed twice in M27-06), as far each moment: the layer in quickly at
-// first, as a drag.
+// first, as a drag. Before that, held there this long, nothing shown
+// (M27-16, the owner: a press there is no pull).
 constexpr qint64 kKeyPullFullMs = 500;
+constexpr qint64 kKeyHoldMs = 200;
 // The icon a pull shows (M27-08; M27-09): this many lines of the font high
 // (smaller in a view too narrow or too short for it, M27-10); its lines the
 // text's colour at this opacity. Two books side by side this many times as
@@ -860,29 +862,28 @@ void ReadingPanel::ScrollToBottom()
 
 void ReadingPanel::NextPage()
 {
-    if (PressAtAnEnd(1)) {
-        return;
-    }
-    // The next page's top; from the last page, the end; from the block
-    // before the first page, the first page's top.
-    const qint64 from = GetScrollTarget();
-    const int next = from < layout_.GetPageTop(0)
-                         ? 0
-                         : std::min(layout_.GetPageAt(from) + 1, GetPageCount() - 1);
-    JumpTo(next, layout_.GetNextPageScroll(from));
+    // At the end, as a key scrolling there (M27-15, the owner: held, a
+    // pull). The next page's top; from the last page, the end; from the
+    // block before the first page, the first page's top.
+    KeyTowards(1, [this] {
+        const qint64 from = GetScrollTarget();
+        const int next = from < layout_.GetPageTop(0)
+                             ? 0
+                             : std::min(layout_.GetPageAt(from) + 1, GetPageCount() - 1);
+        JumpTo(next, layout_.GetNextPageScroll(from));
+    });
 }
 
 void ReadingPanel::PreviousPage()
 {
-    if (PressAtAnEnd(-1)) {
-        return;
-    }
-    // This page's top; at its top, the one before's; at the first page's,
-    // the block before it.
-    const qint64 from = GetScrollTarget();
-    const int page = layout_.GetPageAt(from);
-    JumpTo(page >= 0 && from > layout_.GetPageTop(page) ? page : std::max(page - 1, 0),
-           layout_.GetPreviousPageScroll(from));
+    // As NextPage(). This page's top; at its top, the one before's; at the
+    // first page's, the block before it.
+    KeyTowards(-1, [this] {
+        const qint64 from = GetScrollTarget();
+        const int page = layout_.GetPageAt(from);
+        JumpTo(page >= 0 && from > layout_.GetPageTop(page) ? page : std::max(page - 1, 0),
+               layout_.GetPreviousPageScroll(from));
+    });
 }
 
 void ReadingPanel::SetSmoothScrolling(bool smooth)
@@ -1444,14 +1445,15 @@ bool ReadingPanel::event(QEvent* event)
         // and which key, the one let go (keyReleaseEvent()), which the
         // actions do not tell (M27-06). For that key only: not once it is
         // done with (code review: an action triggered without a key after
-        // it, a mouse button's, is no key held). A key scrolling only: not
-        // another key just before such an action, handled in the same turn
-        // of the event loop (code review, M27-11).
+        // it, a mouse button's, is no key held). A key towards an end only
+        // (scrolling, or turning the pages: M27-15): not another key just
+        // before such an action, handled in the same turn of the event loop
+        // (code review, M27-11).
         const auto* key = static_cast<const QKeyEvent*>(event);
-        const bool scrolling = IsScrollKey(*key);
-        key_repeated_ = scrolling && key->isAutoRepeat();
-        override_key_ = scrolling ? key->key() : 0;
-        override_scan_ = scrolling ? key->nativeScanCode() : 0;
+        const bool towards = IsKeyTowardsAnEnd(*key);
+        key_repeated_ = towards && key->isAutoRepeat();
+        override_key_ = towards ? key->key() : 0;
+        override_scan_ = towards ? key->nativeScanCode() : 0;
         QMetaObject::invokeMethod(
             this,
             [this] {
@@ -1753,31 +1755,33 @@ bool ReadingPanel::IsAtAnEnd(int direction) const
 
 void ReadingPanel::ScrollKey(int direction, qint64 step)
 {
-    // The key taken, whether held, and which (M27-11: held, not pressed
-    // twice as in M27-06). The key pulling, held, pressed again: the pull
-    // goes on by itself, marked repeated or not (Windows: a press after a
-    // modifier let go, Shift+Space becoming Space; code review); pressed
-    // anew, it was let go first. Any other press, back.
+    KeyTowards(direction, [this, direction, step] { ScrollBy(direction * step); });
+}
+
+void ReadingPanel::KeyTowards(int direction, const std::function<void()>& move)
+{
+    // The key taken, whether repeated, and which (M27-11: held, not pressed
+    // twice as in M27-06). The key pulling (or held there, not pulling
+    // yet), pressed again: the pull goes on by itself, marked repeated or
+    // not (Windows: a press after a modifier let go, Shift+Space becoming
+    // Space; code review); pressed anew, it was let go first. Any other
+    // press, back.
     const bool repeated = std::exchange(key_repeated_, false);
     const int key = std::exchange(override_key_, 0);
     const quint32 scan = std::exchange(override_scan_, 0);
     if (key_pull_.direction != 0) {
         if (key != 0 && IsTheKeyPulling(key, scan)) {
-            if (!key_pull_.held) {
-                key_pull_.held = true;  // pressed scrolling there: held, counted from now
-                UpdateKeyPull();
-            }
             return;
         }
         CancelKeyPull();
     }
     if (!active_ || pages_.isEmpty()) {
-        ScrollBy(direction * step);
+        move();
         return;
     }
-    const bool scrolled = !IsAtAnEnd(direction);
-    if (scrolled) {
-        ScrollBy(direction * step);
+    const bool moved = !IsAtAnEnd(direction);
+    if (moved) {
+        move();
         if (!IsAtAnEnd(direction)) {
             return;  // not there yet
         }
@@ -1786,21 +1790,22 @@ void ReadingPanel::ScrollKey(int direction, qint64 step)
         return;  // going nowhere (the block says why), or the pages held by the mouse
     }
     if (key == 0) {
-        if (!scrolled) {
+        if (!moved) {
             TellHowToGoOn(direction);
         }
         return;
     }
-    if (repeated && !scrolled) {
+    if (repeated && !moved) {
         // Held on after its pull was broken off (the mouse, another key,
         // the focus gone): nothing until let go and pressed again (code
         // review, M27-11; 實作時的決定 69: a press starts it, not a repeat).
         return;
     }
-    // Pressed there, or held scrolling there (a repeat): pulled, how to go
-    // on said if let go before full. Pressed once scrolling there: a scroll
-    // only until the system repeats it (code review; 實作時的決定 56).
-    StartKeyPull(direction, key, scan, scrolled, /*held=*/repeated || !scrolled);
+    // Pressed there, or moved there by a press or a key held all along:
+    // held there kKeyHoldMs from when the view is there, it pulls (M27-16,
+    // the owner); let go before, pressed there, how to go on said, moved
+    // there, a move only (實作時的決定 56).
+    StartKeyPull(direction, key, scan, moved);
 }
 
 bool ReadingPanel::IsTheKeyPulling(int key, quint32 scan) const
@@ -1808,40 +1813,26 @@ bool ReadingPanel::IsTheKeyPulling(int key, quint32 scan) const
     return key_pull_.scan != 0 && scan != 0 ? scan == key_pull_.scan : key == key_pull_.key;
 }
 
-bool ReadingPanel::IsScrollKey(const QKeyEvent& key) const
+bool ReadingPanel::IsKeyTowardsAnEnd(const QKeyEvent& key) const
 {
-    // As the shortcuts take it: the keypad's arrows as the others.
+    // As the shortcuts take it: the keypad's arrows as the others. The
+    // keys scrolling, and turning the pages (M27-15).
     const QKeySequence pressed = KeyboardShortcutManager::Normalized(QKeySequence(
         QKeyCombination(key.modifiers() & ~Qt::KeypadModifier, static_cast<Qt::Key>(key.key()))));
     for (const KeyAction action :
-         {KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp}) {
-        const QAction* scrolling = GetAction(action);
-        if (scrolling == nullptr) {
+         {KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown, KeyAction::PageUp,
+          KeyAction::NextImage, KeyAction::PreviousImage}) {
+        const QAction* towards = GetAction(action);
+        if (towards == nullptr) {
             continue;
         }
-        for (const QKeySequence& shortcut : scrolling->shortcuts()) {
+        for (const QKeySequence& shortcut : towards->shortcuts()) {
             if (KeyboardShortcutManager::Normalized(shortcut) == pressed) {
                 return true;
             }
         }
     }
     return false;
-}
-
-bool ReadingPanel::PressAtAnEnd(int direction)
-{
-    // Not a key scrolling: a key's pull under way, back.
-    key_repeated_ = false;
-    override_key_ = 0;
-    override_scan_ = 0;
-    if (key_pull_.direction != 0) {
-        CancelKeyPull();
-    }
-    if (!active_ || pages_.isEmpty() || !IsAtAnEnd(direction)) {
-        return false;
-    }
-    TellHowToGoOn(direction);
-    return true;
 }
 
 void ReadingPanel::TellHowToGoOn(int direction)
@@ -1934,14 +1925,9 @@ void ReadingPanel::LetGoOfThePull()
     UpdateHover();
 }
 
-void ReadingPanel::StartKeyPull(int direction, int key, quint32 scan, bool scrolled, bool held)
+void ReadingPanel::StartKeyPull(int direction, int key, quint32 scan, bool moved)
 {
-    key_pull_ = {.direction = direction,
-                 .key = key,
-                 .scan = scan,
-                 .start = -1,
-                 .scrolled = scrolled,
-                 .held = held};
+    key_pull_ = {.direction = direction, .key = key, .scan = scan, .moved = moved};
     if (!pull_timer_.isActive()) {
         pull_timer_.start();
     }
@@ -1968,17 +1954,29 @@ void ReadingPanel::UpdateKeyPull()
         return;
     }
     if (key_pull_.start < 0) {
-        if (IsGliding() || !key_pull_.held) {
-            // On its way there (smooth scrolling): pulled once there.
-            // Pressed scrolling there, not repeated yet: a scroll only.
-            return;
+        if (IsGliding()) {
+            return;  // on its way there (smooth scrolling): held from once there
         }
-        // From what is shown: a pull just let go springing back, on from
-        // there.
+        // A pull of a key let go springing back: on from what is shown, at
+        // once. Else held there kKeyHoldMs first, nothing shown (M27-16,
+        // the owner: a press there no pull).
         const PullShown shown = GetPullShown();
-        const double from = shown.direction == direction && spring_of_a_key_ ? shown.progress : 0.0;
+        const bool springing =
+            spring_of_a_key_ && shown.direction == direction && shown.progress > 0;
+        if (springing) {
+            key_pull_.start =
+                Now() - std::llround(shown.progress * static_cast<double>(kKeyPullFullMs));
+        } else {
+            if (key_pull_.held_from < 0) {
+                key_pull_.held_from = Now();
+            }
+            if (Now() - key_pull_.held_from < kKeyHoldMs) {
+                return;
+            }
+            // As far as held past it (the timer's step late at most).
+            key_pull_.start = key_pull_.held_from + kKeyHoldMs;
+        }
         spring_start_ = -1;
-        key_pull_.start = Now() - std::llround(from * static_cast<double>(kKeyPullFullMs));
     }
     const double done = std::clamp(
         static_cast<double>(Now() - key_pull_.start) / static_cast<double>(kKeyPullFullMs), 0.0,
@@ -1991,15 +1989,16 @@ void ReadingPanel::UpdateKeyPull()
 void ReadingPanel::LetGoOfTheKeyPull()
 {
     // As a drag let go (full, on; else back), as far as it was shown; and
-    // before full, how to go on said (a press, not held): pressed at the
-    // end, or held on there once scrolled there (let go on the way, a press
-    // scrolling only).
+    // before full, how to go on said: pressed at the end (let go before it
+    // pulled, said only: M27-16), or once it pulled (moved there, let go
+    // before, a move only).
     const KeyPull pull = std::exchange(key_pull_, {});
+    const bool pulled = pull.start >= 0;
     const bool full = past_ != 0 && PullMeter::IsFull(static_cast<double>(past_),
                                                       static_cast<double>(GetViewHeight()));
     LetGoOfThePull();
-    spring_of_a_key_ = !full;  // springing back: pressed again, on from there
-    if (!full && (!pull.scrolled || pull.start >= 0)) {
+    spring_of_a_key_ = pulled && !full;  // springing back: pressed again, on from there
+    if (!full && (!pull.moved || pulled)) {
         TellHowToGoOn(pull.direction);
     }
 }
@@ -2099,7 +2098,15 @@ void ReadingPanel::OnPullTick()
 {
     if (key_pull_.direction != 0) {
         UpdateKeyPull();  // a step of a key's pull
-        return;
+        if (key_pull_.direction != 0) {
+            if (key_pull_.start < 0) {
+                // Not pulling yet (on its way there, held there not long
+                // enough): a spring back goes on meanwhile (M27-16).
+                UpdatePullView();
+            }
+            return;  // the timer on for it
+        }
+        // Broken off: on as any spring back.
     }
     if (spring_start_ >= 0 && Now() - spring_start_ < kSpringBackAnimationMs) {
         UpdatePullView();  // a step of it
@@ -2505,7 +2512,7 @@ void ReadingPanel::OnScrollTick()
     }
     UpdateView();
     if (key_pull_.direction != 0 && key_pull_.start < 0 && !IsGliding()) {
-        UpdateKeyPull();  // there: a key's pull from now
+        UpdateKeyPull();  // there: a key held there from now
     }
 }
 

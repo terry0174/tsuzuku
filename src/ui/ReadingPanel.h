@@ -394,7 +394,7 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
-    // The key pulling on past an end let go (ScrollKey()): pulled full,
+    // The key pulling on past an end let go (KeyTowards()): pulled full,
     // goes on; else springs back, and how to go on said. The focus gone
     // (its key let go where the panel does not see it): springs back.
     void keyReleaseEvent(QKeyEvent* event) override;
@@ -440,27 +440,25 @@ private:
     // Whether the view is at that end (1 the end, -1 the start), or going
     // there.
     bool IsAtAnEnd(int direction) const;
-    // A key scrolling (ScrollDown() and the others) by step towards an end
-    // (1 down, -1 up): at that end, it pulls on past it while held, if it
+    // A key towards an end (1 down, -1 up), moving the view as move does
+    // (ScrollKey(): a scroll by step; NextPage(), PreviousPage(): a page's
+    // top, M27-15): at that end, held there, it pulls on past it, if it
     // goes anywhere (M27-11; pressed twice in M27-06), let go as a drag
-    // (keyReleaseEvent()); short of it, it scrolls, and scrolled there,
-    // held on (the system repeating it), it pulls on once the view is
-    // there (the owner: as one press); let go before that, a scroll only.
-    // Held on after its pull was broken off, nothing until pressed again.
-    // Without a key (an action of a mouse button), how to go on said
-    // there.
+    // (keyReleaseEvent()); short of it, it moves, and moved there, held on,
+    // the same once the view is there (the owner: as one press). Held on
+    // after its pull was broken off, nothing until pressed again. Without
+    // a key (an action of a mouse button, the page slider's wheel), how to
+    // go on said there.
+    void KeyTowards(int direction, const std::function<void()>& move);
     void ScrollKey(int direction, qint64 step);
-    // A key turning the pages towards an end where the view goes: at that
-    // end, nothing turned, and how to go on said (a notice) if it goes
-    // anywhere. Whether it was there.
-    bool PressAtAnEnd(int direction);
-    // The pull of a key held (ScrollKey()): once the view is there, from
-    // what is shown, full in kKeyPullFullMs; a step of it (the pull's
-    // timer, the glide's last), back once the view is no longer at that end
-    // or it goes nowhere; let go; back (another press, the focus gone).
-    // Scrolled there, let go before the view is there: a press scrolling,
-    // nothing said.
-    void StartKeyPull(int direction, int key, quint32 scan, bool scrolled, bool held);
+    // The pull of a key held (KeyTowards()): once the view is there, held
+    // there kKeyHoldMs, nothing shown (M27-16; at once, from what is shown,
+    // a pull of a key let go springing back), then full in kKeyPullFullMs;
+    // a step of it (the pull's timer, the glide's last), back once the view
+    // is no longer at that end or it goes nowhere; let go; back (another
+    // press, the focus gone). Let go before it pulls: pressed there, how to
+    // go on said; moved there, nothing.
+    void StartKeyPull(int direction, int key, quint32 scan, bool moved);
     void UpdateKeyPull();
     void LetGoOfTheKeyPull();
     void CancelKeyPull();
@@ -469,9 +467,9 @@ private:
     // with the modifiers held: "!" pressed, "1" let go after Shift; code
     // review, M27-11). Without scan codes, the same Qt key.
     bool IsTheKeyPulling(int key, quint32 scan) const;
-    // Whether key (its override) is a key of the actions scrolling, as they
-    // are set (ScrollDown() and the others).
-    bool IsScrollKey(const QKeyEvent& key) const;
+    // Whether key (its override) is a key of the actions towards an end, as
+    // they are set (KeyTowards(): scrolling and turning the pages).
+    bool IsKeyTowardsAnEnd(const QKeyEvent& key) const;
     // How to go on from that end said, if it goes anywhere.
     void TellHowToGoOn(int direction);
     // The pages dragged by step (physical pixels, down the column) from where
@@ -725,28 +723,27 @@ private:
     std::optional<QPointF> mouse_position_;
     // A block clicked went on: the second press of a double click is not one.
     bool clicked_on_ = false;
-    // Of the key of the shortcut about to go, a key of the keys scrolling
-    // (IsScrollKey()): whether the system repeats it, and which key it is
-    // (Qt::Key, 0 for none; and the physical key, the system's scan code, 0
-    // when not told), from its override (event()): until a key handler takes
-    // them (M27-06), or that key is done with (code review).
+    // Of the key of the shortcut about to go, a key of the keys towards an
+    // end (IsKeyTowardsAnEnd()): whether the system repeats it, and which
+    // key it is (Qt::Key, 0 for none; and the physical key, the system's
+    // scan code, 0 when not told), from its override (event()): until a key
+    // handler takes them (M27-06), or that key is done with (code review).
     bool key_repeated_ = false;
     int override_key_ = 0;
     quint32 override_scan_ = 0;
-    // The pull of a key held at an end (ScrollKey()): its end (0 for none),
-    // its key (as override_key_ and override_scan_), when it would have
-    // started from nothing (Now(); -1 until it counts), whether its press
-    // scrolled there, and whether it is known held (pressed at the end, or
-    // repeated by the system): pressed scrolling there, it counts once the
-    // system repeats it. None once let go, the panel goes on, its pages go
-    // or it is left.
+    // The pull of a key held at an end (KeyTowards()): its end (0 for none),
+    // its key (as override_key_ and override_scan_), since when it is held
+    // there (Now(); -1 until the view is there), when its pull would have
+    // started from nothing (-1 until it counts: held there kKeyHoldMs), and
+    // whether its press moved there. None once let go, the panel goes on,
+    // its pages go or it is left.
     struct KeyPull {
         int direction = 0;
         int key = 0;
         quint32 scan = 0;
+        qint64 held_from = -1;
         qint64 start = -1;
-        bool scrolled = false;
-        bool held = false;
+        bool moved = false;
     };
     KeyPull key_pull_;
     // The pull: how far the drag went on past an end, in physical pixels

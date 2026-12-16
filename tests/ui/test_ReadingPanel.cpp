@@ -336,8 +336,10 @@ void ShortcutKeyRelease(ReadingPanel& panel, QKeyCombination key, quint32 scan)
     QApplication::sendEvent(&panel, &release);
 }
 
-// A key scrolling held at an end pulls full in this long (M27-11).
+// A key held at an end pulls full in this long (M27-11), once held there
+// this long, nothing shown before (M27-16).
 constexpr qint64 kKeyPullFullMs = 500;
+constexpr qint64 kKeyHoldMs = 200;
 
 // Moves panel's clock (now) on as the event loop turns, until what its pull
 // shows is back to nothing: for a spring back started at a step of the pull
@@ -365,7 +367,7 @@ bool HoldKeyFull(ReadingPanel& panel, qint64& now, Qt::Key key,
                  Qt::KeyboardModifiers modifiers = Qt::NoModifier)
 {
     SystemKey(panel, QEvent::KeyPress, key, false, modifiers);
-    now += kKeyPullFullMs;
+    now += kKeyHoldMs + kKeyPullFullMs;
     const bool full =
         QTest::qWaitFor([&panel] { return panel.GetPullProgress() == 1.0; }, kTimeoutMs);
     SystemKey(panel, QEvent::KeyRelease, key, false, modifiers);
@@ -533,6 +535,8 @@ private slots:
     void keyPull_letGoThenPressedAgainSpringingBack_onFromThere();
     void keyPull_goingNowhereWhileHeld_springsBack();
     void keyPull_repeatedOnTheWayThere_pulledOnceThere();
+    void keyPull_pressedThere_nothingUntilHeldAWhile();
+    void keyPull_pageKeysHeldAtTheEnds_goOn();
     void pull_draggedFullAndLetGo_nextFolder();
     void pull_draggedDownBeforeTheStart_previousFolder();
     void pull_layerOverThePages_inFromTheBottomWithTheBooks();
@@ -3213,9 +3217,9 @@ void TestReadingPanel::goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn()
     // (staying at the last page), nothing. Gliding there (smooth scrolling,
     // the default), it scrolls on until the view goes to the end; that
     // press let go on the way says nothing. M27-11 (the owner): the key
-    // scrolling down, held (each press here let go at once, before full;
-    // pressed twice in M27-06); without it, the key of going on, as before
-    // (without that either, its block).
+    // scrolling down, held (each press here let go at once, before it pulls:
+    // M27-16; → as they, M27-15; pressed twice in M27-06); without it, the
+    // key of going on, as before (without that either, its block).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -3345,7 +3349,7 @@ void TestReadingPanel::goingOnPastTheEnd_keyHeldAtTheEnd_repeatsDoNothingLetGoSa
         SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, true);  // X11, Wayland
         SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, true);    // held
     }
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(notices.count(), 0);
@@ -3410,9 +3414,10 @@ void TestReadingPanel::goingOnPastTheEnd_scrollActionWithoutAKey_onlySaysHow()
 
 void TestReadingPanel::goingOnPastTheEnd_otherKeyWhileHeld_springsBack()
 {
-    // M27-11: a key's pull under way, another key: → (turning; it says how,
-    // the owner: the keys scrolling only pull) or ↑ (scrolling away) springs
-    // it back, nowhere gone; the key held let go after it does nothing more.
+    // M27-11: a key's pull under way, another key: → (turning; M27-15: held
+    // there first, as a press at the end, M27-16: let go before it pulls, it
+    // says how) or ↑ (scrolling away) springs it back, nowhere gone; the key
+    // held let go after it does nothing more.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -3429,21 +3434,22 @@ void TestReadingPanel::goingOnPastTheEnd_otherKeyWhileHeld_springsBack()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Right, false);
     QCOMPARE(panel->GetPullProgress(), 0.5);  // springing back from there
+    QCOMPARE(notices.count(), 0);
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Right, false);
     QCOMPARE(notices.count(), 1);
     QCOMPARE(notices.last().at(0).toString(),
              QStringLiteral("Hold %1 to go to the next folder").arg(KeyName(Qt::Key_Down)));
-    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Right, false);
     now += 200;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(notices.count(), 1);
     QCOMPARE(panel->GetScroll(), end);
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Up, false);
     QVERIFY(panel->GetScroll() < end);
@@ -3517,7 +3523,7 @@ void TestReadingPanel::goingOnPastTheEnd_heldThenGoneOnOrLeft_letGoDoesNothing()
     };
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     panel->NextFolder();  // Alt+↓, the menu
@@ -3530,7 +3536,7 @@ void TestReadingPanel::goingOnPastTheEnd_heldThenGoneOnOrLeft_letGoDoesNothing()
     QCOMPARE(notices.count(), told);
     QVERIFY(!navigator_->IsFindingFolder());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);  // anew
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     panel->Clear();  // the reading mode left
     QCOMPARE(panel->GetPullProgress(), 0.0);
@@ -4652,9 +4658,9 @@ void TestReadingPanel::pull_shortView_textLeftOutThenTheLayerSmaller()
 void TestReadingPanel::keyPull_heldAtTheEnd_inAsHeldOnWhenLetGoFull()
 {
     // M27-11 (the owner; pressed twice in M27-06): ↓ pressed at the end
-    // and held pulls on past it as a drag, full in 0.5 s, its repeats
-    // nothing more; let go full, on to the next folder, nothing said of the
-    // keys.
+    // and held, nothing shown for 0.2 s (M27-16), then pulls on past it as
+    // a drag, full in 0.5 s, its repeats nothing more; let go full, on to
+    // the next folder, nothing said of the keys.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -4672,7 +4678,7 @@ void TestReadingPanel::keyPull_heldAtTheEnd_inAsHeldOnWhenLetGoFull()
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
     QCOMPARE(panel->GetPullProgress(), 0.0);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     QVERIFY(panel->GetPullText().isEmpty());
     for (int i = 0; i < 3; ++i) {
@@ -4698,9 +4704,9 @@ void TestReadingPanel::keyPull_heldAtTheEnd_inAsHeldOnWhenLetGoFull()
 
 void TestReadingPanel::keyPull_letGoBeforeFull_springsBackSaysHold()
 {
-    // Let go before full (a press, not held): back as a drag let go, how to
-    // go on said (the key held), nowhere gone. → (the next page) says how
-    // only, as before.
+    // Let go before full: back as a drag let go, how to go on said (the key
+    // held), nowhere gone. → (the next page) pressed and let go, the same
+    // (M27-15; let go before it pulls, nothing shown: M27-16).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -4717,7 +4723,7 @@ void TestReadingPanel::keyPull_letGoBeforeFull_springsBackSaysHold()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     QCOMPARE(notices.count(), 0);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
@@ -4749,8 +4755,9 @@ void TestReadingPanel::keyPull_letGoBeforeFull_springsBackSaysHold()
 void TestReadingPanel::keyPull_heldScrollingThere_onIntoThePull()
 {
     // A key held scrolling to the end pulls on from there, as one press
-    // (the owner): from the press that got there (not the next repeat),
-    // its repeats nothing more; full and let go, on.
+    // (the owner): held there a while from the press that got there, as a
+    // press there (M27-16; not from the next repeat), its repeats nothing
+    // more; full and let go, on.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -4773,7 +4780,7 @@ void TestReadingPanel::keyPull_heldScrollingThere_onIntoThePull()
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, true);  // held: to the end
     QCOMPARE(panel->GetScroll(), end);
     QCOMPARE(panel->GetPullProgress(), 0.0);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     for (int i = 0; i < 3; ++i) {
         SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, true);
@@ -4792,8 +4799,8 @@ void TestReadingPanel::keyPull_heldScrollingThere_onIntoThePull()
 
 void TestReadingPanel::keyPull_scrolledThereGliding_pulledOnceThere()
 {
-    // Scrolling smoothly (the default), the view gliding to the end: the
-    // pull from when it is there, the time before not counted. Let go
+    // Scrolling smoothly (the default), the view gliding to the end: held
+    // there (M27-16) from when it is there, the time before not counted. Let go
     // once there before full: back, how to go on said; let go on the way:
     // a press scrolling there, nothing pulled nor said.
     QVERIFY(NavigateAndWait());
@@ -4818,7 +4825,7 @@ void TestReadingPanel::keyPull_scrolledThereGliding_pulledOnceThere()
     now += kKeyPullFullMs;  // on the way: not counted
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), end, kTimeoutMs);
     QCOMPARE(panel->GetPullProgress(), 0.0);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(notices.count(), 1);
@@ -4859,7 +4866,7 @@ void TestReadingPanel::keyPull_focusLostOrMousePressed_backLetGoNothing()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs;
+    now += kKeyHoldMs + kKeyPullFullMs;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
     panel->clearFocus();
     QCOMPARE(panel->GetPullProgress(), 1.0);  // springing back from there
@@ -4870,7 +4877,7 @@ void TestReadingPanel::keyPull_focusLostOrMousePressed_backLetGoNothing()
     QCOMPARE(notices.count(), 0);
     QVERIFY(!navigator_->IsFindingFolder());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs;
+    now += kKeyHoldMs + kKeyPullFullMs;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 50));
@@ -4885,9 +4892,10 @@ void TestReadingPanel::keyPull_focusLostOrMousePressed_backLetGoNothing()
 
 void TestReadingPanel::keyPull_upHeldAtTheStart_previousFolder()
 {
-    // The same up at the start (↑): pressed, how to go on said; held, the
-    // layer in from the top, full in 0.5 s with the text of letting go, and
-    // let go, the previous folder at its first page (the default).
+    // The same up at the start (↑): pressed, how to go on said; held (0.2 s
+    // first, M27-16), the layer in from the top, full in 0.5 s with the text
+    // of letting go, and let go, the previous folder at its first page (the
+    // default).
     QVERIFY(NavigateAndWait(kOther));
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -4909,7 +4917,7 @@ void TestReadingPanel::keyPull_upHeldAtTheStart_previousFolder()
     QCOMPARE(notices.last().at(0).toString(),
              QStringLiteral("Hold %1 to go to the previous folder").arg(KeyName(Qt::Key_Up)));
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Up, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     const QRectF half = panel->GetPullDrawn().layer;
     QVERIFY(!half.isEmpty());
@@ -4950,7 +4958,7 @@ void TestReadingPanel::keyPull_shiftLetGoFirst_spaceStillTheKeyHeld()
     const qint64 start = panel->GetScroll();
     constexpr quint32 kSpace = 0x39;
     ShortcutKeyPress(*panel, KeyAction::PageUp, Qt::SHIFT | Qt::Key_Space, kSpace, false);
-    now += kKeyPullFullMs;
+    now += kKeyHoldMs + kKeyPullFullMs;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
     ShortcutKeyPress(*panel, KeyAction::PageDown, QKeyCombination(Qt::Key_Space), kSpace, false);
     QCOMPARE(panel->GetScroll(), start);
@@ -4984,7 +4992,7 @@ void TestReadingPanel::keyPull_keyShiftChanges_letGoAfterShiftAllTheSame()
     QVERIFY(ScrollToTheEnd(*panel));
     constexpr quint32 kOne = 0x02;
     ShortcutKeyPress(*panel, KeyAction::ScrollDown, Qt::SHIFT | Qt::Key_Exclam, kOne, false);
-    now += kKeyPullFullMs;
+    now += kKeyHoldMs + kKeyPullFullMs;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     ShortcutKeyRelease(*panel, QKeyCombination(Qt::Key_1), kOne);
@@ -5013,7 +5021,7 @@ void TestReadingPanel::keyPull_heldOnAfterBrokenOff_nothingUntilLetGo()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     QWidget* viewport = panel->viewport();
     QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 50));
@@ -5022,7 +5030,7 @@ void TestReadingPanel::keyPull_heldOnAfterBrokenOff_nothingUntilLetGo()
     for (int i = 0; i < 3; ++i) {
         SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, true);  // held on
     }
-    now += kKeyPullFullMs;
+    now += kKeyHoldMs + kKeyPullFullMs;
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(notices.count(), 0);  // pulling, let go before full, it would say how
     QCOMPARE(panel->GetPullProgress(), 0.0);
@@ -5031,11 +5039,11 @@ void TestReadingPanel::keyPull_heldOnAfterBrokenOff_nothingUntilLetGo()
 
 void TestReadingPanel::keyPull_pressedOnceScrollingThere_aScrollOnly()
 {
-    // Code review (M27-11): a press scrolling to the end, let go before the
-    // system repeats it, is a scroll only (實作時的決定 56), smooth scrolling
-    // or not: no layer, nothing said (the layer peeked and the notice came
-    // with smooth scrolling off). Held, the system repeating it, it pulls
-    // from then (實作時的決定 69).
+    // Code review (M27-11): a press scrolling to the end, let go before it
+    // pulls, is a scroll only (實作時的決定 56), smooth scrolling or not: no
+    // layer, nothing said (the layer peeked and the notice came with smooth
+    // scrolling off). Held there a while, it pulls (M27-16: the system
+    // repeating it or not; from its first repeat before).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -5054,17 +5062,14 @@ void TestReadingPanel::keyPull_pressedOnceScrollingThere_aScrollOnly()
     panel->SetScroll(end - 30);
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);  // to the end
     QCOMPARE(panel->GetScroll(), end);
-    now += kKeyPullFullMs / 4;
+    now += kKeyHoldMs / 2;
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(panel->GetPullProgress(), 0.0);
     QCOMPARE(notices.count(), 0);
     panel->SetScroll(end - 30);
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
     QCOMPARE(panel->GetScroll(), end);
-    now += kKeyPullFullMs;                                    // the system's delay before repeating
-    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, true);  // held: from now
-    QCOMPARE(panel->GetPullProgress(), 0.0);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;  // held, not repeated
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(notices.count(), 1);
@@ -5092,7 +5097,7 @@ void TestReadingPanel::keyPull_doubleClickedWhileHeld_springsBack()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     QWidget* viewport = panel->viewport();
     QMouseEvent second(QEvent::MouseButtonDblClick, QPointF(50, 50),
@@ -5135,7 +5140,7 @@ void TestReadingPanel::keyPull_windowLeftFocusInAChild_springsBack()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     QWidget other;
     other.resize(50, 50);
@@ -5181,7 +5186,7 @@ void TestReadingPanel::keyPull_mousePressGoneUnseen_keysPullAgain()
     dialog.hide();
     QVERIFY(Focus(*panel));
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(notices.count(), 1);
@@ -5192,7 +5197,8 @@ void TestReadingPanel::keyPull_brokenOffFullThenPressedAgain_fromNothing()
 {
     // Code review (M27-11): a pull broken off full (the focus gone) springs
     // back; the key pressed again meanwhile pulls from nothing, not on from
-    // where that spring back is (full at once: let go, it went on).
+    // where that spring back is (full at once: let go, it went on): held
+    // there a while first (M27-16), the spring back going on meanwhile.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -5208,13 +5214,17 @@ void TestReadingPanel::keyPull_brokenOffFullThenPressedAgain_fromNothing()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs;
+    now += kKeyHoldMs + kKeyPullFullMs;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
     panel->clearFocus();  // springing back from full
     QVERIFY(Focus(*panel));
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);  // let go unseen before
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QCOMPARE(panel->GetPullProgress(), 1.0);  // that spring back
+    now += kKeyHoldMs;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
+    now += kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(notices.count(), 1);  // let go before full
     QVERIFY(!navigator_->IsFindingFolder());
@@ -5224,7 +5234,8 @@ void TestReadingPanel::keyPull_letGoThenPressedAgainSpringingBack_onFromThere()
 {
     // M27-11 (code review: no test of it): let go before full, then pressed
     // again while it springs back: the pull goes on from where the spring
-    // back is (實作時的決定 69), not from nothing.
+    // back is (實作時的決定 69), not from nothing, at once (not held there
+    // first, M27-16).
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(100, 400));
     QVERIFY(panel);
@@ -5240,7 +5251,7 @@ void TestReadingPanel::keyPull_letGoThenPressedAgainSpringingBack_onFromThere()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     now += 100;  // springing back: an eighth of the way left
@@ -5275,7 +5286,7 @@ void TestReadingPanel::keyPull_goingNowhereWhileHeld_springsBack()
     QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
     QVERIFY(panel->windowHandle());
     SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     panel->SetAtLastPage(AtLastPage::Stay);
     QVERIFY(PullBackAsTimeGoesOn(*panel, now));
@@ -5312,11 +5323,116 @@ void TestReadingPanel::keyPull_repeatedOnTheWayThere_pulledOnceThere()
     now += kKeyPullFullMs;  // on the way: not counted
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), end, kTimeoutMs);
     QCOMPARE(panel->GetPullProgress(), 0.0);
-    now += kKeyPullFullMs / 2;
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
     SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
     QCOMPARE(notices.count(), 1);
     QVERIFY(!navigator_->IsFindingFolder());
+}
+
+void TestReadingPanel::keyPull_pressedThere_nothingUntilHeldAWhile()
+{
+    // M27-16 (the owner: a press at an end, no pull): pressed at the end,
+    // nothing of the key shown until it is held there 0.2 s, a spring back
+    // there (a drag let go) going on meanwhile; let go before, how to go on
+    // said only. Held, the pull from nothing once held there 0.2 s, full
+    // 0.5 s after; let go, on.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    qint64 now = 1000;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 175));  // half full
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 175));
+    QCOMPARE(panel->GetPullProgress(), 0.5);  // springing back from there
+    QVERIFY(panel->windowHandle());
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
+    QCOMPARE(panel->GetPullProgress(), 0.5);
+    now += 100;  // half the spring back's time: an eighth of the way left
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0625, kTimeoutMs);
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Hold %1 to go to the next folder").arg(KeyName(Qt::Key_Down)));
+    QCOMPARE(panel->GetPullProgress(), 0.0625);  // the spring back, on as it was
+    now += 100;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
+    now += kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
+    QCOMPARE(panel->GetScroll(), end);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+    QCOMPARE(notices.count(), 2);  // the folder's name
+}
+
+void TestReadingPanel::keyPull_pageKeysHeldAtTheEnds_goOn()
+{
+    // M27-15 (the owner): → and ← (the next and the previous page) held at
+    // the ends pull as the keys scrolling do: → at the end, held full, its
+    // repeats turning nothing, and let go, the next folder; there, ← from
+    // its first page to the block before it, held there full and let go,
+    // back. The page slider's wheel (no key to hold) only says how.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    qint64 now = 1000;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->NextPage();  // the page slider's wheel
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Hold %1 to go to the next folder").arg(KeyName(Qt::Key_Down)));
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    QVERIFY(panel->windowHandle());
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Right, false);
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Right, true);  // held
+    QCOMPARE(panel->GetScroll(), end);
+    now += kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
+    QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the next folder"));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Right, false);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->GetLayout().IsEstimated(0), kTimeoutMs);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QCOMPARE(panel->GetScroll(), 0);  // its first page's top
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Left, false);
+    QCOMPARE(panel->GetScroll(), panel->GetLayout().GetMinScroll());
+    now += kKeyHoldMs + kKeyPullFullMs;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 1.0, kTimeoutMs);
+    QCOMPARE(panel->GetPullText(), QStringLiteral("Release to go to the previous folder"));
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Left, false);
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(navigator_->GetLocation().host, kBook);
+    QCOMPARE(panel->GetCurrentPage(), 0);
+    QCOMPARE(notices.count(), 3);  // the folders' names, nothing of the keys
 }
 
 void TestReadingPanel::pull_letGoBeforeFull_springsBack()
