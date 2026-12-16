@@ -809,6 +809,33 @@
   - 沒滿放開時 0.2 秒彈回：圖層退出，區塊的文字回來
 - **之後**：功能與介面定稿之後再交付一次：跑 CI 與發布流程的試跑，以做出的 1.3.0 驗收第 1 項（安裝檔）；那次通過後同第一次交付
 
+**第六次交付（2026-12-16）**：
+
+- **完成**：第五次交付之後的回饋（2026-12-15）；負責人：M27-13、M27-14 之後沒有要再調整的，跑 CI 與發布流程：
+  - M27-11：閱讀模式在兩端按住捲動的鍵就是拉動，同拖曳：圖層與進度隨按住的時間進入，0.5 秒拉滿，拉滿之後放開換本；原本就按住、捲到結尾（開頭）時直接接續，不必放開再按；沒拉滿就放開時彈回，toast 提示「切換下一本：長按 下鍵」（「回到第一頁：長按 下鍵」「切換上一本：長按 上鍵」）。連按兩下（M27-06）不再換本（實作時的決定 69）
+  - M27-12：「只縮小，不放大」時，閱讀模式的 Ctrl+= 只放大比欄寬的頁：是閱讀模式的規則（設計重點 1.4），維持不變
+  - M27-13：「往前翻過第一頁時」是「上一個資料夾的最後一頁」時，閱讀模式從最後一頁的底端顯示，同 End；頁的大小讀到之後、改變視窗的大小、重新整理時，畫面還在那裡就再對齊底端（實作時的決定 70）
+  - M27-14：設定對話框的預覽模式頁簽，「自動旋轉」移到「翻頁方向」之後；對話框與每一頁的大小不變
+  - 文件：project_plan（v3.57～v3.59）、使用手冊（英文、正體中文）、`CHANGELOG.md` 的 1.3.0
+  - 程式碼審查（M27-11～M27-14 的修改）：11 項，都已修正，見工作紀錄（2026-12-16）。改了的行為：按一下捲到結尾的那一下是一般的捲動（按著不放、系統開始重複時才開始拉）；按住拉動中斷之後仍按著的鍵不再開始拉動，要放開再按；切到別的視窗、選單出現、按下滑鼠時都中斷
+  - 測試與檢查（`fe6ad3d`）：Windows 全部 112 個測試通過，建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49669595853 ）全部通過：第一次 Windows 的 `test_CrashHandler` 失敗（見下面的「看到的其他問題」），只重跑失敗的工作就通過；發布流程的試跑（tag `test-release-m27-6`，https://github.com/terry0174/tsuzuku/actions/runs/49669641873 ）做出 windows、linux 與 draft-release（說明與 `SHA256SUMS.txt` 是 1.3.0 的檔名），tag 已刪除
+- **要驗收的檔案**：發布流程做出的 1.3.0（https://github.com/terry0174/tsuzuku/actions/runs/49669641873 ，`fe6ad3d` 的程式）：在那次執行的頁面下載 `windows` artifact（安裝檔與可攜版）；同一頁的 `draft-release` 是發布時 Release 的說明與 `SHA256SUMS.txt`（供參考）。本機的 `build\dev-release\tsuzuku.exe` 也是這次的程式（已建置）
+- **測試資料**：同第一次交付（`build\scratch\m27-acceptance`）
+- **要驗收的**：驗收清單第 1 項（以這次的安裝檔升級 1.2.0）；改了的第 16、17、18、20、22、24 項（M27-11、M27-13）與第 15 項的預覽模式頁簽（M27-14）；之前還沒驗收的項目一起驗收
+- **拿掉與改了的測試**（照新的規則改寫，情境照舊，不放寬）：
+  - M27-11：`test_ReadingPanel` 改名並改寫 7 個：`goingOnPastTheEnd_keyPressedTwiceAtTheEnd_nextFolder` → `goingOnPastTheEnd_keyPressedTwiceAtTheEnd_onlySaysHow`、`goingOnPastTheEnd_keyHeldAtTheEnd_onlySaysHow` → `goingOnPastTheEnd_keyHeldAtTheEnd_repeatsDoNothingLetGoSaysHow`、`goingOnPastTheEnd_scrollActionAfterAKeyHeld_countedAsAPress` → `goingOnPastTheEnd_scrollActionWithoutAKey_onlySaysHow`、`goingOnPastTheEnd_keysScrollingThereOrTurning_notCounted` → `goingOnPastTheEnd_otherKeyWhileHeld_springsBack`、`goingOnPastTheEnd_keyPressedTwiceFirstPageSet_backToIt` → `goingOnPastTheEnd_keyHeldFullFirstPageSet_backToIt`、`goingOnPastTheEnd_pressedOnceThenGoneOnOrLeft_aFirstPressAgain` → `goingOnPastTheEnd_heldThenGoneOnOrLeft_letGoDoesNothing`、`goingOnBeforeTheStart_keyPressedTwiceAtTheStart_previousFolder` → `goingOnBeforeTheStart_keyHeldFullAtTheStart_previousFolder`；只改提示的文字 3 個：`goingOnPastTheEnd_keysAtTheEnd_sayHowToGoOn`、`goingOnBeforeTheStart_keysAtTheStart_sayHowToGoBack`、`goingOnBeforeTheStart_keysAtTheStartLastPageSet_notTheFolderKey`；新增 6 個 `keyPull_` 開頭的
+  - M27-13：`goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage`、`goingOnBeforeTheStart_keyHeldFullAtTheStart_previousFolder` 預期的位置由頂端改為底端；新增 `goingOnBeforeTheStart_lastPageSet_itsSizeReadLateStillAtItsBottom`
+  - M27-14：`test_SettingsDialog` 的 `preview_autoRotate_underTheDoublePageWrittenAndRestored` → `preview_autoRotate_afterThePageTurnDirectionWrittenAndRestored`；`groups_eachTab_theSettingsOfTable1InOrder`、`preview_doublePage_showsAndWritesItsSettingsAboveTheReadingDirection`、`preview_widePageRatio_besideTheWidePagesEditableOnlyWhenChecked` 預期的順序
+  - 程式碼審查：`test_ReadingPanel` 新增 13 個（`keyPull_shiftLetGoFirst_spaceStillTheKeyHeld` 等，見各 commit 與工作紀錄），`goingOnPastTheEnd_scrollActionWithoutAKey_onlySaysHow` 補強（剛按了不捲動的鍵、還沒處理完時觸發，照舊只提示）
+- **請負責人確認**：實作時的決定 69、70，特別是：
+  - 69：在那一端一按下就開始拉，所以按一下時圖層探出一點再退回，並提示；按一下捲到結尾的那一下是一般的捲動，按著不放、系統開始重複時（Windows 預設約半秒後）才開始拉
+  - 69：從前面按住捲到結尾時接著拉，到結尾之後再按住 0.5 秒才拉滿；只想捲到結尾時，拉滿之前放開即可（彈回並提示）
+  - 69：拉動中切到別的視窗、選單出現、按下滑鼠，或按了其他的鍵時彈回，不換本；之後仍按著的鍵不再開始拉，要放開再按
+  - 69：以設定為「向下捲動」的滑鼠按鍵觸發時只提示，不拉（沒有放開可以等）
+  - 70：最後一頁的大小讀到之後、重新整理時仍對齊底端；捲動之後同其他地方，畫面的頂端不動
+- **看到的其他問題**（不在本節點的範圍，M24 的程式；建議放到之後的節點）：CI 的 Windows 第一次執行時 `test_CrashHandler` 的 `crash_stackOverflowOnAnotherThread_stillWritesTheDump` 失敗：在另一個執行緒堆疊溢位的子程序以存取違規（0xC0000005）結束，不是堆疊溢位（0xC00000FD）。M24 以來約 15 次 CI 第一次失敗，只重跑失敗的工作就通過，本機 Release 連跑 100 次都通過。可能是當機處理在溢位的執行緒上用的堆疊超過保留的大小（M24 的 5.2；`dev-notes` 的 M24 調查 #34 也提過只保證主執行緒），在 CI 的執行環境偶爾發生
+- **通過後**：同第一次交付（ff main、tag `v1.3.0`、發布流程建立 Release 的草稿由負責人發布、版本號改為 1.4.0、roadmap）；roadmap 的 M27 列照 M27-10、M27-11 改（「拖曳頁面彈性地拉動」「在兩端連按兩下捲動的鍵」）
+
 ## 工作紀錄
 
 ### 2026-12-10
@@ -1013,6 +1040,29 @@
 - 負責人的問題（同日）：驗收清單第 3 項，勾選「只縮小，不放大」時，閱讀模式按 Ctrl+= 只有 `small` 的第二張（3000×2000）變大，Ctrl+= 是否應該不受「只縮小，不放大」影響。回覆：照設計重點 1.2、1.4 與第 2、3 項的預期，以程式（`ReadingLayout::Update()`：每一頁的寬是欄的寬與原始的寬中小的那個）確認，是閱讀模式的規則；預覽模式的 Ctrl+= 才是比例、可以超過 100%。見驗收紀錄（M27-12）
 - M27-11 的修正之後暫停（負責人關機，紀錄先留在本機；程式碼審查還沒做）
 - 負責人的回饋（同日，重新驗收全部之後）：(1) 「往前翻過第一頁時」是「上一個資料夾的最後一頁」時，閱讀模式到上一個資料夾的最後一頁，要從它的底端顯示（現在是頂端） (2) 設定對話框的預覽模式頁簽，「自動旋轉」移到「翻頁方向」之後。負責人：這兩項之後 M27 沒有要再調整的，跑 CI 與發布流程。見驗收紀錄（M27-13、M27-14）
+- M27-11 的修正（`4abc2f2`）：在兩端按住捲動的鍵是拉動（`ReadingPanel::ScrollKey()`），0.5 秒拉滿，圖層與進度同拖曳；捲到那一端的那一下起就是拉動（平滑捲動時滑到之後才計時）；沒滿放開時彈回並提示「…：長按 …」；拿掉連按兩下（實作時的決定 69）。連按兩下的 10 個測試改寫（改名 7 個、只改提示的文字 3 個），新增 6 個（故意改壞程式的檢查 6 項都有測試失敗）。Windows 全部 112 個測試通過
+- M27-13 的修正（`276880a`）：到上一個資料夾的最後一頁時從它的底端顯示，同 End；頁的大小讀到之後、改變視窗的大小時，畫面還在那裡就再對齊底端（實作時的決定 70）。新增 1 個測試、改了 2 個的預期（頂端 → 底端）；把到達改回頂端時三個都失敗，拿掉再對齊時新的失敗。Windows 112 通過
+- M27-14 的修正（`c8d7f19`）：設定對話框的預覽模式頁簽，「自動旋轉」移到「翻頁方向」之後。對話框與每一頁的大小不變（截圖 `build/scratch/m27-14`，與 `build/scratch/m27-01` 比較：系統的字體 788×605、預覽模式頁簽 474；32 點 1478；英文 474；英文 32 點 1643）。`test_SettingsDialog` 改了 4 個的預期（1 個改名），改程式之前都失敗。Windows 112 通過
+- 暫停（負責人：token 快不夠；`/code-review` 被中斷兩次，沒有結果）
+
+### 2026-12-16
+
+- 程式碼審查（`/code-review 17c43d2..c8d7f19`，M27-11～M27-14 的修改）：11 項，都已修正；加上的測試在修正前都失敗，或故意改壞程式時失敗：
+  1. 中斷（滑鼠、焦點）之後仍按著的鍵，系統重複的下一下又開始拉動，放開時照樣換本或提示：改為要放開再按；雙擊的第二下同按下（`7377251`）
+  2. 焦點在面板的子元件時（讀不出的頁的可選取的說明文字），切到別的視窗只有子元件收到焦點離開，拉動停在拉滿，之後按一下就換本：改為視窗不在作用中（立刻）、選單出現、焦點到面板之外、按著任何滑鼠按鍵時都中斷，中斷造成的彈回不接著拉（`bc12fdb`）
+  3. Windows 在修飾鍵改變時把之後的重複送成新的按下：Shift+Space 拉滿、先放開 Shift，下一下成為 Space，往下捲一個畫面、不換本：拉動中同一個實體按鍵的按下一律略過（`7377251`）
+  4. 平滑捲動關閉時，按一下剛好捲到結尾也探出圖層並提示：按一下捲到那一端是一般的捲動，系統重複時才開始計時（`7377251`）
+  5. 每一個鍵都記下：同一輪事件處理到設為「向下捲動」的滑鼠按鍵時，剛按的 Ctrl 被當成按住的鍵：只記捲動的鍵（`7377251`）
+  6. 會隨 Shift 改變的鍵（「!」）先放開 Shift 時放不開：以掃描碼認定按鍵（`7377251`）
+  7. 到最後一頁的底端之後 F5，目前的頁變成前一頁、之後不再對齊：重新整理時仍到最後一頁的底端（`27b23e1`）
+  8. 按著滑鼠時出現對話框、在那裡放開，之後在結尾按鍵沒有反應，直到滑鼠在頁面上移動：焦點離開時結束按著的滑鼠（`bc12fdb`）
+  9. 實作時的決定 69 的三個行為沒有測試：補上（`10ae8da`）
+  10. 到最後一頁的底端時預載往上沒有測試：補上（`27b23e1`）
+  11. `SetPreviousFolderPage()` 的註解還寫最後一頁的頂端（`27b23e1`）
+  翻譯檔只更新行號（`fe6ad3d`）
+- 測試與檢查（`fe6ad3d`）：Windows 全部 112 個測試通過，建置沒有警告，格式與 clang-check（256 個檔案）通過；WSL 的 Debug、Release 建置沒有警告、111 個測試全部通過；CI（https://github.com/terry0174/tsuzuku/actions/runs/49669595853 ）全部通過：第一次 Windows 的 `test_CrashHandler` 失敗（見下面的「看到的其他問題」），只重跑失敗的工作就通過；發布流程的試跑（tag `test-release-m27-6`，https://github.com/terry0174/tsuzuku/actions/runs/49669641873 ）做出 windows、linux 與 draft-release（說明與 `SHA256SUMS.txt` 是 1.3.0 的檔名），tag 已刪除
+- CI 第一次 Windows 的 `test_CrashHandler` 的 `crash_stackOverflowOnAnotherThread_stillWritesTheDump` 失敗（子程序以 0xC0000005 結束，預期 0xC00000FD）：M24 以來約 15 次 CI 第一次失敗；只重跑失敗的工作（`gh run rerun --failed`）通過；本機 Release 連跑 100 次都通過。M24 的程式，不在本節點的範圍：記在驗收說明的「看到的其他問題」，建議放到之後的節點
+- 停在：第六次交付，等負責人驗收。通過後：ff main、tag `v1.3.0`、發布流程建立 Release 的草稿由負責人發布、版本號改為 1.4.0、roadmap（M27 列照 M27-10、M27-11 改）
 
 ## 驗收紀錄
 
