@@ -2005,7 +2005,12 @@ void ReadingPanel::LetGoOfTheKeyPull()
 
 void ReadingPanel::CancelKeyPull()
 {
-    key_pull_ = {};
+    // Back from what its pull shows. Held there, not pulling yet (M27-16):
+    // what is shown (a spring back) goes on as it was (code review: it
+    // started over).
+    if (std::exchange(key_pull_, {}).start < 0) {
+        return;
+    }
     SpringBack(GetPullShown());
     UpdatePullView();
 }

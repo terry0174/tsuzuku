@@ -536,6 +536,7 @@ private slots:
     void keyPull_goingNowhereWhileHeld_springsBack();
     void keyPull_repeatedOnTheWayThere_pulledOnceThere();
     void keyPull_pressedThere_nothingUntilHeldAWhile();
+    void keyPull_brokenOffHeldThere_springBackOnAsItWas();
     void keyPull_pageKeysHeldAtTheEnds_goOn();
     void pull_draggedFullAndLetGo_nextFolder();
     void pull_draggedDownBeforeTheStart_previousFolder();
@@ -5381,6 +5382,46 @@ void TestReadingPanel::keyPull_pressedThere_nothingUntilHeldAWhile()
     QCOMPARE(notices.count(), 2);  // the folder's name
 }
 
+void TestReadingPanel::keyPull_brokenOffHeldThere_springBackOnAsItWas()
+{
+    // Code review (M27-16): a key held at the end, not pulling yet, broken
+    // off (the focus gone): what is shown there, a drag's spring back, goes
+    // on as it was (it started over from there, fast again); the key let go
+    // after it does nothing.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetSmoothScrolling(false);
+    qint64 now = 1000;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QWidget* viewport = panel->viewport();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, QPoint(50, 200));
+    QTest::mouseMove(viewport, QPoint(50, 175));  // half full
+    QTest::mouseRelease(viewport, Qt::LeftButton, {}, QPoint(50, 175));
+    QCOMPARE(panel->GetPullProgress(), 0.5);  // springing back from there
+    QVERIFY(panel->windowHandle());
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Down, false);
+    now += 100;  // half the spring back's time: an eighth of the way left
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0625, kTimeoutMs);
+    panel->clearFocus();
+    QCOMPARE(panel->GetPullProgress(), 0.0625);
+    now += 50;  // three quarters of its time: a sixty-fourth of the way left
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0078125, kTimeoutMs);
+    now += 50;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.0, kTimeoutMs);
+    QVERIFY(Focus(*panel));
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Down, false);
+    QCOMPARE(notices.count(), 0);
+    QVERIFY(!navigator_->IsFindingFolder());
+}
+
 void TestReadingPanel::keyPull_pageKeysHeldAtTheEnds_goOn()
 {
     // M27-15 (the owner): → and ← (the next and the previous page) held at
@@ -5434,6 +5475,7 @@ void TestReadingPanel::keyPull_pageKeysHeldAtTheEnds_goOn()
     QCOMPARE(panel->GetCurrentPage(), 0);
     QCOMPARE(notices.count(), 3);  // the folders' names, nothing of the keys
 }
+
 
 void TestReadingPanel::pull_letGoBeforeFull_springsBack()
 {
