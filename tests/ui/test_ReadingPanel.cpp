@@ -538,6 +538,7 @@ private slots:
     void keyPull_pressedThere_nothingUntilHeldAWhile();
     void keyPull_brokenOffHeldThere_springBackOnAsItWas();
     void keyPull_pageKeysHeldAtTheEnds_goOn();
+    void keyPull_pageKeyGlidingThere_heldFromOnceThere();
     void pull_draggedFullAndLetGo_nextFolder();
     void pull_draggedDownBeforeTheStart_previousFolder();
     void pull_layerOverThePages_inFromTheBottomWithTheBooks();
@@ -5476,6 +5477,41 @@ void TestReadingPanel::keyPull_pageKeysHeldAtTheEnds_goOn()
     QCOMPARE(notices.count(), 3);  // the folders' names, nothing of the keys
 }
 
+void TestReadingPanel::keyPull_pageKeyGlidingThere_heldFromOnceThere()
+{
+    // Code review (M27-15): → turning to the end, scrolling smoothly (the
+    // default): held there from when the view is there, the time gliding
+    // not counted, as a key scrolling there (M27-16); let go once it pulls,
+    // before full, how to go on said.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    qint64 now = 1000;
+    UseClock(*panel, now);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY(Focus(*panel));
+    QVERIFY(ScrollToTheEnd(*panel));
+    const qint64 end = panel->GetScroll();
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    QVERIFY(panel->windowHandle());
+    panel->SetScroll(end - 50);  // the next page's top past the end: to the end
+    SystemKey(*panel, QEvent::KeyPress, Qt::Key_Right, false);
+    QCOMPARE(panel->GetScrollTarget(), end);
+    QVERIFY(panel->GetScroll() < end);
+    now += kKeyHoldMs + kKeyPullFullMs;  // on the way: not counted
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetScroll(), end, kTimeoutMs);
+    QCOMPARE(panel->GetPullProgress(), 0.0);
+    now += kKeyHoldMs + kKeyPullFullMs / 2;
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPullProgress(), 0.5, kTimeoutMs);
+    SystemKey(*panel, QEvent::KeyRelease, Qt::Key_Right, false);
+    QCOMPARE(notices.count(), 1);
+    QCOMPARE(notices.last().at(0).toString(),
+             QStringLiteral("Hold %1 to go to the next folder").arg(KeyName(Qt::Key_Down)));
+    QVERIFY(!navigator_->IsFindingFolder());
+}
 
 void TestReadingPanel::pull_letGoBeforeFull_springsBack()
 {
