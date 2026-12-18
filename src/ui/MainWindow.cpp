@@ -2380,18 +2380,23 @@ bool MainWindow::IsAutoHidden(const ControlBar& bar) const
 
 bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
 {
-    // Where the bars are when shown, also while they are hidden. On macOS
-    // the menu bar is at the top of the screen.
+    // Where the bars are when shown, also while they are hidden.
     if (&bar == &top_bar_) {
-        const int menu_bar = menuBar()->isNativeMenuBar() ? 0 : menuBar()->sizeHint().height();
-        const int bookmarks = bookmarks_toolbar_ != nullptr && show_bookmarks_bar_->isChecked()
-                                  ? bookmarks_toolbar_->sizeHint().height()
-                                  : 0;
-        return pos.y() < menu_bar + toolbar_->sizeHint().height() + bookmarks;
+        return pos.y() < GetTopBarHeight();
     }
     // The page slider is the page modes' only.
     const int slider = IsViewerMode() ? page_slider_bar_->sizeHint().height() : 0;
     return pos.y() >= height() - slider - statusBar()->sizeHint().height();
+}
+
+int MainWindow::GetTopBarHeight() const
+{
+    // On macOS the menu bar is at the top of the screen.
+    const int menu_bar = menuBar()->isNativeMenuBar() ? 0 : menuBar()->sizeHint().height();
+    const int bookmarks = bookmarks_toolbar_ != nullptr && show_bookmarks_bar_->isChecked()
+                              ? bookmarks_toolbar_->sizeHint().height()
+                              : 0;
+    return menu_bar + toolbar_->sizeHint().height() + bookmarks;
 }
 
 void MainWindow::UpdateControlBars()
@@ -2421,6 +2426,8 @@ void MainWindow::UpdateControlBars()
     }
     page_slider_bar_->setVisible(IsViewerMode() && bottom);
     statusBar()->setVisible(bottom);
+    // The thumbnails' search bar below where the top bar floats (M28).
+    thumbnails_->SetTopInset(!IsViewerMode() && IsAutoHidden(top_bar_) ? GetTopBarHeight() : 0);
     if (!floating) {
         layout()->activate();
         preview_->KeepPagePlace(false);

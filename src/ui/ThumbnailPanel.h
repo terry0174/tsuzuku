@@ -186,6 +186,11 @@ public:
     // now, the parts under the bars covered; until false, once the list is
     // as it was. As the preview mode's page (PreviewPanel::KeepPagePlace()).
     void KeepGridPlace(bool keep);
+    // The room at the top of the list that the window's auto-hidden top bar
+    // floats over, 0 when it does not hide (M28): the search bar below it,
+    // where the mouse going to it does not bring the bar and the bar coming
+    // or going does not move it.
+    void SetTopInset(int inset);
 
     // Dragging items (docs/milestones/M18.3-thumbnail-drag.md): an item
     // pressed and moved far enough starts a drag of the selected items
@@ -326,6 +331,7 @@ private:
     ThumbnailDelegate* delegate_ = nullptr;
     ThumbnailListView* list_ = nullptr;
     std::optional<QRect> kept_place_;        // KeepGridPlace(), in the window's coordinates
+    int top_inset_ = 0;                      // SetTopInset()
     std::map<KeyAction, QAction*> actions_;  // the shortcuts' actions, children of this panel
     QWidget* message_page_ = nullptr;
     QLabel* message_ = nullptr;

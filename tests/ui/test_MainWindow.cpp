@@ -373,6 +373,7 @@ private slots:
     void controlBars_fullScreen_followTheLayout();
     void controlBars_thumbnailMode_autoHiddenByTheBrowseLayout();
     void controlBars_thumbnailMode_floatOverTheThumbnailsWithoutMovingThem();
+    void controlBars_thumbnailSearchBar_belowWhereTheTopBarFloats();
     void layoutMenu_eachMode_theLayoutOfTheModeShown();
     void layoutMenu_chosen_appliedAtOnceAndWritten();
     void layoutMenu_settingsChanged_checksAsSet();
@@ -6074,6 +6075,44 @@ void TestMainWindow::controlBars_thumbnailMode_floatOverTheThumbnailsWithoutMovi
     QTRY_VERIFY(!window.statusBar()->isVisible());
     window.layout()->activate();
     QCOMPARE(place(names.size() - 1), last);
+}
+
+void TestMainWindow::controlBars_thumbnailSearchBar_belowWhereTheTopBarFloats()
+{
+    // M28 (code review): the browse top bar auto-hidden, the search bar of
+    // the thumbnails is below where the bar floats: the mouse going to it
+    // does not bring the bar, and the bar coming or going does not move it,
+    // away from the mouse.
+    settings_->SetBarMode(LayoutPurpose::Browse, LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QTest::keyClick(List(window), Qt::Key_F, Qt::ControlModifier);
+    auto* search = window.findChild<QWidget*>(QStringLiteral("searchBar"));
+    QVERIFY(search != nullptr);
+    QTRY_VERIFY(search->isVisible());
+    const auto place = [&window, search] {
+        return QRect(search->mapTo(&window, QPoint(0, 0)), search->size());
+    };
+    const QRect before = place();
+    // Where the top bars are when shown (MainWindow::IsAtPlaceOf()).
+    const int bars =
+        (window.menuBar()->isNativeMenuBar() ? 0 : window.menuBar()->sizeHint().height()) +
+        ToolBar(window)->sizeHint().height();
+    QVERIFY2(before.top() >= bars,
+             qPrintable(QStringLiteral("%1 < %2").arg(before.top()).arg(bars)));
+
+    MoveMouseTo(&window, QPoint(100, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    window.layout()->activate();
+    QCOMPARE(place(), before);
+    MoveMouseTo(&window, QPoint(100, 300));
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
+    window.layout()->activate();
+    QCOMPARE(place(), before);
 }
 
 void TestMainWindow::layoutMenu_eachMode_theLayoutOfTheModeShown()

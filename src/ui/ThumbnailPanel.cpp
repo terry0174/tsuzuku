@@ -1150,13 +1150,30 @@ void ThumbnailPanel::PlaceSearchBar()
         area = QRect(viewport->mapTo(this, QPoint(0, 0)), viewport->size())
                    .intersected(list_->geometry());
     }
+    // Below the room of the window's auto-hidden top bar (SetTopInset()),
+    // from the list's top as it is while no bar floats: where it was kept
+    // (KeepGridPlace()) while some do.
+    int top = area.y() + kMargin;
+    if (top_inset_ > 0) {
+        const int list_top = kept_place_ ? kept_place_->top() - mapTo(window(), QPoint(0, 0)).y()
+                                         : list_->geometry().y();
+        top = std::max(top, list_top + top_inset_ + kMargin);
+    }
     search_bar_->ensurePolished();  // the font of the style sheet
     const int width =
         std::clamp(search_bar_->GetPreferredWidth(), 0, std::max(0, area.width() - 2 * kMargin));
-    search_bar_->setGeometry(area.x() + area.width() - kMargin - width, area.y() + kMargin, width,
+    search_bar_->setGeometry(area.x() + area.width() - kMargin - width, top, width,
                              search_bar_->sizeHint().height());
     // Over the page shown: the stacked layout raises the one it switches to.
     search_bar_->raise();
+}
+
+void ThumbnailPanel::SetTopInset(int inset)
+{
+    if (inset != top_inset_) {
+        top_inset_ = inset;
+        PlaceSearchBar();
+    }
 }
 
 void ThumbnailPanel::KeepGridPlace(bool keep)

@@ -399,6 +399,8 @@ private:
     bool IsAutoHidden(const ControlBar& bar) const;
     // Whether pos (in the window) is where the bar is when shown.
     bool IsAtPlaceOf(const ControlBar& bar, QPoint pos) const;
+    // How tall the top bars are when shown: their place at the window's top.
+    int GetTopBarHeight() const;
     // Shows or hides the bars as they are to be; while some float, the page
     // or the thumbnails keep their place under them.
     void UpdateControlBars();
