@@ -127,7 +127,7 @@ All the pages, one below the other, for webtoons.
 
 ## The bars
 
-The bars above (the menu bar, the toolbar and the bookmarks bar) and below (the page slider and the status bar) can each always show or hide automatically, set apart for browsing (the thumbnail mode) and for viewing (the preview and the reading mode): Settings → General → Layout, or View → Layout for the mode you are in. A hidden bar shows over the pages or the thumbnails when the mouse stays at its edge, without moving them, and hides again when the mouse leaves. Full screen has them as the layout does.
+In the preview and the reading mode, the bars above (the menu bar, the toolbar and the bookmarks bar) and below (the page slider and the status bar) can each always show or hide automatically: Settings → General → Layout (checked, a bar always shows), or View → Layout. A hidden bar shows over the pages when the mouse stays at its edge, without moving them, and hides again when the mouse leaves. Full screen has them as set. The thumbnail mode shows its bars always.
 
 In the preview and the reading mode, Tab hides the bars for a while when both show, or else shows them; another mode, full screen or the settings bring them back as set.
 
@@ -186,7 +186,7 @@ Settings → Mouse changes them for each mode: the double-click and the middle, 
 
 File → Settings (Ctrl+,):
 
-- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the layout (which bars hide automatically), the mode folders and pictures open in, interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
+- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, which bars hide in the preview and the reading mode (Layout), interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
 - **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, auto-rotate, the gap between pages
 - **Animation**: playback speed, autoplay, looping
 - **File Operations**: whether to ask before deleting, an external program
