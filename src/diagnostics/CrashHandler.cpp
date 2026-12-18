@@ -71,9 +71,11 @@ constexpr DWORD kKeepInstalledMs = 1000;
 constexpr SIZE_T kDumpReserveBytes = SIZE_T(4) << 20;
 // Room kept on each thread's stack for handling a stack overflow, dispatching
 // it included, which takes more where the processor has more registers to
-// save (M24; each thread since M28: KeepRoomForTheHandler()). Out of the
-// stack's 1 MB at least.
+// save (M24; each thread since M28: KeepRoomForTheHandler()), out of the
+// stack's; not on a thread whose stack is smaller than this, which it would
+// take too much of (the executable's are 1 MB).
 constexpr ULONG kStackGuarantee = 64 * 1024;
+constexpr ULONG_PTR kSmallestStackWithRoom = 512 * 1024;
 
 // Everything the crash needs, made before it: nothing is allocated then.
 struct State {
@@ -507,15 +509,22 @@ void CrashHandler::Crash(CrashKind kind)
 
 namespace {
 
-// Each thread started, also those of the libraries and of Windows: the room
-// for the handler that the thread installing it has (CrashHandler::Install()).
+// Each thread started while the handler is installed, also those of the
+// libraries and of Windows: the room for the handler that the thread
+// installing it has (CrashHandler::Install()), unless its stack is small.
 // Windows keeps less by default: a stack overflow on another thread ended the
 // program now and then with an access violation, before the handler could
 // write the dump (M27-R1: on CI's Windows; docs/milestones/M28-layout.md,
 // 設計重點 10).
 void NTAPI KeepRoomForTheHandler(PVOID /*module*/, DWORD reason, PVOID /*reserved*/)
 {
-    if (reason == DLL_THREAD_ATTACH) {
+    if (reason != DLL_THREAD_ATTACH || !tsuzuku::g_state.installed.load()) {
+        return;
+    }
+    ULONG_PTR low = 0;
+    ULONG_PTR high = 0;
+    GetCurrentThreadStackLimits(&low, &high);
+    if (high - low >= tsuzuku::kSmallestStackWithRoom) {
         ULONG guarantee = tsuzuku::kStackGuarantee;
         SetThreadStackGuarantee(&guarantee);
     }

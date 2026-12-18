@@ -223,6 +223,7 @@ private slots:
     void reinstall_replacedByAnotherModule_putsItBackAndNamesIt();
     void install_moreDumpsThanKept_deletesTheOldest();
     void install_again_isFineAndUninstallUndoesIt();
+    void install_threadsStarted_haveRoomForTheHandlerUnlessTheirStackIsSmall();
 #else
     void install_notOnWindows_saysWhy();
 #endif
@@ -513,6 +514,42 @@ void TestCrashHandler::install_again_isFineAndUninstallUndoesIt()
 
     QVERIFY(!CrashHandler::IsInstalled());
     QCOMPARE(SetUnhandledExceptionFilter(before), before);
+}
+
+void TestCrashHandler::install_threadsStarted_haveRoomForTheHandlerUnlessTheirStackIsSmall()
+{
+    // M27-R1 (docs/milestones/M28-layout.md, 設計重點 10; code review):
+    // installed, a thread started keeps the room the installing one has for
+    // handling a stack overflow; not one with a small stack (some libraries'
+    // and Windows' may have), whose room it would take, nor any while the
+    // handler is not installed (crash dumps off).
+    const auto room_of_a_thread = [](SIZE_T stack) {
+        ULONG room = 0;
+        const HANDLE thread = CreateThread(
+            nullptr, stack,
+            [](LPVOID result) -> DWORD {
+                ULONG size = 0;  // 0: what it is
+                SetThreadStackGuarantee(&size);
+                *static_cast<ULONG*>(result) = size;
+                return 0;
+            },
+            &room, stack != 0 ? STACK_SIZE_PARAM_IS_A_RESERVATION : 0, nullptr);
+        if (thread != nullptr) {
+            WaitForSingleObject(thread, INFINITE);
+            CloseHandle(thread);
+        }
+        return room;
+    };
+    QVERIFY(!CrashHandler::IsInstalled());
+    const ULONG by_default = room_of_a_thread(0);
+    QVERIFY(by_default < 64 * 1024);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(CrashHandler::Install(dir.path(), QString()));
+    QCOMPARE(room_of_a_thread(0), ULONG{64 * 1024});  // the executable's 1 MB
+    QCOMPARE(room_of_a_thread(256 * 1024), by_default);
+    CrashHandler::Uninstall();
+    QCOMPARE(room_of_a_thread(0), by_default);
 }
 
 #else
