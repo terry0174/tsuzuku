@@ -1420,49 +1420,23 @@ void MainWindow::CreateMenus()
     view_menu->addAction(reading_->GetAction(KeyAction::ToggleControlBars));
     reading_only_ << reading_->GetAction(KeyAction::ToggleControlBars);
     view_menu->addSeparator();
-    // docs/milestones/M28-layout.md, 圖 2: the layout of the mode shown under
-    // its title, each bar's choices under the bar's (MenuSection); set as in
-    // the settings. Each name twice: no letters (as the shortcuts' Clear
-    // buttons, M26).
+    // docs/milestones/M28-layout.md, 圖 2 (M28-02): a check for each bar,
+    // checked when it always shows; set as in the settings. The preview and
+    // the reading modes' only: the thumbnail mode shows its bars always.
     QMenu* layout_menu = view_menu->addMenu(tr("La&yout"));
     layout_menu->setObjectName(QStringLiteral("menuLayout"));
-    const auto purpose_name = [](LayoutPurpose purpose) {
-        return purpose == LayoutPurpose::Browse ? QStringLiteral("Browse") : QStringLiteral("View");
-    };
-    const auto mode_items = [this](LayoutPurpose purpose) -> QList<QAction*>& {
-        return purpose == LayoutPurpose::Browse ? thumbnail_only_ : viewer_only_;
-    };
-    for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
-        auto* title = new MenuSection(
-            purpose == LayoutPurpose::Browse ? tr("When Browsing") : tr("When Viewing"),
-            layout_menu, MenuSection::Look::Title);
-        layout_menu->addAction(title);
-        mode_items(purpose) << title;
-    }
     for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
-        layout_menu->addAction(
-            new MenuSection(bar == LayoutBar::Top ? tr("Top Bar") : tr("Bottom Bar"), layout_menu));
-        for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
-            auto* group = new QActionGroup(layout_menu);
-            for (const BarMode mode : {BarMode::Shown, BarMode::AutoHide}) {
-                QAction* action = group->addAction(
-                    mode == BarMode::Shown ? tr("Always Show") : tr("Hide Automatically"));
-                action->setObjectName(QStringLiteral("actionLayout%1%2%3")
-                                          .arg(purpose_name(purpose),
-                                               bar == LayoutBar::Top ? QStringLiteral("Top")
-                                                                     : QStringLiteral("Bottom"),
-                                               mode == BarMode::Shown
-                                                   ? QStringLiteral("Shown")
-                                                   : QStringLiteral("AutoHide")));
-                action->setCheckable(true);
-                connect(action, &QAction::triggered, this,
-                        [this, purpose, bar, mode] { SetLayoutBar(purpose, bar, mode); });
-                layout_menu->addAction(action);
-                mode_items(purpose) << action;
-                layout_choices_.append({purpose, bar, mode, action});
-            }
-        }
+        QAction* action =
+            layout_menu->addAction(bar == LayoutBar::Top ? tr("&Top Bar") : tr("&Bottom Bar"));
+        action->setObjectName(bar == LayoutBar::Top ? QStringLiteral("actionLayoutTopBar")
+                                                    : QStringLiteral("actionLayoutBottomBar"));
+        action->setCheckable(true);
+        connect(action, &QAction::triggered, this, [this, bar](bool shown) {
+            SetLayoutBar(bar, shown ? BarMode::Shown : BarMode::AutoHide);
+        });
+        (bar == LayoutBar::Top ? layout_top_bar_ : layout_bottom_bar_) = action;
     }
+    viewer_only_ << layout_menu->menuAction();
     UpdateLayoutMenu();
     view_menu->addAction(show_bookmarks_bar_);
     view_menu->addAction(full_screen_);
@@ -2259,9 +2233,9 @@ void MainWindow::UpdateModeWidgets()
     UpdatePreviewStatus();  // and the page number
 }
 
-void MainWindow::SetLayoutBar(LayoutPurpose purpose, LayoutBar bar, BarMode mode)
+void MainWindow::SetLayoutBar(LayoutBar bar, BarMode mode)
 {
-    settings_.SetBarMode(purpose, bar, mode);
+    settings_.SetBarMode(bar, mode);
     ScheduleSave();
     // As when the settings are applied: as set now, none floating or hidden
     // by Tab for now.
@@ -2288,9 +2262,8 @@ void MainWindow::FocusLocationField()
 
 void MainWindow::UpdateLayoutMenu()
 {
-    for (const LayoutChoice& choice : std::as_const(layout_choices_)) {
-        choice.action->setChecked(settings_.GetBarMode(choice.purpose, choice.bar) == choice.mode);
-    }
+    layout_top_bar_->setChecked(settings_.GetBarMode(LayoutBar::Top) == BarMode::Shown);
+    layout_bottom_bar_->setChecked(settings_.GetBarMode(LayoutBar::Bottom) == BarMode::Shown);
 }
 
 void MainWindow::ApplyPreviewSettings()
@@ -2365,16 +2338,15 @@ void MainWindow::ReportPageError(const LoadError& error)
     }
 }
 
-LayoutPurpose MainWindow::GetLayoutPurpose() const
-{
-    return IsViewerMode() ? LayoutPurpose::View : LayoutPurpose::Browse;
-}
-
 bool MainWindow::IsAutoHidden(const ControlBar& bar) const
 {
+    // The preview and the reading modes' (docs/milestones/M28-layout.md,
+    // 設計重點 1, 3); the thumbnail mode shows them always (M28-01).
+    if (!IsViewerMode()) {
+        return false;
+    }
     return bar.tucked ||
-           settings_.GetBarMode(GetLayoutPurpose(),
-                                &bar == &top_bar_ ? LayoutBar::Top : LayoutBar::Bottom) ==
+           settings_.GetBarMode(&bar == &top_bar_ ? LayoutBar::Top : LayoutBar::Bottom) ==
                BarMode::AutoHide;
 }
 
@@ -2406,15 +2378,12 @@ void MainWindow::UpdateControlBars()
     const bool floating = top_bar_.floating || bottom_bar_.floating;
     // The page's place is kept before floating bars take room from it, and
     // given up once they gave the room back (laid out at once for that); in
-    // the reading mode, the pages' (M14); in the thumbnail mode, the
-    // thumbnails' (M28).
+    // the reading mode, the pages' (M14).
     if (floating) {
         if (IsReadingMode()) {
             reading_->KeepPagePlace(true);
-        } else if (IsPreviewMode()) {
-            preview_->KeepPagePlace(true);
         } else {
-            thumbnails_->KeepGridPlace(true);
+            preview_->KeepPagePlace(true);
         }
     }
     if (!menuBar()->isNativeMenuBar()) {
@@ -2426,24 +2395,10 @@ void MainWindow::UpdateControlBars()
     }
     page_slider_bar_->setVisible(IsViewerMode() && bottom);
     statusBar()->setVisible(bottom);
-    // The thumbnails' search bar below where the top bar floats (M28).
-    thumbnails_->SetTopInset(!IsViewerMode() && IsAutoHidden(top_bar_) ? GetTopBarHeight() : 0);
     if (!floating) {
         layout()->activate();
         preview_->KeepPagePlace(false);
         reading_->KeepPagePlace(false);
-        thumbnails_->KeepGridPlace(false);
-    }
-}
-
-void MainWindow::HideThumbnailsBars()
-{
-    // Each mode its layout's (docs/milestones/M28-layout.md, 設計重點 3.1):
-    // those floating over the thumbnails hide as the page modes' do when
-    // left (ClearViewer()).
-    if (!IsViewerMode()) {
-        SetFloating(top_bar_, false);
-        SetFloating(bottom_bar_, false);
     }
 }
 
@@ -2645,7 +2600,6 @@ void MainWindow::OnItemActivated(const VfsNode& node)
 
 void MainWindow::EnterPreview(const VfsPath& path)
 {
-    HideThumbnailsBars();
     if (IsReadingMode()) {
         // The page is scaled again for this mode: until it is shown, the
         // reading mode's view stays (M16).
@@ -2670,7 +2624,6 @@ void MainWindow::EnterPreview(const VfsPath& path)
 
 void MainWindow::EnterReading(const VfsPath& path)
 {
-    HideThumbnailsBars();
     if (IsPreviewMode()) {
         // The pages are scaled again for this mode: until they are shown, the
         // preview mode's view stays (M16).

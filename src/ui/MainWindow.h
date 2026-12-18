@@ -390,12 +390,10 @@ private:
         QTimer show_timer;      // the mouse at its place: shown after a moment
         QTimer hide_timer;      // the mouse away from it: hidden after a while
     };
-    // The layout of the mode shown: browsing's in the thumbnail mode,
-    // viewing's in the page modes (docs/milestones/M28-layout.md, 設計重點
-    // 3.1).
-    LayoutPurpose GetLayoutPurpose() const;
-    // Whether it takes no room now: by the layout of the mode shown, in full
-    // screen too (設計重點 3.2), or hidden for now by Tab (設計重點 5.1).
+    // Whether it takes no room now: in the preview and the reading modes by
+    // the layout, in full screen too (docs/milestones/M28-layout.md, 設計重點
+    // 3), or hidden for now by Tab (設計重點 5.1); never in the thumbnail
+    // mode (M28-01).
     bool IsAutoHidden(const ControlBar& bar) const;
     // Whether pos (in the window) is where the bar is when shown.
     bool IsAtPlaceOf(const ControlBar& bar, QPoint pos) const;
@@ -406,8 +404,6 @@ private:
     void UpdateControlBars();
     // Shows an auto-hidden bar over the page, or hides it again, at once.
     void SetFloating(ControlBar& bar, bool floating);
-    // Entering a page mode: the bars floating over the thumbnails hidden.
-    void HideThumbnailsBars();
     // Tab (docs/milestones/M28-layout.md, 設計重點 5.1): both bars seen, both
     // hidden for now, those the layout shows too; else both shown, those
     // auto-hidden over the page, those hidden for now as the layout has them.
@@ -490,7 +486,7 @@ private:
     // 「檢視 → 版面」 (docs/milestones/M28-layout.md, 設計重點 6): a bar of a
     // layout set as chosen, saved and applied at once; the choices checked
     // as set (also when the settings changed).
-    void SetLayoutBar(LayoutPurpose purpose, LayoutBar bar, BarMode mode);
+    void SetLayoutBar(LayoutBar bar, BarMode mode);
     void UpdateLayoutMenu();
     // Ctrl+L, Alt+D (docs/milestones/M28-layout.md, 設計重點 8): the keys to
     // the location field, its text selected; the top bar shown meanwhile.
@@ -696,14 +692,9 @@ private:
     QAction* back_to_thumbnails_ = nullptr;  // the preview mode's context menu
     QMenu* display_mode_menu_ = nullptr;
     QMenu* page_width_menu_ = nullptr;
-    // The layout menu's choices: each layout's, shown in its modes.
-    struct LayoutChoice {
-        LayoutPurpose purpose;
-        LayoutBar bar;
-        BarMode mode;
-        QAction* action;
-    };
-    QList<LayoutChoice> layout_choices_;
+    // The layout menu's checks: each bar shown always (M28-02).
+    QAction* layout_top_bar_ = nullptr;
+    QAction* layout_bottom_bar_ = nullptr;
     // The menu items of one mode, hidden in the others (and their keys off);
     // of both modes of pages.
     QList<QAction*> preview_only_;

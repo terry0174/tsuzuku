@@ -180,18 +180,6 @@ public:
     // Its field, whose keys the window leaves to it (as the location's).
     QLineEdit* GetSearchField() const;
 
-    // While the window's control bars float over the thumbnails
-    // (docs/milestones/M28-layout.md, 設計重點 4.2): they keep the size and
-    // place they have in the window, laid out as if the list were as it is
-    // now, the parts under the bars covered; until false, once the list is
-    // as it was. As the preview mode's page (PreviewPanel::KeepPagePlace()).
-    void KeepGridPlace(bool keep);
-    // The room at the top of the list that the window's auto-hidden top bar
-    // floats over, 0 when it does not hide (M28): the search bar below it,
-    // where the mouse going to it does not bring the bar and the bar coming
-    // or going does not move it.
-    void SetTopInset(int inset);
-
     // Dragging items (docs/milestones/M18.3-thumbnail-drag.md): an item
     // pressed and moved far enough starts a drag of the selected items
     // (DragRequested()); a press on the empty space still selects with a
@@ -298,8 +286,6 @@ private:
     // Over the thumbnails (or the message in their place) at the top right,
     // left of the scroll bar, as far from the edges as the toasts.
     void PlaceSearchBar();
-    // The viewport where it was kept (KeepGridPlace()), or the list's again.
-    void UpdateKeptPlace();
     // Enter or Down in the search bar: the keys to the first item found.
     void OnSearchAccepted();
     // The keys to the items: the list, or the message in its place.
@@ -330,8 +316,6 @@ private:
     ThumbnailModel* model_ = nullptr;
     ThumbnailDelegate* delegate_ = nullptr;
     ThumbnailListView* list_ = nullptr;
-    std::optional<QRect> kept_place_;        // KeepGridPlace(), in the window's coordinates
-    int top_inset_ = 0;                      // SetTopInset()
     std::map<KeyAction, QAction*> actions_;  // the shortcuts' actions, children of this panel
     QWidget* message_page_ = nullptr;
     QLabel* message_ = nullptr;

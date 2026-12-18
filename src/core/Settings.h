@@ -137,15 +137,14 @@ public:
     bool GetSliderThumbnails() const;
     void SetSliderThumbnails(bool show);
 
-    // ui.layout.browse.top_bar, ui.layout.browse.bottom_bar,
-    // ui.layout.view.top_bar, ui.layout.view.bottom_bar: how each bar of the
-    // two layouts shows (docs/milestones/M28-layout.md, 設計重點 1), "show"
-    // (the default) or "auto_hide" (taking no room, floating over the view
-    // when the mouse is at its place). Load() takes 1.3.0's auto-hiding of
-    // the preview and the reading modes over into the view layout once
+    // ui.layout.top_bar, ui.layout.bottom_bar: how each bar shows in the
+    // preview and the reading modes (docs/milestones/M28-layout.md, 設計重點
+    // 1; the thumbnail mode's always), "show" (the default) or "auto_hide"
+    // (taking no room, floating over the pages when the mouse is at its
+    // place). Load() takes 1.3.0's auto-hiding of the two modes over once
     // (設計重點 2).
-    BarMode GetBarMode(LayoutPurpose purpose, LayoutBar bar) const;
-    void SetBarMode(LayoutPurpose purpose, LayoutBar bar, BarMode mode);
+    BarMode GetBarMode(LayoutBar bar) const;
+    void SetBarMode(LayoutBar bar, BarMode mode);
 
     // viewer.preview_mode.display_mode: how the preview mode shows a page,
     // "original_size", "fit_width", "fit_height", "fit_window" (the default)

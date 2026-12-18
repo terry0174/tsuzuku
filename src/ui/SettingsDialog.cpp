@@ -954,12 +954,7 @@ public:
 
     QSize sizeHint() const override
     {
-        // The layout's height; where the cells wrap (M28: the layout's
-        // titles), a line's. Their height at the row's width comes from
-        // heightForWidth(): Qt's hint is for the width the cells' policy
-        // gives them, none, a word on each line, and a form takes the
-        // larger of the two for a row without a label.
-        QSize size = hasHeightForWidth() ? QWidget::minimumSizeHint() : QWidget::sizeHint();
+        QSize size = QWidget::sizeHint();  // the layout's: its height
         size.setWidth(Width(&QWidget::sizeHint));
         return size;
     }
@@ -997,21 +992,113 @@ private:
     QList<QWidget*> cells_;
 };
 
-// Under the layout's bars (docs/milestones/M28-layout.md, 設計重點 7): what
-// each bar is (M7: in the check boxes' words before), and that full screen
-// has them so too (設計重點 3.2; 1.3.0 hid them there).
-QString LayoutNoteText()
+// The layout's top bar (docs/milestones/M28-layout.md, 設計重點 7): what it
+// is, in the option's words, as 1.3.0's control bars had it.
+QString TopBarText()
 {
 #ifdef Q_OS_MACOS
-    // The menu bar is the screen's.
-    return SettingsDialog::tr(
-        "The top bar is the toolbar and the bookmarks bar; the bottom bar, the page slider and "
-        "the status bar. The same in full screen");
+    return SettingsDialog::tr("Top bar (toolbar)");  // the menu bar is the screen's
 #else
-    return SettingsDialog::tr(
-        "The top bar is the menu bar, the toolbar and the bookmarks bar; the bottom bar, the "
-        "page slider and the status bar. The same in full screen");
+    return SettingsDialog::tr("Top bar (menu bar, toolbar)");
 #endif
+}
+
+// Its widgets side by side where it is wide enough, else one under the other
+// (M28: the layout's check boxes, which side by side would make the dialog
+// wider than the screen in English at the largest fonts). In a row two
+// average characters between them, as Columns has; in a column a stack's
+// spacing. A layout, so that its widgets' sizes changing (the style sheet's
+// font) reach the form before the page is shown.
+class RowOrColumnLayout : public QLayout {
+public:
+    using QLayout::QLayout;
+    ~RowOrColumnLayout() override { qDeleteAll(items_); }
+
+    void addItem(QLayoutItem* item) override { items_.append(item); }
+    int count() const override { return static_cast<int>(items_.size()); }
+    QLayoutItem* itemAt(int index) const override { return items_.value(index); }
+    QLayoutItem* takeAt(int index) override
+    {
+        return index >= 0 && index < items_.size() ? items_.takeAt(index) : nullptr;
+    }
+    Qt::Orientations expandingDirections() const override { return {}; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override
+    {
+        return width >= RowWidth() ? RowHeight() : ColumnHeight();
+    }
+    QSize sizeHint() const override { return {RowWidth(), RowHeight()}; }
+    // As narrow as its widest widget, as low as a row: how high it is at a
+    // width is heightForWidth()'s. A column's height here would hold the page
+    // that much taller at any width (QScrollArea takes the larger).
+    QSize minimumSize() const override { return {Widest(), RowHeight()}; }
+    void setGeometry(const QRect& rect) override
+    {
+        QLayout::setGeometry(rect);
+        const bool row = rect.width() >= RowWidth();
+        QPoint at = rect.topLeft();
+        for (QLayoutItem* item : std::as_const(items_)) {
+            const QSize size = item->sizeHint();
+            item->setGeometry(QRect(at, size));
+            if (row) {
+                at.rx() += size.width() + RowGap();
+            } else {
+                at.ry() += size.height() + ColumnGap();
+            }
+        }
+    }
+
+private:
+    int RowGap() const { return 2 * parentWidget()->fontMetrics().averageCharWidth(); }
+    int ColumnGap() const { return std::max(parentWidget()->fontMetrics().height() / 4, 2); }
+    int RowWidth() const
+    {
+        int width = RowGap() * (count() - 1);
+        for (const QLayoutItem* item : items_) {
+            width += item->sizeHint().width();
+        }
+        return width;
+    }
+    int RowHeight() const
+    {
+        int height = 0;
+        for (const QLayoutItem* item : items_) {
+            height = std::max(height, item->sizeHint().height());
+        }
+        return height;
+    }
+    int ColumnHeight() const
+    {
+        int height = ColumnGap() * (count() - 1);
+        for (const QLayoutItem* item : items_) {
+            height += item->sizeHint().height();
+        }
+        return height;
+    }
+    int Widest() const
+    {
+        int width = 0;
+        for (const QLayoutItem* item : items_) {
+            width = std::max(width, item->sizeHint().width());
+        }
+        return width;
+    }
+
+    QList<QLayoutItem*> items_;
+};
+
+// A widget of widgets in a RowOrColumnLayout. The key of the row's label goes
+// to the first.
+QWidget* RowOrColumn(std::initializer_list<QWidget*> widgets)
+{
+    auto* holder = new QWidget;
+    auto* layout = new RowOrColumnLayout(holder);
+    layout->setContentsMargins(0, 0, 0, 0);
+    for (QWidget* widget : widgets) {
+        layout->addWidget(widget);
+    }
+    holder->setFocusProxy(*widgets.begin());
+    return holder;
 }
 
 // The values of the sliders of a page as wide as the widest of them, so that
@@ -1238,56 +1325,6 @@ QWidget* SettingsDialog::CreateGeneralPage()
     font_note->setObjectName(QStringLiteral("fontSizeNote"));
     AddRow(form, tr("Font si&ze:"), font, Stack({font, font_note}));
 
-    // The bars of the two layouts (docs/milestones/M28-layout.md, 設計重點
-    // 7, 圖 1): browsing's and viewing's side by side under their titles, as
-    // the mouse's tab; a list for each bar (the owner: not check boxes). The
-    // rows' labels without a letter: none of theirs is left on the page.
-    AddSection(form, tr("Layout"));
-    // The titles wrap where their columns are narrower (in English at the
-    // largest fonts), not making the page wider than its other settings do;
-    // on their lists then, a title of fewer lines too.
-    const auto layout_title = [page](const char* name, const QString& text) {
-        auto* label = new QLabel(text, page);
-        label->setObjectName(QLatin1String(name));
-        QFont bold = label->font();
-        bold.setBold(true);
-        label->setFont(bold);
-        label->setWordWrap(true);
-        label->setAlignment(Qt::AlignLeft | Qt::AlignBottom);
-        return label;
-    };
-    form->setWidget(
-        form->rowCount(), QFormLayout::FieldRole,
-        new Columns(layout_title("layoutBrowseTitle", tr("Browsing (Thumbnail Mode)")),
-                    layout_title("layoutViewTitle",
-                                 tr("Viewing (Preview and Reading Modes)", "the layout's"))));
-    const auto bar_list = [this, page](const char* name, LayoutPurpose purpose, LayoutBar bar,
-                                       const char* key) {
-        auto* list = new QComboBox(page);
-        list->setObjectName(QLatin1String(name));
-        list->addItem(tr("Always Show"), static_cast<int>(BarMode::Shown));
-        list->addItem(tr("Hide Automatically"), static_cast<int>(BarMode::AutoHide));
-        list->setCurrentIndex(list->findData(static_cast<int>(settings_.GetBarMode(purpose, bar))));
-        connect(list, &QComboBox::currentIndexChanged, this, [this, list, purpose, bar, key] {
-            settings_.SetBarMode(purpose, bar, static_cast<BarMode>(list->currentData().toInt()));
-            Changed(key);
-        });
-        return list;
-    };
-    QComboBox* browse_top = bar_list("browseTopBarCombo", LayoutPurpose::Browse, LayoutBar::Top,
-                                     "ui.layout.browse.top_bar");
-    QComboBox* view_top =
-        bar_list("viewTopBarCombo", LayoutPurpose::View, LayoutBar::Top, "ui.layout.view.top_bar");
-    AddRow(form, tr("Top bar:"), browse_top, new Columns(browse_top, view_top));
-    QComboBox* browse_bottom = bar_list("browseBottomBarCombo", LayoutPurpose::Browse,
-                                        LayoutBar::Bottom, "ui.layout.browse.bottom_bar");
-    QComboBox* view_bottom = bar_list("viewBottomBarCombo", LayoutPurpose::View, LayoutBar::Bottom,
-                                      "ui.layout.view.bottom_bar");
-    QLabel* layout_note = Note(LayoutNoteText(), page);
-    layout_note->setObjectName(QStringLiteral("layoutNote"));
-    AddRow(form, tr("Bottom bar:"), browse_bottom,
-           Stack({new Columns(browse_bottom, view_bottom), layout_note}));
-
     // The mode a folder opened shows its first image in (M14-07), and the
     // mode an image opened shows in (M14-08: the Reading tab's check box
     // before).
@@ -1325,6 +1362,30 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // before). The interpolation as the menu names them (docs/milestones/
     // M11-interpolation.md, 圖 2).
     AddSection(form, tr("Viewing (Preview and Reading Modes)"));
+    // First, the layout's bars (docs/milestones/M28-layout.md, 設計重點 7,
+    // 圖 1; M28-01): a check box for each, checked when it always shows, what
+    // unchecked is under them. No letters: none of their words is left on
+    // the page.
+    const auto bar_box = [this, page](const char* name, const QString& text, LayoutBar bar,
+                                      const char* key) {
+        auto* box = new QCheckBox(text, page);
+        box->setObjectName(QLatin1String(name));
+        box->setChecked(settings_.GetBarMode(bar) == BarMode::Shown);
+        connect(box, &QCheckBox::toggled, this, [this, bar, key](bool shown) {
+            settings_.SetBarMode(bar, shown ? BarMode::Shown : BarMode::AutoHide);
+            Changed(key);
+        });
+        return box;
+    };
+    QCheckBox* top_bar =
+        bar_box("layoutTopBarCheck", TopBarText(), LayoutBar::Top, "ui.layout.top_bar");
+    QCheckBox* bottom_bar =
+        bar_box("layoutBottomBarCheck", tr("Bottom bar (page slider, status bar)"),
+                LayoutBar::Bottom, "ui.layout.bottom_bar");
+    QLabel* layout_note = Note(
+        tr("Unchecked, a bar hides automatically: it shows when the mouse goes to its edge"), page);
+    layout_note->setObjectName(QStringLiteral("layoutNote"));
+    AddRow(form, tr("Layout:"), top_bar, Stack({RowOrColumn({top_bar, bottom_bar}), layout_note}));
     auto* interpolation = new QComboBox(page);
     interpolation->setObjectName(QStringLiteral("interpolationCombo"));
     for (const Interpolation each : kInterpolations) {
@@ -1469,25 +1530,18 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, browse_top, view_top, browse_bottom, view_bottom, open_folder,
-         open_image, interpolation, shrink_only, set_background, at_last_page, previous_folder_page,
-         thumbnails] {
+        [language, theme, font, open_folder, open_image, top_bar, bottom_bar, interpolation,
+         shrink_only, set_background, at_last_page, previous_folder_page, thumbnails] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
             font->SetValue(defaults.GetFontSize());
-            for (const auto& [list, purpose, bar] :
-                 {std::tuple{browse_top, LayoutPurpose::Browse, LayoutBar::Top},
-                  std::tuple{view_top, LayoutPurpose::View, LayoutBar::Top},
-                  std::tuple{browse_bottom, LayoutPurpose::Browse, LayoutBar::Bottom},
-                  std::tuple{view_bottom, LayoutPurpose::View, LayoutBar::Bottom}}) {
-                list->setCurrentIndex(
-                    list->findData(static_cast<int>(defaults.GetBarMode(purpose, bar))));
-            }
             open_folder->setCurrentIndex(
                 open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
             open_image->setCurrentIndex(
                 open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
+            top_bar->setChecked(defaults.GetBarMode(LayoutBar::Top) == BarMode::Shown);
+            bottom_bar->setChecked(defaults.GetBarMode(LayoutBar::Bottom) == BarMode::Shown);
             interpolation->setCurrentIndex(
                 interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
             shrink_only->setChecked(defaults.GetShrinkOnly());

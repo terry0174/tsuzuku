@@ -14,21 +14,11 @@ class MenuSection : public QWidgetAction {
     Q_OBJECT
 
 public:
-    // A section, or the title of the menu over its sections: bold in the
-    // items' colour, without the lines (docs/milestones/M28-layout.md, 圖 2).
-    enum class Look { Section, Title };
-
-    MenuSection(const QString& title, QObject* parent, Look look = Look::Section);
+    MenuSection(const QString& title, QObject* parent);
 
 protected:
     // The title of each menu the section is added to.
     QWidget* createWidget(QWidget* parent) override;
-    // Hidden (a mode's items, M28), its titles too: QMenu shows those of the
-    // actions it lays out only, leaving a hidden one's where it was drawn.
-    bool event(QEvent* event) override;
-
-private:
-    Look look_;
 };
 
 }  // namespace tsuzuku

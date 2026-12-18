@@ -25,10 +25,10 @@ private slots:
     void init();
     void load_missingFile_usesDefaults();
     void showBookmarksBar_default_isHiddenAndWrittenBack();
-    void setBarMode_eachLayoutAndBar_isSavedByItsName();
+    void setBarMode_eachBar_isSavedByItsName();
     void load_barModeInvalid_usesShown();
-    void load_version130AutoHide_viewLayoutTakesItOver_data();
-    void load_version130AutoHide_viewLayoutTakesItOver();
+    void load_version130AutoHide_layoutTakesItOver_data();
+    void load_version130AutoHide_layoutTakesItOver();
     void load_version130AutoHideWithLayoutSet_layoutKept();
     void save_thenLoad_keepsValues();
     void setAtLastPage_eachValue_isSavedByItsName_data();
@@ -188,19 +188,16 @@ void TestSettings::showBookmarksBar_default_isHiddenAndWrittenBack()
     QVERIFY(settings.GetShowBookmarksBar());
 }
 
-void TestSettings::setBarMode_eachLayoutAndBar_isSavedByItsName()
+void TestSettings::setBarMode_eachBar_isSavedByItsName()
 {
-    // docs/milestones/M28-layout.md, 設計重點 1: ui.layout.<purpose>.<bar>,
-    // "show" or "auto_hide", each apart.
+    // docs/milestones/M28-layout.md, 設計重點 1 (M28-01): ui.layout.<bar>,
+    // "show" or "auto_hide", the preview and the reading modes' both.
     {
         Settings settings(SettingsPath());
         settings.Load();
-        settings.SetBarMode(LayoutPurpose::Browse, LayoutBar::Top, BarMode::AutoHide);
-        settings.SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
-        QCOMPARE(settings.GetBarMode(LayoutPurpose::Browse, LayoutBar::Top), BarMode::AutoHide);
-        QCOMPARE(settings.GetBarMode(LayoutPurpose::Browse, LayoutBar::Bottom), BarMode::Shown);
-        QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::Shown);
-        QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::AutoHide);
+        settings.SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+        QCOMPARE(settings.GetBarMode(LayoutBar::Top), BarMode::AutoHide);
+        QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), BarMode::Shown);
         QString error;
         QVERIFY2(settings.Save(&error), qPrintable(error));
     }
@@ -209,42 +206,32 @@ void TestSettings::setBarMode_eachLayoutAndBar_isSavedByItsName()
                                    .toObject()
                                    .value(QStringLiteral("layout"))
                                    .toObject();
-    const QJsonObject browse = layout.value(QStringLiteral("browse")).toObject();
-    const QJsonObject view = layout.value(QStringLiteral("view")).toObject();
-    QCOMPARE(browse.value(QStringLiteral("top_bar")), QJsonValue(QStringLiteral("auto_hide")));
-    QCOMPARE(browse.value(QStringLiteral("bottom_bar")), QJsonValue(QStringLiteral("show")));
-    QCOMPARE(view.value(QStringLiteral("top_bar")), QJsonValue(QStringLiteral("show")));
-    QCOMPARE(view.value(QStringLiteral("bottom_bar")), QJsonValue(QStringLiteral("auto_hide")));
+    QCOMPARE(layout.value(QStringLiteral("top_bar")), QJsonValue(QStringLiteral("auto_hide")));
+    QCOMPARE(layout.value(QStringLiteral("bottom_bar")), QJsonValue(QStringLiteral("show")));
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
     QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::Browse, LayoutBar::Top), BarMode::AutoHide);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::Browse, LayoutBar::Bottom), BarMode::Shown);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::Shown);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::AutoHide);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Top), BarMode::AutoHide);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), BarMode::Shown);
 }
 
 void TestSettings::load_barModeInvalid_usesShown()
 {
     // Not "show" or "auto_hide": shown, the default, with a warning.
-    WriteSettingsFile(R"({ "ui": { "layout": {
-        "browse": { "top_bar": "hidden", "bottom_bar": false },
-        "view": { "top_bar": 1, "bottom_bar": "AUTO_HIDE" } } } })");
+    WriteSettingsFile(R"({ "ui": { "layout": { "top_bar": "hidden", "bottom_bar": 1 } } })");
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
-    QCOMPARE(result.warnings.size(), 4);
-    for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
-        for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
-            QCOMPARE(settings.GetBarMode(purpose, bar), BarMode::Shown);
-        }
+    QCOMPARE(result.warnings.size(), 2);
+    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
+        QCOMPARE(settings.GetBarMode(bar), BarMode::Shown);
     }
 }
 
-void TestSettings::load_version130AutoHide_viewLayoutTakesItOver_data()
+void TestSettings::load_version130AutoHide_layoutTakesItOver_data()
 {
     // 1.3.0's auto-hide settings of the preview and the reading modes, true
     // or not (a value of another type, as 1.3.0 took it: the default, not
-    // hidden): the view layout's bars, either mode's hiding a bar hiding it
+    // hidden): the layout's bars, either mode's hiding a bar hiding it
     // (設計重點 2).
     QTest::addColumn<QByteArray>("preview");
     QTest::addColumn<QByteArray>("reading");
@@ -269,7 +256,7 @@ void TestSettings::load_version130AutoHide_viewLayoutTakesItOver_data()
                                   << BarMode::Shown;
 }
 
-void TestSettings::load_version130AutoHide_viewLayoutTakesItOver()
+void TestSettings::load_version130AutoHide_layoutTakesItOver()
 {
     QFETCH(QByteArray, preview);
     QFETCH(QByteArray, reading);
@@ -284,11 +271,8 @@ void TestSettings::load_version130AutoHide_viewLayoutTakesItOver()
         const Settings::LoadResult result = settings.Load();
         // 1.3.0's are not checked any more: no warnings for those not true.
         QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
-        QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Top), top);
-        QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), bottom);
-        // Browsing: 1.3.0's thumbnail mode had no auto-hiding.
-        QCOMPARE(settings.GetBarMode(LayoutPurpose::Browse, LayoutBar::Top), BarMode::Shown);
-        QCOMPARE(settings.GetBarMode(LayoutPurpose::Browse, LayoutBar::Bottom), BarMode::Shown);
+        QCOMPARE(settings.GetBarMode(LayoutBar::Top), top);
+        QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), bottom);
         QString error;
         QVERIFY2(settings.Save(&error), qPrintable(error));
     }
@@ -309,22 +293,22 @@ void TestSettings::load_version130AutoHide_viewLayoutTakesItOver()
     }
     Settings settings(SettingsPath());
     settings.Load();
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Top), top);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), bottom);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Top), top);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), bottom);
 }
 
 void TestSettings::load_version130AutoHideWithLayoutSet_layoutKept()
 {
     // The layout set (by 1.4.0 since): 1.3.0's not taken over again, a bar
     // shown again stays shown.
-    WriteSettingsFile(R"({ "ui": { "layout": { "view": { "top_bar": "show" } } },
+    WriteSettingsFile(R"({ "ui": { "layout": { "top_bar": "show" } },
         "viewer": { "preview_mode": { "auto_hide_top_bar": true, "auto_hide_bottom_bar": true },
                     "reading_mode": { "auto_hide_top_bar": true } } })");
     Settings settings(SettingsPath());
     settings.Load();
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::Shown);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Top), BarMode::Shown);
     // The one not set yet, taken over.
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::AutoHide);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), BarMode::AutoHide);
 }
 
 void TestSettings::load_missingFile_usesDefaults()
@@ -345,10 +329,8 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetShowFilenames());
     QCOMPARE(settings.GetFilenameFontSize(), 0);  // the interface's
     QVERIFY(settings.GetSliderThumbnails());
-    for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
-        for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
-            QCOMPARE(settings.GetBarMode(purpose, bar), BarMode::Shown);  // M28
-        }
+    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
+        QCOMPARE(settings.GetBarMode(bar), BarMode::Shown);  // M28
     }
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitWindow);
     QCOMPARE(settings.GetAtLastPage(), AtLastPage::NextFolder);
@@ -806,8 +788,8 @@ void TestSettings::load_readingModeInvalidValues_useDefaults()
     QCOMPARE(settings.GetReadingPageGap(), 0);
     QVERIFY(settings.GetReadingSmoothScrolling());
     // Not true: the view layout does not take them over (M28).
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::Shown);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::Shown);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Top), BarMode::Shown);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), BarMode::Shown);
 }
 
 void TestSettings::setOpenImageMode_values_areSavedAndReadBack()
@@ -962,11 +944,8 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(ui.value(QStringLiteral("font_size")).toInt(-1), 0);
     QCOMPARE(ui.value(QStringLiteral("theme")).toString(), QStringLiteral("dark"));
     const QJsonObject layout = ui.value(QStringLiteral("layout")).toObject();
-    for (const char* purpose : {"browse", "view"}) {
-        for (const char* bar : {"top_bar", "bottom_bar"}) {
-            QCOMPARE(layout.value(QLatin1String(purpose)).toObject().value(QLatin1String(bar)),
-                     QJsonValue(QStringLiteral("show")));
-        }
+    for (const char* bar : {"top_bar", "bottom_bar"}) {
+        QCOMPARE(layout.value(QLatin1String(bar)), QJsonValue(QStringLiteral("show")));
     }
     const QJsonObject viewer = root.value(QStringLiteral("viewer")).toObject();
     const QJsonObject sort = viewer.value(QStringLiteral("sort")).toObject();
@@ -1239,7 +1218,7 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
 {
     WriteSettingsFile(R"({
         "ui": { "font_size": "big", "theme": "blue",
-                "layout": { "view": { "top_bar": "hide", "bottom_bar": true } } },
+                "layout": { "top_bar": "hide", "bottom_bar": true } },
         "viewer": {
             "sort": { "key": "colour", "descending": "yes" },
             "last_location": { "host": 5, "inner": [] },
@@ -1266,8 +1245,8 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     QCOMPARE(settings.GetThumbnailSize(), 200);
     QVERIFY(settings.GetSliderThumbnails());
     // The layout's set (invalid), 1.3.0's not taken over (not true either).
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::Shown);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::Shown);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Top), BarMode::Shown);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), BarMode::Shown);
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitWindow);
     QCOMPARE(settings.GetAtLastPage(), AtLastPage::NextFolder);
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::RightToLeft);
@@ -1278,7 +1257,7 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     const QString warnings = result.warnings.join(QLatin1Char('\n'));
     QCOMPARE(result.warnings.size(), 16);
     for (const char* key :
-         {"ui.font_size", "ui.theme", "ui.layout.view.top_bar", "ui.layout.view.bottom_bar",
+         {"ui.font_size", "ui.theme", "ui.layout.top_bar", "ui.layout.bottom_bar",
           "viewer.sort.key", "viewer.sort.descending", "viewer.last_location.host",
           "viewer.last_location.inner", "viewer.thumbnail_mode.thumbnail_size",
           "viewer.preview_mode.slider_thumbnails", "viewer.preview_mode.display_mode",
@@ -1656,8 +1635,8 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
         settings.SetShowFilenames(false);
         settings.SetFilenameFontSize(14);
         settings.SetSliderThumbnails(false);
-        settings.SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
-        settings.SetBarMode(LayoutPurpose::Browse, LayoutBar::Bottom, BarMode::AutoHide);
+        settings.SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+        settings.SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
         settings.SetPreviewDisplayMode(DisplayMode::FitHeight);
         settings.SetAtLastPage(AtLastPage::Stay);
         settings.SetReadingDirection(ReadingDirection::LeftToRight);
@@ -1690,10 +1669,8 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
     QVERIFY(!settings.GetShowFilenames());
     QCOMPARE(settings.GetFilenameFontSize(), 14);
     QVERIFY(!settings.GetSliderThumbnails());
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::AutoHide);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::Shown);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::Browse, LayoutBar::Top), BarMode::Shown);
-    QCOMPARE(settings.GetBarMode(LayoutPurpose::Browse, LayoutBar::Bottom), BarMode::AutoHide);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Top), BarMode::AutoHide);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), BarMode::AutoHide);
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitHeight);
     QCOMPARE(settings.GetAtLastPage(), AtLastPage::Stay);
     QCOMPARE(settings.GetReadingDirection(), ReadingDirection::LeftToRight);

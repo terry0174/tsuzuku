@@ -95,7 +95,7 @@ private slots:
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
     void preview_changes_areWrittenAndSignalled();
-    void general_layout_theTwoLayoutsBarsSideBySideWritten();
+    void general_layout_firstOfViewingABoxForEachBarWrittenAtOnce();
     void general_sliderThumbnails_areNamedForGoingToAPage();
     void general_interpolation_isListedWithSpeedAndQualityAndApplied();
     void general_shrinkOnly_underTheInterpolationAppliedAtOnce();
@@ -987,13 +987,12 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
     {
         {QStringLiteral("&General"),
          {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
-          // M28: the two layouts' bars, row by row.
-          {QStringLiteral("Layout"),
-           {"browseTopBarCombo", "viewTopBarCombo", "browseBottomBarCombo", "viewBottomBarCombo"}},
           {QStringLiteral("Opening"), {"openFolderModeCombo", "openImageModeCombo"}},
+          // M28-01: the layout's bars first.
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
-           {"interpolationCombo", "shrinkOnlyCheck", "backgroundCombo", "atLastPageCombo",
-            "previousFolderPageCombo", "sliderThumbnailsCheck"}}}},
+           {"layoutTopBarCheck", "layoutBottomBarCheck", "interpolationCombo", "shrinkOnlyCheck",
+            "backgroundCombo", "atLastPageCombo", "previousFolderPageCombo",
+            "sliderThumbnailsCheck"}}}},
             {QStringLiteral("&Thumbnail Mode"),
              {{QStringLiteral("Thumbnails"),
                {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
@@ -2802,9 +2801,8 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
           "readingPageGapSpin", "readingSmoothScrollingCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&Reading Mode")), name);
     }
-    // The layouts', the three modes' (M28).
-    for (const char* name :
-         {"browseTopBarCombo", "viewTopBarCombo", "browseBottomBarCombo", "viewBottomBarCombo"}) {
+    // The layout's, the preview and the reading modes' both (M28).
+    for (const char* name : {"layoutTopBarCheck", "layoutBottomBarCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&General")), name);
     }
     QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));   // M14-08
@@ -2878,7 +2876,7 @@ void TestSettingsDialog::controls_showTheSettings()
     settings_->SetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick,
                               KeyAction::NextImage);
     settings_->SetSliderThumbnails(false);
-    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
     settings_->SetConfirmMoveToTrash(false);
     settings_->SetExternalProgram(QStringLiteral("C:/viewer.exe"));
     settings_->SetReadThreadCount(1);
@@ -2914,12 +2912,8 @@ void TestSettingsDialog::controls_showTheSettings()
     QCOMPARE(Find<QComboBox>(dialog, "previewRightClickCombo")->currentText(),
              QStringLiteral("Context Menu"));
     QVERIFY(!Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->isChecked());
-    QCOMPARE(Find<QComboBox>(dialog, "viewTopBarCombo")->currentData(),
-             QVariant(static_cast<int>(BarMode::AutoHide)));
-    QCOMPARE(Find<QComboBox>(dialog, "viewBottomBarCombo")->currentData(),
-             QVariant(static_cast<int>(BarMode::Shown)));
-    QCOMPARE(Find<QComboBox>(dialog, "browseTopBarCombo")->currentData(),
-             QVariant(static_cast<int>(BarMode::Shown)));
+    QVERIFY(!Find<QCheckBox>(dialog, "layoutTopBarCheck")->isChecked());
+    QVERIFY(Find<QCheckBox>(dialog, "layoutBottomBarCheck")->isChecked());
     QVERIFY(!Find<QCheckBox>(dialog, "confirmTrashCheck")->isChecked());
     QCOMPARE(Find<QLineEdit>(dialog, "externalProgramEdit")->text(),
              QStringLiteral("C:/viewer.exe"));
@@ -3007,7 +3001,7 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->setChecked(false);
     QVERIFY(!settings_->GetSliderThumbnails());
     // Its control bars on General's layout since M28
-    // (general_layout_theTwoLayoutsBarsSideBySideWritten()).
+    // (general_layout_firstOfViewingABoxForEachBarWrittenAtOnce()).
     // M8 (docs/milestones/M8-cache-and-timing.md, 圖 2).
     Find<QSlider>(dialog, "pageMemorySlider")->setValue(0);  // 64
     QCOMPARE(settings_->GetPageMemoryLimitMb(), 64);
@@ -3021,84 +3015,64 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     QCOMPARE(changed.count(), 9);
 }
 
-void TestSettingsDialog::general_layout_theTwoLayoutsBarsSideBySideWritten()
+void TestSettingsDialog::general_layout_firstOfViewingABoxForEachBarWrittenAtOnce()
 {
-    // docs/milestones/M28-layout.md, 設計重點 7, 圖 1: on General, the bars
-    // of the two layouts, browsing's and viewing's, in two columns under
-    // their titles, as the mouse's tab; a list for each (the owner: not check
-    // boxes), written at once. The rows' labels without a letter: none is
-    // left on the page.
-    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    // docs/milestones/M28-layout.md, 設計重點 7, 圖 1 (M28-01): the first row
+    // of what the preview and the reading modes share, a check box for each
+    // bar, checked when it always shows, unchecked when it hides; what that
+    // is under them. No letters: none of their words is left on the page.
+    // Side by side where the room allows, one under the other where not (in
+    // English at the largest fonts).
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
     SettingsDialog dialog(*settings_, QStringLiteral("en"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
-    auto* browse_top = Find<QComboBox>(dialog, "browseTopBarCombo");
-    auto* view_top = Find<QComboBox>(dialog, "viewTopBarCombo");
-    auto* browse_bottom = Find<QComboBox>(dialog, "browseBottomBarCombo");
-    auto* view_bottom = Find<QComboBox>(dialog, "viewBottomBarCombo");
-    for (QComboBox* list : {browse_top, view_top, browse_bottom, view_bottom}) {
-        QStringList items;
-        for (int i = 0; i < list->count(); ++i) {
-            items << list->itemText(i);
-        }
-        QCOMPARE(items, (QStringList{QStringLiteral("Always Show"),
-                                     QStringLiteral("Hide Automatically")}));
-    }
-    QCOMPARE(view_top->currentData(), QVariant(static_cast<int>(BarMode::AutoHide)));
-    for (QComboBox* list : {browse_top, browse_bottom, view_bottom}) {
-        QCOMPARE(list->currentData(), QVariant(static_cast<int>(BarMode::Shown)));
-    }
-    QCOMPARE(LabelOf(browse_top), QStringLiteral("Top bar:"));
-    QCOMPARE(LabelOf(browse_bottom), QStringLiteral("Bottom bar:"));
-    auto* browse_title = Find<QLabel>(dialog, "layoutBrowseTitle");
-    auto* view_title = Find<QLabel>(dialog, "layoutViewTitle");
-    QCOMPARE(browse_title->text(), QStringLiteral("Browsing (Thumbnail Mode)"));
-    QCOMPARE(view_title->text(), QStringLiteral("Viewing (Preview and Reading Modes)"));
-    // What the bars are, under them, and that full screen follows them
-    // (設計重點 3.2).
-    const QString note = Find<QLabel>(dialog, "layoutNote")->text();
-    QVERIFY(note.contains(QStringLiteral("the bottom bar, the page slider and the status bar")));
-    QVERIFY(note.endsWith(QStringLiteral("The same in full screen")));
-    // In columns: browsing's on the left, viewing's on the right, under
-    // their titles, the rows' lined up.
+    auto* top = Find<QCheckBox>(dialog, "layoutTopBarCheck");
+    auto* bottom = Find<QCheckBox>(dialog, "layoutBottomBarCheck");
+#ifdef Q_OS_MACOS
+    QCOMPARE(top->text(), QStringLiteral("Top bar (toolbar)"));  // the menu bar is the screen's
+#else
+    QCOMPARE(top->text(), QStringLiteral("Top bar (menu bar, toolbar)"));
+#endif
+    QCOMPARE(bottom->text(), QStringLiteral("Bottom bar (page slider, status bar)"));
+    QVERIFY(!top->isChecked());
+    QVERIFY(bottom->isChecked());
+    QCOMPARE(LabelOf(top), QStringLiteral("Layout:"));
+    QCOMPARE(Find<QLabel>(dialog, "layoutNote")->text(),
+             QStringLiteral("Unchecked, a bar hides automatically: it shows when the mouse goes "
+                            "to its edge"));
+
     ShowOnTab(dialog, QStringLiteral("&General"));
-    const auto left = [&dialog](const QWidget* widget) {
-        return widget->mapTo(&dialog, QPoint(0, 0)).x();
-    };
-    QCOMPARE(left(browse_bottom), left(browse_top));
-    QCOMPARE(left(view_bottom), left(view_top));
-    QVERIFY(left(browse_top) + browse_top->width() < left(view_top));
-    QCOMPARE(left(browse_title), left(browse_top));
-    QCOMPARE(left(view_title), left(view_top));
-    // The titles wrap where the columns are narrower than they are (in
-    // English at the largest fonts): no wider than the lists under them
-    // need. As tall as their lines, not a word on each line.
-    QVERIFY(browse_title->parentWidget()->minimumSizeHint().width() <=
-            browse_top->parentWidget()->minimumSizeHint().width());
-    for (const QLabel* title : {browse_title, view_title}) {
-        QCOMPARE(title->height(), title->heightForWidth(title->width()));
+    QWidget* row = top->parentWidget();
+    QVERIFY(row == bottom->parentWidget());
+    QVERIFY(row->hasHeightForWidth());
+    const int one_line = std::max(top->sizeHint().height(), bottom->sizeHint().height());
+    QCOMPARE(row->heightForWidth(row->sizeHint().width()), one_line);
+    QVERIFY(row->minimumSizeHint().width() < row->sizeHint().width());
+    QVERIFY(row->heightForWidth(row->minimumSizeHint().width()) > one_line);
+    QCOMPARE(row->height(), row->heightForWidth(row->width()));
+    if (row->width() >= row->sizeHint().width()) {
+        QCOMPARE(bottom->y(), top->y());
+        QVERIFY(bottom->x() > top->x() + top->width());
+    } else {
+        QVERIFY(bottom->y() >= top->y() + top->height());
+        QCOMPARE(bottom->x(), top->x());
     }
-    // Tab as they are laid out, row by row: from the font size to the top
-    // bars, browsing's then viewing's, then the bottom ones, then opening.
-    Find<QComboBox>(dialog, "fontSizeCombo")->setFocus();
+    // Tab as they are laid out: after opening, before the interpolation.
+    Find<QComboBox>(dialog, "openImageModeCombo")->setFocus();
     QStringList order;
-    for (int step = 0; step < 5; ++step) {
+    for (int step = 0; step < 3; ++step) {
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
         order << dialog.focusWidget()->objectName();
     }
-    QCOMPARE(
-        order,
-        (QStringList{QStringLiteral("browseTopBarCombo"), QStringLiteral("viewTopBarCombo"),
-                     QStringLiteral("browseBottomBarCombo"), QStringLiteral("viewBottomBarCombo"),
-                     QStringLiteral("openFolderModeCombo")}));
+    QCOMPARE(order, (QStringList{QStringLiteral("layoutTopBarCheck"),
+                                 QStringLiteral("layoutBottomBarCheck"),
+                                 QStringLiteral("interpolationCombo")}));
 
-    Choose(browse_top, static_cast<int>(BarMode::AutoHide));
-    QCOMPARE(settings_->GetBarMode(LayoutPurpose::Browse, LayoutBar::Top), BarMode::AutoHide);
-    Choose(view_top, static_cast<int>(BarMode::Shown));
-    QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::Shown);
-    Choose(view_bottom, static_cast<int>(BarMode::AutoHide));
-    QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::AutoHide);
-    QCOMPARE(settings_->GetBarMode(LayoutPurpose::Browse, LayoutBar::Bottom), BarMode::Shown);
-    QCOMPARE(changed.count(), 3);
+    top->setChecked(true);
+    QCOMPARE(settings_->GetBarMode(LayoutBar::Top), BarMode::Shown);
+    bottom->setChecked(false);
+    QCOMPARE(settings_->GetBarMode(LayoutBar::Bottom), BarMode::AutoHide);
+    QCOMPARE(changed.count(), 2);
 }
 
 void TestSettingsDialog::general_sliderThumbnails_areNamedForGoingToAPage()
@@ -3116,7 +3090,7 @@ void TestSettingsDialog::general_interpolation_isListedWithSpeedAndQualityAndApp
 {
     // docs/milestones/M11-interpolation.md, 圖 2: as the menu names them,
     // with what auto does under it; first of what both page modes share, on
-    // General (M15).
+    // General (M15), after the layout's bars since M28 (M28-01).
     settings_->SetPreviewInterpolation(Interpolation::Bicubic);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
@@ -3133,8 +3107,10 @@ void TestSettingsDialog::general_interpolation_isListedWithSpeedAndQualityAndApp
     QCOMPARE(interpolation->currentData().toInt(), static_cast<int>(Interpolation::Bicubic));
     QCOMPARE(GroupOf(interpolation), QStringLiteral("Viewing (Preview and Reading Modes)"));
     const QFormLayout* form = FormOf(interpolation);
-    QCOMPARE(FormRow(form, interpolation),
+    QCOMPARE(FormRow(form, Find<QCheckBox>(dialog, "layoutTopBarCheck")),
              FormRow(form, Find<QComboBox>(dialog, "openImageModeCombo")) + 2);  // its title
+    QCOMPARE(FormRow(form, interpolation),
+             FormRow(form, Find<QCheckBox>(dialog, "layoutTopBarCheck")) + 1);
     // Its note right under it, in its row.
     const QLayout* stack = interpolation->parentWidget()->layout();
     QCOMPARE(stack->indexOf(interpolation), 0);
@@ -4041,13 +4017,6 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
         {"animationDoublePageCombo", "viewer.preview_mode.animation_double_page",
          static_cast<int>(DoublePageAnimation::InOrder), "in_order"},
         {"logLevelCombo", "diagnostics.log_level", static_cast<int>(LogLevel::Warning), "warning"},
-        // The layouts' (M28).
-        {"browseTopBarCombo", "ui.layout.browse.top_bar", static_cast<int>(BarMode::AutoHide),
-         "auto_hide"},
-        {"viewBottomBarCombo", "ui.layout.view.bottom_bar", static_cast<int>(BarMode::AutoHide),
-         "auto_hide"},
-        {"viewBottomBarCombo", "ui.layout.view.bottom_bar", static_cast<int>(BarMode::Shown),
-         "show"},
         // The mouse's (M26, 實作時的決定 19).
         {"previewDoubleClickCombo", "mouse.preview_double_click",
          static_cast<int>(KeyAction::ToggleControlBars), "toggle_control_bars"},
@@ -4083,6 +4052,14 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
     Choose(click, static_cast<int>(ClickLayout::AnywhereNext));
     QTest::ignoreMessage(QtInfoMsg, "Setting changed: mouse.preview_click_to_turn = false");
     Choose(click, static_cast<int>(ClickLayout::None));
+    // The layout's check boxes (M28-01): checked, the bar shown.
+    auto* top = Find<QCheckBox>(dialog, "layoutTopBarCheck");
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: ui.layout.top_bar = auto_hide");
+    top->setChecked(false);
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: ui.layout.top_bar = show");
+    top->setChecked(true);
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: ui.layout.bottom_bar = auto_hide");
+    Find<QCheckBox>(dialog, "layoutBottomBarCheck")->setChecked(false);
 }
 
 void TestSettingsDialog::advanced_crashDump_isWrittenAndRestored()
@@ -4770,10 +4747,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
         settings_->SetMouseAction(list.mode, list.input, KeyAction::GoUp);  // no input's default
     }
     settings_->SetSliderThumbnails(false);
-    for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
-        for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
-            settings_->SetBarMode(purpose, bar, BarMode::AutoHide);  // M28
-        }
+    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
+        settings_->SetBarMode(bar, BarMode::AutoHide);  // M28
     }
     settings_->SetConfirmMoveToTrash(false);
     settings_->SetExternalProgram(QStringLiteral("C:/Tools/viewer.exe"));
@@ -4822,15 +4797,13 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetPreviousFolderPage(), defaults.GetPreviousFolderPage());  // M27-01
     QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
-    for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
-        for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
-            QCOMPARE(settings_->GetBarMode(purpose, bar), defaults.GetBarMode(purpose, bar));
-        }
+    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
+        QCOMPARE(settings_->GetBarMode(bar), defaults.GetBarMode(bar));
     }
     QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs
     // Set again: the preview's and the reading's tabs keep it (M28: their
     // control bars before).
-    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
 
     Find<QPushButton>(dialog, "thumbnailsDefaults")->click();
     QCOMPARE(settings_->GetThumbnailSize(), defaults.GetThumbnailSize());
@@ -4860,7 +4833,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewAnimationDoublePage(), DoublePageAnimation::InOrder);
     QVERIFY(!settings_->GetPreviewAnimationAutoplay());  // on the animations' tab (M12-06)
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
-    QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::AutoHide);
+    QCOMPARE(settings_->GetBarMode(LayoutBar::Top), BarMode::AutoHide);
 
     Find<QPushButton>(dialog, "animationDefaults")->click();
     QCOMPARE(settings_->GetPreviewAnimationAutoplay(), defaults.GetPreviewAnimationAutoplay());
@@ -4880,7 +4853,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetReadingMaxWidth(), defaults.GetReadingMaxWidth());
     QCOMPARE(settings_->GetReadingPageGap(), defaults.GetReadingPageGap());
     QCOMPARE(settings_->GetReadingSmoothScrolling(), defaults.GetReadingSmoothScrolling());
-    QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::AutoHide);
+    QCOMPARE(settings_->GetBarMode(LayoutBar::Top), BarMode::AutoHide);
     QVERIFY(!settings_->GetConfirmMoveToTrash());
     QVERIFY(!settings_->GetUseTrash());
 

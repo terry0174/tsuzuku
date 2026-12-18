@@ -35,11 +35,9 @@ const QString kWriteCrashDump = QStringLiteral("diagnostics.write_crash_dump");
 const QString kFontSize = QStringLiteral("ui.font_size");
 const QString kTheme = QStringLiteral("ui.theme");
 const QString kShowBookmarksBar = QStringLiteral("ui.show_bookmarks_bar");
-// The bars of the two layouts (M28).
-const QString kBrowseTopBar = QStringLiteral("ui.layout.browse.top_bar");
-const QString kBrowseBottomBar = QStringLiteral("ui.layout.browse.bottom_bar");
-const QString kViewTopBar = QStringLiteral("ui.layout.view.top_bar");
-const QString kViewBottomBar = QStringLiteral("ui.layout.view.bottom_bar");
+// The bars of the layout of the preview and the reading modes (M28).
+const QString kTopBar = QStringLiteral("ui.layout.top_bar");
+const QString kBottomBar = QStringLiteral("ui.layout.bottom_bar");
 const QString kSortKey = QStringLiteral("viewer.sort.key");
 const QString kSortDescending = QStringLiteral("viewer.sort.descending");
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
@@ -362,13 +360,10 @@ bool IsBarMode(const QJsonValue& value)
     return IsOneOf(value, {"show", "auto_hide"});
 }
 
-// Where a bar of a layout is set.
-const QString& BarKey(LayoutPurpose purpose, LayoutBar bar)
+// Where a bar of the layout is set.
+const QString& BarKey(LayoutBar bar)
 {
-    if (purpose == LayoutPurpose::Browse) {
-        return bar == LayoutBar::Top ? kBrowseTopBar : kBrowseBottomBar;
-    }
-    return bar == LayoutBar::Top ? kViewTopBar : kViewBottomBar;
+    return bar == LayoutBar::Top ? kTopBar : kBottomBar;
 }
 
 bool IsViewMode(const QJsonValue& value)
@@ -572,10 +567,8 @@ QList<KnownKey> MakeKnownKeys()
         {kFontSize, 0, IsFontSize},
         {kTheme, QStringLiteral("dark"), IsTheme},
         {kShowBookmarksBar, false, IsBool},  // hidden at first, as Chrome's (M18-08)
-        {kBrowseTopBar, QStringLiteral("show"), IsBarMode},
-        {kBrowseBottomBar, QStringLiteral("show"), IsBarMode},
-        {kViewTopBar, QStringLiteral("show"), IsBarMode},
-        {kViewBottomBar, QStringLiteral("show"), IsBarMode},
+        {kTopBar, QStringLiteral("show"), IsBarMode},
+        {kBottomBar, QStringLiteral("show"), IsBarMode},
         {kSortKey, QStringLiteral("name"), IsSortKey},
         {kSortDescending, false, IsBool},
         {kLastLocationHost, QString(), IsString},
@@ -789,13 +782,14 @@ Settings::LoadResult Settings::Load(Invalid invalid)
         }
         SetValueAt(root_, kReadingOpenImages, QJsonValue(QJsonValue::Undefined));
     }
-    // 1.3.0's auto-hiding of the preview and the reading modes became the view
-    // layout's bars (docs/milestones/M28-layout.md, 設計重點 2): either mode
-    // hiding a bar, the layout hides it, unless the layout is set. 1.3.0's
-    // stay in the file, not read again (as other keys not known).
+    // 1.3.0's auto-hiding of the preview and the reading modes became the
+    // layout's bars, which the two share (docs/milestones/M28-layout.md,
+    // 設計重點 2): either mode hiding a bar, the layout hides it, unless the
+    // layout is set. 1.3.0's stay in the file, not read again (as other keys
+    // not known).
     for (const auto& [layout_key, preview_key, reading_key] :
-         {std::tuple{kViewTopBar, kAutoHideTopBar, kReadingAutoHideTopBar},
-          std::tuple{kViewBottomBar, kAutoHideBottomBar, kReadingAutoHideBottomBar}}) {
+         {std::tuple{kTopBar, kAutoHideTopBar, kReadingAutoHideTopBar},
+          std::tuple{kBottomBar, kAutoHideBottomBar, kReadingAutoHideBottomBar}}) {
         if (ValueAt(root_, layout_key).isUndefined() &&
             (ValueAt(root_, preview_key).toBool() || ValueAt(root_, reading_key).toBool())) {
             SetValueAt(root_, layout_key, QStringLiteral("auto_hide"));
@@ -1044,9 +1038,9 @@ void Settings::SetSliderThumbnails(bool show)
     SetValueAt(root_, kSliderThumbnails, show);
 }
 
-BarMode Settings::GetBarMode(LayoutPurpose purpose, LayoutBar bar) const
+BarMode Settings::GetBarMode(LayoutBar bar) const
 {
-    const QString name = ValidValue(root_, BarKey(purpose, bar)).toString();
+    const QString name = ValidValue(root_, BarKey(bar)).toString();
     for (const auto& [mode, mode_name] : kBarModeNames) {
         if (name == QLatin1String(mode_name)) {
             return mode;
@@ -1055,11 +1049,11 @@ BarMode Settings::GetBarMode(LayoutPurpose purpose, LayoutBar bar) const
     return BarMode::Shown;
 }
 
-void Settings::SetBarMode(LayoutPurpose purpose, LayoutBar bar, BarMode mode)
+void Settings::SetBarMode(LayoutBar bar, BarMode mode)
 {
     for (const auto& [each, name] : kBarModeNames) {
         if (each == mode) {
-            SetValueAt(root_, BarKey(purpose, bar), QLatin1String(name));
+            SetValueAt(root_, BarKey(bar), QLatin1String(name));
         }
     }
 }
