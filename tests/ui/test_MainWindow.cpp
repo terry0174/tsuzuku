@@ -496,7 +496,7 @@ private slots:
     void readingMode_contextMenu_newItemsInTheOrderOfFigure7();
     void readingMode_contextMenu_newItemsDoWhatTheMenusDo();
     void readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked();
-    void readingMode_controlBars_autoHiddenByItsOwnSettings();
+    void readingMode_controlBars_autoHiddenByTheViewLayout();
     void readingMode_controlBars_floatOverThePagesWithoutMovingThem();
     void zoomInput_previewMode_theScaleTypedIsTheCustomScale();
     void zoomInput_readingMode_theWidthTypedIsThePageWidth();
@@ -2193,7 +2193,7 @@ void TestMainWindow::locationField_whileTyping_theAutoHiddenBarsStay()
     // The bars auto-hidden in the preview mode: typing there, the top bar
     // stays though the mouse has left it; with the keys back on the page, it
     // hides as ever.
-    settings_->SetAutoHideTopBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -3795,7 +3795,7 @@ void TestMainWindow::previewMode_goToPage_clickOnThePage_onlyCancels()
 
 void TestMainWindow::previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile()
 {
-    settings_->SetAutoHideBottomBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
                          QStringLiteral("003.png"), QStringLiteral("004.png")});
@@ -3931,7 +3931,7 @@ void TestMainWindow::previewMode_goToPage_bottomBarHiddenAgain_cancels()
     // window is maximized: cancelled, and the focus is back where it was (the
     // location field, the Go menu used from there), not on the widget after
     // the slider in the window.
-    settings_->SetAutoHideBottomBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
                          QStringLiteral("003.png"), QStringLiteral("004.png")});
@@ -5643,8 +5643,8 @@ void TestMainWindow::fullScreen_enteredByTheSystem_closedSavesTheWindowAsItWasBe
 void TestMainWindow::controlBars_autoHidden_leaveTheWindowToThePage()
 {
     // docs/milestones/M7-preview-mode.md, 控制列的隱藏 and 圖 2.
-    settings_->SetAutoHideTopBar(true);
-    settings_->SetAutoHideBottomBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -5664,7 +5664,7 @@ void TestMainWindow::controlBars_autoHidden_leaveTheWindowToThePage()
     QCOMPARE(Preview(window)->size(), window.size());
 
     // One side only, applied at once: the other takes its room.
-    settings_->SetAutoHideTopBar(false);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::Shown);
     window.ApplySettings();
     QVERIFY(IsTopBarShown(window));
     QVERIFY(!window.statusBar()->isVisible());
@@ -5675,8 +5675,8 @@ void TestMainWindow::controlBars_autoHidden_leaveTheWindowToThePage()
 void TestMainWindow::controlBars_mouseAtTheirPlace_floatOverThePageWithoutMovingIt()
 {
     // 圖 3: shown over the page, which keeps its size and place.
-    settings_->SetAutoHideTopBar(true);
-    settings_->SetAutoHideBottomBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("大圖"));
     QVERIFY(QDir().mkpath(album));
     CreateStripedImage(album + QStringLiteral("/001.png"));
@@ -5720,8 +5720,8 @@ void TestMainWindow::controlBars_mouseAtTheirPlace_floatOverThePageWithoutMoving
 
 void TestMainWindow::controlBars_tab_showsAndHidesThem()
 {
-    settings_->SetAutoHideTopBar(true);
-    settings_->SetAutoHideBottomBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -5757,7 +5757,7 @@ void TestMainWindow::controlBars_fullScreen_autoHideWhateverTheSettings()
 void TestMainWindow::controlBars_alt_showsTheTopOnesForTheMenus()
 {
     // As in Windows: Alt goes to the menus, which come with their bar.
-    settings_->SetAutoHideTopBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -5771,7 +5771,7 @@ void TestMainWindow::controlBars_altThenMenusLeft_hideWithoutTheMouse()
 {
     // Shown by Alt, the bar goes again once the menus are left (the page has
     // the keys again), though the mouse never came or went.
-    settings_->SetAutoHideTopBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -5786,7 +5786,7 @@ void TestMainWindow::controlBars_statusBarHidden_toastsAreSeen()
 {
     // The bottom bar hidden: the toasts are at the bottom-right of the window
     // (docs/milestones/M9.5-keyboard.md, 圖 4), seen as ever.
-    settings_->SetAutoHideBottomBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -6590,7 +6590,7 @@ void TestMainWindow::bookmarksBar_topBarsAutoHidden_hiddenAndShownWithThem()
     // 待確認問題 3: a part of the top bars. With them hidden in the preview
     // mode, hidden too; shown with them at the top edge.
     settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
-    settings_->SetAutoHideTopBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -9261,12 +9261,14 @@ void TestMainWindow::readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThe
     QTRY_VERIFY(IsImageInfoOf(window, QStringLiteral("002.png")));
 }
 
-void TestMainWindow::readingMode_controlBars_autoHiddenByItsOwnSettings()
+void TestMainWindow::readingMode_controlBars_autoHiddenByTheViewLayout()
 {
-    // docs/milestones/M14-reading-mode.md, 控制列與全螢幕: its own settings,
-    // the preview mode's apart; Tab shows and hides them.
-    settings_->SetReadingAutoHideTopBar(true);
-    settings_->SetReadingAutoHideBottomBar(true);
+    // docs/milestones/M14-reading-mode.md, 控制列與全螢幕: Tab shows and
+    // hides them. The view layout's, the preview mode's too
+    // (docs/milestones/M28-layout.md, 設計重點 1; the reading mode's own
+    // settings before); the thumbnails' the browsing layout's.
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("條漫"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -9280,18 +9282,22 @@ void TestMainWindow::readingMode_controlBars_autoHiddenByItsOwnSettings()
     QTest::keyClick(Reading(window), Qt::Key_Tab);
     QVERIFY(!ToolBar(window)->isVisible());
     QVERIFY(QApplication::focusWidget() == Reading(window));
-    QTest::keyClick(Reading(window), Qt::Key_2);  // the preview mode's: shown
+    QTest::keyClick(Reading(window), Qt::Key_2);  // the preview mode: the same layout
     QVERIFY(window.IsPreviewMode());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_1);  // the thumbnails: browsing's, shown
+    QVERIFY(!window.IsPreviewMode());
     QVERIFY(IsTopBarShown(window));
-    QVERIFY(IsBottomBarShown(window));
+    QVERIFY(window.statusBar()->isVisible());  // the bottom bar there: no page slider
 }
 
 void TestMainWindow::readingMode_controlBars_floatOverThePagesWithoutMovingThem()
 {
     // As in the preview mode (圖 3 of M7): shown over the pages, which keep
     // their place, and the column its size.
-    settings_->SetReadingAutoHideTopBar(true);
-    settings_->SetReadingAutoHideBottomBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("大圖"));
     QVERIFY(QDir().mkpath(album));
     CreateStripedImage(album + QStringLiteral("/001.png"));

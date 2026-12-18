@@ -954,7 +954,12 @@ public:
 
     QSize sizeHint() const override
     {
-        QSize size = QWidget::sizeHint();  // the layout's: its height
+        // The layout's height; where the cells wrap (M28: the layout's
+        // titles), a line's. Their height at the row's width comes from
+        // heightForWidth(): Qt's hint is for the width the cells' policy
+        // gives them, none, a word on each line, and a form takes the
+        // larger of the two for a row without a label.
+        QSize size = hasHeightForWidth() ? QWidget::minimumSizeHint() : QWidget::sizeHint();
         size.setWidth(Width(&QWidget::sizeHint));
         return size;
     }
@@ -992,20 +997,20 @@ private:
     QList<QWidget*> cells_;
 };
 
-// The control bars' check boxes, on the preview's and the reading's tabs:
-// what each bar is, in the option's words (M15: a note under it before).
-QString TopBarText()
+// Under the layout's bars (docs/milestones/M28-layout.md, 設計重點 7): what
+// each bar is (M7: in the check boxes' words before).
+QString LayoutNoteText()
 {
 #ifdef Q_OS_MACOS
-    return SettingsDialog::tr("T&op (the toolbar)");  // the menu bar is the screen's
+    // The menu bar is the screen's.
+    return SettingsDialog::tr(
+        "The top bar is the toolbar and the bookmarks bar; the bottom bar, the page slider and "
+        "the status bar");
 #else
-    return SettingsDialog::tr("T&op (the menu bar and the toolbar)");
+    return SettingsDialog::tr(
+        "The top bar is the menu bar, the toolbar and the bookmarks bar; the bottom bar, the "
+        "page slider and the status bar");
 #endif
-}
-
-QString BottomBarText()
-{
-    return SettingsDialog::tr("&Bottom (the page slider and the status bar)");
 }
 
 // The values of the sliders of a page as wide as the widest of them, so that
@@ -1232,6 +1237,56 @@ QWidget* SettingsDialog::CreateGeneralPage()
     font_note->setObjectName(QStringLiteral("fontSizeNote"));
     AddRow(form, tr("Font si&ze:"), font, Stack({font, font_note}));
 
+    // The bars of the two layouts (docs/milestones/M28-layout.md, 設計重點
+    // 7, 圖 1): browsing's and viewing's side by side under their titles, as
+    // the mouse's tab; a list for each bar (the owner: not check boxes). The
+    // rows' labels without a letter: none of theirs is left on the page.
+    AddSection(form, tr("Layout"));
+    // The titles wrap where their columns are narrower (in English at the
+    // largest fonts), not making the page wider than its other settings do;
+    // on their lists then, a title of fewer lines too.
+    const auto layout_title = [page](const char* name, const QString& text) {
+        auto* label = new QLabel(text, page);
+        label->setObjectName(QLatin1String(name));
+        QFont bold = label->font();
+        bold.setBold(true);
+        label->setFont(bold);
+        label->setWordWrap(true);
+        label->setAlignment(Qt::AlignLeft | Qt::AlignBottom);
+        return label;
+    };
+    form->setWidget(
+        form->rowCount(), QFormLayout::FieldRole,
+        new Columns(layout_title("layoutBrowseTitle", tr("Browsing (Thumbnail Mode)")),
+                    layout_title("layoutViewTitle",
+                                 tr("Viewing (Preview and Reading Modes)", "the layout's"))));
+    const auto bar_list = [this, page](const char* name, LayoutPurpose purpose, LayoutBar bar,
+                                       const char* key) {
+        auto* list = new QComboBox(page);
+        list->setObjectName(QLatin1String(name));
+        list->addItem(tr("Always Show"), static_cast<int>(BarMode::Shown));
+        list->addItem(tr("Hide Automatically"), static_cast<int>(BarMode::AutoHide));
+        list->setCurrentIndex(list->findData(static_cast<int>(settings_.GetBarMode(purpose, bar))));
+        connect(list, &QComboBox::currentIndexChanged, this, [this, list, purpose, bar, key] {
+            settings_.SetBarMode(purpose, bar, static_cast<BarMode>(list->currentData().toInt()));
+            Changed(key);
+        });
+        return list;
+    };
+    QComboBox* browse_top = bar_list("browseTopBarCombo", LayoutPurpose::Browse, LayoutBar::Top,
+                                     "ui.layout.browse.top_bar");
+    QComboBox* view_top =
+        bar_list("viewTopBarCombo", LayoutPurpose::View, LayoutBar::Top, "ui.layout.view.top_bar");
+    AddRow(form, tr("Top bar:"), browse_top, new Columns(browse_top, view_top));
+    QComboBox* browse_bottom = bar_list("browseBottomBarCombo", LayoutPurpose::Browse,
+                                        LayoutBar::Bottom, "ui.layout.browse.bottom_bar");
+    QComboBox* view_bottom = bar_list("viewBottomBarCombo", LayoutPurpose::View, LayoutBar::Bottom,
+                                      "ui.layout.view.bottom_bar");
+    QLabel* layout_note = Note(LayoutNoteText(), page);
+    layout_note->setObjectName(QStringLiteral("layoutNote"));
+    AddRow(form, tr("Bottom bar:"), browse_bottom,
+           Stack({new Columns(browse_bottom, view_bottom), layout_note}));
+
     // The mode a folder opened shows its first image in (M14-07), and the
     // mode an image opened shows in (M14-08: the Reading tab's check box
     // before).
@@ -1413,12 +1468,21 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, open_folder, open_image, interpolation, shrink_only, set_background,
-         at_last_page, previous_folder_page, thumbnails] {
+        [language, theme, font, browse_top, view_top, browse_bottom, view_bottom, open_folder,
+         open_image, interpolation, shrink_only, set_background, at_last_page, previous_folder_page,
+         thumbnails] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
             font->SetValue(defaults.GetFontSize());
+            for (const auto& [list, purpose, bar] :
+                 {std::tuple{browse_top, LayoutPurpose::Browse, LayoutBar::Top},
+                  std::tuple{view_top, LayoutPurpose::View, LayoutBar::Top},
+                  std::tuple{browse_bottom, LayoutPurpose::Browse, LayoutBar::Bottom},
+                  std::tuple{view_bottom, LayoutPurpose::View, LayoutBar::Bottom}}) {
+                list->setCurrentIndex(
+                    list->findData(static_cast<int>(defaults.GetBarMode(purpose, bar))));
+            }
             open_folder->setCurrentIndex(
                 open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
             open_image->setCurrentIndex(
@@ -1673,21 +1737,13 @@ QWidget* SettingsDialog::CreatePreviewPage()
                           "portrait"),
                        page)}));
 
-    // The wheel and the click on the mouse's tab since M26.
-
-    // What each bar is in the option's words (M15: in a note under it before).
-    AddSection(form, tr("Control Bars"));
-    QCheckBox* top = check("autoHideTopBarCheck", TopBarText(), settings_.GetAutoHideTopBar(),
-                           &Settings::SetAutoHideTopBar, "viewer.preview_mode.auto_hide_top_bar");
-    QCheckBox* bottom =
-        check("autoHideBottomBarCheck", BottomBarText(), settings_.GetAutoHideBottomBar(),
-              &Settings::SetAutoHideBottomBar, "viewer.preview_mode.auto_hide_bottom_bar");
-    AddRow(form, tr("Hide automatically:"), top, Stack({top, bottom}));
+    // The wheel and the click on the mouse's tab since M26; the control bars
+    // on General's layout since M28.
 
     connect(
         AddRestoreButton(page, QStringLiteral("previewDefaults")), &QPushButton::clicked, this,
         [display, custom_scale, direction, arrows, double_page, first_page_single, wide_page_single,
-         wide_page_ratio, auto_rotate, top, bottom] {
+         wide_page_ratio, auto_rotate] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             display->setCurrentIndex(
                 display->findData(static_cast<int>(defaults.GetPreviewDisplayMode())));
@@ -1701,8 +1757,6 @@ QWidget* SettingsDialog::CreatePreviewPage()
             wide_page_ratio->setValue(defaults.GetDoublePageWidePageRatio());
             auto_rotate->setCurrentIndex(
                 auto_rotate->findData(static_cast<int>(defaults.GetAutoRotation())));
-            top->setChecked(defaults.GetAutoHideTopBar());
-            bottom->setChecked(defaults.GetAutoHideBottomBar());
         });
     return page;
 }
@@ -1958,28 +2012,16 @@ QWidget* SettingsDialog::CreateReadingPage()
               settings_.GetReadingSmoothScrolling(), &Settings::SetReadingSmoothScrolling,
               "viewer.reading_mode.smooth_scrolling");
     AddRow(form, tr("Scrolling:"), smooth, smooth);
-
-    // Its own, as the preview mode's are named (待確認問題 3 of M14).
-    AddSection(form, tr("Control Bars"));
-    QCheckBox* top =
-        check("readingAutoHideTopBarCheck", TopBarText(), settings_.GetReadingAutoHideTopBar(),
-              &Settings::SetReadingAutoHideTopBar, "viewer.reading_mode.auto_hide_top_bar");
-    QCheckBox* bottom = check(
-        "readingAutoHideBottomBarCheck", BottomBarText(), settings_.GetReadingAutoHideBottomBar(),
-        &Settings::SetReadingAutoHideBottomBar, "viewer.reading_mode.auto_hide_bottom_bar");
-    AddRow(form, tr("Hide automatically:"), top,
-           Stack({top, bottom, Note(tr("In full screen they always hide automatically"), page)}));
+    // Its control bars on General's layout since M28 (its own before, M14).
 
     connect(AddRestoreButton(page, QStringLiteral("readingDefaults")), &QPushButton::clicked, this,
-            [mode, percent, most, gap, smooth, top, bottom] {
+            [mode, percent, most, gap, smooth] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 mode->setCurrentIndex(defaults.GetReadingOriginalSize() ? 1 : 0);
                 percent->setValue(defaults.GetReadingWidthPercent());
                 most->SetValue(defaults.GetReadingMaxWidth());
                 gap->setValue(defaults.GetReadingPageGap());
                 smooth->setChecked(defaults.GetReadingSmoothScrolling());
-                top->setChecked(defaults.GetReadingAutoHideTopBar());
-                bottom->setChecked(defaults.GetReadingAutoHideBottomBar());
             });
     return page;
 }

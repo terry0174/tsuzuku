@@ -8,6 +8,7 @@
 #include <functional>
 #include <initializer_list>
 #include <iterator>
+#include <tuple>
 #include <utility>
 
 #include <QDateTime>
@@ -34,6 +35,11 @@ const QString kWriteCrashDump = QStringLiteral("diagnostics.write_crash_dump");
 const QString kFontSize = QStringLiteral("ui.font_size");
 const QString kTheme = QStringLiteral("ui.theme");
 const QString kShowBookmarksBar = QStringLiteral("ui.show_bookmarks_bar");
+// The bars of the two layouts (M28).
+const QString kBrowseTopBar = QStringLiteral("ui.layout.browse.top_bar");
+const QString kBrowseBottomBar = QStringLiteral("ui.layout.browse.bottom_bar");
+const QString kViewTopBar = QStringLiteral("ui.layout.view.top_bar");
+const QString kViewBottomBar = QStringLiteral("ui.layout.view.bottom_bar");
 const QString kSortKey = QStringLiteral("viewer.sort.key");
 const QString kSortDescending = QStringLiteral("viewer.sort.descending");
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
@@ -42,6 +48,8 @@ const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_s
 const QString kShowFilenames = QStringLiteral("viewer.thumbnail_mode.show_filenames");
 const QString kFilenameFontSize = QStringLiteral("viewer.thumbnail_mode.filename_font_size");
 const QString kSliderThumbnails = QStringLiteral("viewer.preview_mode.slider_thumbnails");
+// 1.3.0's auto-hiding of the preview and the reading modes (M7, M14), taken
+// over into the view layout on loading (M28); not known any more.
 const QString kAutoHideTopBar = QStringLiteral("viewer.preview_mode.auto_hide_top_bar");
 const QString kAutoHideBottomBar = QStringLiteral("viewer.preview_mode.auto_hide_bottom_bar");
 const QString kPreviewDisplayMode = QStringLiteral("viewer.preview_mode.display_mode");
@@ -76,6 +84,7 @@ const QString kOpenImageMode = QStringLiteral("viewer.open_image_mode");  // M14
 // Its place before (true: the reading mode), taken over on loading.
 const QString kReadingOpenImages = QStringLiteral("viewer.reading_mode.open_images");
 const QString kOpenFolderMode = QStringLiteral("viewer.open_folder_mode");  // M14-07
+// 1.3.0's, as the preview mode's (kAutoHideTopBar).
 const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
 const QString kReadingAutoHideBottomBar =
     QStringLiteral("viewer.reading_mode.auto_hide_bottom_bar");
@@ -91,6 +100,11 @@ constexpr std::pair<DisplayMode, const char*> kDisplayModeNames[] = {
     {DisplayMode::FitHeight, "fit_height"},       {DisplayMode::FitWindow, "fit_window"},
     {DisplayMode::CustomScale, "custom_scale"},
 };
+constexpr std::pair<BarMode, const char*> kBarModeNames[] = {
+    {BarMode::Shown, "show"},
+    {BarMode::AutoHide, "auto_hide"},
+};
+
 constexpr std::pair<ViewMode, const char*> kViewModeNames[] = {
     {ViewMode::Thumbnail, "thumbnail"},
     {ViewMode::Preview, "preview"},
@@ -343,6 +357,20 @@ bool IsOpenImageMode(const QJsonValue& value)
     return IsOneOf(value, {"preview", "reading"});
 }
 
+bool IsBarMode(const QJsonValue& value)
+{
+    return IsOneOf(value, {"show", "auto_hide"});
+}
+
+// Where a bar of a layout is set.
+const QString& BarKey(LayoutPurpose purpose, LayoutBar bar)
+{
+    if (purpose == LayoutPurpose::Browse) {
+        return bar == LayoutBar::Top ? kBrowseTopBar : kBrowseBottomBar;
+    }
+    return bar == LayoutBar::Top ? kViewTopBar : kViewBottomBar;
+}
+
 bool IsViewMode(const QJsonValue& value)
 {
     return IsOneOf(value, {"thumbnail", "preview", "reading"});
@@ -544,6 +572,10 @@ QList<KnownKey> MakeKnownKeys()
         {kFontSize, 0, IsFontSize},
         {kTheme, QStringLiteral("dark"), IsTheme},
         {kShowBookmarksBar, false, IsBool},  // hidden at first, as Chrome's (M18-08)
+        {kBrowseTopBar, QStringLiteral("show"), IsBarMode},
+        {kBrowseBottomBar, QStringLiteral("show"), IsBarMode},
+        {kViewTopBar, QStringLiteral("show"), IsBarMode},
+        {kViewBottomBar, QStringLiteral("show"), IsBarMode},
         {kSortKey, QStringLiteral("name"), IsSortKey},
         {kSortDescending, false, IsBool},
         {kLastLocationHost, QString(), IsString},
@@ -552,8 +584,6 @@ QList<KnownKey> MakeKnownKeys()
         {kShowFilenames, true, IsBool},
         {kFilenameFontSize, 0, IsFontSize},
         {kSliderThumbnails, true, IsBool},
-        {kAutoHideTopBar, false, IsBool},
-        {kAutoHideBottomBar, false, IsBool},
         {kPreviewDisplayMode, QStringLiteral("fit_window"), IsDisplayMode},
         {kAtLastPage, QStringLiteral("next_folder"), IsAtLastPage},
         {kPreviousFolderPage, QStringLiteral("first_page"), IsPreviousFolderPage},
@@ -579,8 +609,6 @@ QList<KnownKey> MakeKnownKeys()
         {kReadingMaxWidth, 0, IsReadingMaxWidth},
         {kReadingPageGap, 0, IsReadingPageGap},
         {kReadingSmoothScrolling, true, IsBool},
-        {kReadingAutoHideTopBar, false, IsBool},
-        {kReadingAutoHideBottomBar, false, IsBool},
         {kOpenImageMode, QStringLiteral("preview"), IsOpenImageMode},
         {kOpenFolderMode, QStringLiteral("preview"), IsViewMode},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
@@ -760,6 +788,18 @@ Settings::LoadResult Settings::Load(Invalid invalid)
             SetValueAt(root_, kOpenImageMode, QStringLiteral("reading"));
         }
         SetValueAt(root_, kReadingOpenImages, QJsonValue(QJsonValue::Undefined));
+    }
+    // 1.3.0's auto-hiding of the preview and the reading modes became the view
+    // layout's bars (docs/milestones/M28-layout.md, 設計重點 2): either mode
+    // hiding a bar, the layout hides it, unless the layout is set. 1.3.0's
+    // stay in the file, not read again (as other keys not known).
+    for (const auto& [layout_key, preview_key, reading_key] :
+         {std::tuple{kViewTopBar, kAutoHideTopBar, kReadingAutoHideTopBar},
+          std::tuple{kViewBottomBar, kAutoHideBottomBar, kReadingAutoHideBottomBar}}) {
+        if (ValueAt(root_, layout_key).isUndefined() &&
+            (ValueAt(root_, preview_key).toBool() || ValueAt(root_, reading_key).toBool())) {
+            SetValueAt(root_, layout_key, QStringLiteral("auto_hide"));
+        }
     }
     for (const KnownKey& key : KnownKeys()) {
         const QJsonValue value = ValueAt(root_, key.path);
@@ -1004,24 +1044,24 @@ void Settings::SetSliderThumbnails(bool show)
     SetValueAt(root_, kSliderThumbnails, show);
 }
 
-bool Settings::GetAutoHideTopBar() const
+BarMode Settings::GetBarMode(LayoutPurpose purpose, LayoutBar bar) const
 {
-    return ValidValue(root_, kAutoHideTopBar).toBool();
+    const QString name = ValidValue(root_, BarKey(purpose, bar)).toString();
+    for (const auto& [mode, mode_name] : kBarModeNames) {
+        if (name == QLatin1String(mode_name)) {
+            return mode;
+        }
+    }
+    return BarMode::Shown;
 }
 
-void Settings::SetAutoHideTopBar(bool hide)
+void Settings::SetBarMode(LayoutPurpose purpose, LayoutBar bar, BarMode mode)
 {
-    SetValueAt(root_, kAutoHideTopBar, hide);
-}
-
-bool Settings::GetAutoHideBottomBar() const
-{
-    return ValidValue(root_, kAutoHideBottomBar).toBool();
-}
-
-void Settings::SetAutoHideBottomBar(bool hide)
-{
-    SetValueAt(root_, kAutoHideBottomBar, hide);
+    for (const auto& [each, name] : kBarModeNames) {
+        if (each == mode) {
+            SetValueAt(root_, BarKey(purpose, bar), QLatin1String(name));
+        }
+    }
 }
 
 DisplayMode Settings::GetPreviewDisplayMode() const
@@ -1417,26 +1457,6 @@ void Settings::SetOpenImageMode(ViewMode mode)
             SetValueAt(root_, kOpenImageMode, QLatin1String(name));
         }
     }
-}
-
-bool Settings::GetReadingAutoHideTopBar() const
-{
-    return ValidValue(root_, kReadingAutoHideTopBar).toBool();
-}
-
-void Settings::SetReadingAutoHideTopBar(bool hide)
-{
-    SetValueAt(root_, kReadingAutoHideTopBar, hide);
-}
-
-bool Settings::GetReadingAutoHideBottomBar() const
-{
-    return ValidValue(root_, kReadingAutoHideBottomBar).toBool();
-}
-
-void Settings::SetReadingAutoHideBottomBar(bool hide)
-{
-    SetValueAt(root_, kReadingAutoHideBottomBar, hide);
 }
 
 bool Settings::GetPreviewWheelZooms() const

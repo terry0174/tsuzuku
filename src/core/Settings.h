@@ -19,6 +19,7 @@
 #include "core/ReadingDirection.h"
 #include "core/ThemePreference.h"
 #include "core/ViewMode.h"
+#include "core/WindowLayout.h"
 #include "diagnostics/LogLevel.h"
 #include "vfs/VfsNode.h"
 #include "vfs/VfsPath.h"
@@ -136,14 +137,15 @@ public:
     bool GetSliderThumbnails() const;
     void SetSliderThumbnails(bool show);
 
-    // viewer.preview_mode.auto_hide_top_bar, auto_hide_bottom_bar: in the
-    // preview mode, the menu bar and the toolbar (the page slider and the
-    // status bar) take no room and float over the page when the mouse is at
-    // their place; default false
-    bool GetAutoHideTopBar() const;
-    void SetAutoHideTopBar(bool hide);
-    bool GetAutoHideBottomBar() const;
-    void SetAutoHideBottomBar(bool hide);
+    // ui.layout.browse.top_bar, ui.layout.browse.bottom_bar,
+    // ui.layout.view.top_bar, ui.layout.view.bottom_bar: how each bar of the
+    // two layouts shows (docs/milestones/M28-layout.md, 設計重點 1), "show"
+    // (the default) or "auto_hide" (taking no room, floating over the view
+    // when the mouse is at its place). Load() takes 1.3.0's auto-hiding of
+    // the preview and the reading modes over into the view layout once
+    // (設計重點 2).
+    BarMode GetBarMode(LayoutPurpose purpose, LayoutBar bar) const;
+    void SetBarMode(LayoutPurpose purpose, LayoutBar bar, BarMode mode);
 
     // viewer.preview_mode.display_mode: how the preview mode shows a page,
     // "original_size", "fit_width", "fit_height", "fit_window" (the default)
@@ -277,12 +279,6 @@ public:
     // (M14-07).
     ViewMode GetOpenFolderMode() const;
     void SetOpenFolderMode(ViewMode mode);
-    // auto_hide_top_bar, auto_hide_bottom_bar: as the preview mode's, for
-    // the reading mode; default false
-    bool GetReadingAutoHideTopBar() const;
-    void SetReadingAutoHideTopBar(bool hide);
-    bool GetReadingAutoHideBottomBar() const;
-    void SetReadingAutoHideBottomBar(bool hide);
 
     // mouse.preview_wheel: what the wheel does in the preview mode,
     // "turn_page" (the default) or "zoom"; Ctrl+wheel does the other

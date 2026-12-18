@@ -51,6 +51,7 @@
 #include "core/QtPlatform.h"
 #include "core/Settings.h"
 #include "core/ShortcutFile.h"
+#include "core/WindowLayout.h"
 #include "image/AnimationPlayer.h"
 #include "ui/Appearance.h"
 #include "ui/DirectionPicture.h"
@@ -94,6 +95,7 @@ private slots:
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
     void preview_changes_areWrittenAndSignalled();
+    void general_layout_theTwoLayoutsBarsSideBySideWritten();
     void general_sliderThumbnails_areNamedForGoingToAPage();
     void general_interpolation_isListedWithSpeedAndQualityAndApplied();
     void general_shrinkOnly_underTheInterpolationAppliedAtOnce();
@@ -985,6 +987,9 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
     {
         {QStringLiteral("&General"),
          {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
+          // M28: the two layouts' bars, row by row.
+          {QStringLiteral("Layout"),
+           {"browseTopBarCombo", "viewTopBarCombo", "browseBottomBarCombo", "viewBottomBarCombo"}},
           {QStringLiteral("Opening"), {"openFolderModeCombo", "openImageModeCombo"}},
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
            {"interpolationCombo", "shrinkOnlyCheck", "backgroundCombo", "atLastPageCombo",
@@ -996,16 +1001,14 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "doublePageCheck", "firstPageSingleCheck",
                 "widePageSingleCheck", "widePageRatioSpin", "readingDirectionCombo",
-                "arrowKeysCombo", "autoRotateCombo"}},
-              // The mouse's group on the mouse's own tab since M26.
-              {QStringLiteral("Control Bars"), {"autoHideTopBarCheck", "autoHideBottomBarCheck"}}}},
+                "arrowKeysCombo", "autoRotateCombo"}}}},
+            // The mouse's group on the mouse's own tab since M26, the control
+            // bars' on General's layout since M28.
             {QStringLiteral("&Reading Mode"),
              {{QStringLiteral("Page Width"),
                {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthCombo"}},
               {QStringLiteral("Layout and Scrolling"),
-               {"readingPageGapSpin", "readingSmoothScrollingCheck"}},
-              {QStringLiteral("Control Bars"),
-               {"readingAutoHideTopBarCheck", "readingAutoHideBottomBarCheck"}}}},
+               {"readingPageGapSpin", "readingSmoothScrollingCheck"}}}},
             {QStringLiteral("A&nimation"),
              {{QStringLiteral("Playback"),
                {"animationAutoplayCheck", "animationLoopCheck", "animationTooSlowCombo",
@@ -1067,9 +1070,10 @@ void TestSettingsDialog::checkBoxes_eachTab_inARowWithALabel()
     // label says what it is for.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     const QList<QCheckBox*> boxes = dialog.findChildren<QCheckBox*>();
-    // 16 on Windows, with the crash dump's; the preview mode's click a list
-    // on the mouse's tab since M26.
-    QVERIFY(boxes.size() >= 15);
+    // 12 on Windows, with the crash dump's; the preview mode's click a list
+    // on the mouse's tab since M26, the control bars' four lists on General
+    // since M28.
+    QVERIFY(boxes.size() >= 11);
     for (QCheckBox* box : boxes) {
         QVERIFY2(!LabelOf(box).isEmpty(), qPrintable(box->objectName()));
     }
@@ -1278,7 +1282,7 @@ void TestSettingsDialog::spacing_largerFont_growsWithIt()
     // made, it stayed as small at 24 points (M15).
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     QList<int> under;  // between the reading direction and its note
-    QList<int> above;  // above the preview's second group
+    QList<int> above;  // above General's second group (the preview's before M28)
     for (const int font_size : {0, 24}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
@@ -1288,7 +1292,7 @@ void TestSettingsDialog::spacing_largerFont_growsWithIt()
                      ->layout()
                      ->spacing();
         const QList<QWidget*> sections =
-            TabPage(dialog, QStringLiteral("&Preview Mode"))
+            TabPage(dialog, QStringLiteral("&General"))
                 ->findChildren<QWidget*>(QStringLiteral("settingsSection"));
         QVERIFY(sections.size() >= 2);
         above << sections[1]->layout()->contentsMargins().top();
@@ -1348,8 +1352,6 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     auto* mode = Find<QComboBox>(dialog, "readingWidthModeCombo");  // M14-01
     auto* gap = Find<QSpinBox>(dialog, "readingPageGapSpin");
     auto* smooth = Find<QCheckBox>(dialog, "readingSmoothScrollingCheck");
-    auto* top = Find<QCheckBox>(dialog, "readingAutoHideTopBarCheck");
-    auto* bottom = Find<QCheckBox>(dialog, "readingAutoHideBottomBarCheck");
     QCOMPARE(percent->value(), 80);
     QCOMPARE(percent->maximum(), 400);
     QCOMPARE(most->currentText(), QStringLiteral("1600 pixels"));
@@ -1358,8 +1360,6 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     QVERIFY(percent->isEnabled());
     QCOMPARE(gap->value(), 4);
     QVERIFY(smooth->isChecked());
-    QVERIFY(!top->isChecked());
-    QVERIFY(!bottom->isChecked());
     const QLayout* row = Find<QWidget>(dialog, "readingWidthRow")->layout();
     QVERIFY(row->indexOf(percent) >= 0);
     QVERIFY(row->indexOf(percent) < row->indexOf(most));  // in English
@@ -1383,12 +1383,9 @@ void TestSettingsDialog::reading_tab_hasTheReadingSettingsAndAppliesThem()
     QCOMPARE(settings_->GetReadingPageGap(), 10);
     smooth->setChecked(false);
     QVERIFY(!settings_->GetReadingSmoothScrolling());
-    top->setChecked(true);
-    QVERIFY(settings_->GetReadingAutoHideTopBar());
-    bottom->setChecked(true);
-    QVERIFY(settings_->GetReadingAutoHideBottomBar());
-    QVERIFY(!settings_->GetAutoHideTopBar());  // the preview mode's apart
-    QVERIFY(changed.count() >= 9);             // M14-08: opening images on the General tab; M14-01
+    // M14-08: opening images on the General tab; M14-01. The control bars on
+    // General's layout since M28.
+    QVERIFY(changed.count() >= 7);
 }
 
 void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
@@ -2787,9 +2784,13 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     // General (M15).
     for (const char* name :
          {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthCombo",
-          "readingPageGapSpin", "readingSmoothScrollingCheck", "readingAutoHideTopBarCheck",
-          "readingAutoHideBottomBarCheck"}) {
+          "readingPageGapSpin", "readingSmoothScrollingCheck"}) {
         QVERIFY2(on(name, QStringLiteral("&Reading Mode")), name);
+    }
+    // The layouts', the three modes' (M28).
+    for (const char* name :
+         {"browseTopBarCombo", "viewTopBarCombo", "browseBottomBarCombo", "viewBottomBarCombo"}) {
+        QVERIFY2(on(name, QStringLiteral("&General")), name);
     }
     QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));   // M14-08
     QVERIFY(on("openFolderModeCombo", QStringLiteral("&General")));  // M14-07
@@ -2862,7 +2863,7 @@ void TestSettingsDialog::controls_showTheSettings()
     settings_->SetMouseAction(KeyContext::ReadingMode, MouseInput::RightClick,
                               KeyAction::NextImage);
     settings_->SetSliderThumbnails(false);
-    settings_->SetAutoHideTopBar(true);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
     settings_->SetConfirmMoveToTrash(false);
     settings_->SetExternalProgram(QStringLiteral("C:/viewer.exe"));
     settings_->SetReadThreadCount(1);
@@ -2898,8 +2899,12 @@ void TestSettingsDialog::controls_showTheSettings()
     QCOMPARE(Find<QComboBox>(dialog, "previewRightClickCombo")->currentText(),
              QStringLiteral("Context Menu"));
     QVERIFY(!Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->isChecked());
-    QVERIFY(Find<QCheckBox>(dialog, "autoHideTopBarCheck")->isChecked());
-    QVERIFY(!Find<QCheckBox>(dialog, "autoHideBottomBarCheck")->isChecked());
+    QCOMPARE(Find<QComboBox>(dialog, "viewTopBarCombo")->currentData(),
+             QVariant(static_cast<int>(BarMode::AutoHide)));
+    QCOMPARE(Find<QComboBox>(dialog, "viewBottomBarCombo")->currentData(),
+             QVariant(static_cast<int>(BarMode::Shown)));
+    QCOMPARE(Find<QComboBox>(dialog, "browseTopBarCombo")->currentData(),
+             QVariant(static_cast<int>(BarMode::Shown)));
     QVERIFY(!Find<QCheckBox>(dialog, "confirmTrashCheck")->isChecked());
     QCOMPARE(Find<QLineEdit>(dialog, "externalProgramEdit")->text(),
              QStringLiteral("C:/viewer.exe"));
@@ -2986,10 +2991,8 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     // (mouse_changes_areWrittenAndSignalled()).
     Find<QCheckBox>(dialog, "sliderThumbnailsCheck")->setChecked(false);
     QVERIFY(!settings_->GetSliderThumbnails());
-    Find<QCheckBox>(dialog, "autoHideTopBarCheck")->setChecked(true);
-    QVERIFY(settings_->GetAutoHideTopBar());
-    Find<QCheckBox>(dialog, "autoHideBottomBarCheck")->setChecked(true);
-    QVERIFY(settings_->GetAutoHideBottomBar());
+    // Its control bars on General's layout since M28
+    // (general_layout_theTwoLayoutsBarsSideBySideWritten()).
     // M8 (docs/milestones/M8-cache-and-timing.md, 圖 2).
     Find<QSlider>(dialog, "pageMemorySlider")->setValue(0);  // 64
     QCOMPARE(settings_->GetPageMemoryLimitMb(), 64);
@@ -2998,7 +3001,88 @@ void TestSettingsDialog::preview_changes_areWrittenAndSignalled()
     QCOMPARE(settings_->GetPreloadPages(), 0);
     Find<QSlider>(dialog, "preloadPagesSlider")->setValue(10);
     QCOMPARE(settings_->GetPreloadPages(), 10);
-    QCOMPARE(changed.count(), 11);  // with the custom scale's two (M14)
+    // With the custom scale's two (M14); the control bars' on General's layout
+    // since M28.
+    QCOMPARE(changed.count(), 9);
+}
+
+void TestSettingsDialog::general_layout_theTwoLayoutsBarsSideBySideWritten()
+{
+    // docs/milestones/M28-layout.md, 設計重點 7, 圖 1: on General, the bars
+    // of the two layouts, browsing's and viewing's, in two columns under
+    // their titles, as the mouse's tab; a list for each (the owner: not check
+    // boxes), written at once. The rows' labels without a letter: none is
+    // left on the page.
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* browse_top = Find<QComboBox>(dialog, "browseTopBarCombo");
+    auto* view_top = Find<QComboBox>(dialog, "viewTopBarCombo");
+    auto* browse_bottom = Find<QComboBox>(dialog, "browseBottomBarCombo");
+    auto* view_bottom = Find<QComboBox>(dialog, "viewBottomBarCombo");
+    for (QComboBox* list : {browse_top, view_top, browse_bottom, view_bottom}) {
+        QStringList items;
+        for (int i = 0; i < list->count(); ++i) {
+            items << list->itemText(i);
+        }
+        QCOMPARE(items, (QStringList{QStringLiteral("Always Show"),
+                                     QStringLiteral("Hide Automatically")}));
+    }
+    QCOMPARE(view_top->currentData(), QVariant(static_cast<int>(BarMode::AutoHide)));
+    for (QComboBox* list : {browse_top, browse_bottom, view_bottom}) {
+        QCOMPARE(list->currentData(), QVariant(static_cast<int>(BarMode::Shown)));
+    }
+    QCOMPARE(LabelOf(browse_top), QStringLiteral("Top bar:"));
+    QCOMPARE(LabelOf(browse_bottom), QStringLiteral("Bottom bar:"));
+    auto* browse_title = Find<QLabel>(dialog, "layoutBrowseTitle");
+    auto* view_title = Find<QLabel>(dialog, "layoutViewTitle");
+    QCOMPARE(browse_title->text(), QStringLiteral("Browsing (Thumbnail Mode)"));
+    QCOMPARE(view_title->text(), QStringLiteral("Viewing (Preview and Reading Modes)"));
+    // What the bars are, under them.
+    QVERIFY(Find<QLabel>(dialog, "layoutNote")
+                ->text()
+                .contains(QStringLiteral("the bottom bar, the page slider and the status bar")));
+    // In columns: browsing's on the left, viewing's on the right, under
+    // their titles, the rows' lined up.
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    const auto left = [&dialog](const QWidget* widget) {
+        return widget->mapTo(&dialog, QPoint(0, 0)).x();
+    };
+    QCOMPARE(left(browse_bottom), left(browse_top));
+    QCOMPARE(left(view_bottom), left(view_top));
+    QVERIFY(left(browse_top) + browse_top->width() < left(view_top));
+    QCOMPARE(left(browse_title), left(browse_top));
+    QCOMPARE(left(view_title), left(view_top));
+    // The titles wrap where the columns are narrower than they are (in
+    // English at the largest fonts): no wider than the lists under them
+    // need. As tall as their lines, not a word on each line.
+    QVERIFY(browse_title->parentWidget()->minimumSizeHint().width() <=
+            browse_top->parentWidget()->minimumSizeHint().width());
+    for (const QLabel* title : {browse_title, view_title}) {
+        QCOMPARE(title->height(), title->heightForWidth(title->width()));
+    }
+    // Tab as they are laid out, row by row: from the font size to the top
+    // bars, browsing's then viewing's, then the bottom ones, then opening.
+    Find<QComboBox>(dialog, "fontSizeCombo")->setFocus();
+    QStringList order;
+    for (int step = 0; step < 5; ++step) {
+        QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
+        order << dialog.focusWidget()->objectName();
+    }
+    QCOMPARE(
+        order,
+        (QStringList{QStringLiteral("browseTopBarCombo"), QStringLiteral("viewTopBarCombo"),
+                     QStringLiteral("browseBottomBarCombo"), QStringLiteral("viewBottomBarCombo"),
+                     QStringLiteral("openFolderModeCombo")}));
+
+    Choose(browse_top, static_cast<int>(BarMode::AutoHide));
+    QCOMPARE(settings_->GetBarMode(LayoutPurpose::Browse, LayoutBar::Top), BarMode::AutoHide);
+    Choose(view_top, static_cast<int>(BarMode::Shown));
+    QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::Shown);
+    Choose(view_bottom, static_cast<int>(BarMode::AutoHide));
+    QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::AutoHide);
+    QCOMPARE(settings_->GetBarMode(LayoutPurpose::Browse, LayoutBar::Bottom), BarMode::Shown);
+    QCOMPARE(changed.count(), 3);
 }
 
 void TestSettingsDialog::general_sliderThumbnails_areNamedForGoingToAPage()
@@ -3454,8 +3538,8 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     QCOMPARE(changed.count(), 3);
 
     // Tab as they are laid out: from the display mode to the double page's,
-    // then the reading and the page turn directions, the auto-rotation
-    // (M27-14), and the control bars.
+    // then the reading and the page turn directions and the auto-rotation
+    // (M27-14); the control bars on General's layout since M28.
     ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
     Find<QComboBox>(dialog, "displayModeCombo")->setFocus();
     QStringList order;
@@ -3463,11 +3547,11 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
         order << dialog.focusWidget()->objectName();
     }
-    QCOMPARE(order, (QStringList{
-                        QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
-                        QStringLiteral("widePageSingleCheck"),
-                        QStringLiteral("readingDirectionCombo"), QStringLiteral("arrowKeysCombo"),
-                        QStringLiteral("autoRotateCombo"), QStringLiteral("autoHideTopBarCheck")}));
+    QCOMPARE(order,
+             (QStringList{QStringLiteral("doublePageCheck"), QStringLiteral("firstPageSingleCheck"),
+                          QStringLiteral("widePageSingleCheck"),
+                          QStringLiteral("readingDirectionCombo"), QStringLiteral("arrowKeysCombo"),
+                          QStringLiteral("autoRotateCombo"), QStringLiteral("previewDefaults")}));
 }
 
 void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRestored()
@@ -3708,7 +3792,7 @@ void TestSettingsDialog::preview_autoRotate_afterThePageTurnDirectionWrittenAndR
     QVERIFY(form != nullptr);
     const int row = FormRow(form, Find<QComboBox>(dialog, "arrowKeysCombo")) + 1;
     QCOMPARE(FormRow(form, rotate), row);
-    QVERIFY(FormRow(form, Find<QCheckBox>(dialog, "autoHideTopBarCheck")) > row);
+    QCOMPARE(row, form->rowCount() - 1);  // the last: the control bars on General since M28
     const auto* note = qobject_cast<QLabel*>(rotate->parentWidget()->layout()->itemAt(1)->widget());
     QVERIFY(note != nullptr);
     QCOMPARE(
@@ -3941,6 +4025,13 @@ void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()
         {"animationDoublePageCombo", "viewer.preview_mode.animation_double_page",
          static_cast<int>(DoublePageAnimation::InOrder), "in_order"},
         {"logLevelCombo", "diagnostics.log_level", static_cast<int>(LogLevel::Warning), "warning"},
+        // The layouts' (M28).
+        {"browseTopBarCombo", "ui.layout.browse.top_bar", static_cast<int>(BarMode::AutoHide),
+         "auto_hide"},
+        {"viewBottomBarCombo", "ui.layout.view.bottom_bar", static_cast<int>(BarMode::AutoHide),
+         "auto_hide"},
+        {"viewBottomBarCombo", "ui.layout.view.bottom_bar", static_cast<int>(BarMode::Shown),
+         "show"},
         // The mouse's (M26, 實作時的決定 19).
         {"previewDoubleClickCombo", "mouse.preview_double_click",
          static_cast<int>(KeyAction::ToggleControlBars), "toggle_control_bars"},
@@ -4663,8 +4754,11 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
         settings_->SetMouseAction(list.mode, list.input, KeyAction::GoUp);  // no input's default
     }
     settings_->SetSliderThumbnails(false);
-    settings_->SetAutoHideTopBar(true);
-    settings_->SetAutoHideBottomBar(true);
+    for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
+        for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
+            settings_->SetBarMode(purpose, bar, BarMode::AutoHide);  // M28
+        }
+    }
     settings_->SetConfirmMoveToTrash(false);
     settings_->SetExternalProgram(QStringLiteral("C:/Tools/viewer.exe"));
     settings_->SetReadThreadCount(4);
@@ -4686,8 +4780,6 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingSmoothScrolling(false);
     settings_->SetOpenImageMode(ViewMode::Reading);
     settings_->SetOpenFolderMode(ViewMode::Thumbnail);
-    settings_->SetReadingAutoHideTopBar(true);
-    settings_->SetReadingAutoHideBottomBar(true);
     settings_->SetDetectFilenameEncoding(false);
     settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
@@ -4714,7 +4806,15 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetPreviousFolderPage(), defaults.GetPreviousFolderPage());  // M27-01
     QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
+    for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
+        for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
+            QCOMPARE(settings_->GetBarMode(purpose, bar), defaults.GetBarMode(purpose, bar));
+        }
+    }
     QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs
+    // Set again: the preview's and the reading's tabs keep it (M28: their
+    // control bars before).
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
 
     Find<QPushButton>(dialog, "thumbnailsDefaults")->click();
     QCOMPARE(settings_->GetThumbnailSize(), defaults.GetThumbnailSize());
@@ -4735,8 +4835,6 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     // The wheel and the click on the mouse's tab since M26.
     QVERIFY(settings_->GetPreviewWheelZooms());
     QCOMPARE(settings_->GetPreviewClickLayout(), ClickLayout::None);
-    QCOMPARE(settings_->GetAutoHideTopBar(), defaults.GetAutoHideTopBar());
-    QCOMPARE(settings_->GetAutoHideBottomBar(), defaults.GetAutoHideBottomBar());
     QCOMPARE(settings_->GetPageMemoryLimitMb(), 1024);  // on Memory since M18.5-03
     QCOMPARE(settings_->GetPreloadPages(), 7);
     QCOMPARE(settings_->GetDoublePage(), defaults.GetDoublePage());
@@ -4746,7 +4844,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewAnimationDoublePage(), DoublePageAnimation::InOrder);
     QVERIFY(!settings_->GetPreviewAnimationAutoplay());  // on the animations' tab (M12-06)
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
-    QVERIFY(settings_->GetReadingAutoHideTopBar());  // the reading mode's own (M14)
+    QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::AutoHide);
 
     Find<QPushButton>(dialog, "animationDefaults")->click();
     QCOMPARE(settings_->GetPreviewAnimationAutoplay(), defaults.GetPreviewAnimationAutoplay());
@@ -4766,8 +4864,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetReadingMaxWidth(), defaults.GetReadingMaxWidth());
     QCOMPARE(settings_->GetReadingPageGap(), defaults.GetReadingPageGap());
     QCOMPARE(settings_->GetReadingSmoothScrolling(), defaults.GetReadingSmoothScrolling());
-    QCOMPARE(settings_->GetReadingAutoHideTopBar(), defaults.GetReadingAutoHideTopBar());
-    QCOMPARE(settings_->GetReadingAutoHideBottomBar(), defaults.GetReadingAutoHideBottomBar());
+    QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::AutoHide);
     QVERIFY(!settings_->GetConfirmMoveToTrash());
     QVERIFY(!settings_->GetUseTrash());
 
@@ -5291,9 +5388,9 @@ void TestSettingsDialog::mouse_tab_afterTheShortcutsWithTheModesSideBySide()
     QCOMPARE(thumbnail_note->text(),
              QStringLiteral("In the thumbnail mode, the side buttons go back and forward."));
     QCOMPARE(LabelOf(thumbnail_note), QStringLiteral("F&orward button:"));
-    // Not on the preview mode's tab.
+    // Not on the preview mode's tab (its control bars on General since M28).
     QCOMPARE(Groups(dialog, QStringLiteral("&Preview Mode")),
-             (QStringList{QStringLiteral("Display"), QStringLiteral("Control Bars")}));
+             (QStringList{QStringLiteral("Display")}));
     QVERIFY(dialog.findChild<QCheckBox*>(QStringLiteral("clickToTurnCheck")) == nullptr);
 }
 

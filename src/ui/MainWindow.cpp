@@ -2291,11 +2291,11 @@ bool MainWindow::IsAutoHidden(const ControlBar& bar) const
     if (isFullScreen()) {
         return true;
     }
-    if (IsReadingMode()) {
-        return &bar == &top_bar_ ? settings_.GetReadingAutoHideTopBar()
-                                 : settings_.GetReadingAutoHideBottomBar();
-    }
-    return &bar == &top_bar_ ? settings_.GetAutoHideTopBar() : settings_.GetAutoHideBottomBar();
+    // The view layout's, the preview and the reading modes' both
+    // (docs/milestones/M28-layout.md, 設計重點 1).
+    return settings_.GetBarMode(LayoutPurpose::View,
+                                &bar == &top_bar_ ? LayoutBar::Top : LayoutBar::Bottom) ==
+           BarMode::AutoHide;
 }
 
 bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const

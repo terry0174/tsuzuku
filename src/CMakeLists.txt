@@ -75,6 +75,7 @@ qt_add_library(tsuzuku_core STATIC
     core/UndoHistory.cpp
     core/UndoHistory.h
     core/ViewMode.h
+    core/WindowLayout.h
     diagnostics/CrashHandler.cpp
     diagnostics/CrashHandler.h
     diagnostics/EnvironmentInfo.cpp
