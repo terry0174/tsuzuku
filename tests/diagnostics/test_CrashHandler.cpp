@@ -66,6 +66,19 @@ void NTAPI CrashAtExit(PVOID /*module*/, DWORD reason, PVOID /*reserved*/)
     }
 }
 
+// A handler before the program's that needs more of the stack than Windows
+// keeps for handling a stack overflow, as dispatching it may itself (M27-R1:
+// on CI's processors now and then); "stack-thread-deep".
+LONG WINAPI TakeRoom(EXCEPTION_POINTERS* exception)
+{
+    if (exception->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW) {
+        volatile char room[32 * 1024];
+        room[0] = 1;
+        room[sizeof room - 1] = room[0];
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 }  // namespace
 
 #pragma comment(linker, "/INCLUDE:_tls_used")
@@ -84,7 +97,8 @@ namespace {
 // installed, its dumps and log in dir; "at-exit" while the process ends,
 // "replaced" by an access violation once another module has set its filter,
 // "out-of-memory" by one once memory ran out, "stack-thread" by a stack
-// overflow on another thread (Windows). "long-path": only installs the
+// overflow on another thread, "stack-thread-deep" by one there handled by
+// one more taking room (Windows). "long-path": only installs the
 // handler in dir, which is too long for it, and ends with 0 when that fails
 // as it should.
 int CrashChild(const QString& kind, const QString& dir)
@@ -97,7 +111,8 @@ int CrashChild(const QString& kind, const QString& dir)
     const bool at_exit = kind == QLatin1String("at-exit");
     const bool replaced = kind == QLatin1String("replaced");
     const bool out_of_memory = kind == QLatin1String("out-of-memory");
-    const bool on_thread = kind == QLatin1String("stack-thread");
+    const bool on_thread =
+        kind == QLatin1String("stack-thread") || kind == QLatin1String("stack-thread-deep");
     if (kind == QLatin1String("long-path")) {
         // The debug runtime's report of its check to the debugger only, not
         // in a window.
@@ -178,6 +193,9 @@ int CrashChild(const QString& kind, const QString& dir)
         }
     }
     if (on_thread) {
+        if (kind == QLatin1String("stack-thread-deep")) {
+            AddVectoredExceptionHandler(1, TakeRoom);
+        }
         std::thread([overflow = *crash] { CrashHandler::Crash(overflow); }).join();
     }
 #endif
@@ -199,6 +217,7 @@ private slots:
     void crash_afterAnotherModuleSetItsFilter_stillWritesTheDump();
     void crash_memoryRanOut_stillWritesTheDump();
     void crash_folderPastMaxPath_stillWritesTheDump();
+    void crash_stackOverflowOnAnotherThread_stillWritesTheDump_data();
     void crash_stackOverflowOnAnotherThread_stillWritesTheDump();
     void install_pathTooLong_failsAndSaysWhy();
     void reinstall_replacedByAnotherModule_putsItBackAndNamesIt();
@@ -381,15 +400,27 @@ void TestCrashHandler::crash_folderPastMaxPath_stillWritesTheDump()
     QCOMPARE(CrashHandler::TakeLastCrash(deep), dumps.first());
 }
 
+void TestCrashHandler::crash_stackOverflowOnAnotherThread_stillWritesTheDump_data()
+{
+    QTest::addColumn<QString>("kind");
+    QTest::newRow("as it is") << QStringLiteral("stack-thread");
+    // docs/milestones/M28-layout.md, 設計重點 10 (M27-R1): on CI's Windows
+    // now and then an access violation, no dump: the handling needed more of
+    // the stack than Windows keeps for it on a thread other than the one
+    // that installed the handler.
+    QTest::newRow("its handling taking room") << QStringLiteral("stack-thread-deep");
+}
+
 void TestCrashHandler::crash_stackOverflowOnAnotherThread_stillWritesTheDump()
 {
     // Not the main thread (the scheduler's, a decoding library's): the room
-    // kept on the stack for the handler (M24, 5.2).
+    // kept on the stack for the handler (M24, 5.2), on each thread (M28).
+    QFETCH(QString, kind);
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     QProcess child;
     child.start(QCoreApplication::applicationFilePath(),
-                {QStringLiteral("--crash-child"), QStringLiteral("stack-thread"), dir.path()});
+                {QStringLiteral("--crash-child"), kind, dir.path()});
     QVERIFY(child.waitForFinished(60'000));
 
     QCOMPARE(quint32(child.exitCode()), quint32(0xC00000FD));

@@ -69,6 +69,11 @@ constexpr DWORD kKeepInstalledMs = 1000;
 // writing the dump when the program ran out of it (docs/milestones/
 // M18.5-memory.md, 工作項目 6). Committed only, it takes no RAM until used.
 constexpr SIZE_T kDumpReserveBytes = SIZE_T(4) << 20;
+// Room kept on each thread's stack for handling a stack overflow, dispatching
+// it included, which takes more where the processor has more registers to
+// save (M24; each thread since M28: KeepRoomForTheHandler()). Out of the
+// stack's 1 MB at least.
+constexpr ULONG kStackGuarantee = 64 * 1024;
 
 // Everything the crash needs, made before it: nothing is allocated then.
 struct State {
@@ -362,8 +367,9 @@ bool CrashHandler::Install(const QString& dump_dir, const QString& log_file, int
     // Without it, the dump may not be written when memory ran out.
     g_state.reserve =
         VirtualAlloc(nullptr, kDumpReserveBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    // Room on this thread for the handler after a stack overflow.
-    ULONG guarantee = 64 * 1024;
+    // Room on this thread for the handler after a stack overflow; the threads
+    // started later have theirs from KeepRoomForTheHandler().
+    ULONG guarantee = kStackGuarantee;
     SetThreadStackGuarantee(&guarantee);
     g_state.previous_filter = SetUnhandledExceptionFilter(OnUnhandledException);
     g_state.previous_abort = signal(SIGABRT, OnAbort);
@@ -496,3 +502,33 @@ void CrashHandler::Crash(CrashKind kind)
 }
 
 }  // namespace tsuzuku
+
+#ifdef Q_OS_WIN
+
+namespace {
+
+// Each thread started, also those of the libraries and of Windows: the room
+// for the handler that the thread installing it has (CrashHandler::Install()).
+// Windows keeps less by default: a stack overflow on another thread ended the
+// program now and then with an access violation, before the handler could
+// write the dump (M27-R1: on CI's Windows; docs/milestones/M28-layout.md,
+// 設計重點 10).
+void NTAPI KeepRoomForTheHandler(PVOID /*module*/, DWORD reason, PVOID /*reserved*/)
+{
+    if (reason == DLL_THREAD_ATTACH) {
+        ULONG guarantee = tsuzuku::kStackGuarantee;
+        SetThreadStackGuarantee(&guarantee);
+    }
+}
+
+}  // namespace
+
+// A callback of the program's thread-local storage, called as each thread
+// starts (DLL_THREAD_ATTACH).
+#pragma comment(linker, "/INCLUDE:_tls_used")
+#pragma comment(linker, "/INCLUDE:tsuzuku_keep_room_for_the_handler")
+#pragma const_seg(".CRT$XLB")
+extern "C" const PIMAGE_TLS_CALLBACK tsuzuku_keep_room_for_the_handler = KeepRoomForTheHandler;
+#pragma const_seg()
+
+#endif
