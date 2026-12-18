@@ -43,6 +43,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWindow>
+#include <QWindowStateChangeEvent>
 
 #include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
@@ -822,9 +823,13 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() == QEvent::WindowStateChange && page_slider_bar_ != nullptr) {
         // In and out of full screen as the layout has them (docs/milestones/
         // M28-layout.md, 設計重點 3.2, 5.1): those floating hidden, the place
-        // kept under them another one; those hidden by Tab back.
-        top_bar_.tucked = false;
-        bottom_bar_.tucked = false;
+        // kept under them another one; those hidden by Tab back, not when the
+        // window is maximized or restored only (code review).
+        const auto* change = static_cast<QWindowStateChangeEvent*>(event);
+        if ((change->oldState() ^ windowState()) & Qt::WindowFullScreen) {
+            top_bar_.tucked = false;
+            bottom_bar_.tucked = false;
+        }
         SetFloating(top_bar_, false);
         SetFloating(bottom_bar_, false);
         UpdateControlBars();
@@ -2775,9 +2780,12 @@ void MainWindow::HideCursorIfIdle()
     // after a while, the pointer may stand still once it is not (a menu
     // closed with the keys; M16 code review). On the bars too, shown in full
     // screen by the layout (docs/milestones/M28-layout.md, 設計重點 3.2) as
-    // floating ones: not over the page.
-    const bool on_bars =
-        mouse_pos_ && (IsAtPlaceOf(top_bar_, *mouse_pos_) || IsAtPlaceOf(bottom_bar_, *mouse_pos_));
+    // floating ones: not over the page. Where hidden ones would be (by Tab,
+    // or auto-hidden) is the page's (code review).
+    const auto on = [this](const ControlBar& bar) {
+        return mouse_pos_ && !IsAutoHidden(bar) && IsAtPlaceOf(bar, *mouse_pos_);
+    };
+    const bool on_bars = on(top_bar_) || on(bottom_bar_);
     if (!isActiveWindow() || QApplication::activePopupWidget() != nullptr ||
         QApplication::activeModalWidget() != nullptr || top_bar_.floating || bottom_bar_.floating ||
         on_bars || QGuiApplication::mouseButtons() != Qt::NoButton ||

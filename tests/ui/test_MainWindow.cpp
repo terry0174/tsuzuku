@@ -370,6 +370,7 @@ private slots:
     void controlBars_tab_shownByTheLayout_hiddenForNow();
     void controlBars_tab_oneShownOneAutoHidden_bothShownOrHidden();
     void controlBars_tab_backAsTheLayoutHasThem_otherModeFullScreenOrSettings();
+    void controlBars_tab_keptWhenTheWindowIsMaximizedOrRestored();
     void controlBars_fullScreen_followTheLayout();
     void controlBars_thumbnailMode_shownWhateverTheLayout();
     void layoutMenu_previewAndReadingModesOnly_aCheckForEachBar();
@@ -5357,6 +5358,13 @@ void TestMainWindow::hideCursorIfIdle_fullScreenWithTheBarsShown_onlyOverThePage
     QVERIFY(hidden());
     QTest::mouseMove(view, view->rect().center() + QPoint(10, 10));  // used again
     QVERIFY(!hidden());
+    // Hidden by Tab, the page in the whole screen: where they were is the
+    // page's, the mouse not moved since (code review).
+    MoveMouseTo(toolbar, toolbar->rect().center());
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(!toolbar->isVisible());
+    window.HideCursorIfIdle();
+    QVERIFY(hidden());
 }
 
 void TestMainWindow::readingMode_doubleClick_togglesFullScreen()
@@ -5935,6 +5943,27 @@ void TestMainWindow::controlBars_tab_backAsTheLayoutHasThem_otherModeFullScreenO
     QTest::keyClick(Reading(window), Qt::Key_Tab);
     QVERIFY(!ToolBar(window)->isVisible());
     window.ApplySettings();
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+}
+
+void TestMainWindow::controlBars_tab_keptWhenTheWindowIsMaximizedOrRestored()
+{
+    // 設計重點 5.1 (code review): for now until another mode, full screen or
+    // the settings; the window maximized or restored keeps them hidden.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    window.setWindowState(Qt::WindowMaximized);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    window.setWindowState(Qt::WindowNoState);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    window.setWindowState(Qt::WindowFullScreen);
     QVERIFY(IsTopBarShown(window));
     QVERIFY(IsBottomBarShown(window));
 }
