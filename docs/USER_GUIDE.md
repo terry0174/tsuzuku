@@ -71,7 +71,7 @@ The release's `SHA256SUMS.txt` lists the SHA-256 sums of its files too.
 - In Explorer, right-click a folder and choose "Open with Tsuzuku", or open a picture or archive with "Open with" → Tsuzuku
 - Drag files or folders onto the window
 - File → Open File (Ctrl+O), File → Open Folder (Ctrl+Shift+O)
-- Type a path in the location bar of the toolbar and press Enter; a path inside an archive works too
+- Type a path in the location field of the toolbar (Ctrl+L or Alt+D goes there) and press Enter; a path inside an archive works too
 - From the command line: `tsuzuku <path>`
 - Started without a path, it opens where you were last time
 
@@ -113,7 +113,7 @@ One page, or two side by side, at a time.
 - **Two pages**: D switches. The reading direction, in the display mode menu, is right to left (Japanese manga) or left to right. C shows the cover alone or not, W wide pictures (spreads) alone or not; how wide counts as wide is set beside Show wide pages alone in Settings → Preview Mode (width ÷ height greater than 1.00 by default). Shift+D and Ctrl+Shift+D put a blank page before or after the current pair, to set pairs that are one page off right
 - **Rotating and flipping**: R rotates to the right, Shift+R to the left; H flips horizontally, V vertically (press again to flip back); this page only. Also in the View menu and the context menu's Rotate and Flip
 - **Auto-rotate** (the display mode menu, or Settings → Preview Mode): when the window is taller than wide, a page wider than tall is turned 90° to the right or left (as you choose), as on a screen turned upright; with two pages, only a page shown alone
-- **Full screen**: F11, Alt+Enter or the middle button; Esc leaves it. Tab shows or hides the bars above and below
+- **Full screen**: F11, Alt+Enter or the middle button; Esc leaves it. The bars stay as the layout has them (see [The bars](#the-bars)); Tab hides or shows them for a while
 - **Quality**: I switches the interpolation (by default area averaging when shrinking, bicubic when enlarging)
 - **Animation**: P plays or pauses, `.` and `,` the next and previous frame, `]` and `[` faster and slower, `\` back to normal speed
 
@@ -125,10 +125,16 @@ All the pages, one below the other, for webtoons.
 - **Page width**: Ctrl+=, Ctrl+- or Ctrl+wheel changes it, Ctrl+0 goes back to 100%; M switches between a percentage of the window's width and the original size; click the width in the status bar to type it. Shrink Only, Never Enlarge in the page width menus (the toolbar, View → Page Width, the context menu) shows pages narrower than the column at their original size
 - **The next volume**: the block below the last page says what comes next. Click it, or drag the pages up: an icon slides in over them from the bottom, its colour moving from this volume to the next one as you drag (this volume › the next one; to go back to the first page, an arrow up in a circle that fills). Let go once the next one has filled to go on to the next folder (as set in Settings → General → After the last page); let go before that and the icon slides back out. Scrolling stops at the end; holding ↓ (or Space, PageDown, →) there works the same way: held for a moment (about 0.2 seconds), the icon slides in as you hold it and fills in about half a second more, and letting go then goes on (held all the way down to the end, it carries straight on); pressing it once tells you so. Above the first page is a block like it, out of view when a volume opens: scroll up to it, then click it, drag the pages down or hold ↑ (or ←) to go to the previous folder (when going on to the next folder is set), at its first page or at the bottom of its last page as set in Settings → General → Back from the first page. Alt+↓ and Alt+↑ go there at once
 
+## The bars
+
+The bars above (the menu bar, the toolbar and the bookmarks bar) and below (the page slider and the status bar) can each always show or hide automatically, set apart for browsing (the thumbnail mode) and for viewing (the preview and the reading mode): Settings → General → Layout, or View → Layout for the mode you are in. A hidden bar shows over the pages or the thumbnails when the mouse stays at its edge, without moving them, and hides again when the mouse leaves. Full screen has them as the layout does.
+
+In the preview and the reading mode, Tab hides the bars for a while when both show, or else shows them; another mode, full screen or the settings bring them back as set.
+
 ## Bookmarks and reading history
 
 - **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page
-- **Bookmarks**: Ctrl+D or the star at the end of the location bar bookmarks the folder, archive or page you are at. The bookmarks are on the bookmarks bar (Ctrl+Shift+B shows it), in the Bookmarks menu and in the Bookmark Manager, in folders you arrange by dragging; they can be exported and imported
+- **Bookmarks**: Ctrl+D or the star at the end of the location field bookmarks the folder, archive or page you are at. The bookmarks are on the bookmarks bar (Ctrl+Shift+B shows it), in the Bookmarks menu and in the Bookmark Manager, in folders you arrange by dragging; they can be exported and imported
 
 ## Keyboard shortcuts
 
@@ -147,7 +153,8 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | Alt+←, Alt+→ | Back, forward |
 | F11, Alt+Enter | Full screen |
 | Esc | Leave full screen; or else back to the thumbnails |
-| Tab | Show or hide the bars |
+| Tab | Hide or show the bars for a while |
+| Ctrl+L, Alt+D | Go to the location field |
 | D | One page or two |
 | M | Switch the display mode (reading mode: the page width) |
 | Ctrl+=, Ctrl+-, Ctrl+0, Ctrl+1 | Zoom in, zoom out, fit to window, original size |
@@ -179,8 +186,8 @@ Settings → Mouse changes them for each mode: the double-click and the middle, 
 
 File → Settings (Ctrl+,):
 
-- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
-- **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, auto-rotate, hiding the bars, the gap between pages
+- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the layout (which bars hide automatically), the mode folders and pictures open in, interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
+- **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, auto-rotate, the gap between pages
 - **Animation**: playback speed, autoplay, looping
 - **File Operations**: whether to ask before deleting, an external program
 - **Keyboard Shortcuts**: the keys of each action, up to three; Show All lists every action
