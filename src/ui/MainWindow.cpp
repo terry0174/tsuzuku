@@ -820,7 +820,9 @@ void MainWindow::changeEvent(QEvent* event)
         WakeCursor();
     }
     if (event->type() == QEvent::WindowStateChange && page_slider_bar_ != nullptr) {
-        // Auto-hidden in full screen, whatever the settings: as they come.
+        // In and out of full screen as the layout has them (docs/milestones/
+        // M28-layout.md, 設計重點 3.2): those floating hidden, the place kept
+        // under them another one.
         SetFloating(top_bar_, false);
         SetFloating(bottom_bar_, false);
         UpdateControlBars();
@@ -2203,11 +2205,7 @@ void MainWindow::UpdateModeWidgets()
     zoom_->setVisible(pages);
     UpdateToolBarTips();  // the zoom buttons' keys are the mode's
     UpdateAnimationStatus();
-    if (!pages) {
-        SetFloating(top_bar_, false);
-        SetFloating(bottom_bar_, false);
-    }
-    UpdateControlBars();    // and the page slider
+    UpdateControlBars();    // the mode's layout, and the page slider
     UpdatePreviewStatus();  // and the page number
 }
 
@@ -2283,17 +2281,14 @@ void MainWindow::ReportPageError(const LoadError& error)
     }
 }
 
+LayoutPurpose MainWindow::GetLayoutPurpose() const
+{
+    return IsViewerMode() ? LayoutPurpose::View : LayoutPurpose::Browse;
+}
+
 bool MainWindow::IsAutoHidden(const ControlBar& bar) const
 {
-    if (!IsViewerMode()) {
-        return false;
-    }
-    if (isFullScreen()) {
-        return true;
-    }
-    // The view layout's, the preview and the reading modes' both
-    // (docs/milestones/M28-layout.md, 設計重點 1).
-    return settings_.GetBarMode(LayoutPurpose::View,
+    return settings_.GetBarMode(GetLayoutPurpose(),
                                 &bar == &top_bar_ ? LayoutBar::Top : LayoutBar::Bottom) ==
            BarMode::AutoHide;
 }
@@ -2309,8 +2304,9 @@ bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
                                   : 0;
         return pos.y() < menu_bar + toolbar_->sizeHint().height() + bookmarks;
     }
-    const int bottom = page_slider_bar_->sizeHint().height() + statusBar()->sizeHint().height();
-    return pos.y() >= height() - bottom;
+    // The page slider is the page modes' only.
+    const int slider = IsViewerMode() ? page_slider_bar_->sizeHint().height() : 0;
+    return pos.y() >= height() - slider - statusBar()->sizeHint().height();
 }
 
 void MainWindow::UpdateControlBars()
@@ -2320,12 +2316,15 @@ void MainWindow::UpdateControlBars()
     const bool floating = top_bar_.floating || bottom_bar_.floating;
     // The page's place is kept before floating bars take room from it, and
     // given up once they gave the room back (laid out at once for that); in
-    // the reading mode, the pages' (M14).
+    // the reading mode, the pages' (M14); in the thumbnail mode, the
+    // thumbnails' (M28).
     if (floating) {
         if (IsReadingMode()) {
             reading_->KeepPagePlace(true);
-        } else {
+        } else if (IsPreviewMode()) {
             preview_->KeepPagePlace(true);
+        } else {
+            thumbnails_->KeepGridPlace(true);
         }
     }
     if (!menuBar()->isNativeMenuBar()) {
@@ -2341,6 +2340,18 @@ void MainWindow::UpdateControlBars()
         layout()->activate();
         preview_->KeepPagePlace(false);
         reading_->KeepPagePlace(false);
+        thumbnails_->KeepGridPlace(false);
+    }
+}
+
+void MainWindow::HideThumbnailsBars()
+{
+    // Each mode its layout's (docs/milestones/M28-layout.md, 設計重點 3.1):
+    // those floating over the thumbnails hide as the page modes' do when
+    // left (ClearViewer()).
+    if (!IsViewerMode()) {
+        SetFloating(top_bar_, false);
+        SetFloating(bottom_bar_, false);
     }
 }
 
@@ -2527,6 +2538,7 @@ void MainWindow::OnItemActivated(const VfsNode& node)
 
 void MainWindow::EnterPreview(const VfsPath& path)
 {
+    HideThumbnailsBars();
     if (IsReadingMode()) {
         // The page is scaled again for this mode: until it is shown, the
         // reading mode's view stays (M16).
@@ -2551,6 +2563,7 @@ void MainWindow::EnterPreview(const VfsPath& path)
 
 void MainWindow::EnterReading(const VfsPath& path)
 {
+    HideThumbnailsBars();
     if (IsPreviewMode()) {
         // The pages are scaled again for this mode: until they are shown, the
         // preview mode's view stays (M16).
@@ -2698,10 +2711,14 @@ void MainWindow::HideCursorIfIdle()
     }
     // In use, or over another window of the program: not now; tried again
     // after a while, the pointer may stand still once it is not (a menu
-    // closed with the keys; M16 code review).
+    // closed with the keys; M16 code review). On the bars too, shown in full
+    // screen by the layout (docs/milestones/M28-layout.md, 設計重點 3.2) as
+    // floating ones: not over the page.
+    const bool on_bars =
+        mouse_pos_ && (IsAtPlaceOf(top_bar_, *mouse_pos_) || IsAtPlaceOf(bottom_bar_, *mouse_pos_));
     if (!isActiveWindow() || QApplication::activePopupWidget() != nullptr ||
         QApplication::activeModalWidget() != nullptr || top_bar_.floating || bottom_bar_.floating ||
-        QGuiApplication::mouseButtons() != Qt::NoButton ||
+        on_bars || QGuiApplication::mouseButtons() != Qt::NoButton ||
         (pointer_window_ != nullptr && pointer_window_ != this)) {
         cursor_timer_.start();
         return;

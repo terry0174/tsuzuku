@@ -14,6 +14,7 @@
 #include "core/MouseInput.h"
 #include "core/PagePairing.h"
 #include "core/ThemePreference.h"
+#include "core/WindowLayout.h"
 #include "diagnostics/ErrorCenter.h"
 #include "diagnostics/LogLevel.h"
 #include "image/ImageLoader.h"
@@ -379,24 +380,31 @@ private:
     // again after a while in full screen over the page (HideCursorIfIdle()).
     void WakeCursor();
 
-    // The control bars of the preview mode (docs/milestones/
-    // M7-preview-mode.md, 控制列的隱藏): the top one, the menu bar and the
-    // toolbar; the bottom one, the page slider and the status bar.
+    // The control bars (docs/milestones/M7-preview-mode.md, 控制列的隱藏;
+    // M28-layout.md): the top one, the menu bar, the toolbar and the
+    // bookmarks bar; the bottom one, the page slider (the page modes') and
+    // the status bar.
     struct ControlBar {
-        bool floating = false;  // auto-hidden, and shown over the page now
+        bool floating = false;  // auto-hidden, and shown over the view now
         QTimer show_timer;      // the mouse at its place: shown after a moment
         QTimer hide_timer;      // the mouse away from it: hidden after a while
     };
-    // Whether it takes no room now: in the preview and the reading modes, by
-    // each one's setting, or in full screen.
+    // The layout of the mode shown: browsing's in the thumbnail mode,
+    // viewing's in the page modes (docs/milestones/M28-layout.md, 設計重點
+    // 3.1).
+    LayoutPurpose GetLayoutPurpose() const;
+    // Whether it takes no room now: by the layout of the mode shown, in full
+    // screen too (設計重點 3.2).
     bool IsAutoHidden(const ControlBar& bar) const;
     // Whether pos (in the window) is where the bar is when shown.
     bool IsAtPlaceOf(const ControlBar& bar, QPoint pos) const;
     // Shows or hides the bars as they are to be; while some float, the page
-    // keeps its place under them.
+    // or the thumbnails keep their place under them.
     void UpdateControlBars();
     // Shows an auto-hidden bar over the page, or hides it again, at once.
     void SetFloating(ControlBar& bar, bool floating);
+    // Entering a page mode: the bars floating over the thumbnails hidden.
+    void HideThumbnailsBars();
     // Tab: the auto-hidden bars over the page, or hidden again.
     void ToggleControlBars();
     // The mouse at pos (in the window), or out of it: the bars it is at the

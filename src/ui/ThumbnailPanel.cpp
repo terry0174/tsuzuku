@@ -79,6 +79,10 @@ public:
     // Opens the editor of the name of index; false when none opened.
     bool EditName(const QModelIndex& index) { return edit(index, AllEditTriggers, nullptr); }
 
+    // Negative, the viewport reaches beyond the list: under the window's
+    // floating control bars (ThumbnailPanel::KeepGridPlace()).
+    void SetViewportMargins(const QMargins& margins) { setViewportMargins(margins); }
+
 protected:
     void keyPressEvent(QKeyEvent* event) override
     {
@@ -849,6 +853,9 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
         ScheduleRequests();  // more or fewer items in view
         PlaceSearchBar();    // the scroll bar shown or hidden
     }
+    if (watched == list_ && event->type() == QEvent::Resize && kept_place_) {
+        UpdateKeptPlace();  // the window's bars shown or hidden
+    }
     // From the mouse to the viewport, from the keyboard to the list.
     if ((watched == list_ || watched == list_->viewport()) &&
         event->type() == QEvent::ContextMenu) {
@@ -1137,8 +1144,11 @@ void ThumbnailPanel::PlaceSearchBar()
     constexpr int kMargin = 12;  // as the toasts' (ToastStack)
     QRect area = rect();
     if (pages_->currentWidget() == list_) {
+        // The part of it in view: under the window's floating bars it reaches
+        // beyond the list (KeepGridPlace()).
         const QWidget* viewport = list_->viewport();
-        area = QRect(viewport->mapTo(this, QPoint(0, 0)), viewport->size());
+        area = QRect(viewport->mapTo(this, QPoint(0, 0)), viewport->size())
+                   .intersected(list_->geometry());
     }
     search_bar_->ensurePolished();  // the font of the style sheet
     const int width =
@@ -1147,6 +1157,34 @@ void ThumbnailPanel::PlaceSearchBar()
                              search_bar_->sizeHint().height());
     // Over the page shown: the stacked layout raises the one it switches to.
     search_bar_->raise();
+}
+
+void ThumbnailPanel::KeepGridPlace(bool keep)
+{
+    if (keep == kept_place_.has_value()) {
+        return;
+    }
+    if (keep) {
+        kept_place_ =
+            QRect(list_->viewport()->mapTo(window(), QPoint(0, 0)), list_->viewport()->size());
+    } else {
+        kept_place_.reset();
+    }
+    UpdateKeptPlace();
+}
+
+void ThumbnailPanel::UpdateKeptPlace()
+{
+    // The viewport where it was in the window, as large, reaching beyond the
+    // list as far as the bars took from it: negative margins.
+    QMargins margins;
+    if (kept_place_) {
+        const QPoint at = list_->mapTo(window(), QPoint(0, 0));
+        margins.setTop(kept_place_->top() - at.y());
+        margins.setBottom(at.y() + list_->height() - 1 - kept_place_->bottom());
+    }
+    list_->SetViewportMargins(margins);
+    PlaceSearchBar();
 }
 
 void ThumbnailPanel::OnSearchAccepted()

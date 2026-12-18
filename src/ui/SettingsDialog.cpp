@@ -998,18 +998,19 @@ private:
 };
 
 // Under the layout's bars (docs/milestones/M28-layout.md, 設計重點 7): what
-// each bar is (M7: in the check boxes' words before).
+// each bar is (M7: in the check boxes' words before), and that full screen
+// has them so too (設計重點 3.2; 1.3.0 hid them there).
 QString LayoutNoteText()
 {
 #ifdef Q_OS_MACOS
     // The menu bar is the screen's.
     return SettingsDialog::tr(
         "The top bar is the toolbar and the bookmarks bar; the bottom bar, the page slider and "
-        "the status bar");
+        "the status bar. The same in full screen");
 #else
     return SettingsDialog::tr(
         "The top bar is the menu bar, the toolbar and the bookmarks bar; the bottom bar, the "
-        "page slider and the status bar");
+        "page slider and the status bar. The same in full screen");
 #endif
 }
 

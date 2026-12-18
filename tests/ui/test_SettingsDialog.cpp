@@ -3038,10 +3038,11 @@ void TestSettingsDialog::general_layout_theTwoLayoutsBarsSideBySideWritten()
     auto* view_title = Find<QLabel>(dialog, "layoutViewTitle");
     QCOMPARE(browse_title->text(), QStringLiteral("Browsing (Thumbnail Mode)"));
     QCOMPARE(view_title->text(), QStringLiteral("Viewing (Preview and Reading Modes)"));
-    // What the bars are, under them.
-    QVERIFY(Find<QLabel>(dialog, "layoutNote")
-                ->text()
-                .contains(QStringLiteral("the bottom bar, the page slider and the status bar")));
+    // What the bars are, under them, and that full screen follows them
+    // (設計重點 3.2).
+    const QString note = Find<QLabel>(dialog, "layoutNote")->text();
+    QVERIFY(note.contains(QStringLiteral("the bottom bar, the page slider and the status bar")));
+    QVERIFY(note.endsWith(QStringLiteral("The same in full screen")));
     // In columns: browsing's on the left, viewing's on the right, under
     // their titles, the rows' lined up.
     ShowOnTab(dialog, QStringLiteral("&General"));
