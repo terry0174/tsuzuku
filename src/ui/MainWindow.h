@@ -490,6 +490,9 @@ private:
     // as set (also when the settings changed).
     void SetLayoutBar(LayoutPurpose purpose, LayoutBar bar, BarMode mode);
     void UpdateLayoutMenu();
+    // Ctrl+L, Alt+D (docs/milestones/M28-layout.md, 設計重點 8): the keys to
+    // the location field, its text selected; the top bar shown meanwhile.
+    void FocusLocationField();
     // The toolbar buttons' tooltips: their names with their first keys
     // (M26); the zoom buttons' of the mode shown, the thumbnails' size in the
     // thumbnail mode. The drop-down buttons' are their names only.

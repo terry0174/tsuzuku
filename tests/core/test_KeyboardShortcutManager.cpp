@@ -134,6 +134,10 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::Quit), KeyList("Alt+F4; Ctrl+Q"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::OpenFolder), Keys("Ctrl+Shift+O"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+    // As a browser's and the file explorer's (docs/milestones/M28-layout.md,
+    // 設計重點 8).
+    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::FocusLocation),
+             KeyList("Ctrl+L; Alt+D"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoBack), Keys("Alt+Left"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Refresh), Keys("F5"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Settings), Keys("Ctrl+,"));
@@ -173,8 +177,9 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     // Chrome's Ctrl+Shift+O opens a folder: none.
     QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::BookmarkManager).isEmpty());
     // M10-03: the new folder (Ctrl+Shift+N) too; M18 the bookmarks; M26.5
-    // zooming and the folders beside, of the modes before.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{32});
+    // zooming and the folders beside, of the modes before; M28 the location
+    // field.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{33});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
     // the six of the animations; M13-01 the shift after; M13-02 the cover
     // and the wide pages alone; M13-03 autoplay and loop, without a key; M14
@@ -306,9 +311,10 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
                KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::ToggleThumbnailMode,
                KeyAction::TogglePreviewMode, KeyAction::ToggleReadingMode, KeyAction::ZoomIn,
                KeyAction::ZoomOut, KeyAction::ToggleFullscreen, KeyAction::Refresh,
-               KeyAction::GoBack, KeyAction::GoForward, KeyAction::GoUp, KeyAction::NextFolder,
-               KeyAction::PreviousFolder, KeyAction::ShowImageInfo, KeyAction::ShowErrorList,
-               KeyAction::ToggleDebugOverlay, KeyAction::Settings, KeyAction::Quit,
+               KeyAction::GoBack, KeyAction::GoForward, KeyAction::GoUp, KeyAction::FocusLocation,
+               KeyAction::NextFolder, KeyAction::PreviousFolder, KeyAction::ShowImageInfo,
+               KeyAction::ShowErrorList, KeyAction::ToggleDebugOverlay, KeyAction::Settings,
+               KeyAction::Quit,
                // the file operations
                KeyAction::OpenExternally, KeyAction::ShowInExplorer, KeyAction::NewFolder,
                KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Undo, KeyAction::Cut,

@@ -203,6 +203,8 @@ private slots:
     void locationField_enterWithNothingTyped_onlyGivesTheKeysBack();
     void locationField_draggedOnTheClickIntoIt_selectsWhatItWentOver();
     void locationField_typing_keysEditTheText();
+    void locationField_shortcut_hasTheKeysItsTextSelected();
+    void locationField_shortcutTopBarAutoHidden_shownWhileTyping();
     // The search (docs/milestones/M16.6-thumbnail-search.md).
     void searchField_typing_keysEditTheText();
     void searchField_fileOperationOnEnter_eitherEnterIsTheTexts();
@@ -2230,6 +2232,59 @@ void TestMainWindow::locationField_whileTyping_theAutoHiddenBarsStay()
     QVERIFY(waited.wait());
     QVERIFY(IsTopBarShown(window));
     QVERIFY(location->hasFocus());
+    QCOMPARE(location->text(), QStringLiteral("abc"));
+    QTest::keyClick(location, Qt::Key_Escape);
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
+}
+
+void TestMainWindow::locationField_shortcut_hasTheKeysItsTextSelected()
+{
+    // docs/milestones/M28-layout.md, 設計重點 8: Ctrl+L and Alt+D, as in a
+    // browser and the file explorer, in each mode; Esc back as ever.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QVERIFY(!location->text().isEmpty());
+    QTest::keyClick(List(window), Qt::Key_L, Qt::ControlModifier);
+    QVERIFY(location->hasFocus());
+    QCOMPARE(location->selectedText(), location->text());
+    QTest::keyClick(location, Qt::Key_Escape);
+    QVERIFY(!location->hasFocus());
+
+    EnterPreviewIn(window, album, 0);
+    QTest::keyClick(Preview(window), Qt::Key_D, Qt::AltModifier);
+    QVERIFY(location->hasFocus());
+    QCOMPARE(location->selectedText(), location->text());
+    location->deselect();
+    QTest::keyClick(location, Qt::Key_L, Qt::ControlModifier);  // there: selected again
+    QCOMPARE(location->selectedText(), location->text());
+    QTest::keyClick(location, Qt::Key_Escape);
+    QTRY_VERIFY(Preview(window)->hasFocus());
+}
+
+void TestMainWindow::locationField_shortcutTopBarAutoHidden_shownWhileTyping()
+{
+    // 設計重點 8: the auto-hidden top bar floats with it, stays while the
+    // field has the keys, and hides once it has not, the mouse still.
+    settings_->SetBarMode(LayoutPurpose::Browse, LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QVERIFY(!ToolBar(window)->isVisible());
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTest::keyClick(List(window), Qt::Key_L, Qt::ControlModifier);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(location->hasFocus());
+    QTest::keyClicks(location, QStringLiteral("abc"));
+    QSignalSpy waited(&window.GetTopBarHideTimer(), &QTimer::timeout);
+    QVERIFY(waited.wait());
+    QVERIFY(IsTopBarShown(window));
     QCOMPARE(location->text(), QStringLiteral("abc"));
     QTest::keyClick(location, Qt::Key_Escape);
     QTRY_VERIFY(!ToolBar(window)->isVisible());

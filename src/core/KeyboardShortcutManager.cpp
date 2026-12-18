@@ -54,6 +54,9 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::GoBack, "Alt+Left"},
     {KeyContext::Global, KeyAction::GoForward, "Alt+Right"},
     {KeyContext::Global, KeyAction::GoUp, "Backspace"},
+    // As a browser's and the file explorer's (docs/milestones/M28-layout.md,
+    // 設計重點 8).
+    {KeyContext::Global, KeyAction::FocusLocation, "Ctrl+L; Alt+D"},
     // The folders beside, of the three modes (M9.5 the thumbnail mode's too;
     // global since M26.5, with Alt+↓ and Alt+↑ as Back and Forward have Alt,
     // M26.5-02: Ctrl+→ and Ctrl+← before, which in the thumbnails are the

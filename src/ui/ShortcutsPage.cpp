@@ -57,12 +57,26 @@ const QList<ListedGroup>& ListedGroups()
         // the program, exiting.
         {ShortcutsPage::Group::Global,
          KeyContext::Global,
-         {KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::ToggleThumbnailMode,
-          KeyAction::TogglePreviewMode, KeyAction::ToggleReadingMode, KeyAction::ZoomIn,
-          KeyAction::ZoomOut, KeyAction::ToggleFullscreen, KeyAction::Refresh, KeyAction::GoBack,
-          KeyAction::GoForward, KeyAction::GoUp, KeyAction::NextFolder, KeyAction::PreviousFolder,
-          KeyAction::ShowImageInfo, KeyAction::ShowErrorList, KeyAction::ToggleDebugOverlay,
-          KeyAction::Settings, KeyAction::Quit}},
+         {KeyAction::OpenFile,
+          KeyAction::OpenFolder,
+          KeyAction::ToggleThumbnailMode,
+          KeyAction::TogglePreviewMode,
+          KeyAction::ToggleReadingMode,
+          KeyAction::ZoomIn,
+          KeyAction::ZoomOut,
+          KeyAction::ToggleFullscreen,
+          KeyAction::Refresh,
+          KeyAction::GoBack,
+          KeyAction::GoForward,
+          KeyAction::GoUp,
+          KeyAction::FocusLocation,  // M28
+          KeyAction::NextFolder,
+          KeyAction::PreviousFolder,
+          KeyAction::ShowImageInfo,
+          KeyAction::ShowErrorList,
+          KeyAction::ToggleDebugOverlay,
+          KeyAction::Settings,
+          KeyAction::Quit}},
         // 圖 1, 4: the file operations of the File and the Edit menu (M6.5),
         // global.
         {ShortcutsPage::Group::FileOperations,
@@ -536,6 +550,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Forward");
         case KeyAction::GoUp:
             return tr("Up");
+        case KeyAction::FocusLocation:
+            return tr("Go to the Location Field");
         case KeyAction::Refresh:
             return tr("Refresh");
         case KeyAction::ShowImageInfo:

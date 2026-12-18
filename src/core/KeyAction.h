@@ -24,6 +24,7 @@ enum class KeyAction {
     GoBack,
     GoForward,
     GoUp,
+    FocusLocation,  // the location field's text selected, to type a path (M28)
     Refresh,
     ShowImageInfo,
     ShowErrorList,

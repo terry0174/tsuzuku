@@ -1148,6 +1148,10 @@ void MainWindow::CreateActions()
         UpdateControlBars();
     });
     connect(add_bookmark_, &QAction::triggered, this, &MainWindow::BookmarkCurrentLocation);
+    // docs/milestones/M28-layout.md, 設計重點 8: to type a path. In no menu,
+    // as in a browser.
+    connect(make(KeyAction::FocusLocation, tr("Go to the Location Field")), &QAction::triggered,
+            this, &MainWindow::FocusLocationField);
     refresh_ = make(KeyAction::Refresh, tr("&Refresh"));
     refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
     connect(refresh_, &QAction::triggered, this, [this] {
@@ -2267,6 +2271,19 @@ void MainWindow::SetLayoutBar(LayoutPurpose purpose, LayoutBar bar, BarMode mode
     bottom_bar_.tucked = false;
     UpdateControlBars();
     UpdateLayoutMenu();
+}
+
+void MainWindow::FocusLocationField()
+{
+    // The auto-hidden top bar floats with it, while the field has the keys
+    // (IsControlBarInUse()); hidden once it has not, the mouse still, as with
+    // Alt.
+    SetFloating(top_bar_, true);
+    if (top_bar_.floating) {
+        top_bar_.hide_timer.start();
+    }
+    location_->setFocus(Qt::ShortcutFocusReason);
+    location_->selectAll();  // when it has the keys already
 }
 
 void MainWindow::UpdateLayoutMenu()

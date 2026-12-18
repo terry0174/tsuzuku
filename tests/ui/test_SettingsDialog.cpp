@@ -1638,11 +1638,26 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
               {"Next Page", "Previous Page", "Scroll Down", "Scroll Up", "Page Down", "Page Up",
                "Fit the Window Width", "Original Size", "Toggle the Original Size"})};
     const QStringList all{
-        group(QStringLiteral("Global"),
-              {"Open File", "Open Folder", "Thumbnail Mode", "Preview Mode", "Reading Mode",
-               "Zoom In", "Zoom Out", "Toggle Full Screen", "Refresh", "Back", "Forward", "Up",
-               "Next Folder", "Previous Folder", "Image Information", "Error List", "Debug Overlay",
-               "Settings", "Exit"}),
+        group(QStringLiteral("Global"), {"Open File",
+                                         "Open Folder",
+                                         "Thumbnail Mode",
+                                         "Preview Mode",
+                                         "Reading Mode",
+                                         "Zoom In",
+                                         "Zoom Out",
+                                         "Toggle Full Screen",
+                                         "Refresh",
+                                         "Back",
+                                         "Forward",
+                                         "Up",
+                                         "Go to the Location Field",  // M28
+                                         "Next Folder",
+                                         "Previous Folder",
+                                         "Image Information",
+                                         "Error List",
+                                         "Debug Overlay",
+                                         "Settings",
+                                         "Exit"}),
         group(
             QStringLiteral("File Operations"),
             {"Open with External Program",
@@ -5443,7 +5458,7 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
     const QStringList others =
         line + listed(QStringLiteral("Global")) + line + listed(QStringLiteral("File Operations")) +
         line + listed(QStringLiteral("Bookmarks")) + line + listed(QStringLiteral("Animation"));
-    QCOMPARE(others.size(), 4 + 19 + 10 + 3 + 8);  // 圖 1
+    QCOMPARE(others.size(), 4 + 20 + 10 + 3 + 8);  // 圖 1; M28 the location field
     for (const MouseList& each : MouseLists()) {
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;
