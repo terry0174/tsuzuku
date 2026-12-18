@@ -365,6 +365,9 @@ private slots:
     void controlBars_autoHidden_leaveTheWindowToThePage();
     void controlBars_mouseAtTheirPlace_floatOverThePageWithoutMovingIt();
     void controlBars_tab_showsAndHidesThem();
+    void controlBars_tab_shownByTheLayout_hiddenForNow();
+    void controlBars_tab_oneShownOneAutoHidden_bothShownOrHidden();
+    void controlBars_tab_backAsTheLayoutHasThem_otherModeFullScreenOrSettings();
     void controlBars_fullScreen_followTheLayout();
     void controlBars_thumbnailMode_autoHiddenByTheBrowseLayout();
     void controlBars_thumbnailMode_floatOverTheThumbnailsWithoutMovingThem();
@@ -649,6 +652,13 @@ private:
     static QToolBar* ToolBar(MainWindow& window)
     {
         return window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
+    }
+    // The mouse moved to pos in widget, from a point beside it: it moves even
+    // where it is already (left there by a test before), which no event says.
+    static void MoveMouseTo(QWidget* widget, QPoint pos)
+    {
+        QTest::mouseMove(widget, pos + QPoint(1, 1));
+        QTest::mouseMove(widget, pos);
     }
     // The top control bar is shown: the menu bar (unless it is the system's,
     // at the top of the screen on macOS) and the toolbar.
@@ -5278,14 +5288,14 @@ void TestMainWindow::hideCursorIfIdle_fullScreenWithTheBarsShown_onlyOverThePage
     QVERIFY(IsTopBarShown(window));
     QVERIFY(IsBottomBarShown(window));
     QToolBar* toolbar = ToolBar(window);
-    QTest::mouseMove(toolbar, toolbar->rect().center());
+    MoveMouseTo(toolbar, toolbar->rect().center());
     window.HideCursorIfIdle();
     QVERIFY(!hidden());
-    QTest::mouseMove(window.statusBar(), window.statusBar()->rect().center());
+    MoveMouseTo(window.statusBar(), window.statusBar()->rect().center());
     window.HideCursorIfIdle();
     QVERIFY(!hidden());
     QWidget* view = Preview(window)->viewport();
-    QTest::mouseMove(view, view->rect().center());
+    MoveMouseTo(view, view->rect().center());
     window.HideCursorIfIdle();
     QVERIFY(hidden());
     QTest::mouseMove(view, view->rect().center() + QPoint(10, 10));  // used again
@@ -5776,6 +5786,102 @@ void TestMainWindow::controlBars_tab_showsAndHidesThem()
     QVERIFY(QApplication::focusWidget() == Preview(window));  // the keys stay with the page
 }
 
+void TestMainWindow::controlBars_tab_shownByTheLayout_hiddenForNow()
+{
+    // docs/milestones/M28-layout.md, 設計重點 5.1: always shown, Tab hides
+    // them for now, the page in the whole window; once more, they are back.
+    // Hidden so, they float at their place as auto-hidden ones do.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(window.menuBar()->isNativeMenuBar() || !window.menuBar()->isVisible());
+    QVERIFY(!window.findChild<QWidget*>(QStringLiteral("pageSliderBar"))->isVisible());
+    QVERIFY(!window.statusBar()->isVisible());
+    window.layout()->activate();
+    QCOMPARE(Preview(window)->size(), window.size());
+    QVERIFY(QApplication::focusWidget() == Preview(window));  // the keys stay with the page
+
+    QWidget* page = Preview(window)->viewport();
+    MoveMouseTo(page, QPoint(400, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    MoveMouseTo(page, QPoint(400, 300));
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
+
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    window.layout()->activate();
+    QVERIFY(Preview(window)->height() < window.height());  // taking their room again
+}
+
+void TestMainWindow::controlBars_tab_oneShownOneAutoHidden_bothShownOrHidden()
+{
+    // 設計重點 5.1: both seen, both hidden; else both shown, each as it
+    // shows: the auto-hidden one over the page, hidden again when the mouse
+    // leaves it, the other as the layout has it.
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(!window.statusBar()->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Tab);  // the bottom one hidden: both shown
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_Tab);  // both seen: both hidden
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!window.statusBar()->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    QWidget* page = Preview(window)->viewport();
+    MoveMouseTo(page, QPoint(400, 300));
+    QTRY_VERIFY(!window.statusBar()->isVisible());
+    QVERIFY(IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_tab_backAsTheLayoutHasThem_otherModeFullScreenOrSettings()
+{
+    // 設計重點 5.1: for now only: as the layout has them again in another
+    // mode, in or out of full screen, and when the settings are applied.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_3);  // the reading mode
+    QTRY_VERIFY(window.IsReadingMode());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(IsTopBarShown(window));
+
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    window.ApplySettings();
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+}
+
 void TestMainWindow::controlBars_fullScreen_followTheLayout()
 {
     // docs/milestones/M28-layout.md, 設計重點 3.2 (the owner, 2026-12-17): as
@@ -5886,13 +5992,13 @@ void TestMainWindow::controlBars_thumbnailMode_floatOverTheThumbnailsWithoutMovi
     const QRect last = place(names.size() - 1);
 
     // Where the top bars are when shown: they are after a moment.
-    QTest::mouseMove(&window, QPoint(400, 2));
+    MoveMouseTo(&window, QPoint(400, 2));
     QTRY_VERIFY(IsTopBarShown(window));
     QVERIFY(!window.statusBar()->isVisible());
     window.layout()->activate();
     QCOMPARE(place(0), first);
     QCOMPARE(place(names.size() - 1), last);
-    QTest::mouseMove(&window, QPoint(400, 300));
+    MoveMouseTo(&window, QPoint(400, 300));
     QTRY_VERIFY(!ToolBar(window)->isVisible());
     window.layout()->activate();
     QCOMPARE(place(0), first);
@@ -5900,13 +6006,13 @@ void TestMainWindow::controlBars_thumbnailMode_floatOverTheThumbnailsWithoutMovi
     // The bottom one, the status bar: only where it is, no page slider being
     // above it in this mode.
     const int status = window.statusBar()->sizeHint().height();
-    QTest::mouseMove(&window, QPoint(400, window.height() - 2));
+    MoveMouseTo(&window, QPoint(400, window.height() - 2));
     QTRY_VERIFY(window.statusBar()->isVisible());
     QVERIFY(!ToolBar(window)->isVisible());
     window.layout()->activate();
     QCOMPARE(place(0), first);
     QCOMPARE(place(names.size() - 1), last);
-    QTest::mouseMove(&window, QPoint(400, window.height() - status - 4));  // just above it
+    MoveMouseTo(&window, QPoint(400, window.height() - status - 4));  // just above it
     QTRY_VERIFY(!window.statusBar()->isVisible());
     window.layout()->activate();
     QCOMPARE(place(names.size() - 1), last);

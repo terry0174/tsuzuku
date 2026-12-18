@@ -386,6 +386,7 @@ private:
     // the status bar.
     struct ControlBar {
         bool floating = false;  // auto-hidden, and shown over the view now
+        bool tucked = false;    // shown by the layout, hidden for now (Tab)
         QTimer show_timer;      // the mouse at its place: shown after a moment
         QTimer hide_timer;      // the mouse away from it: hidden after a while
     };
@@ -394,7 +395,7 @@ private:
     // 3.1).
     LayoutPurpose GetLayoutPurpose() const;
     // Whether it takes no room now: by the layout of the mode shown, in full
-    // screen too (設計重點 3.2).
+    // screen too (設計重點 3.2), or hidden for now by Tab (設計重點 5.1).
     bool IsAutoHidden(const ControlBar& bar) const;
     // Whether pos (in the window) is where the bar is when shown.
     bool IsAtPlaceOf(const ControlBar& bar, QPoint pos) const;
@@ -405,7 +406,9 @@ private:
     void SetFloating(ControlBar& bar, bool floating);
     // Entering a page mode: the bars floating over the thumbnails hidden.
     void HideThumbnailsBars();
-    // Tab: the auto-hidden bars over the page, or hidden again.
+    // Tab (docs/milestones/M28-layout.md, 設計重點 5.1): both bars seen, both
+    // hidden for now, those the layout shows too; else both shown, those
+    // auto-hidden over the page, those hidden for now as the layout has them.
     void ToggleControlBars();
     // The mouse at pos (in the window), or out of it: the bars it is at the
     // place of float after a moment, those it left hide after a while.

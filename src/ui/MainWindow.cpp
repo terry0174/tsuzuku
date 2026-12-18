@@ -821,8 +821,10 @@ void MainWindow::changeEvent(QEvent* event)
     }
     if (event->type() == QEvent::WindowStateChange && page_slider_bar_ != nullptr) {
         // In and out of full screen as the layout has them (docs/milestones/
-        // M28-layout.md, 設計重點 3.2): those floating hidden, the place kept
-        // under them another one.
+        // M28-layout.md, 設計重點 3.2, 5.1): those floating hidden, the place
+        // kept under them another one; those hidden by Tab back.
+        top_bar_.tucked = false;
+        bottom_bar_.tucked = false;
         SetFloating(top_bar_, false);
         SetFloating(bottom_bar_, false);
         UpdateControlBars();
@@ -2288,9 +2290,10 @@ LayoutPurpose MainWindow::GetLayoutPurpose() const
 
 bool MainWindow::IsAutoHidden(const ControlBar& bar) const
 {
-    return settings_.GetBarMode(GetLayoutPurpose(),
+    return bar.tucked ||
+           settings_.GetBarMode(GetLayoutPurpose(),
                                 &bar == &top_bar_ ? LayoutBar::Top : LayoutBar::Bottom) ==
-           BarMode::AutoHide;
+               BarMode::AutoHide;
 }
 
 bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
@@ -2369,9 +2372,24 @@ void MainWindow::SetFloating(ControlBar& bar, bool floating)
 
 void MainWindow::ToggleControlBars()
 {
-    const bool show = !top_bar_.floating && !bottom_bar_.floating;
-    SetFloating(top_bar_, show);
-    SetFloating(bottom_bar_, show);
+    const auto seen = [this](const ControlBar& bar) {
+        return !IsAutoHidden(bar) || bar.floating;
+    };
+    const bool hide = seen(top_bar_) && seen(bottom_bar_);
+    for (ControlBar* bar : {&top_bar_, &bottom_bar_}) {
+        if (hide) {
+            if (!bar->floating) {
+                bar->tucked = true;  // seen as the layout has it
+            }
+            SetFloating(*bar, false);
+        } else if (bar->tucked) {
+            bar->tucked = false;
+            SetFloating(*bar, false);  // taking its room again
+        } else {
+            SetFloating(*bar, true);
+        }
+    }
+    UpdateControlBars();
 }
 
 void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
@@ -2652,6 +2670,8 @@ VfsPath MainWindow::ClearViewer()
     history_.SaveNow();
     SetFloating(top_bar_, false);  // each mode hides its own
     SetFloating(bottom_bar_, false);
+    top_bar_.tucked = false;  // hidden by Tab for now only (M28), as set again
+    bottom_bar_.tucked = false;
     VfsPath page;
     if (IsPreviewMode()) {
         page = preview_->GetPagePath();
@@ -3829,6 +3849,8 @@ void MainWindow::ApplySettings()
     ApplyReadingSettings();
     SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
     SetFloating(bottom_bar_, false);
+    top_bar_.tucked = false;  // and as the layout has them (M28)
+    bottom_bar_.tucked = false;
     UpdateControlBars();
     // Only when the setting changed, so that --verbose stays until then.
     if (settings_.GetLogLevel() != applied_log_level_) {
