@@ -4,6 +4,52 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.4.0
+
+Layout. / 版面。
+
+### English
+
+- **Layout**: the bars above (the menu bar, the toolbar and the bookmarks bar) and below (the page slider and the status bar) can each always show or hide automatically, set apart for browsing (the thumbnail mode, which can hide them now too) and for viewing (the preview and the reading mode, which share their settings now): Settings → General → Layout, or View → Layout for the mode you are in. A hidden bar shows over the pages or the thumbnails when the mouse stays at its edge, without moving them, and hides again when the mouse leaves
+- **Full screen follows the layout**: the bars show in full screen as set; until 1.3.0 full screen always hid them in the preview and the reading mode. To see only the pages, set Viewing to Hide Automatically, or press Tab
+- **Tab** (preview and reading mode): hides the bars for a while when both show (those always shown too), or else shows them; another mode, full screen or the settings bring them back as set
+- **Go to the location field**: Ctrl+L or Alt+D, as in a browser and the file explorer; a hidden top bar shows meanwhile
+- **Upgrading from 1.3.0**: the auto-hiding the preview and the reading mode had apart becomes Viewing's: a bar either mode hid hides automatically
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.4.0-windows-x64-setup.exe` (the installer), `Tsuzuku-1.4.0-windows-x64-portable.zip` (the portable version). Installed over 1.3.0 or an earlier version, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.4.0-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+
+### 正體中文
+
+- **版面**：上方列（選單列、工具列與書籤列）與下方列（頁面滑桿與狀態列）可以各自固定顯示或自動隱藏，瀏覽（縮圖模式，現在也可以隱藏）與看圖（預覽、閱讀模式，現在共用一組設定）分開設定：「設定 → 通用 → 版面」，或「檢視 → 版面」（目前的模式的那一組）。隱藏的列在滑鼠停在它的邊緣時浮出，蓋在頁面或縮圖上，不移動它們，滑鼠離開後收回
+- **全螢幕跟隨版面**：全螢幕時控制列照設定顯示；1.3.0 之前，預覽、閱讀模式的全螢幕一律隱藏控制列。只想看頁面時，把看圖設為自動隱藏，或按 Tab
+- **Tab**（預覽、閱讀模式）：上下的列都看得到時暫時隱藏（固定顯示的也是），否則暫時顯示；換模式、進出全螢幕或改了設定時回到設定的樣子
+- **前往路徑欄**：Ctrl+L 或 Alt+D，同瀏覽器與檔案總管；上方列隱藏時跟著浮出
+- **從 1.3.0 升級**：預覽、閱讀模式各自的自動隱藏合成看圖的一組：任一個模式隱藏的那一列就是自動隱藏
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.4.0-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.4.0-windows-x64-portable.zip`（可攜版）。安裝在 1.3.0 或更早的版本上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.4.0-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+
 ## 1.3.0
 
 Display and switching volumes. / 顯示與換本。
