@@ -371,6 +371,9 @@ private slots:
     void controlBars_fullScreen_followTheLayout();
     void controlBars_thumbnailMode_autoHiddenByTheBrowseLayout();
     void controlBars_thumbnailMode_floatOverTheThumbnailsWithoutMovingThem();
+    void layoutMenu_eachMode_theLayoutOfTheModeShown();
+    void layoutMenu_chosen_appliedAtOnceAndWritten();
+    void layoutMenu_settingsChanged_checksAsSet();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
     void controlBars_statusBarHidden_toastsAreSeen();
@@ -4300,7 +4303,7 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
     QCOMPARE(ShownItems(Menu(window, "menuView")),
              (QStringList{"action_global_toggle_thumbnail_mode",
                           "action_global_toggle_preview_mode", "action_global_toggle_reading_mode",
-                          "menuThumbnailSize", "actionShowFilenames",
+                          "menuThumbnailSize", "actionShowFilenames", "menuLayout",
                           "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
                           "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
@@ -4322,14 +4325,14 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
              (QStringList{"action_global_undo", "action_global_copy_image"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuView")),
-        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-                     "action_global_toggle_reading_mode", "menuDisplayMode", "menuInterpolation",
-                     "menuAnimation", "action_preview_mode_zoom_in", "action_preview_mode_zoom_out",
-                     "action_preview_mode_rotate_clockwise",
-                     "action_preview_mode_rotate_counterclockwise",
-                     "action_preview_mode_flip_horizontally", "action_preview_mode_flip_vertically",
-                     "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
-                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+        (QStringList{
+            "action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+            "action_global_toggle_reading_mode", "menuDisplayMode", "menuInterpolation",
+            "menuAnimation", "action_preview_mode_zoom_in", "action_preview_mode_zoom_out",
+            "action_preview_mode_rotate_clockwise", "action_preview_mode_rotate_counterclockwise",
+            "action_preview_mode_flip_horizontally", "action_preview_mode_flip_vertically",
+            "menuLayout", "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
+            "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
     // animation, playing and the steps grey then.
     QCOMPARE(
@@ -6016,6 +6019,116 @@ void TestMainWindow::controlBars_thumbnailMode_floatOverTheThumbnailsWithoutMovi
     QTRY_VERIFY(!window.statusBar()->isVisible());
     window.layout()->activate();
     QCOMPARE(place(names.size() - 1), last);
+}
+
+void TestMainWindow::layoutMenu_eachMode_theLayoutOfTheModeShown()
+{
+    // docs/milestones/M28-layout.md, 設計重點 6, 圖 2: above the bookmarks
+    // bar; the layout of the mode shown under its title, each bar's choices
+    // under the bar's, as set. Each name twice: no letters.
+    settings_->SetBarMode(LayoutPurpose::Browse, LayoutBar::Bottom, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Top, BarMode::AutoHide);
+    MainWindow window(*settings_, paths_);
+    const QMenu* menu = Menu(window, "menuLayout");
+    const QList<QAction*> items = Menu(window, "menuView")->actions();
+    QCOMPARE(items.indexOf(menu->menuAction()) + 1,
+             items.indexOf(Action(window, "action_global_toggle_bookmarks_bar")));
+    QCOMPARE(MnemonicOf(menu->title()), QChar(u'Y'));
+    const auto shown = [menu] {
+        QStringList names;
+        for (const QAction* action : menu->actions()) {
+            if (!action->isVisible()) {
+                continue;
+            }
+            if (action->isSeparator()) {
+                names << QStringLiteral("[%1]").arg(action->text());
+            } else {
+                names << action->objectName() +
+                             (action->isChecked() ? QStringLiteral(" *") : QString());
+            }
+        }
+        return names;
+    };
+    for (const QAction* action : menu->actions()) {
+        if (!action->isSeparator()) {
+            QVERIFY2(MnemonicOf(action->text()).isNull(), qPrintable(action->text()));
+        }
+    }
+    QCOMPARE(shown(),
+             (QStringList{"[When Browsing]", "[Top Bar]", "actionLayoutBrowseTopShown *",
+                          "actionLayoutBrowseTopAutoHide", "[Bottom Bar]",
+                          "actionLayoutBrowseBottomShown", "actionLayoutBrowseBottomAutoHide *"}));
+    QCOMPARE(Action(window, "actionLayoutBrowseTopShown")->text(), QStringLiteral("Always Show"));
+    QCOMPARE(Action(window, "actionLayoutBrowseTopAutoHide")->text(),
+             QStringLiteral("Hide Automatically"));
+    // The titles drawn (MenuSection), the other mode's not: QMenu leaves the
+    // widget of a hidden action where it was. Laid out as when it opens.
+    const auto drawn_titles = [menu] {
+        menu->sizeHint();
+        QStringList titles;
+        for (const QWidget* title : menu->findChildren<QWidget*>(QStringLiteral("menuSectionTitle"),
+                                                                 Qt::FindDirectChildrenOnly)) {
+            if (!title->isHidden()) {
+                titles << title->accessibleName();
+            }
+        }
+        titles.sort();
+        return titles;
+    };
+    QCOMPARE(drawn_titles(), (QStringList{"Bottom Bar", "Top Bar", "When Browsing"}));
+
+    EnterPreviewAt(window, 2);
+    QCOMPARE(shown(),
+             (QStringList{"[When Viewing]", "[Top Bar]", "actionLayoutViewTopShown",
+                          "actionLayoutViewTopAutoHide *", "[Bottom Bar]",
+                          "actionLayoutViewBottomShown *", "actionLayoutViewBottomAutoHide"}));
+    QCOMPARE(drawn_titles(), (QStringList{"Bottom Bar", "Top Bar", "When Viewing"}));
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QCOMPARE(shown().first(), QStringLiteral("[When Viewing]"));
+}
+
+void TestMainWindow::layoutMenu_chosen_appliedAtOnceAndWritten()
+{
+    // 設計重點 6.4: the setting itself, as in the settings dialog.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    {
+        MainWindow window(*settings_, paths_);
+        NavigateAndWait(window, album);
+        ShowWithFocusInList(window);
+        Action(window, "actionLayoutBrowseTopAutoHide")->trigger();
+        QCOMPARE(settings_->GetBarMode(LayoutPurpose::Browse, LayoutBar::Top), BarMode::AutoHide);
+        QVERIFY(Action(window, "actionLayoutBrowseTopAutoHide")->isChecked());
+        QVERIFY(!Action(window, "actionLayoutBrowseTopShown")->isChecked());
+        QVERIFY(!ToolBar(window)->isVisible());
+        QVERIFY(window.statusBar()->isVisible());
+        EnterPreviewIn(window, album, 0);
+        Action(window, "actionLayoutViewBottomAutoHide")->trigger();
+        QCOMPARE(settings_->GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::AutoHide);
+        QVERIFY(IsTopBarShown(window));
+        QVERIFY(!window.statusBar()->isVisible());
+        window.close();
+    }
+    Settings reloaded(paths_.GetSettingsFile());
+    QVERIFY(reloaded.Load().file_existed);
+    QCOMPARE(reloaded.GetBarMode(LayoutPurpose::Browse, LayoutBar::Top), BarMode::AutoHide);
+    QCOMPARE(reloaded.GetBarMode(LayoutPurpose::View, LayoutBar::Bottom), BarMode::AutoHide);
+    QCOMPARE(reloaded.GetBarMode(LayoutPurpose::View, LayoutBar::Top), BarMode::Shown);
+}
+
+void TestMainWindow::layoutMenu_settingsChanged_checksAsSet()
+{
+    // Changed in the settings dialog: the menu as they are.
+    MainWindow window(*settings_, paths_);
+    settings_->SetBarMode(LayoutPurpose::Browse, LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutPurpose::View, LayoutBar::Bottom, BarMode::AutoHide);
+    window.ApplySettings();
+    QVERIFY(Action(window, "actionLayoutBrowseTopAutoHide")->isChecked());
+    QVERIFY(!Action(window, "actionLayoutBrowseTopShown")->isChecked());
+    QVERIFY(Action(window, "actionLayoutViewBottomAutoHide")->isChecked());
+    QVERIFY(Action(window, "actionLayoutViewTopShown")->isChecked());
+    QVERIFY(Action(window, "actionLayoutBrowseBottomShown")->isChecked());
 }
 
 void TestMainWindow::controlBars_alt_showsTheTopOnesForTheMenus()
@@ -9306,7 +9419,7 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
         (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
                      "action_global_toggle_reading_mode", "menuPageWidth",
                      "menuReadingAnimation",  // M16.5
-                     "menuInterpolation", "action_reading_mode_toggle_control_bars",
+                     "menuInterpolation", "action_reading_mode_toggle_control_bars", "menuLayout",
                      "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
                      "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)

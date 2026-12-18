@@ -485,6 +485,11 @@ private:
     void EndZoomInput(bool apply);
     // Shows the bars and labels of the mode shown, hides the other mode's.
     void UpdateModeWidgets();
+    // 「檢視 → 版面」 (docs/milestones/M28-layout.md, 設計重點 6): a bar of a
+    // layout set as chosen, saved and applied at once; the choices checked
+    // as set (also when the settings changed).
+    void SetLayoutBar(LayoutPurpose purpose, LayoutBar bar, BarMode mode);
+    void UpdateLayoutMenu();
     // The toolbar buttons' tooltips: their names with their first keys
     // (M26); the zoom buttons' of the mode shown, the thumbnails' size in the
     // thumbnail mode. The drop-down buttons' are their names only.
@@ -686,6 +691,14 @@ private:
     QAction* back_to_thumbnails_ = nullptr;  // the preview mode's context menu
     QMenu* display_mode_menu_ = nullptr;
     QMenu* page_width_menu_ = nullptr;
+    // The layout menu's choices: each layout's, shown in its modes.
+    struct LayoutChoice {
+        LayoutPurpose purpose;
+        LayoutBar bar;
+        BarMode mode;
+        QAction* action;
+    };
+    QList<LayoutChoice> layout_choices_;
     // The menu items of one mode, hidden in the others (and their keys off);
     // of both modes of pages.
     QList<QAction*> preview_only_;

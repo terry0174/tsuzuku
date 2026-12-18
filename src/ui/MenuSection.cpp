@@ -1,6 +1,9 @@
 #include "ui/MenuSection.h"
 
 #include <QApplication>
+#include <QEvent>
+#include <QFont>
+#include <QFontMetrics>
 #include <QPainter>
 #include <QWidget>
 
@@ -25,7 +28,8 @@ constexpr int kGap = 6;
 
 class SectionTitle : public QWidget {
 public:
-    SectionTitle(const QString& title, QWidget* parent) : QWidget(parent), title_(title)
+    SectionTitle(const QString& title, MenuSection::Look look, QWidget* parent)
+        : QWidget(parent), title_(title), look_(look)
     {
         setObjectName(QStringLiteral("menuSectionTitle"));
         setAccessibleName(title);
@@ -37,9 +41,10 @@ public:
     {
         ensurePolished();  // the style sheet's font
         const qreal scale = Scale();
-        return {TextLeft(scale) + fontMetrics().horizontalAdvance(title_) + qRound(kGap * scale) +
+        const QFontMetrics metrics(TitleFont());
+        return {TextLeft(scale) + metrics.horizontalAdvance(title_) + qRound(kGap * scale) +
                     qRound(kItemPaddingRight * scale),
-                fontMetrics().height() + 2 * qRound(kItemPaddingVertical * scale)};
+                metrics.height() + 2 * qRound(kItemPaddingVertical * scale)};
     }
 
 protected:
@@ -48,15 +53,21 @@ protected:
         const ThemeColors& colors = CurrentTheme();
         const qreal scale = Scale();
         const int text_left = TextLeft(scale);
-        const int gap = qRound(kGap * scale);
-        const int after = text_left + fontMetrics().horizontalAdvance(title_) + gap;
-        const int line = height() / 2;
         QPainter painter(this);
-        // 1 pixel, as the theme's separators (QMenu::separator).
-        painter.fillRect(QRect(0, line, std::max(text_left - gap, 0), 1), colors.menu_separator);
-        painter.fillRect(QRect(after, line, std::max(width() - after, 0), 1),
-                         colors.menu_separator);
-        painter.setPen(colors.text_secondary);
+        if (look_ == MenuSection::Look::Section) {
+            const int gap = qRound(kGap * scale);
+            const int after = text_left + fontMetrics().horizontalAdvance(title_) + gap;
+            const int line = height() / 2;
+            // 1 pixel, as the theme's separators (QMenu::separator).
+            painter.fillRect(QRect(0, line, std::max(text_left - gap, 0), 1),
+                             colors.menu_separator);
+            painter.fillRect(QRect(after, line, std::max(width() - after, 0), 1),
+                             colors.menu_separator);
+            painter.setPen(colors.text_secondary);
+        } else {
+            painter.setFont(TitleFont());
+            painter.setPen(colors.text);
+        }
         painter.drawText(QRect(text_left, 0, std::max(width() - text_left, 0), height()),
                          Qt::AlignLeft | Qt::AlignVCenter, title_);
     }
@@ -75,12 +86,22 @@ private:
         return qRound(kItemPaddingLeft * scale) + qRound(kCheckMarkWidth * scale);
     }
 
+    // The menu's (the style sheet's), bold for a title.
+    QFont TitleFont() const
+    {
+        QFont title = font();
+        title.setBold(look_ == MenuSection::Look::Title);
+        return title;
+    }
+
     QString title_;
+    MenuSection::Look look_;
 };
 
 }  // namespace
 
-MenuSection::MenuSection(const QString& title, QObject* parent) : QWidgetAction(parent)
+MenuSection::MenuSection(const QString& title, QObject* parent, Look look)
+    : QWidgetAction(parent), look_(look)
 {
     setText(title);
     setSeparator(true);
@@ -88,7 +109,21 @@ MenuSection::MenuSection(const QString& title, QObject* parent) : QWidgetAction(
 
 QWidget* MenuSection::createWidget(QWidget* parent)
 {
-    return new SectionTitle(text(), parent);
+    auto* title = new SectionTitle(text(), look_, parent);
+    if (!isVisible()) {
+        title->hide();
+    }
+    return title;
+}
+
+bool MenuSection::event(QEvent* event)
+{
+    if (event->type() == QEvent::ActionChanged && !isVisible()) {
+        for (QWidget* title : createdWidgets()) {
+            title->hide();
+        }
+    }
+    return QWidgetAction::event(event);
 }
 
 }  // namespace tsuzuku

@@ -1416,6 +1416,50 @@ void MainWindow::CreateMenus()
     view_menu->addAction(reading_->GetAction(KeyAction::ToggleControlBars));
     reading_only_ << reading_->GetAction(KeyAction::ToggleControlBars);
     view_menu->addSeparator();
+    // docs/milestones/M28-layout.md, 圖 2: the layout of the mode shown under
+    // its title, each bar's choices under the bar's (MenuSection); set as in
+    // the settings. Each name twice: no letters (as the shortcuts' Clear
+    // buttons, M26).
+    QMenu* layout_menu = view_menu->addMenu(tr("La&yout"));
+    layout_menu->setObjectName(QStringLiteral("menuLayout"));
+    const auto purpose_name = [](LayoutPurpose purpose) {
+        return purpose == LayoutPurpose::Browse ? QStringLiteral("Browse") : QStringLiteral("View");
+    };
+    const auto mode_items = [this](LayoutPurpose purpose) -> QList<QAction*>& {
+        return purpose == LayoutPurpose::Browse ? thumbnail_only_ : viewer_only_;
+    };
+    for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
+        auto* title = new MenuSection(
+            purpose == LayoutPurpose::Browse ? tr("When Browsing") : tr("When Viewing"),
+            layout_menu, MenuSection::Look::Title);
+        layout_menu->addAction(title);
+        mode_items(purpose) << title;
+    }
+    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
+        layout_menu->addAction(
+            new MenuSection(bar == LayoutBar::Top ? tr("Top Bar") : tr("Bottom Bar"), layout_menu));
+        for (const LayoutPurpose purpose : {LayoutPurpose::Browse, LayoutPurpose::View}) {
+            auto* group = new QActionGroup(layout_menu);
+            for (const BarMode mode : {BarMode::Shown, BarMode::AutoHide}) {
+                QAction* action = group->addAction(
+                    mode == BarMode::Shown ? tr("Always Show") : tr("Hide Automatically"));
+                action->setObjectName(QStringLiteral("actionLayout%1%2%3")
+                                          .arg(purpose_name(purpose),
+                                               bar == LayoutBar::Top ? QStringLiteral("Top")
+                                                                     : QStringLiteral("Bottom"),
+                                               mode == BarMode::Shown
+                                                   ? QStringLiteral("Shown")
+                                                   : QStringLiteral("AutoHide")));
+                action->setCheckable(true);
+                connect(action, &QAction::triggered, this,
+                        [this, purpose, bar, mode] { SetLayoutBar(purpose, bar, mode); });
+                layout_menu->addAction(action);
+                mode_items(purpose) << action;
+                layout_choices_.append({purpose, bar, mode, action});
+            }
+        }
+    }
+    UpdateLayoutMenu();
     view_menu->addAction(show_bookmarks_bar_);
     view_menu->addAction(full_screen_);
     view_menu->addSeparator();
@@ -2209,6 +2253,27 @@ void MainWindow::UpdateModeWidgets()
     UpdateAnimationStatus();
     UpdateControlBars();    // the mode's layout, and the page slider
     UpdatePreviewStatus();  // and the page number
+}
+
+void MainWindow::SetLayoutBar(LayoutPurpose purpose, LayoutBar bar, BarMode mode)
+{
+    settings_.SetBarMode(purpose, bar, mode);
+    ScheduleSave();
+    // As when the settings are applied: as set now, none floating or hidden
+    // by Tab for now.
+    SetFloating(top_bar_, false);
+    SetFloating(bottom_bar_, false);
+    top_bar_.tucked = false;
+    bottom_bar_.tucked = false;
+    UpdateControlBars();
+    UpdateLayoutMenu();
+}
+
+void MainWindow::UpdateLayoutMenu()
+{
+    for (const LayoutChoice& choice : std::as_const(layout_choices_)) {
+        choice.action->setChecked(settings_.GetBarMode(choice.purpose, choice.bar) == choice.mode);
+    }
 }
 
 void MainWindow::ApplyPreviewSettings()
@@ -3852,6 +3917,7 @@ void MainWindow::ApplySettings()
     top_bar_.tucked = false;  // and as the layout has them (M28)
     bottom_bar_.tucked = false;
     UpdateControlBars();
+    UpdateLayoutMenu();
     // Only when the setting changed, so that --verbose stays until then.
     if (settings_.GetLogLevel() != applied_log_level_) {
         applied_log_level_ = settings_.GetLogLevel();
