@@ -223,7 +223,7 @@ private slots:
     void reinstall_replacedByAnotherModule_putsItBackAndNamesIt();
     void install_moreDumpsThanKept_deletesTheOldest();
     void install_again_isFineAndUninstallUndoesIt();
-    void install_threadsStarted_haveRoomForTheHandlerUnlessTheirStackIsSmall();
+    void threadsStarted_haveRoomForTheHandlerUnlessTheirStackIsSmall();
 #else
     void install_notOnWindows_saysWhy();
 #endif
@@ -516,13 +516,13 @@ void TestCrashHandler::install_again_isFineAndUninstallUndoesIt()
     QCOMPARE(SetUnhandledExceptionFilter(before), before);
 }
 
-void TestCrashHandler::install_threadsStarted_haveRoomForTheHandlerUnlessTheirStackIsSmall()
+void TestCrashHandler::threadsStarted_haveRoomForTheHandlerUnlessTheirStackIsSmall()
 {
-    // M27-R1 (docs/milestones/M28-layout.md, 設計重點 10; code review):
-    // installed, a thread started keeps the room the installing one has for
-    // handling a stack overflow; not one with a small stack (some libraries'
-    // and Windows' may have), whose room it would take, nor any while the
-    // handler is not installed (crash dumps off).
+    // M27-R1 (docs/milestones/M28-layout.md, 設計重點 10; code review): a
+    // thread started keeps the room the installing one has for handling a
+    // stack overflow, the handler installed or not (it may be later, from the
+    // settings, while the thread runs); not one with a small stack (some
+    // libraries' and Windows' may have), whose room it would take.
     const auto room_of_a_thread = [](SIZE_T stack) {
         ULONG room = 0;
         const HANDLE thread = CreateThread(
@@ -541,15 +541,15 @@ void TestCrashHandler::install_threadsStarted_haveRoomForTheHandlerUnlessTheirSt
         return room;
     };
     QVERIFY(!CrashHandler::IsInstalled());
-    const ULONG by_default = room_of_a_thread(0);
-    QVERIFY(by_default < 64 * 1024);
+    QCOMPARE(room_of_a_thread(0), ULONG{64 * 1024});  // the executable's 1 MB
+    const ULONG room_of_small = room_of_a_thread(256 * 1024);
+    QVERIFY(room_of_small < 64 * 1024);
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     QVERIFY(CrashHandler::Install(dir.path(), QString()));
-    QCOMPARE(room_of_a_thread(0), ULONG{64 * 1024});  // the executable's 1 MB
-    QCOMPARE(room_of_a_thread(256 * 1024), by_default);
+    QCOMPARE(room_of_a_thread(0), ULONG{64 * 1024});
+    QCOMPARE(room_of_a_thread(256 * 1024), room_of_small);
     CrashHandler::Uninstall();
-    QCOMPARE(room_of_a_thread(0), by_default);
 }
 
 #else

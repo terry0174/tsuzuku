@@ -509,16 +509,17 @@ void CrashHandler::Crash(CrashKind kind)
 
 namespace {
 
-// Each thread started while the handler is installed, also those of the
-// libraries and of Windows: the room for the handler that the thread
-// installing it has (CrashHandler::Install()), unless its stack is small.
+// Each thread started, also those of the libraries and of Windows: the room
+// for the handler that the thread installing it has (CrashHandler::Install()),
+// unless its stack is small. Whether the handler is installed yet or not: it
+// may be later, from the settings, while the thread runs (code review).
 // Windows keeps less by default: a stack overflow on another thread ended the
 // program now and then with an access violation, before the handler could
 // write the dump (M27-R1: on CI's Windows; docs/milestones/M28-layout.md,
 // 設計重點 10).
 void NTAPI KeepRoomForTheHandler(PVOID /*module*/, DWORD reason, PVOID /*reserved*/)
 {
-    if (reason != DLL_THREAD_ATTACH || !tsuzuku::g_state.installed.load()) {
+    if (reason != DLL_THREAD_ATTACH) {
         return;
     }
     ULONG_PTR low = 0;
