@@ -113,7 +113,7 @@ One page, or two side by side, at a time.
 - **Two pages**: D switches. The reading direction, in the display mode menu, is right to left (Japanese manga) or left to right. C shows the cover alone or not, W wide pictures (spreads) alone or not; how wide counts as wide is set beside Show wide pages alone in Settings → Preview Mode (width ÷ height greater than 1.00 by default). Shift+D and Ctrl+Shift+D put a blank page before or after the current pair, to set pairs that are one page off right
 - **Rotating and flipping**: R rotates to the right, Shift+R to the left; H flips horizontally, V vertically (press again to flip back); this page only. Also in the View menu and the context menu's Rotate and Flip
 - **Auto-rotate** (the display mode menu, or Settings → Preview Mode): when the window is taller than wide, a page wider than tall is turned 90° to the right or left (as you choose), as on a screen turned upright; with two pages, only a page shown alone
-- **Full screen**: F11, Alt+Enter or the middle button; Esc leaves it. The bars stay as the layout has them (see [The bars](#the-bars)); Tab hides or shows them for a while
+- **Full screen**: F11, Alt+Enter or the middle button; Esc leaves it. The bars stay as the layout has them (see [The bars](#the-bars)); Tab shows or hides those that hide automatically
 - **Quality**: I switches the interpolation (by default area averaging when shrinking, bicubic when enlarging)
 - **Animation**: P plays or pauses, `.` and `,` the next and previous frame, `]` and `[` faster and slower, `\` back to normal speed
 
@@ -129,7 +129,7 @@ All the pages, one below the other, for webtoons.
 
 In the preview and the reading mode, the bars above (the menu bar, the toolbar and the bookmarks bar) and below (the page slider and the status bar) can each always show or hide automatically: Settings → General → Layout (checked, a bar always shows), or View → Layout. A hidden bar shows over the pages when the mouse stays at its edge, without moving them, and hides again when the mouse leaves. Full screen has them as set. The thumbnail mode shows its bars always.
 
-In the preview and the reading mode, Tab hides the bars for a while when both show, or else shows them; another mode, full screen or the settings bring them back as set.
+In the preview and the reading mode, Tab shows the bars that hide automatically over the pages, and hides them again; bars that always show stay as they are.
 
 ## Bookmarks and reading history
 
@@ -153,7 +153,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | Alt+←, Alt+→ | Back, forward |
 | F11, Alt+Enter | Full screen |
 | Esc | Leave full screen; or else back to the thumbnails |
-| Tab | Hide or show the bars for a while |
+| Tab | Show or hide the bars that hide automatically |
 | Ctrl+L, Alt+D | Go to the location field |
 | D | One page or two |
 | M | Switch the display mode (reading mode: the page width) |
