@@ -1238,6 +1238,11 @@ void MainWindow::CreateActions()
     // The bookmarks bar (docs/milestones/M18-bookmarks.md, 圖 2), as in a
     // browser; with the top bars when they are hidden.
     // K: B is bookmarking it in the Bookmarks menu, which has it too.
+    // The icon bar's button and 檢視 → 資料夾樹 (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 10): a key only when one is set.
+    folder_tree_action_ = make(KeyAction::ToggleFolderTree, tr("F&older Tree"));
+    folder_tree_action_->setIcon(ThemedIcon(QStringLiteral("folder-tree")));
+    folder_tree_action_->setCheckable(true);
     show_bookmarks_bar_ = make(KeyAction::ToggleBookmarksBar, tr("Show Boo&kmarks Bar"));
     show_bookmarks_bar_->setCheckable(true);
     show_bookmarks_bar_->setChecked(settings_.GetShowBookmarksBar());
@@ -1545,6 +1550,7 @@ void MainWindow::CreateMenus()
         add_layout_bar(LayoutBar::Left, tr("&Left Bar"), QStringLiteral("actionLayoutLeftBar"));
     viewer_only_ << layout_menu->menuAction();
     UpdateLayoutMenu();
+    view_menu->addAction(folder_tree_action_);  // the three modes' (圖 6)
     view_menu->addAction(show_bookmarks_bar_);
     view_menu->addAction(full_screen_);
     view_menu->addSeparator();
@@ -2631,10 +2637,6 @@ void MainWindow::CreateLeftBar()
     });
 
     icon_bar_ = new IconBar(central);
-    folder_tree_action_ =
-        new QAction(ThemedIcon(QStringLiteral("folder-tree")), tr("F&older Tree"), this);
-    folder_tree_action_->setObjectName(QStringLiteral("actionFolderTree"));
-    folder_tree_action_->setCheckable(true);
     QToolButton* tree_button = icon_bar_->AddButton(folder_tree_action_);
     // Clicked, the keys stay where they are; from the keys or the menu, they
     // go to the panel (設計重點 3.10). The button triggers its action before

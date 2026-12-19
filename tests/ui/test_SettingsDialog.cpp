@@ -1628,7 +1628,8 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
     const QStringList basic{
         group(QStringLiteral("Global"),
               {"Open File", "Open Folder", "Thumbnail Mode", "Preview Mode", "Reading Mode",
-               "Zoom In", "Zoom Out", "Toggle Full Screen", "Next Folder", "Previous Folder"}),
+               "Zoom In", "Zoom Out", "Toggle Full Screen", "Folder Tree", "Next Folder",
+               "Previous Folder"}),
         group(QStringLiteral("Preview Mode"),
               {"Turn Page Left to Right", "Turn Page Right to Left", "Next Page", "Previous Page",
                "Scroll Down", "Scroll Up", "Page Down", "Page Up", "Fit in Window", "Original Size",
@@ -1645,6 +1646,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                          "Zoom In",
                                          "Zoom Out",
                                          "Toggle Full Screen",
+                                         "Folder Tree",  // M28.5
                                          "Refresh",
                                          "Back",
                                          "Forward",
@@ -1771,6 +1773,7 @@ void TestSettingsDialog::shortcuts_search_byTheNameOrTheKey()
     // file operations, listed only with Show All (圖 1) but searched.
     search->setText(QStringLiteral("folder"));
     QCOMPARE(shown(), (QStringList{QStringLiteral("Global: Open Folder"),
+                                   QStringLiteral("Global: Folder Tree"),  // M28.5
                                    QStringLiteral("Global: Next Folder"),
                                    QStringLiteral("Global: Previous Folder"),
                                    QStringLiteral("File Operations: New Folder")}));
@@ -2591,7 +2594,7 @@ void TestSettingsDialog::shortcuts_search_findsTheActionsListedOnlyWithShowAll()
     auto* search = Find<QLineEdit>(dialog, "shortcutSearch");
     QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
     const QStringList basic = ShownShortcuts(dialog);
-    QCOMPARE(basic.size(), 31);
+    QCOMPARE(basic.size(), 32);  // M28.5 the folder tree
     search->setText(Native(QKeySequence(Qt::CTRL | Qt::Key_X)).toLower());
     QCOMPARE(ShownShortcuts(dialog), (QStringList{QStringLiteral("File Operations: Cut")}));
     QTreeWidgetItem* cut = ShortcutItem(dialog, QStringLiteral("Cut"));
@@ -5445,7 +5448,8 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
     const QStringList others =
         line + listed(QStringLiteral("Global")) + line + listed(QStringLiteral("File Operations")) +
         line + listed(QStringLiteral("Bookmarks")) + line + listed(QStringLiteral("Animation"));
-    QCOMPARE(others.size(), 4 + 20 + 10 + 3 + 8);  // 圖 1; M28 the location field
+    // 圖 1; M28 the location field, M28.5 the folder tree.
+    QCOMPARE(others.size(), 4 + 21 + 10 + 3 + 8);
     for (const MouseList& each : MouseLists()) {
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;

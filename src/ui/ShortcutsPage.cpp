@@ -65,6 +65,7 @@ const QList<ListedGroup>& ListedGroups()
           KeyAction::ZoomIn,
           KeyAction::ZoomOut,
           KeyAction::ToggleFullscreen,
+          KeyAction::ToggleFolderTree,  // M28.5
           KeyAction::Refresh,
           KeyAction::GoBack,
           KeyAction::GoForward,
@@ -140,8 +141,10 @@ bool IsBasic(KeyContext context, KeyAction action)
         {KeyContext::Global,
          {KeyAction::OpenFile, KeyAction::OpenFolder, KeyAction::ToggleThumbnailMode,
           KeyAction::TogglePreviewMode, KeyAction::ToggleReadingMode, KeyAction::ZoomIn,
-          KeyAction::ZoomOut, KeyAction::ToggleFullscreen, KeyAction::NextFolder,
-          KeyAction::PreviousFolder}},
+          KeyAction::ZoomOut, KeyAction::ToggleFullscreen,
+          // No key unless one is set: where those who want one look
+          // (docs/milestones/M28.5-left-bar.md, 設計重點 10.2).
+          KeyAction::ToggleFolderTree, KeyAction::NextFolder, KeyAction::PreviousFolder}},
         {KeyContext::PreviewMode,
          {KeyAction::TurnPageRight, KeyAction::TurnPageLeft, KeyAction::NextImage,
           KeyAction::PreviousImage, KeyAction::ScrollDown, KeyAction::ScrollUp, KeyAction::PageDown,
@@ -592,6 +595,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Bookmark Manager");
         case KeyAction::ToggleBookmarksBar:
             return tr("Show Bookmarks Bar");
+        case KeyAction::ToggleFolderTree:
+            return tr("Folder Tree");
         case KeyAction::NextImage:
             return tr("Next Page");
         case KeyAction::PreviousImage:

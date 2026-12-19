@@ -42,6 +42,7 @@ enum class KeyAction {
     AddBookmark,  // the location shown, or edits its bookmark (M18)
     BookmarkManager,
     ToggleBookmarksBar,
+    ToggleFolderTree,  // the folder tree's panel opened or closed (M28.5)
 
     // Preview mode (some also in reading mode).
     // Out of full screen, or else out of the mode (M26; Esc, fixed before).

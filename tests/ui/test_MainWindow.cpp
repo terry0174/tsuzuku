@@ -392,6 +392,7 @@ private slots:
     void leftPanel_titleBarFolders_noFolderOpen_disabled();
     void leftPanel_titleBarFolders_eachMode_goToTheFoldersBeside();
     void leftPanel_titleBarFolderTooltips_theKeysAsSet();
+    void folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt();
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
     void folderTree_click_thumbnailModeOpensAsAThumbnailsFolder();
     void folderTree_click_modesOfPagesGoThereTheirWay();
@@ -738,7 +739,8 @@ private:
     }
     static QToolButton* FolderTreeButton(MainWindow& window)
     {
-        return window.findChild<QToolButton*>(QStringLiteral("actionFolderTreeButton"));
+        return window.findChild<QToolButton*>(
+            QStringLiteral("action_global_toggle_folder_treeButton"));
     }
     // Answers the next message box (a file operation's question): yes (its
     // accepting button) or no (cancel); its text once it was there.
@@ -4439,6 +4441,7 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
              (QStringList{"action_global_toggle_thumbnail_mode",
                           "action_global_toggle_preview_mode", "action_global_toggle_reading_mode",
                           "menuThumbnailSize", "actionShowFilenames",
+                          "action_global_toggle_folder_tree",  // M28.5
                           "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
                           "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
@@ -4460,14 +4463,15 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
              (QStringList{"action_global_undo", "action_global_copy_image"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuView")),
-        (QStringList{
-            "action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-            "action_global_toggle_reading_mode", "menuDisplayMode", "menuInterpolation",
-            "menuAnimation", "action_preview_mode_zoom_in", "action_preview_mode_zoom_out",
-            "action_preview_mode_rotate_clockwise", "action_preview_mode_rotate_counterclockwise",
-            "action_preview_mode_flip_horizontally", "action_preview_mode_flip_vertically",
-            "menuLayout", "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
-            "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+                     "action_global_toggle_reading_mode", "menuDisplayMode", "menuInterpolation",
+                     "menuAnimation", "action_preview_mode_zoom_in", "action_preview_mode_zoom_out",
+                     "action_preview_mode_rotate_clockwise",
+                     "action_preview_mode_rotate_counterclockwise",
+                     "action_preview_mode_flip_horizontally", "action_preview_mode_flip_vertically",
+                     "menuLayout", "action_global_toggle_folder_tree",
+                     "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
+                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
     // animation, playing and the steps grey then.
     QCOMPARE(
@@ -6122,7 +6126,8 @@ void TestMainWindow::layoutMenu_previewAndReadingModesOnly_aCheckForEachBar()
     MainWindow window(*settings_, paths_);
     const QMenu* menu = Menu(window, "menuLayout");
     const QList<QAction*> items = Menu(window, "menuView")->actions();
-    QCOMPARE(items.indexOf(menu->menuAction()) + 1,
+    // The folder tree between (docs/milestones/M28.5-left-bar.md, 圖 6).
+    QCOMPARE(items.indexOf(menu->menuAction()) + 2,
              items.indexOf(Action(window, "action_global_toggle_bookmarks_bar")));
     QCOMPARE(MnemonicOf(menu->title()), QChar(u'Y'));
     QVERIFY(!menu->menuAction()->isVisible());  // the thumbnail mode
@@ -6197,7 +6202,8 @@ void TestMainWindow::iconBar_thumbnailMode_shownBesideTheThumbnailsWhateverTheLa
     QCOMPARE(central->geometry().top(), ToolBar(window)->geometry().bottom() + 1);
     QCOMPARE(central->geometry().bottom() + 1, window.statusBar()->geometry().top());
     QCOMPARE(List(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
-    auto* button = bar->findChild<QToolButton*>(QStringLiteral("actionFolderTreeButton"));
+    auto* button =
+        bar->findChild<QToolButton*>(QStringLiteral("action_global_toggle_folder_treeButton"));
     QVERIFY(button != nullptr);
     QVERIFY(button->isCheckable());
     QVERIFY(!button->isChecked());
@@ -6692,6 +6698,57 @@ void TestMainWindow::leftPanel_titleBarFolderTooltips_theKeysAsSet()
     QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Alt+Down"));
 }
 
+void TestMainWindow::folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 10 (圖 6): 檢視 → 資料夾樹
+    // after Layout, before the bookmarks bar, in the three modes; checked
+    // while the panel is open. No key unless one is set (待確認問題 5 的 C):
+    // then the icon's tooltip has it. The left bar auto-hidden, it floats
+    // with the panel opened by the key, the keys in the tree; hidden as
+    // usual once the panel is closed.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    QAction* action = Action(window, "action_global_toggle_folder_tree");
+    const QList<QAction*> items = Menu(window, "menuView")->actions();
+    const qsizetype layout = items.indexOf(Menu(window, "menuLayout")->menuAction());
+    QCOMPARE(items.indexOf(action), layout + 1);
+    QCOMPARE(items.indexOf(Action(window, "action_global_toggle_bookmarks_bar")), layout + 2);
+    QCOMPARE(action->text(), QStringLiteral("F&older Tree"));
+    QVERIFY(action->isCheckable());
+    QVERIFY(action->isVisible());  // the thumbnail mode
+    QVERIFY(action->shortcuts().isEmpty());
+    QCOMPARE(action->toolTip(), QStringLiteral("Folder Tree"));
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(action->isChecked());
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(!action->isChecked());
+    KeyboardShortcutManager& shortcuts = window.GetShortcuts();
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::ToggleFolderTree,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F9"))}));
+    QCOMPARE(action->toolTip(), NameAndKey(QStringLiteral("Folder Tree"), "Ctrl+Shift+F9"));
+
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(action->isVisible());
+    QWidget* bar = IconBarOf(window);
+    QWidget* panel = PanelOf(window);
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    QVERIFY(!bar->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_F9, Qt::ControlModifier | Qt::ShiftModifier);
+    QVERIFY(bar->isVisible());
+    QVERIFY(panel->isVisible());
+    QVERIFY(action->isChecked());
+    QVERIFY(tree->hasFocus());
+    QTest::keyClick(tree, Qt::Key_F9, Qt::ControlModifier | Qt::ShiftModifier);
+    QVERIFY(!panel->isVisible());
+    QVERIFY(!action->isChecked());
+    QTRY_VERIFY(!bar->isVisible());
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QVERIFY(action->isVisible());
+}
+
 void TestMainWindow::folderTree_followsTheLocation_expandedSelectedAndSeen()
 {
     // docs/milestones/M28.5-left-bar.md, 設計重點 5.6, 6 (工作項目 5): while
@@ -6848,7 +6905,7 @@ void TestMainWindow::folderTree_keys_moveWithoutOpeningEnterOpens()
     auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
     NavigateAndWait(window, series + QStringLiteral("/第1卷"));
     ShowWithFocusInList(window);
-    Action(window, "actionFolderTree")->trigger();  // as the menu does
+    Action(window, "action_global_toggle_folder_tree")->trigger();  // as the menu does
     QVERIFY(tree->hasFocus());
     QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
     // Down: the next volume (the first has no folders), not opened.
@@ -6870,7 +6927,7 @@ void TestMainWindow::folderTree_keys_moveWithoutOpeningEnterOpens()
     List(window)->setFocus();  // the thumbnails' keys, to open the page
     EnterPreviewIn(window, series + QStringLiteral("/第2卷"), 0);
     if (!FolderTreeButton(window)->isChecked()) {
-        Action(window, "actionFolderTree")->trigger();
+        Action(window, "action_global_toggle_folder_tree")->trigger();
     }
     tree->setFocus();
     QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第2卷"));
@@ -7145,7 +7202,7 @@ void TestMainWindow::folderTree_f2AndDelete_theTreesItemNotTheThumbnails()
     NavigateAndWait(window, series);
     ShowWithFocusInList(window);
     MakeCurrent(window, QStringLiteral("cover.png"));
-    Action(window, "actionFolderTree")->trigger();  // the keys to the tree
+    Action(window, "action_global_toggle_folder_tree")->trigger();  // the keys to the tree
     QTRY_COMPARE(TreeCurrent(window), series);
     QTest::keyClick(tree, Qt::Key_Down);
     QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
@@ -10650,8 +10707,9 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
                      "action_global_toggle_reading_mode", "menuPageWidth",
                      "menuReadingAnimation",  // M16.5
                      "menuInterpolation", "action_reading_mode_toggle_control_bars", "menuLayout",
-                     "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
-                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+                     "action_global_toggle_folder_tree", "action_global_toggle_bookmarks_bar",
+                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
+                     "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)
              (QStringList{"action_reading_mode_zoom_original", "actionPageWidth200",
                           "actionPageWidth150", "action_reading_mode_zoom_fit", "actionPageWidth90",
