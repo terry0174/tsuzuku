@@ -1,4 +1,6 @@
 #include <QAbstractItemModelTester>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -36,6 +38,10 @@ private slots:
     void setLocation_itsItemsTheThumbnailsOnceInTheTree();
     void refreshListed_theOthersListedAgain();
     void refreshItem_whileBeingListed_whatCameBeforeNotApplied();
+    void renamePaths_whileBeingListed_listedAgainByItsNewName();
+    void rootInsideAnother_itsFoldersListedUnderBoth();
+    void labelsHeldUp_foldersListedMeanwhile();
+    void setItems_manyFolders_addedAndSortedAtOnce();
     void chainTo_andIndexOf_downToTheLocationListedOneByOne();
     void blockedRoot_theOthersListedMeanwhile();
     void labels_readInTheBackground_namedLikeFileExplorer();
@@ -357,6 +363,100 @@ void TestFolderTreeModel::refreshItem_whileBeingListed_whatCameBeforeNotApplied(
     QVERIFY(!model_->IsListed(Find(QStringLiteral("D:/Comics"))));
     QVERIFY(model_->canFetchMore(Find(QStringLiteral("D:/Comics"))));
     QCOMPARE(model_->rowCount(Find(QStringLiteral("D:/Comics"))), 0);
+}
+
+void TestFolderTreeModel::renamePaths_whileBeingListed_listedAgainByItsNewName()
+{
+    // Code review: a folder renamed while it was being listed is listed
+    // again by its new name (what comes for the old one is not applied),
+    // not left "Loading…".
+    MakeModel();
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    backend_->Block(QStringLiteral("D:/Comics/series"));
+    model_->fetchMore(Find(QStringLiteral("D:/Comics/series")));
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics/series"))),
+             QStringList{QStringLiteral("Loading…")});
+    backend_->AddFolder(QStringLiteral("D:/Comics/saga"),
+                        {Entry{QStringLiteral("vol1"), NodeKind::Folder}});
+    model_->RenamePaths(QStringLiteral("D:/Comics/series"), QStringLiteral("D:/Comics/saga"));
+    backend_->Unblock(QStringLiteral("D:/Comics/series"));
+    QTRY_VERIFY(model_->IsListed(Find(QStringLiteral("D:/Comics/saga"))));
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics/saga"))), QStringList{QStringLiteral("vol1")});
+}
+
+void TestFolderTreeModel::rootInsideAnother_itsFoldersListedUnderBoth()
+{
+    // Code review: a root inside another (on Linux, the home folder and /):
+    // its folders listed under the outer root too, and listed again under
+    // both.
+    model_ = std::make_unique<FolderTreeModel>(
+        *vfs_, QList<FolderTreeModel::Root>{
+                   {VfsPath{QStringLiteral("D:/Comics"), QString()}, QStringLiteral("Home")},
+                   {VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    Expand(model_->index(1, 0));
+    QCOMPARE(Names(model_->index(1, 0)), (QStringList{"Comics", "Photos"}));
+    const QPersistentModelIndex inner = model_->index(0, 0, model_->index(1, 0));
+    Expand(inner);
+    QCOMPARE(Names(inner), (QStringList{"Novels", "series"}));
+    Expand(model_->index(0, 0));
+    backend_->AddFolder(QStringLiteral("D:/Comics"),
+                        {Entry{QStringLiteral("series"), NodeKind::Folder},
+                         Entry{QStringLiteral("Novels"), NodeKind::Folder},
+                         Entry{QStringLiteral("Art"), NodeKind::Folder}});
+    model_->RefreshItem(VfsPath{QStringLiteral("D:/Comics"), QString()});
+    model_->WaitForBackgroundListing();
+    QTRY_COMPARE(Names(model_->index(0, 0)), (QStringList{"Art", "Novels", "series"}));
+    QTRY_COMPARE(Names(inner), (QStringList{"Art", "Novels", "series"}));
+}
+
+void TestFolderTreeModel::labelsHeldUp_foldersListedMeanwhile()
+{
+    // Code review: drives whose labels take long (one that does not answer)
+    // do not hold up the listings: the labels are read apart.
+    auto held = std::make_shared<QSemaphore>(0);
+    QList<FolderTreeModel::Root> roots;
+    for (const char* letter : {"C", "D", "E", "F", "G"}) {
+        roots << FolderTreeModel::Root{
+            VfsPath{QStringLiteral("%1:/").arg(QLatin1String(letter)), QString()},
+            QStringLiteral("%1:").arg(QLatin1String(letter))};
+    }
+    model_ = std::make_unique<FolderTreeModel>(*vfs_, roots, [held](const QString&) {
+        held->acquire();
+        return QString();
+    });
+    const auto let_go = qScopeGuard([held] { held->release(static_cast<int>(5)); });
+    Expand(model_->index(1, 0));
+    QCOMPARE(Names(model_->index(1, 0)), (QStringList{"Comics", "Photos"}));
+}
+
+void TestFolderTreeModel::setItems_manyFolders_addedAndSortedAtOnce()
+{
+    // Code review: a folder of many folders: its items added at once, and
+    // put in a new order at once, not one by one.
+    QList<Entry> many;
+    for (int each = 0; each < 1000; ++each) {
+        many << Entry{QStringLiteral("%1").arg(each, 4, 10, QChar(u'0')), NodeKind::Folder};
+    }
+    backend_->AddFolder(QStringLiteral("D:/Photos"), many);
+    MakeModel();
+    Expand(model_->index(1, 0));
+    QSignalSpy inserted(model_.get(), &QAbstractItemModel::rowsInserted);
+    QSignalSpy moved(model_.get(), &QAbstractItemModel::rowsMoved);
+    QSignalSpy laid_out(model_.get(), &QAbstractItemModel::layoutChanged);
+    Expand(Find(QStringLiteral("D:/Photos")));
+    const QModelIndex photos = Find(QStringLiteral("D:/Photos"));
+    QCOMPARE(model_->rowCount(photos), 1000);
+    QCOMPARE(inserted.count(), 2);  // the "Loading…" row, then all of them
+    const QPersistentModelIndex first = model_->index(0, 0, photos);
+    QCOMPARE(first.data().toString(), QStringLiteral("0000"));
+    model_->SetSortOptions(SortOptions{SortKey::Name, true});
+    QCOMPARE(moved.count(), 0);
+    QCOMPARE(laid_out.count(), 2);  // D:/ and its photos, in their new orders
+    QCOMPARE(model_->index(0, 0, Find(QStringLiteral("D:/Photos"))).data().toString(),
+             QStringLiteral("0999"));
+    QVERIFY(first.isValid());
+    QCOMPARE(first.data().toString(), QStringLiteral("0000"));  // followed where it went
 }
 
 void TestFolderTreeModel::chainTo_andIndexOf_downToTheLocationListedOneByOne()

@@ -40,6 +40,7 @@ public:
     // How many listings run at once: as many drives that do not answer can
     // hold them, the others waiting.
     static constexpr int kListingThreads = 4;
+    static constexpr int kLabelThreads = 2;
 
     // vfs must outlive it. The roots in that order; read_label, when given,
     // names them by their volumes' labels once read ("Data (D:)").
@@ -134,8 +135,14 @@ private:
 
     Node* NodeOf(const QModelIndex& index) const;
     QModelIndex IndexOfNode(const Node* node) const;
-    // The node of path's host, when it is in the tree now.
+    // The node of path's host, when it is in the tree now: under the nearest
+    // root.
     Node* FindNode(const VfsPath& path) const;
+    // Every node of path's host: one under each root that holds it (on
+    // Linux the home folder is a root, and a folder under /).
+    std::vector<Node*> FindNodes(const VfsPath& path) const;
+    // The node of path's host under root, when it is in the tree now.
+    static Node* FindNodeUnder(Node* root, const VfsPath& path);
     // Lists node in the background; quietly: without the "Loading…" row,
     // its items staying until the new ones come.
     void StartListing(Node* node, bool quietly);
@@ -147,6 +154,8 @@ private:
     // The location's items from the thumbnails given to its item, when it
     // is in the tree; again: also when it is listed already.
     void ApplyLocationListing(bool again);
+    // Reads root's label on threads of their own: drives slow to answer do
+    // not hold up the listings (code review).
     void ReadLabel(Node* root);
     void OnLabel(const VfsPath& root, const QString& label);
     // Every node listed, for each.
@@ -163,6 +172,7 @@ private:
     std::optional<QList<VfsNode>> location_items_;
     std::optional<VfsError> location_error_;
     QThreadPool pool_;
+    QThreadPool label_pool_;
 };
 
 }  // namespace tsuzuku

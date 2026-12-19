@@ -1,17 +1,41 @@
 #include "ui/FolderTreeModel.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QStorageInfo>
 
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
 #include "vfs/Vfs.h"
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace tsuzuku {
+
+namespace {
+
+// What IsSameLocation() compares, as a key to look items up by (code
+// review: a folder of thousands of folders).
+QString LocationKey(const VfsPath& path)
+{
+#ifdef Q_OS_WIN
+    return path.host.toCaseFolded() + QChar(u'\0') + path.inner;
+#else
+    return path.host + QChar(u'\0') + path.inner;
+#endif
+}
+
+}  // namespace
 
 struct FolderTreeModel::Node {
     enum class Kind { Root, Folder, Archive, Loading };
@@ -34,6 +58,7 @@ FolderTreeModel::FolderTreeModel(Vfs& vfs, QList<Root> roots, LabelReader read_l
     : QAbstractItemModel(parent), vfs_(vfs), read_label_(std::move(read_label))
 {
     pool_.setMaxThreadCount(kListingThreads);
+    label_pool_.setMaxThreadCount(kLabelThreads);
     for (Root& root : roots) {
         auto node = std::make_unique<Node>();
         node->kind = Node::Kind::Root;
@@ -52,7 +77,11 @@ FolderTreeModel::FolderTreeModel(Vfs& vfs, QList<Root> roots, LabelReader read_l
 
 FolderTreeModel::~FolderTreeModel()
 {
+    // Those not started are not wanted any more.
+    pool_.clear();
+    label_pool_.clear();
     pool_.waitForDone();
+    label_pool_.waitForDone();
 }
 
 QList<FolderTreeModel::Root> FolderTreeModel::SystemRoots()
@@ -73,6 +102,15 @@ QList<FolderTreeModel::Root> FolderTreeModel::SystemRoots()
 
 QString FolderTreeModel::ReadVolumeLabel(const QString& root)
 {
+#ifdef Q_OS_WIN
+    // A network drive is not asked: one not connected keeps the reading
+    // until the system gives up, and closing waits for it (code review).
+    // Named by its letter.
+    const std::wstring native = QDir::toNativeSeparators(root).toStdWString();
+    if (GetDriveTypeW(native.c_str()) == DRIVE_REMOTE) {
+        return {};
+    }
+#endif
     const QStorageInfo info(root);
     return info.isValid() ? info.name() : QString();
 }
@@ -324,18 +362,18 @@ void FolderTreeModel::ApplyLocationListing(bool again)
     if (!location_ || !location_items_) {
         return;
     }
-    Node* node = FindNode(*location_);
-    if (node == nullptr || !node->CanHaveItems() ||
-        (!again && node->state == Node::State::Listed)) {
-        return;
+    for (Node* node : FindNodes(*location_)) {
+        if (!node->CanHaveItems() || (!again && node->state == Node::State::Listed)) {
+            continue;
+        }
+        node->request = ++next_request_;  // a listing running is not wanted now
+        SetItems(node, *location_items_);
+        node->state = Node::State::Listed;
+        node->error = location_error_;
+        const QModelIndex index = IndexOfNode(node);
+        emit dataChanged(index, index);
+        emit Listed(index);
     }
-    node->request = ++next_request_;  // a listing running is not wanted now
-    SetItems(node, *location_items_);
-    node->state = Node::State::Listed;
-    node->error = location_error_;
-    const QModelIndex index = IndexOfNode(node);
-    emit dataChanged(index, index);
-    emit Listed(index);
 }
 
 void FolderTreeModel::SetNetworkRoot(const std::optional<VfsPath>& share)
@@ -381,25 +419,30 @@ void FolderTreeModel::RefreshListed(const VfsPath& except)
 
 void FolderTreeModel::RefreshItem(const VfsPath& path)
 {
-    Node* node = FindNode(path);
-    if (node == nullptr || !node->CanHaveItems() || node->state == Node::State::NotListed ||
-        (location_ && IsSameLocation(node->item.path, *location_))) {
-        return;
+    for (Node* node : FindNodes(path)) {
+        if (node->CanHaveItems() && node->state != Node::State::NotListed &&
+            !(location_ && IsSameLocation(node->item.path, *location_))) {
+            StartListing(node, true);
+        }
     }
-    StartListing(node, true);
 }
 
 void FolderTreeModel::RenamePaths(const QString& from, const QString& to)
 {
-    Node* renamed = FindNode(VfsPath{from, QString()});
-    // What is under it (and it), named as it is now.
-    std::function<void(Node*)> rename = [&rename, &from, &to](Node* node) {
+    // What is under it (and it), named as it is now; those being listed,
+    // listed again by their new names: what comes for the old ones is not
+    // applied (code review).
+    std::vector<Node*> listing;
+    std::function<void(Node*)> rename = [&rename, &from, &to, &listing](Node* node) {
         node->item.path = RenamedPath(node->item.path, from, to);
+        if (node->state == Node::State::Listing) {
+            listing.push_back(node);
+        }
         for (const auto& child : node->children) {
             rename(child.get());
         }
     };
-    if (renamed != nullptr) {
+    for (Node* renamed : FindNodes(VfsPath{from, QString()})) {
         rename(renamed);
         if (renamed->kind != Node::Kind::Root) {
             renamed->item.name = renamed->item.path.GetName();
@@ -417,6 +460,9 @@ void FolderTreeModel::RenamePaths(const QString& from, const QString& to)
             SortNodes(items, sort_);
             SetItems(renamed->parent, items);
         }
+    }
+    for (Node* node : listing) {
+        StartListing(node, true);
     }
     if (location_) {
         location_ = RenamedPath(*location_, from, to);
@@ -479,6 +525,46 @@ FolderTreeModel::Node* FolderTreeModel::FindNode(const VfsPath& path) const
     return node;
 }
 
+std::vector<FolderTreeModel::Node*> FolderTreeModel::FindNodes(const VfsPath& path) const
+{
+    std::vector<Node*> nodes;
+    for (const auto& root : roots_) {
+        if (Node* node = FindNodeUnder(root.get(), path)) {
+            nodes.push_back(node);
+        }
+    }
+    return nodes;
+}
+
+FolderTreeModel::Node* FolderTreeModel::FindNodeUnder(Node* root, const VfsPath& path)
+{
+    // Up from path's host to the root.
+    QList<VfsPath> chain;
+    std::optional<VfsPath> at = VfsPath{path.host, QString()};
+    while (at && !IsSameLocation(*at, root->item.path)) {
+        chain.prepend(*at);
+        at = at->GetParent();
+    }
+    if (!at) {
+        return nullptr;  // not under it
+    }
+    Node* node = root;
+    for (const VfsPath& step : chain) {
+        Node* found = nullptr;
+        for (const auto& child : node->children) {
+            if (child->kind != Node::Kind::Loading && IsSameLocation(child->item.path, step)) {
+                found = child.get();
+                break;
+            }
+        }
+        if (found == nullptr) {
+            return nullptr;
+        }
+        node = found;
+    }
+    return node;
+}
+
 void FolderTreeModel::StartListing(Node* node, bool quietly)
 {
     node->request = ++next_request_;
@@ -507,9 +593,15 @@ void FolderTreeModel::StartListing(Node* node, bool quietly)
 
 void FolderTreeModel::OnListed(const VfsPath& path, quint64 request, const VfsListing& listing)
 {
-    Node* node = FindNode(path);
-    if (node == nullptr || node->request != request) {
-        return;  // gone, or listed again since
+    Node* node = nullptr;
+    for (Node* each : FindNodes(path)) {
+        if (each->request == request) {
+            node = each;
+            break;
+        }
+    }
+    if (node == nullptr) {
+        return;  // gone, renamed, or listed again since
     }
     QList<VfsNode> containers;
     for (const VfsNode& item : listing.nodes) {
@@ -530,61 +622,126 @@ void FolderTreeModel::OnListed(const VfsPath& path, quint64 request, const VfsLi
 
 void FolderTreeModel::SetItems(Node* node, const QList<VfsNode>& items)
 {
+    // Looked up by key, and changed a run of rows at a time: a folder of
+    // thousands of folders is listed again at once (code review).
     const QModelIndex parent = IndexOfNode(node);
     auto& children = node->children;
-    const auto listed = [&items](const Node* child) {
-        return child->kind != Node::Kind::Loading &&
-               std::any_of(items.begin(), items.end(), [child](const VfsNode& item) {
-                   return IsSameLocation(item.path, child->item.path);
-               });
-    };
-    for (int row = static_cast<int>(children.size()) - 1; row >= 0; --row) {
-        if (!listed(children[row].get())) {
-            beginRemoveRows(parent, row, row);
-            children.erase(children.begin() + row);
-            endRemoveRows();
+    QHash<QString, qsizetype> wanted;  // where each item goes
+    wanted.reserve(items.size());
+    for (qsizetype row = 0; row < items.size(); ++row) {
+        wanted.insert(LocationKey(items[row].path), row);
+    }
+    // Those not listed any more, and the "Loading…" row, go.
+    std::vector<qsizetype> goes_to(children.size(), -1);
+    for (size_t row = 0; row < children.size(); ++row) {
+        if (children[row]->kind != Node::Kind::Loading) {
+            goes_to[row] = wanted.value(LocationKey(children[row]->item.path), -1);
         }
     }
-    for (int row = 0; row < items.size(); ++row) {
-        const VfsNode& item = items[row];
-        int at = -1;
-        for (int each = row; each < static_cast<int>(children.size()); ++each) {
-            if (IsSameLocation(children[each]->item.path, item.path)) {
-                at = each;
-                break;
-            }
-        }
-        if (at < 0) {
-            beginInsertRows(parent, row, row);
-            auto child = std::make_unique<Node>();
-            child->kind = item.kind == NodeKind::Archive ? Node::Kind::Archive : Node::Kind::Folder;
-            child->item = item;
-            child->parent = node;
-            children.insert(children.begin() + row, std::move(child));
-            endInsertRows();
+    for (int last = static_cast<int>(children.size()) - 1; last >= 0;) {
+        if (goes_to[last] >= 0) {
+            --last;
             continue;
         }
-        if (at != row) {
-            beginMoveRows(parent, at, at, parent, row);
-            auto moved = std::move(children[at]);
-            children.erase(children.begin() + at);
-            children.insert(children.begin() + row, std::move(moved));
-            endMoveRows();
+        int first = last;
+        while (first > 0 && goes_to[first - 1] < 0) {
+            --first;
         }
-        Node* child = children[row].get();
-        if (child->item.name != item.name || child->item.path != item.path ||
-            child->item.modified != item.modified || child->item.size != item.size) {
-            child->item = item;
-            const QModelIndex index = this->index(row, 0, parent);
-            emit dataChanged(index, index);
+        beginRemoveRows(parent, first, last);
+        children.erase(children.begin() + first, children.begin() + last + 1);
+        goes_to.erase(goes_to.begin() + first, goes_to.begin() + last + 1);
+        endRemoveRows();
+        last = first - 1;
+    }
+    // Those staying in the items' order: at once when it is another (the
+    // order changed), what is under them and open kept.
+    if (!std::is_sorted(goes_to.begin(), goes_to.end())) {
+        emit layoutAboutToBeChanged({QPersistentModelIndex(parent)},
+                                    QAbstractItemModel::VerticalSortHint);
+        std::vector<size_t> order(children.size());
+        for (size_t row = 0; row < order.size(); ++row) {
+            order[row] = row;
         }
+        std::sort(order.begin(), order.end(),
+                  [&goes_to](size_t a, size_t b) { return goes_to[a] < goes_to[b]; });
+        std::vector<std::unique_ptr<Node>> sorted;
+        sorted.reserve(children.size());
+        std::vector<qsizetype> sorted_goes_to;
+        sorted_goes_to.reserve(children.size());
+        for (const size_t row : order) {
+            sorted.push_back(std::move(children[row]));
+            sorted_goes_to.push_back(goes_to[row]);
+        }
+        children = std::move(sorted);
+        goes_to = std::move(sorted_goes_to);
+        QHash<const Node*, int> rows;
+        for (size_t row = 0; row < children.size(); ++row) {
+            rows.insert(children[row].get(), static_cast<int>(row));
+        }
+        QModelIndexList from;
+        QModelIndexList to;
+        for (const QModelIndex& index : persistentIndexList()) {
+            const Node* each = NodeOf(index);
+            if (each == nullptr || each->parent != node) {
+                continue;
+            }
+            const int row = rows.value(each, -1);
+            if (row >= 0 && row != index.row()) {
+                from << index;
+                to << createIndex(row, index.column(), const_cast<Node*>(each));
+            }
+        }
+        changePersistentIndexList(from, to);
+        emit layoutChanged({QPersistentModelIndex(parent)}, QAbstractItemModel::VerticalSortHint);
+    }
+    // The new ones added where they go, a run at a time; the others as
+    // listed now.
+    std::vector<bool> there(items.size(), false);
+    for (const qsizetype row : goes_to) {
+        there[row] = true;
+    }
+    int row = 0;
+    for (qsizetype at = 0; at < items.size();) {
+        if (there[at]) {
+            const VfsNode& item = items[at];
+            Node* child = children[row].get();
+            if (child->item.name != item.name || child->item.path != item.path ||
+                child->item.modified != item.modified || child->item.size != item.size) {
+                child->item = item;
+                const QModelIndex index = this->index(row, 0, parent);
+                emit dataChanged(index, index);
+            }
+            ++row;
+            ++at;
+            continue;
+        }
+        qsizetype end = at;
+        while (end < items.size() && !there[end]) {
+            ++end;
+        }
+        std::vector<std::unique_ptr<Node>> added;
+        added.reserve(end - at);
+        for (qsizetype each = at; each < end; ++each) {
+            auto child = std::make_unique<Node>();
+            child->kind =
+                items[each].kind == NodeKind::Archive ? Node::Kind::Archive : Node::Kind::Folder;
+            child->item = items[each];
+            child->parent = node;
+            added.push_back(std::move(child));
+        }
+        beginInsertRows(parent, row, row + static_cast<int>(end - at) - 1);
+        children.insert(children.begin() + row, std::make_move_iterator(added.begin()),
+                        std::make_move_iterator(added.end()));
+        endInsertRows();
+        row += static_cast<int>(end - at);
+        at = end;
     }
 }
 
 void FolderTreeModel::ReadLabel(Node* root)
 {
     const VfsPath path = root->item.path;
-    pool_.start([this, path] {
+    label_pool_.start([this, path] {
         const QString label = read_label_(path.host);
         QMetaObject::invokeMethod(
             this, [this, path, label] { OnLabel(path, label); }, Qt::QueuedConnection);

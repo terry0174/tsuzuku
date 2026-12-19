@@ -1734,12 +1734,12 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::FolderTreeModel</name>
     <message>
-        <location filename="../../src/ui/FolderTreeModel.cpp" line="68"/>
+        <location filename="../../src/ui/FolderTreeModel.cpp" line="97"/>
         <source>Home</source>
         <translation>家目錄</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FolderTreeModel.cpp" line="153"/>
+        <location filename="../../src/ui/FolderTreeModel.cpp" line="191"/>
         <source>Loading…</source>
         <translation>讀取中…</translation>
     </message>
