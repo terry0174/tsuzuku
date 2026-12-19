@@ -266,6 +266,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/FileProgressDialog.h
     ui/FrozenView.cpp
     ui/FrozenView.h
+    ui/IconBar.cpp
+    ui/IconBar.h
     ui/Icons.cpp
     ui/Icons.h
     ui/ImageInfoDialog.cpp
@@ -336,6 +338,7 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/close.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/cloud.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/folder.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/folder-tree.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/forward.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/full-screen.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image.svg"

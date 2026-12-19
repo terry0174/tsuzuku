@@ -352,6 +352,13 @@ QWidget#pageSliderBar {
     background: {chrome};
     border-top: 1px solid {border};
 }
+/* The left bar's icon bar (docs/milestones/M28.5-left-bar.md, 設計重點
+   1.4): the toolbar's colour, a divider between it and the content. */
+QWidget#iconBar {
+    background: {chrome};
+    border: none;
+    border-right: 1px solid {border};
+}
 
 QScrollBar:vertical {
     background: transparent;

@@ -375,6 +375,10 @@ private slots:
     void layoutMenu_previewAndReadingModesOnly_aCheckForEachBar();
     void layoutMenu_checked_appliedAtOnceAndWritten();
     void layoutMenu_settingsChanged_checksAsSet();
+    void iconBar_thumbnailMode_shownBesideTheThumbnailsWhateverTheLayout();
+    void iconBar_shownByTheLayout_besideThePageAndItsSlider();
+    void iconBar_autoHidden_floatsAtTheLeftEdgeWithoutMovingThePage();
+    void iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
     void controlBars_statusBarHidden_toastsAreSeen();
@@ -693,6 +697,11 @@ private:
     static QSlider* Slider(MainWindow& window)
     {
         return window.findChild<QSlider*>(QStringLiteral("pageSlider"));
+    }
+    // The left bar's icon bar (docs/milestones/M28.5-left-bar.md).
+    static QWidget* IconBarOf(MainWindow& window)
+    {
+        return window.findChild<QWidget*>(QStringLiteral("iconBar"));
     }
     // The hints at the bottom-right (docs/milestones/M9.5-keyboard.md, 提示),
     // the oldest first.
@@ -6093,6 +6102,132 @@ void TestMainWindow::layoutMenu_checked_appliedAtOnceAndWritten()
     QCOMPARE(reloaded.GetBarMode(LayoutBar::Top), BarMode::Shown);
     QCOMPARE(reloaded.GetBarMode(LayoutBar::Bottom), BarMode::AutoHide);
     QCOMPARE(reloaded.GetBarMode(LayoutBar::Left), BarMode::Shown);
+}
+
+void TestMainWindow::iconBar_thumbnailMode_shownBesideTheThumbnailsWhateverTheLayout()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 1.1, 2.2 (M28-03): at the
+    // left of the content, from under the top bars to over the status bar,
+    // the thumbnails beside it; the thumbnail mode shows it always, the
+    // layout auto-hiding it (the default) or not, in full screen too. The
+    // folder tree's button on it, named in its tooltip.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QWidget* central = window.centralWidget();
+    QWidget* bar = IconBarOf(window);
+    QVERIFY(bar != nullptr);
+    QVERIFY(bar->isVisible());
+    QCOMPARE(bar->parentWidget(), central);
+    QVERIFY(bar->width() > 0);
+    QCOMPARE(bar->geometry(), QRect(0, 0, bar->width(), central->height()));
+    QCOMPARE(central->geometry().top(), ToolBar(window)->geometry().bottom() + 1);
+    QCOMPARE(central->geometry().bottom() + 1, window.statusBar()->geometry().top());
+    QCOMPARE(List(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
+    auto* button = bar->findChild<QToolButton*>(QStringLiteral("actionFolderTreeButton"));
+    QVERIFY(button != nullptr);
+    QVERIFY(button->isCheckable());
+    QVERIFY(!button->isChecked());
+    QVERIFY(!button->icon().isNull());
+    QCOMPARE(button->toolTip(), QStringLiteral("Folder Tree"));
+
+    window.showFullScreen();
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(bar->isVisible());
+    QCOMPARE(List(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
+}
+
+void TestMainWindow::iconBar_shownByTheLayout_besideThePageAndItsSlider()
+{
+    // 設計重點 1.1, 2.1: shown always by the layout, the page and its slider
+    // beside it, in both modes of pages and in full screen; auto-hidden from
+    // the menu, gone at once, the page taking its room.
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QWidget* central = window.centralWidget();
+    QWidget* bar = IconBarOf(window);
+    QVERIFY(bar->isVisible());
+    QCOMPARE(bar->geometry(), QRect(0, 0, bar->width(), central->height()));
+    QCOMPARE(Preview(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
+    auto* slider_bar = window.findChild<QWidget*>(QStringLiteral("pageSliderBar"));
+    QVERIFY(slider_bar->isVisible());
+    QCOMPARE(slider_bar->mapTo(central, QPoint(0, 0)).x(), bar->width());
+    QCOMPARE(slider_bar->geometry().right(), central->width() - 1);
+
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QVERIFY(bar->isVisible());
+    QCOMPARE(Reading(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
+    window.showFullScreen();
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(bar->isVisible());
+
+    Action(window, "actionLayoutLeftBar")->trigger();  // auto-hidden
+    QVERIFY(!bar->isVisible());
+    QCOMPARE(Reading(window)->mapTo(central, QPoint(0, 0)).x(), 0);
+}
+
+void TestMainWindow::iconBar_autoHidden_floatsAtTheLeftEdgeWithoutMovingThePage()
+{
+    // 設計重點 2.3: auto-hidden (the default), the page and its slider take
+    // its room; the mouse at the left edge a moment shows it over the page,
+    // which keeps its size and place; away from it, hidden after a while.
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    CreateStripedImage(album + QStringLiteral("/001.png"));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QWidget* central = window.centralWidget();
+    QWidget* bar = IconBarOf(window);
+    QVERIFY(!bar->isVisible());
+    QCOMPARE(Preview(window)->mapTo(central, QPoint(0, 0)).x(), 0);
+    const QRect page = Preview(window)->geometry();
+    const double scale = Preview(window)->GetGeometry().GetScale();
+    QWidget* viewport = Preview(window)->viewport();
+
+    MoveMouseTo(viewport, QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(bar->geometry(), QRect(0, 0, bar->width(), central->height()));
+    QCOMPARE(Preview(window)->geometry(), page);
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);
+    // Away from it: hidden after a while, the page where it was.
+    MoveMouseTo(viewport, QPoint(400, 300));
+    QTRY_VERIFY(!bar->isVisible());
+    QCOMPARE(Preview(window)->geometry(), page);
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);
+}
+
+void TestMainWindow::iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars()
+{
+    // 設計重點 2.3: Tab shows the auto-hidden left bar over the page, and
+    // hides it again, as the other auto-hidden bars (M28-04); those shown by
+    // the layout stay as they are.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QWidget* bar = IconBarOf(window);
+    const QRect page = Preview(window)->geometry();
+    QVERIFY(!bar->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(bar->isVisible());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    QCOMPARE(Preview(window)->geometry(), page);
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(!bar->isVisible());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(QApplication::focusWidget() == Preview(window));  // the keys stay with the page
 }
 
 void TestMainWindow::layoutMenu_settingsChanged_checksAsSet()

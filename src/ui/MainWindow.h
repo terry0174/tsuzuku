@@ -6,6 +6,7 @@
 #include <QSet>
 #include <QTimer>
 
+#include <array>
 #include <map>
 #include <memory>
 #include <optional>
@@ -43,6 +44,7 @@ class ElidedLabel;
 class ErrorListDialog;
 class FileActions;
 class FrozenView;
+class IconBar;
 class ImageInfoDialog;
 class IBookmarkPrompts;
 class IFileActionsUi;
@@ -383,12 +385,20 @@ private:
     // The control bars (docs/milestones/M7-preview-mode.md, 控制列的隱藏;
     // M28-layout.md): the top one, the menu bar, the toolbar and the
     // bookmarks bar; the bottom one, the page slider (the page modes') and
-    // the status bar.
+    // the status bar; the left one, the icon bar (docs/milestones/
+    // M28.5-left-bar.md).
     struct ControlBar {
+        explicit ControlBar(LayoutBar bar) : which(bar) {}
+        const LayoutBar which;
         bool floating = false;  // auto-hidden, and shown over the view now
         QTimer show_timer;      // the mouse at its place: shown after a moment
         QTimer hide_timer;      // the mouse away from it: hidden after a while
     };
+    // The three of them.
+    std::array<ControlBar*, 3> AllControlBars() { return {&top_bar_, &bottom_bar_, &left_bar_}; }
+    // None floating: each as the layout has it (another mode, the window or
+    // the settings changed).
+    void UnfloatControlBars();
     // Whether it takes no room now: in the preview and the reading modes by
     // the layout, in full screen too (docs/milestones/M28-layout.md, 設計重點
     // 3); never in the thumbnail mode (M28-01).
@@ -400,6 +410,12 @@ private:
     // Shows or hides the bars as they are to be; while some float, the page
     // or the thumbnails keep their place under them.
     void UpdateControlBars();
+    // The left bar's icon bar (docs/milestones/M28.5-left-bar.md, 設計重點
+    // 1, 2): at the content's left edge, out of its layout; beside the
+    // content while it shows always (the layout's left margin is its room),
+    // over it while it floats; as high as the content with its page slider.
+    void CreateIconBar();
+    void UpdateIconBar();
     // Shows an auto-hidden bar over the page, or hides it again, at once.
     void SetFloating(ControlBar& bar, bool floating);
     // Tab: the auto-hidden bars over the page, or hidden again
@@ -637,8 +653,13 @@ private:
     QLineEdit* zoom_input_ = nullptr;  // in its place while it is typed in (M14)
     bool zoom_input_active_ = false;
 
-    ControlBar top_bar_;
-    ControlBar bottom_bar_;
+    ControlBar top_bar_{LayoutBar::Top};
+    ControlBar bottom_bar_{LayoutBar::Bottom};
+    ControlBar left_bar_{LayoutBar::Left};  // the icon bar (M28.5)
+    IconBar* icon_bar_ = nullptr;
+    // The folder tree's button on the icon bar: checked while its panel is
+    // open (docs/milestones/M28.5-left-bar.md, 設計重點 1.2).
+    QAction* folder_tree_action_ = nullptr;
     std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it
     // The image selected alone: its size shows once its thumbnail is made.
     std::optional<VfsPath> selected_image_;

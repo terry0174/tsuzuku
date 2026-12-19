@@ -70,6 +70,7 @@
 #include "ui/ErrorText.h"
 #include "ui/FileActions.h"
 #include "ui/FrozenView.h"
+#include "ui/IconBar.h"
 #include "ui/Icons.h"
 #include "ui/ImageInfoDialog.h"
 #include "ui/LoadingIndicator.h"
@@ -448,6 +449,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     UpdateBookmarkStar();  // nothing opened yet
     CreateStatusBar();
     CreatePreviewBars();
+    CreateIconBar();
     connect(error_list_, &ErrorListDialog::CountChanged, this, &MainWindow::OnErrorCountChanged);
     connect(error_list_, &ErrorListDialog::ItemActivated, this, &MainWindow::ShowErrorItem);
     connect(error_list_, &ErrorListDialog::ShownChanged, this, &MainWindow::UpdateErrorCheck);
@@ -504,7 +506,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             &MainWindow::ToggleControlBars);
     // The mouse over the page, for the auto-hidden bars (eventFilter()).
     preview_->viewport()->setMouseTracking(true);
-    for (ControlBar* bar : {&top_bar_, &bottom_bar_}) {
+    for (ControlBar* bar : AllControlBars()) {
         bar->show_timer.setSingleShot(true);
         bar->show_timer.setInterval(kBarShowDelayMs);
         connect(&bar->show_timer, &QTimer::timeout, this, [this, bar] { SetFloating(*bar, true); });
@@ -823,8 +825,7 @@ void MainWindow::changeEvent(QEvent* event)
         // In and out of full screen as the layout has them (docs/milestones/
         // M28-layout.md, 設計重點 3.2): those floating hidden, the place kept
         // under them another one.
-        SetFloating(top_bar_, false);
-        SetFloating(bottom_bar_, false);
+        UnfloatControlBars();
         UpdateControlBars();
     }
     if (event->type() == QEvent::ActivationChange && !isActiveWindow() && page_slider_ != nullptr) {
@@ -856,8 +857,7 @@ void MainWindow::resizeEvent(QResizeEvent* event)
         page_slider_->Cancel();
     }
     // The page's place kept under floating bars is another one now.
-    SetFloating(top_bar_, false);
-    SetFloating(bottom_bar_, false);
+    UnfloatControlBars();
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* event)
@@ -892,6 +892,11 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    // The icon bar as high as the content (docs/milestones/M28.5-left-bar.md,
+    // 設計重點 1.1): it is out of the content's layout.
+    if (event->type() == QEvent::Resize && watched == centralWidget()) {
+        UpdateIconBar();
+    }
     // The location field takes Delete, as it takes Ctrl+X, C, V and Z:
     // pressing them there edits the text and never works on the files. So
     // do the shortcuts of all the file operations, whatever keys they have
@@ -1631,6 +1636,10 @@ void MainWindow::UpdateToolBarTips()
     for (QAction* action : {go_back_, go_forward_, go_up_, refresh_, full_screen_}) {
         action->setToolTip(WithKey(WithoutMnemonic(action->text()), action->shortcut()));
     }
+    if (folder_tree_action_ != nullptr) {  // the icon bar's (M28.5)
+        folder_tree_action_->setToolTip(
+            WithKey(WithoutMnemonic(folder_tree_action_->text()), folder_tree_action_->shortcut()));
+    }
     // Named as the mode shown has them, with the global keys (M26.5).
     const auto shown_tip = [this](KeyAction key_action) {
         const QAction* action = GetShownAction(key_action);
@@ -1666,6 +1675,10 @@ void MainWindow::UpdateIconSizes()
     toolbar_->setIconSize(QSize(side, side));
     if (error_count_ != nullptr) {
         error_count_->setIconSize(QSize(side, side));
+    }
+    if (icon_bar_ != nullptr) {
+        icon_bar_->SetIconSide(side);  // and its room with it
+        UpdateIconBar();
     }
 }
 
@@ -2242,8 +2255,7 @@ void MainWindow::SetLayoutBar(LayoutBar bar, BarMode mode)
     settings_.SetBarMode(bar, mode);
     ScheduleSave();
     // As when the settings are applied: as set now, none floating.
-    SetFloating(top_bar_, false);
-    SetFloating(bottom_bar_, false);
+    UnfloatControlBars();
     UpdateControlBars();
     UpdateLayoutMenu();
 }
@@ -2343,23 +2355,32 @@ void MainWindow::ReportPageError(const LoadError& error)
 bool MainWindow::IsAutoHidden(const ControlBar& bar) const
 {
     // The preview and the reading modes' (docs/milestones/M28-layout.md,
-    // 設計重點 1, 3); the thumbnail mode shows them always (M28-01).
+    // 設計重點 1, 3); the thumbnail mode shows them always (M28-01), the
+    // left one too (docs/milestones/M28.5-left-bar.md, 設計重點 2.2).
     if (!IsViewerMode()) {
         return false;
     }
-    return settings_.GetBarMode(&bar == &top_bar_ ? LayoutBar::Top : LayoutBar::Bottom) ==
-           BarMode::AutoHide;
+    return settings_.GetBarMode(bar.which) == BarMode::AutoHide;
 }
 
 bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
 {
     // Where the bars are when shown, also while they are hidden.
-    if (&bar == &top_bar_) {
-        return pos.y() < GetTopBarHeight();
+    switch (bar.which) {
+        case LayoutBar::Top:
+            return pos.y() < GetTopBarHeight();
+        case LayoutBar::Bottom: {
+            // The page slider is the page modes' only.
+            const int slider = IsViewerMode() ? page_slider_bar_->sizeHint().height() : 0;
+            return pos.y() >= height() - slider - statusBar()->sizeHint().height();
+        }
+        case LayoutBar::Left:
+            break;
     }
-    // The page slider is the page modes' only.
-    const int slider = IsViewerMode() ? page_slider_bar_->sizeHint().height() : 0;
-    return pos.y() >= height() - slider - statusBar()->sizeHint().height();
+    // The left edge of the content, between the top and the bottom bars.
+    const QRect content(centralWidget()->mapTo(this, QPoint(0, 0)), centralWidget()->size());
+    return icon_bar_ != nullptr && content.contains(pos) &&
+           pos.x() < content.left() + icon_bar_->sizeHint().width();
 }
 
 int MainWindow::GetTopBarHeight() const
@@ -2396,11 +2417,57 @@ void MainWindow::UpdateControlBars()
     }
     page_slider_bar_->setVisible(IsViewerMode() && bottom);
     statusBar()->setVisible(bottom);
+    UpdateIconBar();
     if (!floating) {
         layout()->activate();
         preview_->KeepPagePlace(false);
         reading_->KeepPagePlace(false);
     }
+}
+
+void MainWindow::UnfloatControlBars()
+{
+    for (ControlBar* bar : AllControlBars()) {
+        SetFloating(*bar, false);
+    }
+}
+
+void MainWindow::CreateIconBar()
+{
+    icon_bar_ = new IconBar(centralWidget());
+    folder_tree_action_ =
+        new QAction(ThemedIcon(QStringLiteral("folder-tree")), tr("F&older Tree"), this);
+    folder_tree_action_->setObjectName(QStringLiteral("actionFolderTree"));
+    folder_tree_action_->setCheckable(true);
+    icon_bar_->AddButton(folder_tree_action_);
+    // Over the page and the page slider's bar; under the slider's
+    // thumbnails, which show over everything while it is dragged.
+    icon_bar_->raise();
+    slider_thumbnails_->raise();
+    UpdateIconSizes();
+    UpdateToolBarTips();
+    UpdateIconBar();
+}
+
+void MainWindow::UpdateIconBar()
+{
+    if (icon_bar_ == nullptr) {
+        return;  // made after the other bars
+    }
+    // Shown always (the thumbnail mode; the layout's 固定顯示): beside the
+    // content, whose margin is its room. Auto-hidden: over the content while
+    // it floats, the page where it was (docs/milestones/M28.5-left-bar.md,
+    // 設計重點 2.3).
+    const bool auto_hidden = IsAutoHidden(left_bar_);
+    const int width = icon_bar_->sizeHint().width();
+    QLayout* content = centralWidget()->layout();
+    const int margin = auto_hidden ? 0 : width;
+    if (content->contentsMargins().left() != margin) {
+        content->setContentsMargins(margin, 0, 0, 0);
+        content->activate();
+    }
+    icon_bar_->setGeometry(0, 0, width, centralWidget()->height());
+    icon_bar_->setVisible(!auto_hidden || left_bar_.floating);
 }
 
 void MainWindow::SetFloating(ControlBar& bar, bool floating)
@@ -2419,16 +2486,20 @@ void MainWindow::ToggleControlBars()
 {
     // The auto-hidden ones only, as in 1.3.0 (docs/milestones/M28-layout.md,
     // 設計重點 5.1; M28-04): shown over the page when none floats, else
-    // hidden; those always shown stay as they are.
-    const bool show = !top_bar_.floating && !bottom_bar_.floating;
-    SetFloating(top_bar_, show);
-    SetFloating(bottom_bar_, show);
+    // hidden; those always shown stay as they are. The left one with them
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.3).
+    const auto bars = AllControlBars();
+    const bool show =
+        std::none_of(bars.begin(), bars.end(), [](const ControlBar* bar) { return bar->floating; });
+    for (ControlBar* bar : bars) {
+        SetFloating(*bar, show);
+    }
 }
 
 void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
 {
     mouse_pos_ = pos;
-    for (ControlBar* bar : {&top_bar_, &bottom_bar_}) {
+    for (ControlBar* bar : AllControlBars()) {
         if (!IsAutoHidden(*bar)) {
             continue;
         }
@@ -2699,8 +2770,7 @@ VfsPath MainWindow::ClearViewer()
 {
     page_slider_->Cancel();  // left while using it: the page seen stays
     history_.SaveNow();
-    SetFloating(top_bar_, false);  // each mode hides its own
-    SetFloating(bottom_bar_, false);
+    UnfloatControlBars();  // each mode hides its own
     VfsPath page;
     if (IsPreviewMode()) {
         page = preview_->GetPagePath();
@@ -2767,10 +2837,11 @@ void MainWindow::HideCursorIfIdle()
     const auto on = [this](const ControlBar& bar) {
         return mouse_pos_ && !IsAutoHidden(bar) && IsAtPlaceOf(bar, *mouse_pos_);
     };
-    const bool on_bars = on(top_bar_) || on(bottom_bar_);
+    const bool on_bars = on(top_bar_) || on(bottom_bar_) || on(left_bar_);
+    const bool floating = top_bar_.floating || bottom_bar_.floating || left_bar_.floating;
     if (!isActiveWindow() || QApplication::activePopupWidget() != nullptr ||
-        QApplication::activeModalWidget() != nullptr || top_bar_.floating || bottom_bar_.floating ||
-        on_bars || QGuiApplication::mouseButtons() != Qt::NoButton ||
+        QApplication::activeModalWidget() != nullptr || floating || on_bars ||
+        QGuiApplication::mouseButtons() != Qt::NoButton ||
         (pointer_window_ != nullptr && pointer_window_ != this)) {
         cursor_timer_.start();
         return;
@@ -3879,8 +3950,7 @@ void MainWindow::ApplySettings()
     }
     ApplyPreviewSettings();
     ApplyReadingSettings();
-    SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
-    SetFloating(bottom_bar_, false);
+    UnfloatControlBars();  // auto-hidden or not, as they are now
     UpdateControlBars();
     UpdateLayoutMenu();
     // Only when the setting changed, so that --verbose stays until then.
