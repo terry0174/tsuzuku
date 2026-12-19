@@ -21,6 +21,7 @@
 #include "image/ImageLoader.h"
 #include "library/BookmarkStore.h"
 #include "library/ReadingHistory.h"
+#include "ui/FolderTreeModel.h"
 #include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
@@ -43,6 +44,7 @@ class BookmarkManagerDialog;
 class ElidedLabel;
 class ErrorListDialog;
 class FileActions;
+class FolderTreeView;
 class FrozenView;
 class IconBar;
 class PanelShadow;
@@ -90,6 +92,10 @@ public:
 
     ContentNavigator& GetNavigator() { return navigator_; }
     FileActions& GetFileActions() { return *file_actions_; }
+    // For tests: the folder tree's roots (the system's by default), so that
+    // a test's folders are under one (docs/milestones/M28.5-left-bar.md).
+    void SetFolderTreeRoots(QList<FolderTreeModel::Root> roots);
+    FolderTreeModel& GetFolderTreeModel() { return *folder_model_; }
     // The keyboard shortcuts (the settings change them).
     KeyboardShortcutManager& GetShortcuts() { return shortcuts_; }
 
@@ -434,6 +440,21 @@ private:
     // characters of the font; at least as its title bar needs, at most half
     // the window (設計重點 3.5).
     int GetPanelWidth() const;
+    // The folder tree's items from roots, read_label naming the drives
+    // (FolderTreeModel); the model before deleted, waiting for its listings.
+    void MakeFolderTreeModel(QList<FolderTreeModel::Root> roots,
+                             FolderTreeModel::LabelReader read_label = {});
+    // The location in the folder tree (設計重點 6): its network share as the
+    // last root; revealed while the tree shows (not listing anything while
+    // it does not, 設計重點 5.6).
+    void UpdateFolderTree();
+    void RevealLocationInTree();
+    // An item of the folder tree clicked (by_mouse) or Enter pressed on it
+    // (設計重點 7): gone to, as a folder of the thumbnails is opened in the
+    // thumbnail mode (待確認問題 4 的 B), as the folders beside are in the
+    // modes of pages; the location's own item does nothing. Clicked, the
+    // keys back to the view (設計重點 3.10).
+    void OpenFromTree(const QModelIndex& index, bool by_mouse);
     // Shows an auto-hidden bar over the page, or hides it again, at once.
     void SetFloating(ControlBar& bar, bool floating);
     // Tab: the auto-hidden bars over the page, or hidden again
@@ -685,6 +706,10 @@ private:
     PanelShadow* panel_shadow_ = nullptr;
     LeftPanel open_panel_ = LeftPanel::None;
     int panel_width_ = 0;
+    // The folder tree in the panel, and its items (deleted before the file
+    // system it lists with, a member).
+    FolderTreeView* folder_tree_ = nullptr;
+    FolderTreeModel* folder_model_ = nullptr;
     // The press that closed the panel did nothing else: nor does its
     // release (設計重點 3.7).
     bool swallow_release_ = false;

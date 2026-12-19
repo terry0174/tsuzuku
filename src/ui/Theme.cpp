@@ -365,6 +365,11 @@ QWidget#leftPanel {
     border: none;
     border-right: 1px solid {border};
 }
+/* The folder tree in its panel: the panel's colour. */
+QTreeView#folderTree {
+    background: {chrome};
+    border: none;
+}
 
 QScrollBar:vertical {
     background: transparent;

@@ -33,6 +33,7 @@ private slots:
     void archives_listedButNotExpanded();
     void setSortOptions_listedItemsSortedAgain();
     void setListing_theLocationsItemsFromTheThumbnails_keptBelow();
+    void setLocation_itsItemsTheThumbnailsOnceInTheTree();
     void refreshListed_theOthersListedAgain();
     void chainTo_andIndexOf_downToTheLocationListedOneByOne();
     void blockedRoot_theOthersListedMeanwhile();
@@ -284,6 +285,37 @@ void TestFolderTreeModel::setListing_theLocationsItemsFromTheThumbnails_keptBelo
                        std::nullopt);
     model_->SetListing(VfsPath{QStringLiteral("E:/elsewhere"), QString()}, {}, std::nullopt);
     QCOMPARE(listed.count(), 1);
+}
+
+void TestFolderTreeModel::setLocation_itsItemsTheThumbnailsOnceInTheTree()
+{
+    // 設計重點 5.5: the location's items are the thumbnails' list, not
+    // listed by the tree: until it comes, it is not listed; given before
+    // the location is in the tree, they are its items once it is.
+    VfsNode only;
+    only.path = VfsPath{QStringLiteral("D:/Comics/series/vol2"), QString()};
+    only.name = QStringLiteral("vol2");
+    only.kind = NodeKind::Folder;
+    const VfsPath series{QStringLiteral("D:/Comics/series"), QString()};
+    MakeModel();
+    model_->SetLocation(series);
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    const QModelIndex index = model_->IndexOf(series);
+    QVERIFY(index.isValid());
+    QVERIFY(model_->hasChildren(index));
+    QVERIFY(!model_->canFetchMore(index));  // waiting for the thumbnails
+    model_->SetListing(series, {only}, std::nullopt);
+    QVERIFY(model_->IsListed(index));
+    QCOMPARE(Names(index), (QStringList{"vol2"}));
+
+    MakeModel();
+    model_->SetLocation(series);
+    model_->SetListing(series, {only}, std::nullopt);
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    QVERIFY(model_->IsListed(Find(QStringLiteral("D:/Comics/series"))));
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics/series"))), (QStringList{"vol2"}));
 }
 
 void TestFolderTreeModel::refreshListed_theOthersListedAgain()

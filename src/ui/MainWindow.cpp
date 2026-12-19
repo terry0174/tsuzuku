@@ -69,6 +69,7 @@
 #include "ui/ErrorListDialog.h"
 #include "ui/ErrorText.h"
 #include "ui/FileActions.h"
+#include "ui/FolderTreeView.h"
 #include "ui/FrozenView.h"
 #include "ui/IconBar.h"
 #include "ui/Icons.h"
@@ -663,6 +664,10 @@ MainWindow::~MainWindow()
     delete error_list_;  // it follows the error center, a member
     // The bookmark manager before the bar: its icons are the bar's.
     delete bookmark_manager_;
+    // The folder tree and its items, which list with the file system, a
+    // member: they wait for their listings while it is still whole.
+    delete folder_panel_;
+    delete folder_model_;
     // The bookmarks bar follows the bookmarks, a member: as it is deleted, it
     // may be told its style changed and list them again (M18).
     delete bookmarks_toolbar_;
@@ -928,6 +933,28 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
                              shortcuts_.GetShortcuts(KeyContext::Global, action).contains(pressed);
         }
         if (delete_key || ending_key || file_operation) {
+            event->accept();
+            return true;
+        }
+    }
+    // The folder tree's keys (docs/milestones/M28.5-left-bar.md, 設計重點
+    // 7.5): with the focus in it, those without Ctrl or Alt move in it,
+    // expand, open (Enter) and find a name as it is typed, whatever keys
+    // the modes' actions have; Delete there never deletes the thumbnails.
+    // Tab, Esc, the function keys, Backspace and Space stay theirs.
+    if (watched == folder_tree_ && event->type() == QEvent::ShortcutOverride) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        const Qt::KeyboardModifiers held =
+            key->modifiers() & ~(Qt::KeypadModifier | Qt::ShiftModifier);
+        const int code = key->key();
+        const bool navigation =
+            code == Qt::Key_Up || code == Qt::Key_Down || code == Qt::Key_Left ||
+            code == Qt::Key_Right || code == Qt::Key_Home || code == Qt::Key_End ||
+            code == Qt::Key_PageUp || code == Qt::Key_PageDown || code == Qt::Key_Return ||
+            code == Qt::Key_Enter || code == Qt::Key_Delete;
+        const bool typed =
+            !key->text().isEmpty() && key->text().at(0).isPrint() && code != Qt::Key_Space;
+        if (held == Qt::NoModifier && (navigation || typed)) {
             event->accept();
             return true;
         }
@@ -1205,6 +1232,8 @@ void MainWindow::CreateActions()
         thumbnails_->RefreshThumbnails();
         errors_.Clear();
         reported_pages_.clear();
+        // The folder tree's other folders listed (設計重點 5.5).
+        folder_model_->RefreshListed(navigator_.GetLocation());
         if (IsPreviewMode()) {
             navigator_.Refresh(preview_->GetPagePath());
             preview_->Reload();  // the pages kept too
@@ -1727,6 +1756,7 @@ void MainWindow::UpdateIconSizes()
     if (icon_bar_ != nullptr) {
         icon_bar_->SetIconSide(side);  // and its room with it
         folder_panel_->SetIconSide(side);
+        folder_tree_->setIconSize(QSize(side, side));  // as large as the text (設計重點 4.4)
         UpdateLeftBar();
     }
 }
@@ -2497,9 +2527,16 @@ void MainWindow::CreateLeftBar()
     panel_shadow_->hide();
     folder_panel_ = new SidePanel(tr("Folders"), central);
     folder_panel_->hide();
-    auto* tree_content = new QWidget;  // the tree in its place (工作項目 4, 5)
-    tree_content->setObjectName(QStringLiteral("folderTreeContent"));
-    folder_panel_->SetContent(tree_content);
+    // The tree (設計重點 4～7): this computer's roots, the drives named by
+    // their labels once read (Windows).
+    folder_tree_ = new FolderTreeView;
+    folder_panel_->SetContent(folder_tree_);
+#ifdef Q_OS_WIN
+    MakeFolderTreeModel(FolderTreeModel::SystemRoots(), &FolderTreeModel::ReadVolumeLabel);
+#else
+    MakeFolderTreeModel(FolderTreeModel::SystemRoots());
+#endif
+    connect(folder_tree_, &FolderTreeView::OpenRequested, this, &MainWindow::OpenFromTree);
     // What the Go menu's items of the mode shown do (設計重點 8.2), as the
     // toolbar's buttons did in M27.
     const auto folder_button = [this](const char* name, const char* icon, KeyAction key_action) {
@@ -2516,16 +2553,19 @@ void MainWindow::CreateLeftBar()
         folder_button("actionPanelPreviousFolder", "folder-previous", KeyAction::PreviousFolder);
     panel_next_folder_ =
         folder_button("actionPanelNextFolder", "folder-next", KeyAction::NextFolder);
-    // The tree's (設計重點 8.4, 8.5): working once it is there (工作項目 5).
+    // The tree's (設計重點 8.4, 8.5): down to the location again, after
+    // scrolling, collapsing or moving elsewhere with the keys; only the roots
+    // left, until the location changes or is revealed again.
     locate_ =
         new QAction(ThemedIcon(QStringLiteral("locate")), tr("Reveal Current Location"), this);
     locate_->setObjectName(QStringLiteral("actionLocate"));
-    locate_->setEnabled(false);
+    locate_->setEnabled(false);  // a location opened (UpdateNavigationActions())
+    connect(locate_, &QAction::triggered, this, &MainWindow::RevealLocationInTree);
     folder_panel_->AddTitleButton(locate_, SidePanel::Side::Right);
     collapse_all_ =
         new QAction(ThemedIcon(QStringLiteral("collapse-all")), tr("Collapse All"), this);
     collapse_all_->setObjectName(QStringLiteral("actionCollapseAll"));
-    collapse_all_->setEnabled(false);
+    connect(collapse_all_, &QAction::triggered, folder_tree_, &QTreeView::collapseAll);
     folder_panel_->AddTitleButton(collapse_all_, SidePanel::Side::Right);
     // Pinned, remembered with the panel open (設計重點 3.2, 3.9).
     QAction* pin = folder_panel_->GetPinAction();
@@ -2615,6 +2655,7 @@ void MainWindow::UpdateLeftBar()
     icon_bar_->setGeometry(0, 0, bar_width, height);
     icon_bar_->setVisible(bar_shown);
     folder_panel_->setGeometry(bar_width, 0, panel_width, height);
+    const bool newly_shown = panel_shown && !folder_panel_->isVisibleTo(this);
     folder_panel_->setVisible(panel_shown);
     panel_shadow_->setGeometry(bar_width + panel_width, 0, PanelShadow::kWidth, height);
     panel_shadow_->SetColor(QColor(0, 0, 0, CurrentTheme().dark ? 160 : 80));
@@ -2624,6 +2665,71 @@ void MainWindow::UpdateLeftBar()
     const int covered = panel_shown && !beside ? (auto_hidden ? bar_width : 0) + panel_width : 0;
     loading_->SetLeftInset(covered);
     toasts_->SetLeftRoom(covered + LoadingIndicator::kSize + LoadingIndicator::kMargin);
+    // Shown, the tree shows where the location is (設計重點 5.6, 6.1): it
+    // lists nothing while hidden.
+    if (newly_shown) {
+        RevealLocationInTree();
+    }
+}
+
+void MainWindow::MakeFolderTreeModel(QList<FolderTreeModel::Root> roots,
+                                     FolderTreeModel::LabelReader read_label)
+{
+    FolderTreeModel* before = folder_model_;
+    folder_model_ = new FolderTreeModel(vfs_, std::move(roots), std::move(read_label), this);
+    folder_model_->SetSortOptions(navigator_.GetSortOptions());
+    folder_tree_->setModel(folder_model_);
+    delete before;  // waits for its listings
+    UpdateFolderTree();
+}
+
+void MainWindow::SetFolderTreeRoots(QList<FolderTreeModel::Root> roots)
+{
+    MakeFolderTreeModel(std::move(roots));
+}
+
+void MainWindow::UpdateFolderTree()
+{
+    // The share of a location on the network (//server/share/...): the
+    // tree's last root while the location is in it (設計重點 4.1).
+    const VfsPath location = navigator_.GetLocation();
+    std::optional<VfsPath> share;
+    if (location.host.startsWith(QLatin1String("//"))) {
+        const QStringList parts = location.host.mid(2).split(u'/');
+        if (parts.size() >= 2) {
+            share = VfsPath{QStringLiteral("//%1/%2").arg(parts[0], parts[1]), QString()};
+        }
+    }
+    folder_model_->SetNetworkRoot(share);
+    if (folder_panel_->isVisibleTo(this)) {
+        RevealLocationInTree();
+    }
+}
+
+void MainWindow::RevealLocationInTree()
+{
+    const VfsPath location = navigator_.GetLocation();
+    if (!location.host.isEmpty()) {
+        folder_tree_->Reveal(location);
+    }
+}
+
+void MainWindow::OpenFromTree(const QModelIndex& index, bool by_mouse)
+{
+    const std::optional<VfsPath> path = folder_model_->PathOf(index);
+    // The location's own item (its archive, in one): nothing, the page
+    // where it is (設計重點 7.4).
+    if (path && !IsSameLocation(*path, VfsPath{navigator_.GetLocation().host, QString()})) {
+        navigator_.Navigate(*path);
+        if (!IsViewerMode()) {
+            // As a folder of the thumbnails opened: its first image in the
+            // mode set (待確認問題 4 的 B), after OnLocationChanged().
+            opening_folder_ = true;
+        }
+    }
+    if (by_mouse) {
+        FocusView();
+    }
 }
 
 void MainWindow::SetOpenPanel(LeftPanel panel, bool focus)
@@ -2761,10 +2867,16 @@ void MainWindow::OnLocationChanged()
     UpdateLocationField();
     item_counts_->clear();
     UpdateNavigationActions();
+    folder_model_->SetLocation(location);  // its items the thumbnails' (M28.5)
+    UpdateFolderTree();
 }
 
 void MainWindow::OnItemsReady()
 {
+    // The folder tree's level of the location is what the thumbnails
+    // listed (docs/milestones/M28.5-left-bar.md, 設計重點 5.5).
+    folder_model_->SetListing(navigator_.GetLocation(), navigator_.GetItems(),
+                              navigator_.GetError());
     // Listed again (refreshed, a file operation finished): the pages being
     // dragged over, or moved over by the keys, are others now.
     page_slider_->Cancel();
@@ -3613,7 +3725,8 @@ void MainWindow::OnSortChanged()
     sort.descending = sort_descending_->isChecked();
     settings_.SetSortOptions(sort);
     navigator_.SetSortOptions(sort, GetCurrentPath());
-    ScheduleSave();  // not only when the window closes (M23)
+    folder_model_->SetSortOptions(sort);  // the tree's order (設計重點 4.3)
+    ScheduleSave();                       // not only when the window closes (M23)
 }
 
 QMenu* MainWindow::CreateContextMenu(bool on_item)
@@ -3997,6 +4110,7 @@ void MainWindow::UpdateNavigationActions()
     if (panel_previous_folder_ != nullptr) {
         panel_previous_folder_->setEnabled(open);
         panel_next_folder_->setEnabled(open);
+        locate_->setEnabled(open);
     }
 }
 

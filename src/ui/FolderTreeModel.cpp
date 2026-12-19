@@ -125,7 +125,11 @@ bool FolderTreeModel::hasChildren(const QModelIndex& parent) const
 bool FolderTreeModel::canFetchMore(const QModelIndex& parent) const
 {
     const Node* node = NodeOf(parent);
-    return node != nullptr && node->CanHaveItems() && node->state == Node::State::NotListed;
+    if (node == nullptr || !node->CanHaveItems() || node->state != Node::State::NotListed) {
+        return false;
+    }
+    // The location's items come from the thumbnails (設計重點 5.5).
+    return !location_ || !IsSameLocation(node->item.path, *location_);
 }
 
 void FolderTreeModel::fetchMore(const QModelIndex& parent)
@@ -245,26 +249,48 @@ void FolderTreeModel::SetSortOptions(const SortOptions& sort)
     }
 }
 
+void FolderTreeModel::SetLocation(const VfsPath& location)
+{
+    location_.reset();
+    if (!location.host.isEmpty() && location.inner.isEmpty()) {
+        location_ = VfsPath{location.host, QString()};
+    }
+    location_items_.reset();
+    location_error_.reset();
+}
+
 void FolderTreeModel::SetListing(const VfsPath& location, const QList<VfsNode>& items,
                                  const std::optional<VfsError>& error)
 {
     if (!location.inner.isEmpty()) {
         return;  // inside an archive: not in the tree
     }
-    Node* node = FindNode(location);
-    if (node == nullptr || !node->CanHaveItems()) {
-        return;
-    }
-    node->request = ++next_request_;  // a listing running is not wanted now
+    location_ = VfsPath{location.host, QString()};
     QList<VfsNode> containers;
     for (const VfsNode& item : items) {
         if (item.IsContainer()) {
             containers << item;
         }
     }
-    SetItems(node, containers);
+    location_items_ = containers;
+    location_error_ = error;
+    ApplyLocationListing(true);
+}
+
+void FolderTreeModel::ApplyLocationListing(bool again)
+{
+    if (!location_ || !location_items_) {
+        return;
+    }
+    Node* node = FindNode(*location_);
+    if (node == nullptr || !node->CanHaveItems() ||
+        (!again && node->state == Node::State::Listed)) {
+        return;
+    }
+    node->request = ++next_request_;  // a listing running is not wanted now
+    SetItems(node, *location_items_);
     node->state = Node::State::Listed;
-    node->error = error;
+    node->error = location_error_;
     const QModelIndex index = IndexOfNode(node);
     emit dataChanged(index, index);
     emit Listed(index);
@@ -294,6 +320,7 @@ void FolderTreeModel::SetNetworkRoot(const std::optional<VfsPath>& share)
         roots_.push_back(std::move(node));
         endInsertRows();
         has_network_root_ = true;
+        ApplyLocationListing(false);  // the location may be the share itself
     }
 }
 
@@ -304,7 +331,7 @@ void FolderTreeModel::RefreshListed(const VfsPath& except)
         ForEachListed(root.get(), [&listed](Node* node) { listed.push_back(node); });
     }
     for (Node* node : listed) {
-        if (!IsSameLocation(node->item.path, except)) {
+        if (!IsSameLocation(node->item.path, VfsPath{except.host, QString()})) {
             StartListing(node, true);
         }
     }
@@ -406,6 +433,8 @@ void FolderTreeModel::OnListed(const VfsPath& path, quint64 request, const VfsLi
     const QModelIndex index = IndexOfNode(node);
     emit dataChanged(index, index);
     emit Listed(index);
+    // The location among the items listed: its items from the thumbnails.
+    ApplyLocationListing(false);
 }
 
 void FolderTreeModel::SetItems(Node* node, const QList<VfsNode>& items)

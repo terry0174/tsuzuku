@@ -73,6 +73,7 @@
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
 #include "ui/FileActions.h"
+#include "ui/FolderTreeModel.h"
 #include "ui/FrozenView.h"
 #include "ui/ImageInfoDialog.h"
 #include "ui/LoadingIndicator.h"
@@ -389,6 +390,12 @@ private slots:
     void leftPanel_titleBarFolders_noFolderOpen_disabled();
     void leftPanel_titleBarFolders_eachMode_goToTheFoldersBeside();
     void leftPanel_titleBarFolderTooltips_theKeysAsSet();
+    void folderTree_followsTheLocation_expandedSelectedAndSeen();
+    void folderTree_click_thumbnailModeOpensAsAThumbnailsFolder();
+    void folderTree_click_modesOfPagesGoThereTheirWay();
+    void folderTree_keys_moveWithoutOpeningEnterOpens();
+    void folderTree_collapseAllThenLocate_backDownToTheLocation();
+    void folderTree_folderMadeAndRefreshed_theTreeFollows();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
     void controlBars_statusBarHidden_toastsAreSeen();
@@ -721,6 +728,14 @@ private:
     static QToolButton* FolderTreeButton(MainWindow& window)
     {
         return window.findChild<QToolButton*>(QStringLiteral("actionFolderTreeButton"));
+    }
+    // The folder tree's current item: its path's host; empty without one.
+    static QString TreeCurrent(MainWindow& window)
+    {
+        auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+        const std::optional<VfsPath> path =
+            window.GetFolderTreeModel().PathOf(tree->currentIndex());
+        return path ? path->host : QString();
     }
     // The hints at the bottom-right (docs/milestones/M9.5-keyboard.md, 提示),
     // the oldest first.
@@ -6637,6 +6652,258 @@ void TestMainWindow::leftPanel_titleBarFolderTooltips_theKeysAsSet()
     shortcuts.ResetToDefaults();
     QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
     QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Alt+Down"));
+}
+
+void TestMainWindow::folderTree_followsTheLocation_expandedSelectedAndSeen()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 5.6, 6 (工作項目 5): while
+    // it shows, the tree goes down to the location, listing each level, and
+    // selects it; in the modes of pages, the page's folder. Closed, it lists
+    // nothing; opened, it goes there.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/第2卷"), {QStringLiteral("001.png")});
+    CreateImages(Data(QStringLiteral("畫冊/風景")), {QStringLiteral("001.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);  // the panel through the modes
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    const auto selected = [&window] {
+        return TreeCurrent(window);
+    };
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(selected(), series + QStringLiteral("/第1卷"));
+    QVERIFY(tree->isExpanded(model.IndexOf(VfsPath{series, QString()})));
+    QVERIFY(tree->isExpanded(tree->currentIndex()));  // the location too, its items listed
+    QVERIFY(model.IsListed(tree->currentIndex()));
+    QVERIFY(tree->selectionModel()->isSelected(tree->currentIndex()));
+
+    EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
+    Action(window, "action_preview_mode_next_folder")->trigger();
+    QTRY_COMPARE(selected(), series + QStringLiteral("/第2卷"));
+
+    // Closed: nothing listed; opened, revealed.
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(!PanelOf(window)->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);  // the thumbnails
+    QTRY_VERIFY(!window.IsPreviewMode());
+    NavigateAndWait(window, Data(QStringLiteral("畫冊/風景")));
+    QVERIFY(!model.IsListed(model.IndexOf(VfsPath{Data(QStringLiteral("畫冊")), QString()})));
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(selected(), Data(QStringLiteral("畫冊/風景")));
+}
+
+void TestMainWindow::folderTree_click_thumbnailModeOpensAsAThumbnailsFolder()
+{
+    // 設計重點 7.1, 7.4 (待確認問題 4 的 B): clicked in the thumbnail mode,
+    // as a folder of the thumbnails opened: its first image in the mode set
+    // (the preview mode by default), or its items when it has no images;
+    // the location's own item does nothing; the panel stays, the keys back
+    // in the view.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(series + QStringLiteral("/目錄/子集"), {QStringLiteral("001.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetOpenFolderMode(ViewMode::Preview);  // the default (init() sets the thumbnails)
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    Action(window, "actionPinPanel")->trigger();  // stays open through the modes
+    QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/第1卷"), QString()}).isValid());
+    const auto click = [tree, &model](const QString& host) {
+        const QModelIndex index = model.IndexOf(VfsPath{host, QString()});
+        QVERIFY(index.isValid());
+        tree->scrollTo(index);
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          tree->visualRect(index).center());
+    };
+    click(series);  // the location: nothing
+    QVERIFY(!window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series);
+
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    click(series + QStringLiteral("/第1卷"));
+    QTRY_COMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷"));
+    QTRY_VERIFY(window.IsPreviewMode());
+    QVERIFY(shown.count() > 0 || shown.wait());
+    QCOMPARE(Preview(window)->GetPagePath().host, series + QStringLiteral("/第1卷/001.png"));
+    QVERIFY(Preview(window)->hasFocus());
+    QVERIFY(PanelOf(window)->isVisible());
+
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QTRY_VERIFY(!window.IsPreviewMode());
+    click(series + QStringLiteral("/目錄"));  // no images: its items
+    QTRY_COMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/目錄"));
+    QVERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    QVERIFY(List(window)->hasFocus());
+}
+
+void TestMainWindow::folderTree_click_modesOfPagesGoThereTheirWay()
+{
+    // 設計重點 7.2～7.4: in the preview mode, its first image; in the reading
+    // mode, its first page; no images, the thumbnails and why; the
+    // location's own item keeps the page where it is.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(series + QStringLiteral("/第2卷"),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    QVERIFY(QDir().mkpath(series + QStringLiteral("/空的")));
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 1);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/第2卷"), QString()}).isValid());
+    const auto click = [tree, &model](const QString& host) {
+        const QModelIndex index = model.IndexOf(VfsPath{host, QString()});
+        QVERIFY(index.isValid());
+        tree->scrollTo(index);
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          tree->visualRect(index).center());
+    };
+    click(series + QStringLiteral("/第1卷"));  // the location: the page stays
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    click(series + QStringLiteral("/第2卷"));
+    QTRY_COMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷"));
+    QTRY_COMPARE(Preview(window)->GetPagePath().host, series + QStringLiteral("/第2卷/001.png"));
+    QVERIFY(window.IsPreviewMode());
+
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    click(series + QStringLiteral("/第1卷"));
+    QTRY_COMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷"));
+    QVERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPath().host, series + QStringLiteral("/第1卷/001.png"));
+
+    click(series + QStringLiteral("/空的"));
+    QTRY_VERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    QTRY_VERIFY(Toasts(window).contains(QStringLiteral("There are no images in this folder")));
+}
+
+void TestMainWindow::folderTree_keys_moveWithoutOpeningEnterOpens()
+{
+    // 設計重點 3.10, 7.5: opened from the keys or the menu (not its button),
+    // the keys go to the tree: the arrows move and expand whatever keys the
+    // modes' actions have (the page not turned), Enter opens.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/第2卷"), {QStringLiteral("001.png")});
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    ShowWithFocusInList(window);
+    Action(window, "actionFolderTree")->trigger();  // as the menu does
+    QVERIFY(tree->hasFocus());
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    // Down: the next volume (the first has no folders), not opened.
+    QTest::keyClick(tree, Qt::Key_Down);
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第2卷"));
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷"));
+    QSignalSpy changed(&window.GetNavigator(), &ContentNavigator::LocationChanged);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    QTest::keyClick(tree, Qt::Key_Return);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷"));
+    QVERIFY(tree->hasFocus());  // opened from the keys: they stay
+    QVERIFY(ready.wait());
+
+    // In the preview mode, the arrows are the tree's.
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    window.ApplySettings();
+    List(window)->setFocus();  // the thumbnails' keys, to open the page
+    EnterPreviewIn(window, series + QStringLiteral("/第2卷"), 0);
+    if (!FolderTreeButton(window)->isChecked()) {
+        Action(window, "actionFolderTree")->trigger();
+    }
+    tree->setFocus();
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第2卷"));
+    QTest::keyClick(tree, Qt::Key_Up);
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷"));
+}
+
+void TestMainWindow::folderTree_collapseAllThenLocate_backDownToTheLocation()
+{
+    // 設計重點 8.4, 8.5: collapsed, only the roots shown; revealed again
+    // with the button, down to the location, selected. Without a location,
+    // nothing to reveal.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    QVERIFY(!Action(window, "actionLocate")->isEnabled());
+    QVERIFY(Action(window, "actionCollapseAll")->isEnabled());
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    QVERIFY(Action(window, "actionLocate")->isEnabled());
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    const QModelIndex root = model.index(0, 0);
+    QVERIFY(tree->isExpanded(root));
+    Action(window, "actionCollapseAll")->trigger();
+    QVERIFY(!tree->isExpanded(root));
+    QVERIFY(!tree->isExpanded(model.IndexOf(VfsPath{series, QString()})));
+    Action(window, "actionLocate")->trigger();
+    QVERIFY(tree->isExpanded(root));
+    QVERIFY(tree->isExpanded(model.IndexOf(VfsPath{series, QString()})));
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+}
+
+void TestMainWindow::folderTree_folderMadeAndRefreshed_theTreeFollows()
+{
+    // 設計重點 5.5: the location's level is the thumbnails' list: a folder
+    // made, refreshed (F5), is in the tree too; the order is the
+    // thumbnails'.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/b"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/c"), {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/b"), QString()}).isValid());
+    const auto names = [&model, &series] {
+        const QModelIndex parent = model.IndexOf(VfsPath{series, QString()});
+        QStringList list;
+        for (int row = 0; row < model.rowCount(parent); ++row) {
+            list << model.index(row, 0, parent).data().toString();
+        }
+        return list;
+    };
+    QCOMPARE(names(), (QStringList{"b", "c"}));
+    QVERIFY(QDir().mkpath(series + QStringLiteral("/a")));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    Action(window, "action_global_refresh")->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(names(), (QStringList{"a", "b", "c"}));
+    Action(window, "actionSortDescending")->trigger();
+    QTRY_COMPARE(names(), (QStringList{"c", "b", "a"}));
 }
 
 void TestMainWindow::layoutMenu_settingsChanged_checksAsSet()

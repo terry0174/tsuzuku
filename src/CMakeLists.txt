@@ -266,6 +266,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/FileProgressDialog.h
     ui/FolderTreeModel.cpp
     ui/FolderTreeModel.h
+    ui/FolderTreeView.cpp
+    ui/FolderTreeView.h
     ui/FrozenView.cpp
     ui/FrozenView.h
     ui/IconBar.cpp

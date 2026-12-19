@@ -85,9 +85,14 @@ public:
     // the next ones listed in it.
     void SetSortOptions(const SortOptions& sort);
     SortOptions GetSortOptions() const { return sort_; }
-    // What the thumbnails listed at location (設計重點 5.5): its folders and
-    // archives are its items, not listed again; or why it could not be
-    // listed. Nothing inside an archive, or for a location not in the tree.
+    // The thumbnails' location (設計重點 5.5): its items are what they list
+    // (SetListing()), not listed by the tree; until they come, it is not
+    // listed (canFetchMore() false). None in an archive (its archive is
+    // never expanded).
+    void SetLocation(const VfsPath& location);
+    // What the thumbnails listed at location: its folders and archives are
+    // its items, now or once it is in the tree (its parents listed); or why
+    // it could not be listed. Nothing inside an archive.
     void SetListing(const VfsPath& location, const QList<VfsNode>& items,
                     const std::optional<VfsError>& error);
     // A network share as the last root, while the location is in it
@@ -119,6 +124,9 @@ private:
     // items: those already there kept (with what is under them), moved
     // where they go; the others removed or added. The "Loading…" row goes.
     void SetItems(Node* node, const QList<VfsNode>& items);
+    // The location's items from the thumbnails given to its item, when it
+    // is in the tree; again: also when it is listed already.
+    void ApplyLocationListing(bool again);
     void ReadLabel(Node* root);
     void OnLabel(const VfsPath& root, const QString& label);
     // Every node listed, for each.
@@ -130,6 +138,10 @@ private:
     bool has_network_root_ = false;  // the last of roots_ is one
     SortOptions sort_;
     quint64 next_request_ = 0;
+    // The thumbnails' location, and what they listed there once they have.
+    std::optional<VfsPath> location_;
+    std::optional<QList<VfsNode>> location_items_;
+    std::optional<VfsError> location_error_;
     QThreadPool pool_;
 };
 
