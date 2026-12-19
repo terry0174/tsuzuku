@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tsuzuku icon, drawn for this project: "reveal the current location" on
+       the folder tree panel's title bar (M28.5), a target. currentColor is
+       replaced with the text colour of the theme when the icon is drawn. -->
+  <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+    <circle cx="8" cy="8" r="4.75"/>
+    <path d="M8 .75v2.5M8 12.75v2.5M.75 8h2.5M12.75 8h2.5"/>
+  </g>
+  <circle cx="8" cy="8" r="1.5" fill="currentColor"/>
+</svg>

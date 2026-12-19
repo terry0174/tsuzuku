@@ -300,6 +300,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/SettingsDialog.h
     ui/ShortcutsPage.cpp
     ui/ShortcutsPage.h
+    ui/SidePanel.cpp
+    ui/SidePanel.h
     ui/Screenshot.cpp
     ui/Screenshot.h
     ui/ShowAnimation.cpp
@@ -336,15 +338,20 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/back.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/chevrons-right.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/close.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/collapse-all.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/cloud.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/folder.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/folder-next.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/folder-previous.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/folder-tree.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/forward.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/full-screen.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image-error.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/locate.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/loop.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/pause.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/pin.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/play.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/star.svg"

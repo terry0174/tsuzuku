@@ -109,11 +109,17 @@ void LoadingIndicator::paintEvent(QPaintEvent* /*event*/)
                     -angle_ * 16, 270 * 16);
 }
 
+void LoadingIndicator::SetLeftInset(int inset)
+{
+    left_inset_ = inset;
+    Place();
+}
+
 void LoadingIndicator::Place()
 {
     if (content_ != nullptr) {
         const QRect area = content_->geometry();
-        move(area.left() + kMargin, area.bottom() + 1 - height() - kMargin);
+        move(area.left() + left_inset_ + kMargin, area.bottom() + 1 - height() - kMargin);
     }
 }
 

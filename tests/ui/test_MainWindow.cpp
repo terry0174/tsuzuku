@@ -80,6 +80,7 @@
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
+#include "ui/SidePanel.h"
 #include "ui/SystemOpen.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
@@ -379,6 +380,15 @@ private slots:
     void iconBar_shownByTheLayout_besideThePageAndItsSlider();
     void iconBar_autoHidden_floatsAtTheLeftEdgeWithoutMovingThePage();
     void iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars();
+    void leftPanel_iconClicked_opensAndClosesAFloatingPanel();
+    void leftPanel_notPinned_pressOutsideOrEscClosesItOnly();
+    void leftPanel_pinned_besideTheContentOpenUntilItsButton();
+    void leftPanel_autoHiddenBar_goesWithItOrPinnedComesBackWithIt();
+    void leftPanel_width_draggedWithinItsLimitsAndRemembered();
+    void leftPanel_pinnedAndOpen_openAgainAtTheStart();
+    void leftPanel_titleBarFolders_noFolderOpen_disabled();
+    void leftPanel_titleBarFolders_eachMode_goToTheFoldersBeside();
+    void leftPanel_titleBarFolderTooltips_theKeysAsSet();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
     void controlBars_statusBarHidden_toastsAreSeen();
@@ -698,10 +708,19 @@ private:
     {
         return window.findChild<QSlider*>(QStringLiteral("pageSlider"));
     }
-    // The left bar's icon bar (docs/milestones/M28.5-left-bar.md).
+    // The left bar's icon bar, its panel and the button that opens it
+    // (docs/milestones/M28.5-left-bar.md).
     static QWidget* IconBarOf(MainWindow& window)
     {
         return window.findChild<QWidget*>(QStringLiteral("iconBar"));
+    }
+    static QWidget* PanelOf(MainWindow& window)
+    {
+        return window.findChild<QWidget*>(QStringLiteral("leftPanel"));
+    }
+    static QToolButton* FolderTreeButton(MainWindow& window)
+    {
+        return window.findChild<QToolButton*>(QStringLiteral("actionFolderTreeButton"));
     }
     // The hints at the bottom-right (docs/milestones/M9.5-keyboard.md, 提示),
     // the oldest first.
@@ -6228,6 +6247,396 @@ void TestMainWindow::iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars()
     QVERIFY(!bar->isVisible());
     QVERIFY(IsTopBarShown(window));
     QVERIFY(QApplication::focusWidget() == Preview(window));  // the keys stay with the page
+}
+
+void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 3.1, 3.3, 3.6, 8 (圖 2):
+    // its button opens the panel beside the icon bar, over the thumbnails,
+    // which stay where they are, a shadow at its right edge; clicked again,
+    // closed. Its title bar: the title, the folders beside after it, the
+    // tree's buttons and the pin at the right. Clicked, the keys stay with
+    // the thumbnails (設計重點 3.10).
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QWidget* central = window.centralWidget();
+    QWidget* bar = IconBarOf(window);
+    QWidget* panel = PanelOf(window);
+    auto* shadow = window.findChild<QWidget*>(QStringLiteral("leftPanelShadow"));
+    QVERIFY(!panel->isVisible());
+    const QPoint list_at = List(window)->mapTo(central, QPoint(0, 0));
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(panel->isVisible());
+    QVERIFY(FolderTreeButton(window)->isChecked());
+    QCOMPARE(panel->geometry(), QRect(bar->width(), 0, panel->width(), central->height()));
+    QCOMPARE(List(window)->mapTo(central, QPoint(0, 0)), list_at);
+    QVERIFY(shadow->isVisible());
+    QCOMPARE(shadow->x(), panel->geometry().right() + 1);
+    QVERIFY(List(window)->hasFocus());
+
+    QCOMPARE(panel->findChild<ElidedLabel*>(QStringLiteral("leftPanelTitle"))->GetFullText(),
+             QStringLiteral("Folders"));
+    QList<QToolButton*> buttons = panel->findChild<QWidget*>(QStringLiteral("leftPanelTitleBar"))
+                                      ->findChildren<QToolButton*>();
+    std::sort(buttons.begin(), buttons.end(),
+              [](const QToolButton* a, const QToolButton* b) { return a->x() < b->x(); });
+    QStringList names;
+    for (const QToolButton* button : buttons) {
+        names << button->objectName();
+        QVERIFY(button->isVisible());
+    }
+    QCOMPARE(names, (QStringList{"actionPanelPreviousFolderButton", "actionPanelNextFolderButton",
+                                 "actionLocateButton", "actionCollapseAllButton",
+                                 "actionPinPanelButton"}));
+    // The folders after the title, side by side; the tree's and the pin
+    // side by side at the right end (whatever the fonts' widths: offscreen
+    // has none).
+    const QWidget* title_bar = buttons.first()->parentWidget();
+    QVERIFY(buttons[0]->x() >
+            title_bar->findChild<QWidget*>(QStringLiteral("leftPanelTitle"))->x());
+    QCOMPARE(buttons[1]->x(), buttons[0]->geometry().right() + 1);
+    QCOMPARE(buttons[3]->x(), buttons[2]->geometry().right() + 1);
+    QCOMPARE(buttons[4]->x(), buttons[3]->geometry().right() + 1);
+    QVERIFY(title_bar->width() - 1 - buttons[4]->geometry().right() <= 4);
+    QCOMPARE(Action(window, "actionPinPanel")->toolTip(),
+             QStringLiteral("Pin: the panel stays open"));
+    QVERIFY(Action(window, "actionPinPanel")->isCheckable());
+    QVERIFY(!Action(window, "actionPinPanel")->isChecked());
+    QCOMPARE(Action(window, "actionLocate")->toolTip(), QStringLiteral("Reveal Current Location"));
+    QCOMPARE(Action(window, "actionCollapseAll")->toolTip(), QStringLiteral("Collapse All"));
+
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(!panel->isVisible());
+    QVERIFY(!shadow->isVisible());
+    QVERIFY(!FolderTreeButton(window)->isChecked());
+}
+
+void TestMainWindow::leftPanel_notPinned_pressOutsideOrEscClosesItOnly()
+{
+    // 設計重點 3.3, 3.7: not pinned, a press of the mouse outside it (as the
+    // system's, through the window) closes it, and on the content does
+    // nothing else: no thumbnail selected, no page turned. Esc closes it
+    // first, the mode staying.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    MakeCurrent(window, QStringLiteral("001.png"));
+    QWidget* panel = PanelOf(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(panel->isVisible());
+    // The last thumbnail, beside the panel.
+    QListView* list = List(window);
+    const QModelIndex last = list->model()->index(list->model()->rowCount() - 1, 0);
+    const QPoint at = list->viewport()->mapTo(&window, list->visualRect(last).center());
+    QVERIFY(at.x() > panel->mapTo(&window, QPoint(panel->width(), 0)).x());
+    QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, at);
+    QVERIFY(!panel->isVisible());
+    QCOMPARE(list->currentIndex().data().toString(), QStringLiteral("001.png"));
+    QCOMPARE(list->selectionModel()->selectedIndexes().size(), 1);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(panel->isVisible());
+    QTest::keyClick(list, Qt::Key_Escape);
+    QVERIFY(!panel->isVisible());
+
+    // The preview mode, the bar shown always: the page not turned, Esc not
+    // leaving it; the next press is the page's.
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    window.ApplySettings();
+    EnterPreviewIn(window, album, 0);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(panel->isVisible());
+    // The half to the next page (right to left, the default: the left one),
+    // beside the panel.
+    const QPoint page = Preview(window)->mapTo(
+        &window, QPoint(Preview(window)->width() / 2 - 20, Preview(window)->height() / 2));
+    QVERIFY(page.x() > panel->mapTo(&window, QPoint(panel->width(), 0)).x());
+    QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, page);
+    QVERIFY(!panel->isVisible());
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(panel->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!panel->isVisible());
+    QVERIFY(window.IsPreviewMode());
+    QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, page);
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
+void TestMainWindow::leftPanel_pinned_besideTheContentOpenUntilItsButton()
+{
+    // 設計重點 3.2, 3.3, 3.9: pinned with the bar shown always, it takes the
+    // content's room (the thumbnails beside it), no shadow; a press outside
+    // and Esc leave it open, the press the thumbnails'; its button closes
+    // it. Pinned, whether it is open is remembered; not pinned, it is not.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    MakeCurrent(window, QStringLiteral("001.png"));
+    QWidget* central = window.centralWidget();
+    QWidget* bar = IconBarOf(window);
+    QWidget* panel = PanelOf(window);
+    auto* shadow = window.findChild<QWidget*>(QStringLiteral("leftPanelShadow"));
+    QAction* pin = Action(window, "actionPinPanel");
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    pin->trigger();
+    QVERIFY(pin->isChecked());
+    QVERIFY(settings_->GetLeftPanelPinned());
+    QCOMPARE(settings_->GetOpenLeftPanel(), LeftPanel::FolderTree);
+    QVERIFY(panel->isVisible());
+    QVERIFY(!shadow->isVisible());
+    QCOMPARE(List(window)->mapTo(central, QPoint(0, 0)).x(), bar->width() + panel->width());
+
+    QListView* list = List(window);
+    const QModelIndex last = list->model()->index(list->model()->rowCount() - 1, 0);
+    const QPoint at = list->viewport()->mapTo(&window, list->visualRect(last).center());
+    QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, at);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(list->currentIndex().data().toString(), QStringLiteral("003.png"));
+    QTest::keyClick(list, Qt::Key_Escape);
+    QVERIFY(panel->isVisible());
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(!panel->isVisible());
+    QCOMPARE(settings_->GetOpenLeftPanel(), LeftPanel::None);
+    QCOMPARE(List(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
+
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QCOMPARE(settings_->GetOpenLeftPanel(), LeftPanel::FolderTree);
+    pin->trigger();  // not pinned: floating again, not remembered open
+    QVERIFY(!settings_->GetLeftPanelPinned());
+    QCOMPARE(settings_->GetOpenLeftPanel(), LeftPanel::None);
+    QVERIFY(panel->isVisible());
+    QVERIFY(shadow->isVisible());
+    QCOMPARE(List(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
+}
+
+void TestMainWindow::leftPanel_autoHiddenBar_goesWithItOrPinnedComesBackWithIt()
+{
+    // 設計重點 3.3 (圖 4): the bar auto-hidden (the default in the modes of
+    // pages), its panel floats over the page with it, which stays where it
+    // is, pinned or not. Not pinned, closed when the bar hides; pinned,
+    // hidden with it, open still, and shown again when it floats again.
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    CreateStripedImage(album + QStringLiteral("/001.png"));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QWidget* bar = IconBarOf(window);
+    QWidget* panel = PanelOf(window);
+    const QRect page = Preview(window)->geometry();
+    QWidget* viewport = Preview(window)->viewport();
+    MoveMouseTo(viewport, QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(panel->x(), bar->width());
+    QCOMPARE(Preview(window)->geometry(), page);
+    MoveMouseTo(viewport, QPoint(600, 300));
+    QTRY_VERIFY(!bar->isVisible());
+    QVERIFY(!panel->isVisible());
+    QVERIFY(!FolderTreeButton(window)->isChecked());
+
+    MoveMouseTo(viewport, QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    Action(window, "actionPinPanel")->trigger();
+    QVERIFY(panel->isVisible());
+    QCOMPARE(Preview(window)->geometry(), page);
+    MoveMouseTo(viewport, QPoint(600, 300));
+    QTRY_VERIFY(!bar->isVisible());
+    QVERIFY(!panel->isVisible());
+    QVERIFY(FolderTreeButton(window)->isChecked());
+    MoveMouseTo(viewport, QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    QVERIFY(panel->isVisible());
+    QCOMPARE(Preview(window)->geometry(), page);
+}
+
+void TestMainWindow::leftPanel_width_draggedWithinItsLimitsAndRemembered()
+{
+    // 設計重點 3.5: its right edge dragged; no narrower than its title bar
+    // needs, its buttons all there; no wider than half the window;
+    // remembered once let go.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QWidget* panel = PanelOf(window);
+    QWidget* sash = panel->findChild<QWidget*>(QStringLiteral("leftPanelSash"));
+    QCOMPARE(sash->geometry().right(), panel->width() - 1);
+    QCOMPARE(sash->cursor().shape(), Qt::SizeHorCursor);
+    const int start = panel->width();
+    const QPoint grip = sash->mapToGlobal(sash->rect().center());
+    const auto drag_to = [sash](QPoint global) {
+        QTest::mouseMove(sash, sash->mapFromGlobal(global));
+    };
+    QTest::mousePress(sash, Qt::LeftButton, Qt::NoModifier, sash->rect().center());
+    drag_to(grip + QPoint(60, 0));
+    QCOMPARE(panel->width(), start + 60);
+    QVERIFY(settings_->GetLeftPanelWidth() == 0);  // not yet
+    drag_to(grip - QPoint(start, 0));
+    QCOMPARE(panel->width(), static_cast<SidePanel*>(panel)->GetMinimumWidth());
+    QVERIFY(panel->width() < start + 60);
+    for (const QToolButton* button : panel->findChildren<QToolButton*>()) {
+        QVERIFY2(button->mapTo(panel, QPoint(button->width(), 0)).x() <= panel->width(),
+                 qPrintable(button->objectName()));
+    }
+    drag_to(grip + QPoint(2000, 0));
+    QCOMPARE(panel->width(), window.width() / 2);
+    QTest::mouseRelease(sash, Qt::LeftButton, Qt::NoModifier,
+                        sash->mapFromGlobal(grip + QPoint(2000, 0)));
+    QCOMPARE(settings_->GetLeftPanelWidth(), window.width() / 2);
+}
+
+void TestMainWindow::leftPanel_pinnedAndOpen_openAgainAtTheStart()
+{
+    // 設計重點 3.9: pinned and open when the program was closed, open again,
+    // as wide as it was; not pinned, never.
+    settings_->SetLeftPanelPinned(true);
+    settings_->SetOpenLeftPanel(LeftPanel::FolderTree);
+    settings_->SetLeftPanelWidth(300);
+    {
+        MainWindow window(*settings_, paths_);
+        window.resize(800, 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QWidget* panel = PanelOf(window);
+        QVERIFY(panel->isVisible());
+        QCOMPARE(panel->width(), 300);
+        QVERIFY(FolderTreeButton(window)->isChecked());
+        QVERIFY(Action(window, "actionPinPanel")->isChecked());
+        QCOMPARE(List(window)->mapTo(window.centralWidget(), QPoint(0, 0)).x(),
+                 IconBarOf(window)->width() + 300);
+    }
+    settings_->SetLeftPanelPinned(false);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(!PanelOf(window)->isVisible());
+    QVERIFY(!FolderTreeButton(window)->isChecked());
+}
+
+void TestMainWindow::leftPanel_titleBarFolders_noFolderOpen_disabled()
+{
+    // 設計重點 8.2: no folders beside before one is open, as the Go menu's
+    // items.
+    MainWindow window(*settings_, paths_);
+    QVERIFY(!Action(window, "actionPanelPreviousFolder")->isEnabled());
+    QVERIFY(!Action(window, "actionPanelNextFolder")->isEnabled());
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QVERIFY(Action(window, "actionPanelPreviousFolder")->isEnabled());
+    QVERIFY(Action(window, "actionPanelNextFolder")->isEnabled());
+    QCOMPARE(Action(window, "actionPanelPreviousFolder")->icon().name(),
+             QStringLiteral("folder-previous"));
+    QCOMPARE(Action(window, "actionPanelNextFolder")->icon().name(), QStringLiteral("folder-next"));
+}
+
+void TestMainWindow::leftPanel_titleBarFolders_eachMode_goToTheFoldersBeside()
+{
+    // 設計重點 8.2: what the Go menu's items of the mode shown do (Alt+↓ and
+    // Alt+↑), the mode staying, the panel open; at the last folder, the
+    // toast says why.
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    const QString series = Data(QStringLiteral("系列"));
+    const QString first = series + QStringLiteral("/第1卷");
+    const QString second = series + QStringLiteral("/第2卷");
+    CreateImages(first, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const auto click = [&window](const char* name) {
+        QTest::mouseClick(window.findChild<QToolButton*>(QLatin1String(name)), Qt::LeftButton);
+    };
+    // The buttons clicked in the mode whose actions are named with mode.
+    const auto check = [&window, &click, &first, &second](const QByteArray& mode) {
+        if (!FolderTreeButton(window)->isChecked()) {
+            QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+        }
+        QVERIFY(PanelOf(window)->isVisible());
+        QSignalSpy next(Action(window, ("action_" + mode + "_next_folder").constData()),
+                        &QAction::triggered);
+        QSignalSpy previous(Action(window, ("action_" + mode + "_previous_folder").constData()),
+                            &QAction::triggered);
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        click("actionPanelNextFolderButton");
+        QCOMPARE(next.count(), 1);
+        QVERIFY(ready.wait());
+        QCOMPARE(window.GetNavigator().GetLocation().host, second);
+        window.findChild<ToastStack*>()->ClearHints();
+        click("actionPanelNextFolderButton");
+        QTRY_VERIFY2(Toasts(window).contains(QStringLiteral("This is the last folder")),
+                     qPrintable(Toasts(window).join(u'|')));
+        QCOMPARE(window.GetNavigator().GetLocation().host, second);
+        click("actionPanelPreviousFolderButton");
+        QCOMPARE(previous.count(), 1);
+        QVERIFY(ready.wait());
+        QCOMPARE(window.GetNavigator().GetLocation().host, first);
+        QVERIFY(PanelOf(window)->isVisible());
+    };
+
+    NavigateAndWait(window, first);
+    ShowWithFocusInList(window);
+    check("thumbnail_mode");
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    EnterPreviewIn(window, first, 0);
+    check("preview_mode");
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(window.IsPreviewMode());
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    check("reading_mode");
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(window.IsReadingMode());
+}
+
+void TestMainWindow::leftPanel_titleBarFolderTooltips_theKeysAsSet()
+{
+    // 設計重點 8.3: the names with their first keys, as the toolbar's
+    // buttons'; a key changed, the tooltip follows, in each mode.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const QAction* previous = Action(window, "actionPanelPreviousFolder");
+    const QAction* next = Action(window, "actionPanelNextFolder");
+    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Alt+Down"));
+    KeyboardShortcutManager& shortcuts = window.GetShortcuts();
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder,
+                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F8"))}));
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Ctrl+Shift+F8"));
+    EnterPreviewIn(window, album, 0);
+    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Ctrl+Shift+F8"));
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::PreviousFolder, {}));
+    QCOMPARE(previous->toolTip(), QStringLiteral("Previous Folder"));  // without keys, the name
+    shortcuts.ResetToDefaults();
+    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
+    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Alt+Down"));
 }
 
 void TestMainWindow::layoutMenu_settingsChanged_checksAsSet()

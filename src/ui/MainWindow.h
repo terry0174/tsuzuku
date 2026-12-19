@@ -45,6 +45,8 @@ class ErrorListDialog;
 class FileActions;
 class FrozenView;
 class IconBar;
+class PanelShadow;
+class SidePanel;
 class ImageInfoDialog;
 class IBookmarkPrompts;
 class IFileActionsUi;
@@ -410,12 +412,28 @@ private:
     // Shows or hides the bars as they are to be; while some float, the page
     // or the thumbnails keep their place under them.
     void UpdateControlBars();
-    // The left bar's icon bar (docs/milestones/M28.5-left-bar.md, 設計重點
-    // 1, 2): at the content's left edge, out of its layout; beside the
-    // content while it shows always (the layout's left margin is its room),
-    // over it while it floats; as high as the content with its page slider.
-    void CreateIconBar();
-    void UpdateIconBar();
+    // The left bar (docs/milestones/M28.5-left-bar.md): its icon bar
+    // (設計重點 1, 2) and its panel (設計重點 3), at the content's left edge,
+    // out of its layout, as high as the content with its page slider. The
+    // icon bar beside the content while it shows always, over it while it
+    // floats; the panel beside it when pinned with the bar shown always,
+    // over the content otherwise; the layout's left margin is the room of
+    // those beside it.
+    void CreateLeftBar();
+    void UpdateLeftBar();
+    // Opens a panel (its button checked) or closes them (設計重點 3.1); with
+    // focus, the keys go to it (opened by the keys or the menu, 設計重點
+    // 3.10). Closed with the focus in it, the focus back to the view. Pinned,
+    // the one open is remembered (設計重點 3.9). Opened with the bar
+    // auto-hidden, the bar floats with it (設計重點 10.2).
+    void SetOpenPanel(LeftPanel panel, bool focus = false);
+    // The panel open, not pinned and shown: a press of the mouse outside it,
+    // or Esc, closes it (設計重點 3.3).
+    bool IsPanelClosingByItself() const;
+    // How wide the panel is: as dragged (remembered), else about 15
+    // characters of the font; at least as its title bar needs, at most half
+    // the window (設計重點 3.5).
+    int GetPanelWidth() const;
     // Shows an auto-hidden bar over the page, or hides it again, at once.
     void SetFloating(ControlBar& bar, bool floating);
     // Tab: the auto-hidden bars over the page, or hidden again
@@ -660,6 +678,22 @@ private:
     // The folder tree's button on the icon bar: checked while its panel is
     // open (docs/milestones/M28.5-left-bar.md, 設計重點 1.2).
     QAction* folder_tree_action_ = nullptr;
+    bool icon_clicked_ = false;  // the button, not the keys or the menu, opening it
+    // The folder tree's panel, the shadow beside it over the content, the
+    // panel open, its width as dragged (0: by the font).
+    SidePanel* folder_panel_ = nullptr;
+    PanelShadow* panel_shadow_ = nullptr;
+    LeftPanel open_panel_ = LeftPanel::None;
+    int panel_width_ = 0;
+    // The press that closed the panel did nothing else: nor does its
+    // release (設計重點 3.7).
+    bool swallow_release_ = false;
+    // Its title bar's buttons (設計重點 8): the folders beside, as the mode
+    // shown has them; the tree's (工作項目 5).
+    QAction* panel_previous_folder_ = nullptr;
+    QAction* panel_next_folder_ = nullptr;
+    QAction* locate_ = nullptr;
+    QAction* collapse_all_ = nullptr;
     std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it
     // The image selected alone: its size shows once its thumbnail is made.
     std::optional<VfsPath> selected_image_;

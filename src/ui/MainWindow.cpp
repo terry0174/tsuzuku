@@ -81,7 +81,9 @@
 #include "ui/ReadingPanel.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ShortcutsPage.h"
+#include "ui/SidePanel.h"
 #include "ui/SystemOpen.h"
+#include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
@@ -449,7 +451,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     UpdateBookmarkStar();  // nothing opened yet
     CreateStatusBar();
     CreatePreviewBars();
-    CreateIconBar();
+    CreateLeftBar();
     connect(error_list_, &ErrorListDialog::CountChanged, this, &MainWindow::OnErrorCountChanged);
     connect(error_list_, &ErrorListDialog::ItemActivated, this, &MainWindow::ShowErrorItem);
     connect(error_list_, &ErrorListDialog::ShownChanged, this, &MainWindow::UpdateErrorCheck);
@@ -895,7 +897,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // The icon bar as high as the content (docs/milestones/M28.5-left-bar.md,
     // 設計重點 1.1): it is out of the content's layout.
     if (event->type() == QEvent::Resize && watched == centralWidget()) {
-        UpdateIconBar();
+        UpdateLeftBar();
     }
     // The location field takes Delete, as it takes Ctrl+X, C, V and Z:
     // pressing them there edits the text and never works on the files. So
@@ -966,6 +968,31 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             }
         }
     }
+    // The left bar's panel open, not pinned (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 3.3, 3.7): a press of the mouse elsewhere in
+    // this window closes it, seen as the window gets it. On the content that
+    // is all it does, its release too: no thumbnail selected, no page
+    // turned. Elsewhere (the toolbar, the menus, the status bar) the press
+    // goes on; on the icon bar, its button closes the panel itself.
+    if (event->type() == QEvent::MouseButtonPress && watched == windowHandle() &&
+        IsPanelClosingByItself()) {
+        const QWidget* target = childAt(static_cast<QMouseEvent*>(event)->position().toPoint());
+        const auto within = [target](const QWidget* widget) {
+            return target != nullptr && (target == widget || widget->isAncestorOf(target));
+        };
+        if (!within(folder_panel_) && !within(icon_bar_)) {
+            SetOpenPanel(LeftPanel::None);
+            if (within(views_) || within(page_slider_bar_)) {
+                swallow_release_ = true;
+                return true;
+            }
+        }
+    }
+    if (swallow_release_ && watched == windowHandle() &&
+        event->type() == QEvent::MouseButtonRelease) {
+        swallow_release_ = false;
+        return true;
+    }
     // Esc in this window while the page slider is dragged cancels the drag
     // (docs/milestones/M7-preview-mode.md, 頁面滑桿的縮圖預覽) rather than
     // leaving the preview mode; no shortcut takes it either.
@@ -1016,6 +1043,21 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
                 reason != Qt::MenuBarFocusReason) {
                 RestoreLocationField();
             }
+        }
+    }
+    // Esc closes that panel first (設計重點 3.3), before leaving the mode or
+    // full screen: no shortcut takes it. Not in a menu, which closes itself.
+    if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
+        IsPanelClosingByItself() && QApplication::activePopupWidget() == nullptr) {
+        const auto* widget = qobject_cast<QWidget*>(watched);
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (widget != nullptr && widget->window() == this && key->key() == Qt::Key_Escape &&
+            key->modifiers() == Qt::NoModifier) {
+            if (event->type() == QEvent::KeyPress) {
+                SetOpenPanel(LeftPanel::None);
+            }
+            event->accept();
+            return true;
         }
     }
     // The pointer used over this window: shown, and hidden again after a
@@ -1656,6 +1698,12 @@ void MainWindow::UpdateToolBarTips()
     };
     zoom_out_->setToolTip(zoom_tip(KeyAction::ZoomOut));
     zoom_in_->setToolTip(zoom_tip(KeyAction::ZoomIn));
+    // The panel's folders beside (docs/milestones/M28.5-left-bar.md, 設計重點
+    // 8.3), as the toolbar's in M27.
+    if (panel_previous_folder_ != nullptr) {
+        panel_previous_folder_->setToolTip(shown_tip(KeyAction::PreviousFolder));
+        panel_next_folder_->setToolTip(shown_tip(KeyAction::NextFolder));
+    }
 }
 
 QAction* MainWindow::GetShownAction(KeyAction action) const
@@ -1678,7 +1726,8 @@ void MainWindow::UpdateIconSizes()
     }
     if (icon_bar_ != nullptr) {
         icon_bar_->SetIconSide(side);  // and its room with it
-        UpdateIconBar();
+        folder_panel_->SetIconSide(side);
+        UpdateLeftBar();
     }
 }
 
@@ -2377,10 +2426,16 @@ bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
         case LayoutBar::Left:
             break;
     }
-    // The left edge of the content, between the top and the bottom bars.
+    // The left edge of the content, between the top and the bottom bars;
+    // and its panel while it shows (docs/milestones/M28.5-left-bar.md,
+    // 設計重點 3.8).
     const QRect content(centralWidget()->mapTo(this, QPoint(0, 0)), centralWidget()->size());
-    return icon_bar_ != nullptr && content.contains(pos) &&
-           pos.x() < content.left() + icon_bar_->sizeHint().width();
+    const bool at_edge = icon_bar_ != nullptr && content.contains(pos) &&
+                         pos.x() < content.left() + icon_bar_->sizeHint().width();
+    const bool on_panel =
+        folder_panel_ != nullptr && folder_panel_->isVisibleTo(this) &&
+        QRect(folder_panel_->mapTo(this, QPoint(0, 0)), folder_panel_->size()).contains(pos);
+    return at_edge || on_panel;
 }
 
 int MainWindow::GetTopBarHeight() const
@@ -2417,7 +2472,7 @@ void MainWindow::UpdateControlBars()
     }
     page_slider_bar_->setVisible(IsViewerMode() && bottom);
     statusBar()->setVisible(bottom);
-    UpdateIconBar();
+    UpdateLeftBar();
     if (!floating) {
         layout()->activate();
         preview_->KeepPagePlace(false);
@@ -2432,42 +2487,181 @@ void MainWindow::UnfloatControlBars()
     }
 }
 
-void MainWindow::CreateIconBar()
+void MainWindow::CreateLeftBar()
 {
-    icon_bar_ = new IconBar(centralWidget());
+    QWidget* central = centralWidget();
+    // The folder tree's panel (docs/milestones/M28.5-left-bar.md, 設計重點 3,
+    // 8): the folders beside after its title, the tree's buttons at the
+    // right, then the pin; the shadow beside it while it floats.
+    panel_shadow_ = new PanelShadow(central);
+    panel_shadow_->hide();
+    folder_panel_ = new SidePanel(tr("Folders"), central);
+    folder_panel_->hide();
+    auto* tree_content = new QWidget;  // the tree in its place (工作項目 4, 5)
+    tree_content->setObjectName(QStringLiteral("folderTreeContent"));
+    folder_panel_->SetContent(tree_content);
+    // What the Go menu's items of the mode shown do (設計重點 8.2), as the
+    // toolbar's buttons did in M27.
+    const auto folder_button = [this](const char* name, const char* icon, KeyAction key_action) {
+        auto* action =
+            new QAction(ThemedIcon(QLatin1String(icon)),
+                        WithoutMnemonic(thumbnails_->GetAction(key_action)->text()), this);
+        action->setObjectName(QLatin1String(name));
+        connect(action, &QAction::triggered, this,
+                [this, key_action] { GetShownAction(key_action)->trigger(); });
+        folder_panel_->AddTitleButton(action, SidePanel::Side::AfterTitle);
+        return action;
+    };
+    panel_previous_folder_ =
+        folder_button("actionPanelPreviousFolder", "folder-previous", KeyAction::PreviousFolder);
+    panel_next_folder_ =
+        folder_button("actionPanelNextFolder", "folder-next", KeyAction::NextFolder);
+    // The tree's (設計重點 8.4, 8.5): working once it is there (工作項目 5).
+    locate_ =
+        new QAction(ThemedIcon(QStringLiteral("locate")), tr("Reveal Current Location"), this);
+    locate_->setObjectName(QStringLiteral("actionLocate"));
+    locate_->setEnabled(false);
+    folder_panel_->AddTitleButton(locate_, SidePanel::Side::Right);
+    collapse_all_ =
+        new QAction(ThemedIcon(QStringLiteral("collapse-all")), tr("Collapse All"), this);
+    collapse_all_->setObjectName(QStringLiteral("actionCollapseAll"));
+    collapse_all_->setEnabled(false);
+    folder_panel_->AddTitleButton(collapse_all_, SidePanel::Side::Right);
+    // Pinned, remembered with the panel open (設計重點 3.2, 3.9).
+    QAction* pin = folder_panel_->GetPinAction();
+    pin->setChecked(settings_.GetLeftPanelPinned());
+    connect(pin, &QAction::toggled, this, [this](bool pinned) {
+        settings_.SetLeftPanelPinned(pinned);
+        settings_.SetOpenLeftPanel(pinned ? open_panel_ : LeftPanel::None);
+        ScheduleSave();
+        UpdateLeftBar();
+    });
+    // Its width as dragged, remembered once let go (設計重點 3.5).
+    panel_width_ = settings_.GetLeftPanelWidth();
+    connect(folder_panel_, &SidePanel::WidthDragged, this, [this](int width) {
+        panel_width_ = std::max(width, 1);  // 0 would be "by the font"
+        UpdateLeftBar();
+    });
+    connect(folder_panel_, &SidePanel::WidthDragFinished, this, [this] {
+        panel_width_ = GetPanelWidth();  // as it shows
+        settings_.SetLeftPanelWidth(panel_width_);
+        ScheduleSave();
+    });
+
+    icon_bar_ = new IconBar(central);
     folder_tree_action_ =
         new QAction(ThemedIcon(QStringLiteral("folder-tree")), tr("F&older Tree"), this);
     folder_tree_action_->setObjectName(QStringLiteral("actionFolderTree"));
     folder_tree_action_->setCheckable(true);
-    icon_bar_->AddButton(folder_tree_action_);
-    // Over the page and the page slider's bar; under the slider's
-    // thumbnails, which show over everything while it is dragged.
+    QToolButton* tree_button = icon_bar_->AddButton(folder_tree_action_);
+    // Clicked, the keys stay where they are; from the keys or the menu, they
+    // go to the panel (設計重點 3.10). The button triggers its action before
+    // it says it was released.
+    connect(tree_button, &QToolButton::pressed, this, [this] { icon_clicked_ = true; });
+    connect(tree_button, &QToolButton::released, this, [this] { icon_clicked_ = false; });
+    connect(folder_tree_action_, &QAction::triggered, this, [this](bool open) {
+        const bool clicked = std::exchange(icon_clicked_, false);
+        SetOpenPanel(open ? LeftPanel::FolderTree : LeftPanel::None, !clicked);
+    });
+    // Over the page and the page slider's bar, the icon bar over its panel;
+    // under the slider's thumbnails, which show over everything while it is
+    // dragged.
+    panel_shadow_->raise();
+    folder_panel_->raise();
     icon_bar_->raise();
     slider_thumbnails_->raise();
     UpdateIconSizes();
     UpdateToolBarTips();
-    UpdateIconBar();
+    // Pinned and open when the program was closed: open again.
+    if (settings_.GetLeftPanelPinned() && settings_.GetOpenLeftPanel() == LeftPanel::FolderTree) {
+        SetOpenPanel(LeftPanel::FolderTree);
+    } else {
+        UpdateLeftBar();
+    }
 }
 
-void MainWindow::UpdateIconBar()
+void MainWindow::UpdateLeftBar()
 {
     if (icon_bar_ == nullptr) {
         return;  // made after the other bars
     }
-    // Shown always (the thumbnail mode; the layout's 固定顯示): beside the
-    // content, whose margin is its room. Auto-hidden: over the content while
-    // it floats, the page where it was (docs/milestones/M28.5-left-bar.md,
-    // 設計重點 2.3).
+    // The icon bar shown always (the thumbnail mode; the layout's 固定顯示):
+    // beside the content, whose margin is its room. Auto-hidden: over the
+    // content while it floats, the page where it was (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 2.3).
     const bool auto_hidden = IsAutoHidden(left_bar_);
-    const int width = icon_bar_->sizeHint().width();
+    const bool bar_shown = !auto_hidden || left_bar_.floating;
+    const bool pinned = settings_.GetLeftPanelPinned();
+    // A panel not pinned goes with its bar: closed (設計重點 3.3); a pinned
+    // one shows again with it.
+    if (open_panel_ != LeftPanel::None && !bar_shown && !pinned) {
+        SetOpenPanel(LeftPanel::None);
+        return;
+    }
+    const bool panel_shown = open_panel_ != LeftPanel::None && bar_shown;
+    // Pinned beside a bar shown always, the panel takes the content's room;
+    // otherwise it floats over the content, a shadow beside it (設計重點 3.3,
+    // 3.6).
+    const bool beside = panel_shown && pinned && !auto_hidden;
+    const int bar_width = icon_bar_->sizeHint().width();
+    const int panel_width = GetPanelWidth();
     QLayout* content = centralWidget()->layout();
-    const int margin = auto_hidden ? 0 : width;
+    const int margin = (auto_hidden ? 0 : bar_width) + (beside ? panel_width : 0);
     if (content->contentsMargins().left() != margin) {
         content->setContentsMargins(margin, 0, 0, 0);
         content->activate();
     }
-    icon_bar_->setGeometry(0, 0, width, centralWidget()->height());
-    icon_bar_->setVisible(!auto_hidden || left_bar_.floating);
+    const int height = centralWidget()->height();
+    icon_bar_->setGeometry(0, 0, bar_width, height);
+    icon_bar_->setVisible(bar_shown);
+    folder_panel_->setGeometry(bar_width, 0, panel_width, height);
+    folder_panel_->setVisible(panel_shown);
+    panel_shadow_->setGeometry(bar_width + panel_width, 0, PanelShadow::kWidth, height);
+    panel_shadow_->SetColor(QColor(0, 0, 0, CurrentTheme().dark ? 160 : 80));
+    panel_shadow_->setVisible(panel_shown && !beside);
+    // The loading indicator, at the content's bottom left, beside a panel
+    // floating over it; the toasts leave it its corner.
+    const int covered = panel_shown && !beside ? (auto_hidden ? bar_width : 0) + panel_width : 0;
+    loading_->SetLeftInset(covered);
+    toasts_->SetLeftRoom(covered + LoadingIndicator::kSize + LoadingIndicator::kMargin);
+}
+
+void MainWindow::SetOpenPanel(LeftPanel panel, bool focus)
+{
+    const bool focus_in_it = folder_panel_->isAncestorOf(QApplication::focusWidget());
+    open_panel_ = panel;
+    folder_tree_action_->setChecked(panel == LeftPanel::FolderTree);
+    if (settings_.GetLeftPanelPinned()) {
+        settings_.SetOpenLeftPanel(panel);
+        ScheduleSave();
+    }
+    // The bar auto-hidden: it floats with the panel, hidden after a while
+    // unless it is used or the mouse is over it (設計重點 10.2).
+    if (panel != LeftPanel::None && IsAutoHidden(left_bar_) && !left_bar_.floating) {
+        SetFloating(left_bar_, true);
+        left_bar_.hide_timer.start();
+    }
+    UpdateLeftBar();
+    if (panel != LeftPanel::None && focus) {
+        folder_panel_->GetContent()->setFocus(Qt::ShortcutFocusReason);
+    } else if (panel == LeftPanel::None && focus_in_it) {
+        FocusView();
+    }
+}
+
+bool MainWindow::IsPanelClosingByItself() const
+{
+    return open_panel_ != LeftPanel::None && !settings_.GetLeftPanelPinned() &&
+           folder_panel_ != nullptr && folder_panel_->isVisibleTo(this);
+}
+
+int MainWindow::GetPanelWidth() const
+{
+    const int least = folder_panel_->GetMinimumWidth();
+    const int by_font = std::max(fontMetrics().horizontalAdvance(QString(15, QChar(0x4E00))),
+                                 folder_panel_->GetTitleBarWidth());
+    const int wanted = panel_width_ > 0 ? panel_width_ : by_font;
+    return std::clamp(wanted, least, std::max(least, width() / 2));
 }
 
 void MainWindow::SetFloating(ControlBar& bar, bool floating)
@@ -2531,7 +2725,8 @@ bool MainWindow::IsControlBarInUse() const
 {
     return QApplication::activePopupWidget() != nullptr || page_slider_->isSliderDown() ||
            page_slider_->IsKeyboardActive() || menuBar()->hasFocus() || zoom_input_active_ ||
-           location_->hasFocus();
+           location_->hasFocus() ||
+           (folder_panel_ != nullptr && folder_panel_->isAncestorOf(QApplication::focusWidget()));
 }
 
 void MainWindow::ShowToast(const QString& text, bool lasting)
@@ -3797,6 +3992,12 @@ void MainWindow::UpdateNavigationActions()
     for (const KeyAction action : {KeyAction::NextFolder, KeyAction::PreviousFolder}) {
         thumbnails_->GetAction(action)->setEnabled(open);
     }
+    // The panel's title bar's too (docs/milestones/M28.5-left-bar.md,
+    // 設計重點 8.2): the modes of pages have one open.
+    if (panel_previous_folder_ != nullptr) {
+        panel_previous_folder_->setEnabled(open);
+        panel_next_folder_->setEnabled(open);
+    }
 }
 
 std::optional<VfsPath> MainWindow::GetCurrentPath() const
@@ -3950,6 +4151,9 @@ void MainWindow::ApplySettings()
     }
     ApplyPreviewSettings();
     ApplyReadingSettings();
+    // The left bar's panel as set (all restored to the defaults, M28.5).
+    folder_panel_->GetPinAction()->setChecked(settings_.GetLeftPanelPinned());
+    panel_width_ = settings_.GetLeftPanelWidth();
     UnfloatControlBars();  // auto-hidden or not, as they are now
     UpdateControlBars();
     UpdateLayoutMenu();

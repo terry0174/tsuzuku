@@ -46,6 +46,10 @@ public:
     bool IsWaiting() const { return waits_ != 0; }
     bool IsWaiting(Wait wait) const { return (waits_ & Bit(wait)) != 0; }
     bool IsShown() const { return shown_; }
+    // How much of the content's left is covered (the left bar's panel
+    // floating over it, docs/milestones/M28.5-left-bar.md): it shows beside
+    // that.
+    void SetLeftInset(int inset);
     // When it goes off, the indicator shows (tests).
     const QTimer& GetDelayTimer() const { return delay_; }
 
@@ -65,6 +69,7 @@ private:
     QTimer turn_;   // turns the arc while shown
     int angle_ = 0;
     unsigned waits_ = 0;  // a bit for each Wait going on
+    int left_inset_ = 0;
     bool shown_ = false;
 };
 

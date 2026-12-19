@@ -359,6 +359,12 @@ QWidget#iconBar {
     border: none;
     border-right: 1px solid {border};
 }
+/* Its panels (設計重點 3.6): likewise, beside the content or over it. */
+QWidget#leftPanel {
+    background: {chrome};
+    border: none;
+    border-right: 1px solid {border};
+}
 
 QScrollBar:vertical {
     background: transparent;
