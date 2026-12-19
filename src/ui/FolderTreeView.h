@@ -33,6 +33,8 @@ public:
 signals:
     // An item clicked (by_mouse) or Enter pressed on it: to be opened.
     void OpenRequested(const QModelIndex& index, bool by_mouse);
+    // Delete pressed on an item: to be deleted (設計重點 7.5, 9.2).
+    void DeleteRequested(const QModelIndex& index);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;

@@ -135,6 +135,31 @@ void ContentNavigator::Refresh(const std::optional<VfsPath>& select)
     StartListing(select || !listing_ ? select : selection_);
 }
 
+void ContentNavigator::RenamePaths(const QString& from, const QString& to)
+{
+    if (history_index_ < 0) {
+        return;
+    }
+    const VfsPath before = GetLocation();
+    for (HistoryEntry& entry : history_) {
+        entry.location = RenamedPath(entry.location, from, to);
+        if (entry.selection) {
+            entry.selection = RenamedPath(*entry.selection, from, to);
+        }
+    }
+    if (selection_) {
+        selection_ = RenamedPath(*selection_, from, to);
+    }
+    if (GetLocation() == before) {
+        return;
+    }
+    for (VfsNode& item : items_) {
+        item.path = RenamedPath(item.path, from, to);
+    }
+    emit LocationRenamed(GetLocation());
+    Refresh(selection_);
+}
+
 bool ContentNavigator::CanGoUp() const
 {
     return history_index_ >= 0 && GetLocation().GetParent().has_value();

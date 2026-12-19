@@ -50,5 +50,9 @@ bool IsRootPath(const QString& path);
 // case, the hosts are compared ignoring case: a path typed by the user may
 // differ in case from the one listed. Paths inside archives keep their case.
 bool IsSameLocation(const VfsPath& a, const VfsPath& b);
+// path after the folder or file from was renamed to (docs/milestones/
+// M28.5-left-bar.md, 設計重點 9.3): its host from, or in it, is to and what
+// follows; path as it is otherwise. Compared as IsSameLocation() compares.
+VfsPath RenamedPath(const VfsPath& path, const QString& from, const QString& to);
 
 }  // namespace tsuzuku

@@ -1351,6 +1351,16 @@ void PreviewPanel::LoadPage(const VfsPath& path)
     emit PageChanged();
 }
 
+void PreviewPanel::RenamePaths(const QString& from, const QString& to)
+{
+    path_ = RenamedPath(path_, from, to);
+    for (VfsNode& page : pages_) {
+        page.path = RenamedPath(page.path, from, to);
+    }
+    turn_path_ = RenamedPath(turn_path_, from, to);
+    shifted_location_ = RenamedPath(shifted_location_, from, to);
+}
+
 void PreviewPanel::Reload()
 {
     reported_.clear();  // the error list was cleared too

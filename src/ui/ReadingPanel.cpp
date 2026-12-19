@@ -1099,6 +1099,15 @@ void ReadingPanel::KeepPagePlace(bool keep)
     UpdateView();
 }
 
+void ReadingPanel::RenamePaths(const QString& from, const QString& to)
+{
+    for (VfsNode& page : pages_) {
+        page.path = RenamedPath(page.path, from, to);
+    }
+    wanted_ = RenamedPath(wanted_, from, to);
+    current_path_ = RenamedPath(current_path_, from, to);
+}
+
 void ReadingPanel::Reload()
 {
     reported_.clear();

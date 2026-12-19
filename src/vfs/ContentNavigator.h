@@ -97,6 +97,13 @@ public:
     // host, only in that archive (an encoding chosen for it, M17).
     void ResetPathsInArchives(const QString& host = QString());
 
+    // The folder or file from renamed to (the folder tree's, docs/
+    // milestones/M28.5-left-bar.md, 設計重點 9.3): the history's locations
+    // and what they select named as they are now (RenamedPath()). The
+    // location in it is the same place: LocationRenamed(), not
+    // LocationChanged(), and listed again as Refresh() lists it, what it
+    // selects kept; its items renamed meanwhile.
+    void RenamePaths(const QString& from, const QString& to);
     // The history of locations, like a web browser's.
     bool CanGoBack() const;
     bool CanGoForward() const;
@@ -118,6 +125,8 @@ signals:
     // The window marks the archive being read then (docs/milestones/
     // M24-core-fixes.md); LocationChanged() comes after.
     void ListingStarts(const tsuzuku::VfsPath& location);
+    // The location renamed (RenamePaths()): the same place by another name.
+    void LocationRenamed(const tsuzuku::VfsPath& location);
     // The location changed and its listing started; the items are empty until
     // ItemsReady(). Also the moment the back, forward and up states may change.
     void LocationChanged(const tsuzuku::VfsPath& location);

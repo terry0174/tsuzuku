@@ -268,6 +268,10 @@ public:
     // Loads the page shown again (refreshing, which clears the error list):
     // the pages that fail are reported again.
     void Reload();
+    // The folder or file from renamed to (the folder holding the pages,
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.3): the pages named as
+    // they are now, so that the location listed again there keeps the page.
+    void RenamePaths(const QString& from, const QString& to);
     // Shows nothing: drops the loading and lets the page go (leaving the
     // preview mode).
     void Clear();

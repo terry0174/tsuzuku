@@ -17,7 +17,9 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     setUniformRowHeights(true);  // thousands of folders listed at once
     setSelectionMode(QAbstractItemView::SingleSelection);
     setFrameShape(QFrame::NoFrame);
+    // Renamed from its menu or with F2 (edit()), not by clicking the name.
     setEditTriggers(QAbstractItemView::NoEditTriggers);
+    setContextMenuPolicy(Qt::CustomContextMenu);  // the window's menu
     // As wide as its items, deep ones scrolled to sideways (as File
     // Explorer's): narrower, the indentation of a deep folder would leave
     // no room for its name.
@@ -59,6 +61,12 @@ void FolderTreeView::Reveal(const VfsPath& location)
 
 void FolderTreeView::keyPressEvent(QKeyEvent* event)
 {
+    // A name being edited: its editor's keys (Enter, which QLineEdit
+    // passes on to its parent, ends the editing; it opens nothing).
+    if (state() == QAbstractItemView::EditingState) {
+        QTreeView::keyPressEvent(event);
+        return;
+    }
     // Enter opens; the arrows only move and expand (設計重點 7.5).
     const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
     if (enter && (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
@@ -67,6 +75,21 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
         }
         event->accept();
         return;
+    }
+    // F2 and Delete on its item, as in the thumbnails (設計重點 7.5).
+    if (event->modifiers() == Qt::NoModifier && currentIndex().isValid()) {
+        if (event->key() == Qt::Key_F2) {
+            if (currentIndex().flags().testFlag(Qt::ItemIsEditable)) {
+                edit(currentIndex());
+            }
+            event->accept();
+            return;
+        }
+        if (event->key() == Qt::Key_Delete) {
+            emit DeleteRequested(currentIndex());
+            event->accept();
+            return;
+        }
     }
     QTreeView::keyPressEvent(event);
 }

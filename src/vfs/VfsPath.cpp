@@ -67,6 +67,26 @@ bool IsSameLocation(const VfsPath& a, const VfsPath& b)
     return a.inner == b.inner && a.host.compare(b.host, kHostCase) == 0;
 }
 
+VfsPath RenamedPath(const VfsPath& path, const QString& from, const QString& to)
+{
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity kHostCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity kHostCase = Qt::CaseSensitive;
+#endif
+    if (from.isEmpty()) {
+        return path;
+    }
+    if (path.host.compare(from, kHostCase) == 0) {
+        return VfsPath{to, path.inner};
+    }
+    const QString folder = from.endsWith(u'/') ? from : from + u'/';  // a root ends with it
+    if (path.host.startsWith(folder, kHostCase)) {
+        return VfsPath{JoinPath(to, path.host.mid(folder.size())), path.inner};
+    }
+    return path;
+}
+
 bool IsRootPath(const QString& path)
 {
     if (path == u"/") {

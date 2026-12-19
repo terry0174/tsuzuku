@@ -216,6 +216,23 @@ public:
     // Undoes the last operation that can be (docs/milestones/
     // M6.5-file-management.md, 復原).
     void Undo();
+
+    // The folder tree's (docs/milestones/M28.5-left-bar.md, 設計重點 9.2):
+    // on an item given, not on the selection; each as its thumbnails'
+    // operation. Renames the item at path, called old_name, to name, or
+    // says why not; then PathMoved(), and the folder shown listed again
+    // with it selected when it is in it (the thumbnails' cell edited).
+    void Rename(const VfsPath& path, const QString& old_name, const QString& name);
+    // Deletes item, asking first as set; once asked, before_deleting (the
+    // window leaving the location in it, 設計重點 9.3), then in the
+    // background, ItemsDeleted() after.
+    void DeleteItem(const VfsNode& item, const std::function<void()>& before_deleting = {});
+    // Makes a folder in folder ("New folder", numbered when taken), undone
+    // by Undo(): its path, the folder shown listed again when it is that
+    // folder; nothing, and why (StatusMessage()), when it cannot be made.
+    std::optional<VfsPath> NewFolderIn(const VfsPath& folder);
+    // Shows item in the file manager, selected in its folder; a root, itself.
+    void ShowItemInFileManager(const VfsPath& item);
     // A file operation runs in the background.
     bool IsBusy() const { return !job_.isNull(); }
 
@@ -223,6 +240,12 @@ signals:
     // A hint for the window to show (a toast, docs/milestones/
     // M9.5-keyboard.md, 提示): what came of an operation.
     void StatusMessage(const QString& message);
+    // A folder or file renamed, or renamed back by Undo(): at to now, and
+    // what was in it under to (the location there followed, M28.5).
+    void PathMoved(const QString& from, const QString& to);
+    // The items deleted (their paths), what is listed of their folders to
+    // be listed again (the folder tree's).
+    void ItemsDeleted(const QStringList& paths);
     // An operation going on ("Copying…"): the next of these messages, what
     // came of it, takes its place.
     void ProgressMessage(const QString& message);
@@ -286,13 +309,14 @@ private:
     void OnMoveFinished(const TransferResult& result, const VfsPath& folder, const VfsPath& shown);
     // Lists the folder again, then selects the items at paths.
     void RefreshSelecting(const QStringList& paths);
-    // Renames the item at path, called old_name, to name; or says why not.
-    void Rename(const VfsPath& path, const QString& old_name, const QString& name);
+    // Deletes items (DeleteSelected(), DeleteItem()).
+    void Delete(const QList<VfsNode>& items, const std::function<void()>& before_deleting);
     // The item to select once deleted are gone: the first after them, else
     // the last before them.
     std::optional<VfsPath> ItemAfter(const QStringList& deleted) const;
     void OnDeleteFinished(const DeleteResult& result, bool use_trash, const QString& folder);
-    void OnUndoFinished(const UndoResult& result, const QString& folder);
+    // entry: what was undone, the renames' paths told (PathMoved()).
+    void OnUndoFinished(const UndoResult& result, const QString& folder, const UndoEntry& entry);
     // Hands a copied image (or why there is none) to the main thread. Called
     // from the scheduler's threads.
     void PostCopy(int generation, const QString& name, std::optional<QImage> image,

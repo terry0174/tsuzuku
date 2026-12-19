@@ -715,13 +715,23 @@ void FileActions::Undo()
     }
     StartJob(
         [entry, result, &history](IJobControl& control) { *result = history.Undo(entry, control); },
-        tr("Undo"), tr("Undoing %1"), [this, result, folder] { OnUndoFinished(*result, folder); });
+        tr("Undo"), tr("Undoing %1"),
+        [this, result, folder, entry] { OnUndoFinished(*result, folder, entry); });
 }
 
-void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder)
+void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder,
+                                 const UndoEntry& entry)
 {
     // What could not be undone yet stays next: Ctrl+Z again, once it can be.
     undo_.Add(result.left);
+    // Named as before again: what was in it too (the location, M28.5).
+    if (entry.kind == UndoEntry::Kind::Rename) {
+        for (const TransferredItem& item : entry.items) {
+            if (result.restored.contains(item.source)) {
+                emit PathMoved(item.target, item.source);
+            }
+        }
+    }
     if (!result.failed.isEmpty()) {
         ui_.ShowUndoFailures(result.failed);
     }
@@ -1126,6 +1136,35 @@ void FileActions::NewFolder()
         Qt::SingleShotConnection);
 }
 
+std::optional<VfsPath> FileActions::NewFolderIn(const VfsPath& folder)
+{
+    if (IsBusy() || !folder.inner.isEmpty() || folder.host.isEmpty()) {
+        return std::nullopt;
+    }
+    const CreateFolderResult made = operations_.CreateFolder(folder.host, tr("New folder"));
+    if (made.path.isEmpty()) {
+        emit StatusMessage(
+            tr("Cannot create a folder: %1").arg(WithAccessHint(made.reason, /*new_item=*/true)));
+        return std::nullopt;
+    }
+    undo_.AddNewFolder(made.path);
+    UpdateActions();
+    if (IsSameLocation(folder, navigator_.GetLocation())) {
+        navigator_.Refresh(VfsPath{made.path, QString()});  // the thumbnails have it too
+    }
+    return VfsPath{made.path, QString()};
+}
+
+void FileActions::ShowItemInFileManager(const VfsPath& item)
+{
+    const std::optional<VfsPath> parent = VfsPath{item.host, QString()}.GetParent();
+    const bool shown = parent ? operations_.ShowInFileManager(parent->host, {item.host})
+                              : operations_.ShowInFileManager(item.host, {});
+    if (!shown) {
+        emit StatusMessage(tr("Cannot show the folder in the file manager"));
+    }
+}
+
 void FileActions::Rename(const VfsPath& path, const QString& old_name, const QString& name)
 {
     // The editor may have opened before another operation started.
@@ -1157,7 +1196,13 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
         case RenameProblem::None:
             if (result.new_path != path.host) {
                 undo_.AddRename(path.host, result.new_path);
-                navigator_.Refresh(VfsPath{result.new_path, QString()});  // selected
+                emit PathMoved(path.host, result.new_path);
+                // In the folder shown: listed again, it selected.
+                const std::optional<VfsPath> parent =
+                    VfsPath{result.new_path, QString()}.GetParent();
+                if (parent && IsSameLocation(*parent, navigator_.GetLocation())) {
+                    navigator_.Refresh(VfsPath{result.new_path, QString()});
+                }
             }
             return;
         case RenameProblem::EmptyName:
@@ -1184,7 +1229,16 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
 
 void FileActions::DeleteSelected()
 {
-    const QList<VfsNode> items = GetTargets();
+    Delete(GetTargets(), {});
+}
+
+void FileActions::DeleteItem(const VfsNode& item, const std::function<void()>& before_deleting)
+{
+    Delete({item}, before_deleting);
+}
+
+void FileActions::Delete(const QList<VfsNode>& items, const std::function<void()>& before_deleting)
+{
     // Never an item in an archive: its file is the whole archive (M6-R2).
     if (items.isEmpty() || IsBusy() || AnyInArchive(items)) {
         return;
@@ -1200,6 +1254,9 @@ void FileActions::DeleteSelected()
             settings_.SetConfirmMoveToTrash(false);
             emit SettingsChanged();
         }
+    }
+    if (before_deleting) {
+        before_deleting();  // the location left, before the folder shown is known
     }
     // In the background: a large folder takes a while to delete for good,
     // and the trash takes a while per item (M6-R1).
@@ -1223,6 +1280,9 @@ void FileActions::OnDeleteFinished(const DeleteResult& result, bool use_trash,
     undo_.AddDeletion(result);  // not when deleted for good
     if (!result.failed.isEmpty()) {
         ui_.ShowDeleteFailures(result.failed, !use_trash);
+    }
+    if (!result.deleted.isEmpty()) {
+        emit ItemsDeleted(result.deleted);
     }
     if (result.canceled) {
         emit StatusMessage(tr("Deleting was canceled"));

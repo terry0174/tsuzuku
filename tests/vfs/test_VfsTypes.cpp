@@ -46,6 +46,7 @@ private slots:
     void toDisplayString_hostOnly_usesNativeSeparators();
     void toDisplayString_withInner_joinsHostAndInner();
     void joinPath_variousBases_addsOneSeparator();
+    void renamedPath_itOrInIt_renamedOthersKept();
     void isRootPath_variousPaths_detectsRoots();
     void equality_differentInner_isNotEqual();
     void hash_samePath_isFoundInASet();
@@ -170,6 +171,28 @@ void TestVfsTypes::joinPath_variousBases_addsOneSeparator()
     QCOMPARE(JoinPath(QStringLiteral("D:/"), QStringLiteral("漫畫")), QStringLiteral("D:/漫畫"));
     QCOMPARE(JoinPath(QStringLiteral("/"), QStringLiteral("home")), QStringLiteral("/home"));
     QCOMPARE(JoinPath(QString(), QStringLiteral("第1話")), QStringLiteral("第1話"));
+}
+
+void TestVfsTypes::renamedPath_itOrInIt_renamedOthersKept()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.3: what was renamed, and
+    // what is in it (inside an archive too), named as it is now; a name
+    // that only starts the same, kept.
+    const QString from = QStringLiteral("D:/漫畫/作品A");
+    const QString to = QStringLiteral("D:/漫畫/作品甲");
+    QCOMPARE(RenamedPath(VfsPath{from, QString()}, from, to), (VfsPath{to, QString()}));
+    QCOMPARE(RenamedPath(VfsPath{from + QStringLiteral("/第01卷.zip"), QStringLiteral("第1話")},
+                         from, to),
+             (VfsPath{to + QStringLiteral("/第01卷.zip"), QStringLiteral("第1話")}));
+    QCOMPARE(RenamedPath(VfsPath{QStringLiteral("D:/漫畫/作品AB"), QString()}, from, to),
+             (VfsPath{QStringLiteral("D:/漫畫/作品AB"), QString()}));
+    QCOMPARE(RenamedPath(VfsPath{QStringLiteral("D:/漫畫"), QString()}, from, to),
+             (VfsPath{QStringLiteral("D:/漫畫"), QString()}));
+#ifdef Q_OS_WIN
+    // Names ignore case on Windows.
+    QCOMPARE(RenamedPath(VfsPath{QStringLiteral("d:/漫畫/作品a/x"), QString()}, from, to),
+             (VfsPath{to + QStringLiteral("/x"), QString()}));
+#endif
 }
 
 void TestVfsTypes::isRootPath_variousPaths_detectsRoots()

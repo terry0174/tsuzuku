@@ -146,6 +146,8 @@ QVariant FolderTreeModel::data(const QModelIndex& index, int role) const
         return {};
     }
     switch (role) {
+        case Qt::EditRole:
+            return node->kind == Node::Kind::Loading ? QVariant() : QVariant(node->item.name);
         case Qt::DisplayRole:
             if (node->kind == Node::Kind::Loading) {
                 return tr("Loading…");
@@ -181,7 +183,27 @@ Qt::ItemFlags FolderTreeModel::flags(const QModelIndex& index) const
     if (!node->CanHaveItems()) {
         flags |= Qt::ItemNeverHasChildren;
     }
+    if (node->kind != Node::Kind::Root) {
+        flags |= Qt::ItemIsEditable;  // renamed (設計重點 9.2)
+    }
     return flags;
+}
+
+bool FolderTreeModel::setData(const QModelIndex& index, const QVariant& value, int role)
+{
+    const Node* node = NodeOf(index);
+    if (role != Qt::EditRole || node == nullptr || !flags(index).testFlag(Qt::ItemIsEditable)) {
+        return false;
+    }
+    // Copies: renaming it renames the item, whose path the receivers would
+    // otherwise see change under them.
+    const VfsPath path = node->item.path;
+    const QString old_name = node->item.name;
+    const QString name = value.toString();
+    if (name != old_name) {
+        emit RenameRequested(path, old_name, name);
+    }
+    return false;  // as it is until renamed
 }
 
 std::optional<VfsPath> FolderTreeModel::PathOf(const QModelIndex& index) const
@@ -191,6 +213,26 @@ std::optional<VfsPath> FolderTreeModel::PathOf(const QModelIndex& index) const
         return std::nullopt;
     }
     return node->item.path;
+}
+
+std::optional<VfsNode> FolderTreeModel::ItemOf(const QModelIndex& index) const
+{
+    const Node* node = NodeOf(index);
+    if (node == nullptr || node->kind == Node::Kind::Loading) {
+        return std::nullopt;
+    }
+    VfsNode item = node->item;
+    if (node->kind == Node::Kind::Root) {
+        item.name = node->name;
+        item.kind = NodeKind::Folder;
+    }
+    return item;
+}
+
+bool FolderTreeModel::IsRoot(const QModelIndex& index) const
+{
+    const Node* node = NodeOf(index);
+    return node != nullptr && node->kind == Node::Kind::Root;
 }
 
 QModelIndex FolderTreeModel::IndexOf(const VfsPath& path) const
@@ -333,6 +375,55 @@ void FolderTreeModel::RefreshListed(const VfsPath& except)
     for (Node* node : listed) {
         if (!IsSameLocation(node->item.path, VfsPath{except.host, QString()})) {
             StartListing(node, true);
+        }
+    }
+}
+
+void FolderTreeModel::RefreshItem(const VfsPath& path)
+{
+    Node* node = FindNode(path);
+    if (node == nullptr || !node->CanHaveItems() || node->state != Node::State::Listed ||
+        (location_ && IsSameLocation(node->item.path, *location_))) {
+        return;
+    }
+    StartListing(node, true);
+}
+
+void FolderTreeModel::RenamePaths(const QString& from, const QString& to)
+{
+    Node* renamed = FindNode(VfsPath{from, QString()});
+    // What is under it (and it), named as it is now.
+    std::function<void(Node*)> rename = [&rename, &from, &to](Node* node) {
+        node->item.path = RenamedPath(node->item.path, from, to);
+        for (const auto& child : node->children) {
+            rename(child.get());
+        }
+    };
+    if (renamed != nullptr) {
+        rename(renamed);
+        if (renamed->kind != Node::Kind::Root) {
+            renamed->item.name = renamed->item.path.GetName();
+        }
+        const QModelIndex index = IndexOfNode(renamed);
+        emit dataChanged(index, index);
+        // Its place among the others by its new name.
+        if (renamed->parent != nullptr) {
+            QList<VfsNode> items;
+            for (const auto& child : renamed->parent->children) {
+                if (child->kind != Node::Kind::Loading) {
+                    items << child->item;
+                }
+            }
+            SortNodes(items, sort_);
+            SetItems(renamed->parent, items);
+        }
+    }
+    if (location_) {
+        location_ = RenamedPath(*location_, from, to);
+    }
+    if (location_items_) {
+        for (VfsNode& item : *location_items_) {
+            item.path = RenamedPath(item.path, from, to);
         }
     }
 }

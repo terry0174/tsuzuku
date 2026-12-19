@@ -247,6 +247,11 @@ private slots:
     void paste_someFail_showsTheFailures();
     void undo_nothingDone_isDisabled();
     void undo_rename_givesTheOldNameBackAndSelectsIt();
+    void deleteItem_confirmed_theStepBeforeThenDeleted();
+    void deleteItem_notConfirmed_nothingDone();
+    void rename_pathMoved_listedAgainOnlyWhenInTheFolderShown();
+    void undo_rename_pathMovedBack();
+    void newFolderIn_givenFolder_madeThereAndUndone();
     void undo_delete_restoresThemFromTheTrash();
     void undo_deleteForGood_isNotPossible();
     void undo_copy_movesTheCopiesToTheTrash();
@@ -1025,6 +1030,112 @@ void TestFileActions::Select(const QList<int>& rows)
     for (const int row : rows) {
         selection->select(List()->model()->index(row, 0), QItemSelectionModel::Select);
     }
+}
+
+void TestFileActions::deleteItem_confirmed_theStepBeforeThenDeleted()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.2, 9.3: an item given
+    // (the folder tree's), not the selection; asked as set, the step before
+    // after the answer, then deleted and told.
+    NavigateAndWait();
+    Select({2});  // 02.png: not this one
+    QStringList steps;
+    QSignalSpy deleted(actions_.get(), &FileActions::ItemsDeleted);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    VfsNode item;
+    item.path = VfsPath{Data(QStringLiteral("Vol 1")), QString()};
+    item.name = QStringLiteral("Vol 1");
+    item.kind = NodeKind::Folder;
+    actions_->DeleteItem(item, [this, &steps] {
+        steps << QStringLiteral("before, asked %1").arg(ui_.confirmations.size());
+    });
+    QVERIFY(ready.wait());
+    QCOMPARE(steps, QStringList{QStringLiteral("before, asked 1")});
+    QCOMPARE(ui_.confirmations, (QList<std::pair<int, bool>>{{1, false}}));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QCOMPARE(deleted.count(), 1);
+    QCOMPARE(deleted.at(0).at(0).toStringList(), QStringList{Data(QStringLiteral("Vol 1"))});
+}
+
+void TestFileActions::deleteItem_notConfirmed_nothingDone()
+{
+    NavigateAndWait();
+    ui_.answer = false;
+    bool stepped = false;
+    VfsNode item;
+    item.path = VfsPath{Data(QStringLiteral("Vol 1")), QString()};
+    item.name = QStringLiteral("Vol 1");
+    item.kind = NodeKind::Folder;
+    actions_->DeleteItem(item, [&stepped] { stepped = true; });
+    QVERIFY(!stepped);
+    QVERIFY(!actions_->IsBusy());
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+}
+
+void TestFileActions::rename_pathMoved_listedAgainOnlyWhenInTheFolderShown()
+{
+    // 設計重點 9.3: renamed, it says from where to where (the window's
+    // location follows it); the folder shown is listed again only when the
+    // item is in it.
+    NavigateAndWait();
+    QSignalSpy moved(actions_.get(), &FileActions::PathMoved);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    actions_->Rename(VfsPath{Data(QStringLiteral("Vol 1")), QString()}, QStringLiteral("Vol 1"),
+                     QStringLiteral("Vol 01"));
+    QCOMPARE(moved.count(), 1);
+    QCOMPARE(moved.at(0).at(0).toString(), Data(QStringLiteral("Vol 1")));
+    QCOMPARE(moved.at(0).at(1).toString(), Data(QStringLiteral("Vol 01")));
+    QVERIFY(ready.wait());  // in the folder shown
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("Vol 01"));
+
+    // Elsewhere (the folder tree's item in another folder): not listed.
+    QVERIFY(QDir().mkpath(Other(QStringLiteral("第2卷"))));
+    actions_->Rename(VfsPath{Other(QStringLiteral("第2卷")), QString()}, QStringLiteral("第2卷"),
+                     QStringLiteral("第二卷"));
+    QCOMPARE(moved.count(), 2);
+    QVERIFY(QFileInfo::exists(Other(QStringLiteral("第二卷"))));
+    QVERIFY(!navigator_->IsListing());
+}
+
+void TestFileActions::undo_rename_pathMovedBack()
+{
+    // Renamed back by Undo(): from the new name to the old (the location
+    // back with it).
+    NavigateAndWait();
+    actions_->Rename(VfsPath{Data(QStringLiteral("Vol 1")), QString()}, QStringLiteral("Vol 1"),
+                     QStringLiteral("Vol 01"));
+    QSignalSpy moved(actions_.get(), &FileActions::PathMoved);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(ready.wait());
+    actions_->Undo();
+    QTRY_COMPARE(moved.count(), 1);
+    QCOMPARE(moved.at(0).at(0).toString(), Data(QStringLiteral("Vol 01")));
+    QCOMPARE(moved.at(0).at(1).toString(), Data(QStringLiteral("Vol 1")));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+}
+
+void TestFileActions::newFolderIn_givenFolder_madeThereAndUndone()
+{
+    // 設計重點 9.2: in the folder given ("New folder"; numbered when taken),
+    // the folder shown listed again when it is that folder; undone.
+    NavigateAndWait();
+    const std::optional<VfsPath> made =
+        actions_->NewFolderIn(VfsPath{Data(QStringLiteral("Vol 1")), QString()});
+    QVERIFY(made.has_value());
+    QCOMPARE(made->host, Data(QStringLiteral("Vol 1/New folder")));
+    QVERIFY(QFileInfo(made->host).isDir());
+    QVERIFY(!navigator_->IsListing());  // another folder: not listed here
+    const std::optional<VfsPath> again =
+        actions_->NewFolderIn(VfsPath{Data(QStringLiteral("Vol 1")), QString()});
+    QVERIFY(again.has_value());
+    QVERIFY(again->host != made->host);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    const std::optional<VfsPath> here = actions_->NewFolderIn(navigator_->GetLocation());
+    QVERIFY(here.has_value());
+    QVERIFY(ready.wait());  // the folder shown: listed again, it in it
+    actions_->Undo();
+    QTRY_VERIFY(!QFileInfo::exists(here->host));
 }
 
 void TestFileActions::DeleteAndWait()

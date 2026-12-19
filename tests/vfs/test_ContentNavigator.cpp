@@ -37,6 +37,8 @@ private slots:
     void navigate_afterGoBack_dropsForwardHistory();
     void navigate_sameLocation_refreshesWithoutNewHistory();
     void refresh_sameLocation_listsAgainWithoutLocationChange();
+    void renamePaths_locationInIt_sameLocationByItsNewNameListedAgain();
+    void renamePaths_elsewhere_historyRenamedLocationKept();
     void listing_fails_reportsErrorWhenReady();
     void listing_throws_reportsTheErrorWhenReady();
     void navigate_quickly_onlyLastResultIsUsed();
@@ -285,6 +287,53 @@ void TestContentNavigator::refresh_sameLocation_listsAgainWithoutLocationChange(
              (QStringList{QStringLiteral("001.jpg"), QStringLiteral("new.jpg")}));
     QCOMPARE(navigator_->GetSelection(),
              std::optional(Host(volume3_ + QStringLiteral("/new.jpg"))));
+}
+
+void TestContentNavigator::renamePaths_locationInIt_sameLocationByItsNewNameListedAgain()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.3: the folder holding
+    // the location renamed: the same place by its new name, not another
+    // location; listed again there, what is selected kept; the history's
+    // back named as it is now.
+    NavigateAndWait(Host(work_));
+    NavigateAndWait(Host(volume3_));
+    const QString renamed = QStringLiteral("D:/漫畫/作品甲");
+    const QString volume = renamed + QStringLiteral("/第03卷");
+    backend_->AddFolder(volume, {{QStringLiteral("001.jpg")}, {QStringLiteral("002.jpg")}});
+    backend_->AddFolder(renamed, {{QStringLiteral("第03卷"), NodeKind::Folder}});
+    navigator_->Refresh(Host(volume3_ + QStringLiteral("/002.jpg")));
+    QSignalSpy first(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(first.wait());
+    QSignalSpy location_changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    QSignalSpy renamed_signal(navigator_.get(), &ContentNavigator::LocationRenamed);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+
+    navigator_->RenamePaths(work_, renamed);
+
+    QCOMPARE(navigator_->GetLocation(), Host(volume));
+    QCOMPARE(renamed_signal.count(), 1);
+    QCOMPARE(renamed_signal.at(0).at(0).value<VfsPath>(), Host(volume));
+    QCOMPARE(navigator_->GetItems().first().path, Host(volume + QStringLiteral("/001.jpg")));
+    QVERIFY(ready.wait());
+    QCOMPARE(location_changed.count(), 0);
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(volume + QStringLiteral("/002.jpg"))));
+    QVERIFY(navigator_->GoBack());
+    QCOMPARE(navigator_->GetLocation(), Host(renamed));
+}
+
+void TestContentNavigator::renamePaths_elsewhere_historyRenamedLocationKept()
+{
+    // Elsewhere: the location stays, nothing listed; the history renamed.
+    NavigateAndWait(Host(volume3_));
+    NavigateAndWait(Host(manga_));
+    QSignalSpy renamed_signal(navigator_.get(), &ContentNavigator::LocationRenamed);
+    navigator_->RenamePaths(volume3_, QStringLiteral("D:/漫畫/作品A/第三卷"));
+    QCOMPARE(renamed_signal.count(), 0);
+    QVERIFY(!navigator_->IsListing());
+    QCOMPARE(navigator_->GetLocation(), Host(manga_));
+    backend_->AddFolder(QStringLiteral("D:/漫畫/作品A/第三卷"), {{QStringLiteral("001.jpg")}});
+    QVERIFY(navigator_->GoBack());
+    QCOMPARE(navigator_->GetLocation(), Host(QStringLiteral("D:/漫畫/作品A/第三卷")));
 }
 
 void TestContentNavigator::listing_fails_reportsErrorWhenReady()

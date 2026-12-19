@@ -160,6 +160,10 @@ public:
     // over a page, its file operations and the image information are of
     // that page while it is open.
     QMenu* CreateReadingContextMenu(std::optional<QPoint> global_pos = std::nullopt);
+    // The folder tree's context menu on its item at index (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 9.1～9.3, 圖 7); none elsewhere. The
+    // caller owns it.
+    QMenu* CreateFolderTreeMenu(const QModelIndex& index);
 
     // Applies the settings as they are now (the settings dialog changed
     // them): what changed is applied at once, and they are saved shortly.
@@ -455,6 +459,19 @@ private:
     // modes of pages; the location's own item does nothing. Clicked, the
     // keys back to the view (設計重點 3.10).
     void OpenFromTree(const QModelIndex& index, bool by_mouse);
+    // The folder tree's file operations (設計重點 9.2, 9.3): its item
+    // deleted, asked first; the location in it left first, to the
+    // thumbnails of the folder holding it. A folder made in its item, its
+    // name then edited in the tree.
+    void DeleteFromTree(const QModelIndex& index);
+    void NewFolderInTree(const QModelIndex& index);
+    // A folder or file renamed (or back): the location in it there by its
+    // new name, the mode and the page as they were (設計重點 9.3); the
+    // folder tree's folder holding it listed again.
+    void OnPathMoved(const QString& from, const QString& to);
+    // The location renamed (ContentNavigator::LocationRenamed()): the same
+    // place, named so (the title, the location field, the folder tree).
+    void OnLocationRenamed();
     // Shows an auto-hidden bar over the page, or hides it again, at once.
     void SetFloating(ControlBar& bar, bool floating);
     // Tab: the auto-hidden bars over the page, or hidden again
@@ -710,6 +727,8 @@ private:
     // system it lists with, a member).
     FolderTreeView* folder_tree_ = nullptr;
     FolderTreeModel* folder_model_ = nullptr;
+    // A folder made in the tree: its name edited once it is listed there.
+    std::optional<VfsPath> edit_when_listed_;
     // The press that closed the panel did nothing else: nor does its
     // release (設計重點 3.7).
     bool swallow_release_ = false;

@@ -67,9 +67,16 @@ public:
     void fetchMore(const QModelIndex& parent) override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
     Qt::ItemFlags flags(const QModelIndex& index) const override;
+    // A name edited (its folders and archives, not the roots): asked for
+    // (RenameRequested()), the item as it is until renamed and listed again.
+    bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
 
     // The folder or archive of an item; nothing for the "Loading…" row.
     std::optional<VfsPath> PathOf(const QModelIndex& index) const;
+    // Its item as listed: its path, its name and its kind (a root, a
+    // folder); nothing for the "Loading…" row.
+    std::optional<VfsNode> ItemOf(const QModelIndex& index) const;
+    bool IsRoot(const QModelIndex& index) const;
     // The item of path (its host: the archive of a path in one), when it is
     // in the tree now: under a root, its folders listed down to it.
     QModelIndex IndexOf(const VfsPath& path) const;
@@ -101,6 +108,13 @@ public:
     // F5 (設計重點 5.5): the folders listed listed again, in the background,
     // but except (the location, which the thumbnails list).
     void RefreshListed(const VfsPath& except);
+    // The folder at path listed again in the background, when it is listed
+    // and not the location (a file operation changed it, 設計重點 9.2).
+    void RefreshItem(const VfsPath& path);
+    // The folder or file from renamed to (設計重點 9.3): its item and what
+    // is under it named so at once (RenamedPath()), what was open under it
+    // staying open; sorted again in its folder.
+    void RenamePaths(const QString& from, const QString& to);
     // For tests: waits until the listings running have finished; their
     // results arrive with the next pass of the event loop.
     void WaitForBackgroundListing();
@@ -108,6 +122,10 @@ public:
 signals:
     // The items of parent are known now: listed, or failed to be.
     void Listed(const QModelIndex& parent);
+    // A name edited in the tree: the item at path, called old_name, to be
+    // renamed to name.
+    void RenameRequested(const tsuzuku::VfsPath& path, const QString& old_name,
+                         const QString& name);
 
 private:
     struct Node;

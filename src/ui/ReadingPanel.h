@@ -331,6 +331,11 @@ public:
     // (the files may have changed), and the failures are reported again (the
     // error list was cleared).
     void Reload();
+    // The folder or file from renamed to (the folder holding the pages,
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.3): the pages named as
+    // they are now, so that the location listed again there keeps the view
+    // where it is.
+    void RenamePaths(const QString& from, const QString& to);
 
 signals:
     // Esc: back to the thumbnails (out of full screen first).

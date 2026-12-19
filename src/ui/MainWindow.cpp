@@ -407,6 +407,17 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     });
     // An image put back by undoing its deletion, in the preview or the reading
     // mode: shown (in the reading mode, at its place in the column, M14).
+    // What a file operation renamed or deleted: the location and the folder
+    // tree follow (docs/milestones/M28.5-left-bar.md, 設計重點 9.2, 9.3).
+    connect(file_actions_.get(), &FileActions::PathMoved, this, &MainWindow::OnPathMoved);
+    connect(
+        file_actions_.get(), &FileActions::ItemsDeleted, this, [this](const QStringList& paths) {
+            for (const QString& path : paths) {
+                if (const std::optional<VfsPath> parent = VfsPath{path, QString()}.GetParent()) {
+                    folder_model_->RefreshItem(*parent);
+                }
+            }
+        });
     connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
         if (IsReadingMode()) {
             reading_->ShowPage(path);
@@ -470,6 +481,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(&navigator_, &ContentNavigator::ListingStarts, this,
             [this](const VfsPath& location) { archives_.SetReading(location.host); });
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
+    connect(&navigator_, &ContentNavigator::LocationRenamed, this, &MainWindow::OnLocationRenamed);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
     connect(thumbnails_, &ThumbnailPanel::SelectionChanged, this, &MainWindow::OnSelectionChanged);
     connect(thumbnails_, &ThumbnailPanel::ThumbnailSizeChanged, this,
@@ -951,10 +963,21 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             code == Qt::Key_Up || code == Qt::Key_Down || code == Qt::Key_Left ||
             code == Qt::Key_Right || code == Qt::Key_Home || code == Qt::Key_End ||
             code == Qt::Key_PageUp || code == Qt::Key_PageDown || code == Qt::Key_Return ||
-            code == Qt::Key_Enter || code == Qt::Key_Delete;
+            code == Qt::Key_Enter || code == Qt::Key_Delete || code == Qt::Key_F2;
         const bool typed =
             !key->text().isEmpty() && key->text().at(0).isPrint() && code != Qt::Key_Space;
         if (held == Qt::NoModifier && (navigation || typed)) {
+            event->accept();
+            return true;
+        }
+    }
+    // A name edited in the folder tree (設計重點 9.2): its editor takes the
+    // keys without Ctrl or Alt (Enter ends it, Esc cancels it), whatever
+    // keys the modes' actions have.
+    if (event->type() == QEvent::ShortcutOverride && qobject_cast<QLineEdit*>(watched) != nullptr &&
+        folder_tree_ != nullptr && folder_tree_->isAncestorOf(static_cast<QWidget*>(watched))) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if ((key->modifiers() & ~(Qt::KeypadModifier | Qt::ShiftModifier)) == Qt::NoModifier) {
             event->accept();
             return true;
         }
@@ -1074,8 +1097,14 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     }
     // Esc closes that panel first (設計重點 3.3), before leaving the mode or
     // full screen: no shortcut takes it. Not in a menu, which closes itself.
+    const auto tree_editor = [this](QObject* object) {
+        auto* widget = qobject_cast<QLineEdit*>(object);
+        return widget != nullptr && folder_tree_ != nullptr && folder_tree_->isAncestorOf(widget);
+    };
+    const bool editing_in_tree = tree_editor(QApplication::focusWidget()) || tree_editor(watched);
     if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
-        IsPanelClosingByItself() && QApplication::activePopupWidget() == nullptr) {
+        IsPanelClosingByItself() && QApplication::activePopupWidget() == nullptr &&
+        !editing_in_tree) {
         const auto* widget = qobject_cast<QWidget*>(watched);
         const auto* key = static_cast<QKeyEvent*>(event);
         if (widget != nullptr && widget->window() == this && key->key() == Qt::Key_Escape &&
@@ -2537,6 +2566,13 @@ void MainWindow::CreateLeftBar()
     MakeFolderTreeModel(FolderTreeModel::SystemRoots());
 #endif
     connect(folder_tree_, &FolderTreeView::OpenRequested, this, &MainWindow::OpenFromTree);
+    connect(folder_tree_, &FolderTreeView::DeleteRequested, this, &MainWindow::DeleteFromTree);
+    connect(folder_tree_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const std::unique_ptr<QMenu> menu(CreateFolderTreeMenu(folder_tree_->indexAt(pos)));
+        if (menu) {
+            menu->exec(folder_tree_->viewport()->mapToGlobal(pos));
+        }
+    });
     // What the Go menu's items of the mode shown do (設計重點 8.2), as the
     // toolbar's buttons did in M27.
     const auto folder_button = [this](const char* name, const char* icon, KeyAction key_action) {
@@ -2679,6 +2715,22 @@ void MainWindow::MakeFolderTreeModel(QList<FolderTreeModel::Root> roots,
     folder_model_ = new FolderTreeModel(vfs_, std::move(roots), std::move(read_label), this);
     folder_model_->SetSortOptions(navigator_.GetSortOptions());
     folder_tree_->setModel(folder_model_);
+    // Its names edited (設計重點 9.2): renamed as the thumbnails' are.
+    connect(folder_model_, &FolderTreeModel::RenameRequested, file_actions_.get(),
+            &FileActions::Rename);
+    // A folder made there, listed: its name edited.
+    connect(folder_model_, &FolderTreeModel::Listed, this, [this] {
+        if (!edit_when_listed_) {
+            return;
+        }
+        const QModelIndex made = folder_model_->IndexOf(*edit_when_listed_);
+        if (made.isValid()) {
+            edit_when_listed_.reset();
+            folder_tree_->setCurrentIndex(made);
+            folder_tree_->scrollTo(made);
+            folder_tree_->edit(made);
+        }
+    });
     delete before;  // waits for its listings
     UpdateFolderTree();
 }
@@ -2712,6 +2764,131 @@ void MainWindow::RevealLocationInTree()
     if (!location.host.isEmpty()) {
         folder_tree_->Reveal(location);
     }
+}
+
+QMenu* MainWindow::CreateFolderTreeMenu(const QModelIndex& index)
+{
+    const std::optional<VfsNode> item = folder_model_->ItemOf(index);
+    if (!item) {
+        return nullptr;
+    }
+    // 圖 7: as the thumbnails' menu has them, by their names (the deletion
+    // as set); a drive not renamed or deleted, nothing made in an archive,
+    // none of them while another file operation runs.
+    const QPersistentModelIndex persistent(index);
+    const bool root = folder_model_->IsRoot(index);
+    const bool busy = file_actions_->IsBusy();
+    auto* menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("menuFolderTree"));
+    const auto add = [this, menu](const QString& text, const char* name, bool enabled,
+                                  std::function<void()> act) {
+        QAction* action = menu->addAction(text);
+        action->setObjectName(QLatin1String(name));
+        action->setEnabled(enabled);
+        connect(action, &QAction::triggered, this, std::move(act));
+        return action;
+    };
+    add(thumbnails_->GetAction(KeyAction::OpenSelected)->text(), "actionTreeOpen", true,
+        [this, persistent] { OpenFromTree(persistent, true); });
+    add(file_actions_->GetAction(KeyAction::ShowInExplorer)->text(), "actionTreeShowInExplorer",
+        true, [this, path = item->path] { file_actions_->ShowItemInFileManager(path); });
+    menu->addSeparator();
+    add(file_actions_->GetAction(KeyAction::MoveToTrash)->text(), "actionTreeDelete",
+        !root && !busy, [this, persistent] { DeleteFromTree(persistent); });
+    add(file_actions_->GetAction(KeyAction::Rename)->text(), "actionTreeRename", !root && !busy,
+        [this, persistent] {
+            if (persistent.isValid()) {
+                folder_tree_->setCurrentIndex(persistent);
+                folder_tree_->edit(persistent);
+            }
+        });
+    menu->addSeparator();
+    add(file_actions_->GetAction(KeyAction::NewFolder)->text(), "actionTreeNewFolder",
+        item->kind != NodeKind::Archive && !busy,
+        [this, persistent] { NewFolderInTree(persistent); });
+    menu->addSeparator();
+    // As the star says it (UpdateBookmarkStar()); the bubble where the menu
+    // was, once it is gone.
+    const bool bookmarked = bookmarks_.FindBookmark(item->path, std::nullopt) != nullptr;
+    const BookmarkTarget target{item->path, std::nullopt, item->name};
+    add(bookmarked ? tr("Edit Boo&kmark…") : tr("&Add Bookmark…"), "actionTreeBookmark", true,
+        [this, target, menu] { Bookmark(target, menu->pos()); });
+    add(refresh_->text(), "actionTreeRefresh", true, [this, path = item->path] {
+        if (IsSameLocation(path, VfsPath{navigator_.GetLocation().host, QString()})) {
+            refresh_->trigger();  // the thumbnails' level
+        } else {
+            folder_model_->RefreshItem(path);
+        }
+    });
+    return menu;
+}
+
+void MainWindow::DeleteFromTree(const QModelIndex& index)
+{
+    std::optional<VfsNode> item = folder_model_->ItemOf(index);
+    if (!item || folder_model_->IsRoot(index) || file_actions_->IsBusy()) {
+        return;
+    }
+    // The location in it (待確認問題 11 的 B): once the deletion is asked
+    // for, the thumbnails of the folder holding it, so that nothing in it is
+    // open as it goes; the item after it selected there once listed.
+    const VfsPath location = navigator_.GetLocation();
+    const bool holds_location = RenamedPath(location, item->path.host, QString()) != location;
+    file_actions_->DeleteItem(*item, [this, holds_location, path = item->path] {
+        if (!holds_location) {
+            return;
+        }
+        LeaveViewer();
+        if (const std::optional<VfsPath> parent = path.GetParent()) {
+            navigator_.Navigate(*parent, path);
+        }
+    });
+}
+
+void MainWindow::NewFolderInTree(const QModelIndex& index)
+{
+    const std::optional<VfsPath> folder = folder_model_->PathOf(index);
+    if (!folder) {
+        return;
+    }
+    const std::optional<VfsPath> made = file_actions_->NewFolderIn(*folder);
+    if (!made) {
+        return;
+    }
+    // Listed with it (the location's by the thumbnails), its name edited.
+    edit_when_listed_ = made;
+    if (folder_model_->IsListed(index)) {
+        folder_model_->RefreshItem(*folder);
+    } else if (folder_model_->canFetchMore(index)) {
+        folder_model_->fetchMore(index);
+    }
+    folder_tree_->expand(index);
+}
+
+void MainWindow::OnPathMoved(const QString& from, const QString& to)
+{
+    // Copies: what they refer to may be renamed here.
+    const QString old_path = from;
+    const QString new_path = to;
+    // The views' pages and the navigator's location renamed with it: the
+    // location in it listed again by its new name (LocationRenamed()).
+    // The folder tree first: revealing the location by its new name finds it.
+    folder_model_->RenamePaths(old_path, new_path);
+    preview_->RenamePaths(old_path, new_path);
+    reading_->RenamePaths(old_path, new_path);
+    navigator_.RenamePaths(old_path, new_path);
+}
+
+void MainWindow::OnLocationRenamed()
+{
+    const VfsPath location = navigator_.GetLocation();
+    archives_.SetReading(location.host);
+    setWindowTitle(QStringLiteral("%1 - Tsuzuku").arg(location.GetName()));
+    location_->setModified(false);
+    UpdateLocationField();
+    UpdateBookmarkStar();
+    folder_model_->SetLocation(location);  // its items the thumbnails' once listed again
+    UpdateFolderTree();
 }
 
 void MainWindow::OpenFromTree(const QModelIndex& index, bool by_mouse)

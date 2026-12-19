@@ -396,6 +396,11 @@ private slots:
     void folderTree_keys_moveWithoutOpeningEnterOpens();
     void folderTree_collapseAllThenLocate_backDownToTheLocation();
     void folderTree_folderMadeAndRefreshed_theTreeFollows();
+    void folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan();
+    void folderTree_renameLocation_sameModeAndPageByItsNewName();
+    void folderTree_deleteLocation_leftForTheFolderHoldingItFirst();
+    void folderTree_newFolder_madeInItsItemItsNameEdited();
+    void folderTree_f2AndDelete_theTreesItemNotTheThumbnails();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
     void controlBars_statusBarHidden_toastsAreSeen();
@@ -728,6 +733,33 @@ private:
     static QToolButton* FolderTreeButton(MainWindow& window)
     {
         return window.findChild<QToolButton*>(QStringLiteral("actionFolderTreeButton"));
+    }
+    // Answers the next message box (a file operation's question): yes (its
+    // accepting button) or no (cancel); its text once it was there.
+    static std::shared_ptr<QString> AnswerNextMessageBox(bool yes)
+    {
+        auto text = std::make_shared<QString>();
+        auto* timer = new QTimer;
+        timer->setInterval(10);
+        QObject::connect(timer, &QTimer::timeout, [timer, text, yes] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (box == nullptr) {
+                return;
+            }
+            timer->stop();
+            timer->deleteLater();
+            *text = box->text();
+            const QMessageBox::ButtonRole wanted =
+                yes ? QMessageBox::AcceptRole : QMessageBox::RejectRole;
+            for (QAbstractButton* button : box->buttons()) {
+                if (box->buttonRole(button) == wanted) {
+                    button->click();
+                    return;
+                }
+            }
+        });
+        timer->start();
+        return text;
     }
     // The folder tree's current item: its path's host; empty without one.
     static QString TreeCurrent(MainWindow& window)
@@ -6904,6 +6936,225 @@ void TestMainWindow::folderTree_folderMadeAndRefreshed_theTreeFollows()
     QCOMPARE(names(), (QStringList{"a", "b", "c"}));
     Action(window, "actionSortDescending")->trigger();
     QTRY_COMPARE(names(), (QStringList{"c", "b", "a"}));
+}
+
+void TestMainWindow::folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.1, 9.3 (圖 7): open, show
+    // in the file manager; delete, rename; new folder; bookmark, refresh;
+    // named as the thumbnails' menu names them (the deletion as set). A
+    // drive is not renamed or deleted, nothing is made in an archive; the
+    // location and the folders holding it are renamed and deleted too
+    // (待確認問題 11 的 B).
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateZip(series + QStringLiteral("/第2卷.zip"),
+              {test::ZipEntry{.name = "001.png", .data = "x"}});
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    const auto menu_of = [&window, &model](const QString& host) {
+        return std::unique_ptr<QMenu>(
+            window.CreateFolderTreeMenu(model.IndexOf(VfsPath{host, QString()})));
+    };
+    const std::unique_ptr<QMenu> menu = menu_of(series + QStringLiteral("/第1卷"));
+    QVERIFY(menu != nullptr);
+    QStringList items;
+    for (const QAction* action : menu->actions()) {
+        items << (action->isSeparator() ? QStringLiteral("|") : action->objectName());
+        QVERIFY2(action->isSeparator() || action->isEnabled(), qPrintable(action->objectName()));
+    }
+    QCOMPARE(items, (QStringList{"actionTreeOpen", "actionTreeShowInExplorer", "|",
+                                 "actionTreeDelete", "actionTreeRename", "|", "actionTreeNewFolder",
+                                 "|", "actionTreeBookmark", "actionTreeRefresh"}));
+    QCOMPARE(Action(window, "actionTreeDelete")->text(),
+             Action(window, "action_global_move_to_trash")->text());
+    QCOMPARE(Action(window, "actionTreeRename")->text(),
+             Action(window, "action_global_rename")->text());
+    QCOMPARE(Action(window, "actionTreeBookmark")->text(), QStringLiteral("&Add Bookmark…"));
+
+    const std::unique_ptr<QMenu> root = menu_of(data_->path());
+    QVERIFY(!root->findChild<QAction*>(QStringLiteral("actionTreeDelete"))->isEnabled());
+    QVERIFY(!root->findChild<QAction*>(QStringLiteral("actionTreeRename"))->isEnabled());
+    QVERIFY(root->findChild<QAction*>(QStringLiteral("actionTreeNewFolder"))->isEnabled());
+    const std::unique_ptr<QMenu> archive = menu_of(series + QStringLiteral("/第2卷.zip"));
+    QVERIFY(!archive->findChild<QAction*>(QStringLiteral("actionTreeNewFolder"))->isEnabled());
+    QVERIFY(archive->findChild<QAction*>(QStringLiteral("actionTreeDelete"))->isEnabled());
+    const std::unique_ptr<QMenu> holding = menu_of(series);  // holds the location
+    QVERIFY(holding->findChild<QAction*>(QStringLiteral("actionTreeDelete"))->isEnabled());
+    QVERIFY(holding->findChild<QAction*>(QStringLiteral("actionTreeRename"))->isEnabled());
+    QVERIFY(window.CreateFolderTreeMenu(QModelIndex()) == nullptr);
+}
+
+void TestMainWindow::folderTree_renameLocation_sameModeAndPageByItsNewName()
+{
+    // 設計重點 9.3 (待確認問題 11 的 B): the location, or a folder holding
+    // it, renamed in the tree: the location there by its new name, the mode
+    // and the page as they were, the history's back named so; undone, back
+    // the same way.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/Vol 1"),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    NavigateAndWait(window, series);
+    EnterPreviewIn(window, series + QStringLiteral("/Vol 1"), 1);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/Vol 1"));
+    const auto rename = [&window, &model, tree](const QString& host, const QString& name) {
+        const std::unique_ptr<QMenu> menu(
+            window.CreateFolderTreeMenu(model.IndexOf(VfsPath{host, QString()})));
+        menu->findChild<QAction*>(QStringLiteral("actionTreeRename"))->trigger();
+        auto* editor = tree->findChild<QLineEdit*>();
+        QVERIFY(editor != nullptr);
+        editor->setText(name);
+        QTest::keyClick(editor, Qt::Key_Return);
+    };
+    QSignalSpy changed(&window.GetNavigator(), &ContentNavigator::LocationChanged);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    rename(series + QStringLiteral("/Vol 1"), QStringLiteral("Vol One"));
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/Vol One"));
+    QCOMPARE(changed.count(), 0);  // the same place
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
+    QCOMPARE(Preview(window)->GetPagePath().host, series + QStringLiteral("/Vol One/002.png"));
+    QVERIFY(window.windowTitle().startsWith(QStringLiteral("Vol One")));
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/Vol One"));
+
+    // The folder holding it, from the reading mode: the view where it was.
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPath().host,
+                 series + QStringLiteral("/Vol One/002.png"));
+    rename(series, QStringLiteral("Series"));
+    QVERIFY(ready.wait());
+    const QString renamed = Data(QStringLiteral("Series"));
+    QCOMPARE(window.GetNavigator().GetLocation().host, renamed + QStringLiteral("/Vol One"));
+    QVERIFY(window.IsReadingMode());
+    QTRY_COMPARE(Reading(window)->GetCurrentPath().host,
+                 renamed + QStringLiteral("/Vol One/002.png"));
+    QCOMPARE(changed.count(), 0);
+
+    // Undone, back the same way (in the thumbnail mode: the modes of pages
+    // undo a deletion only, M7).
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QTRY_VERIFY(!window.IsReadingMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, renamed + QStringLiteral("/Vol One"));
+    Action(window, "action_global_undo")->trigger();
+    QTRY_COMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/Vol One"));
+    QVERIFY(QFileInfo::exists(series + QStringLiteral("/Vol One/002.png")));
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/Vol One"));
+}
+
+void TestMainWindow::folderTree_deleteLocation_leftForTheFolderHoldingItFirst()
+{
+    // 設計重點 9.3 (待確認問題 11 的 B): the location deleted in the tree:
+    // asked first; then the thumbnails of the folder holding it, and only
+    // then deleted, the item after it selected. Not answered yes: nothing.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/第2卷"), {QStringLiteral("001.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    settings_->SetUseTrash(false);  // for good: the test's folder only, nothing in the trash
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 0);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    const auto delete_it = [&window, &model, &series](bool answer) {
+        const std::shared_ptr<QString> asked = AnswerNextMessageBox(answer);
+        const std::unique_ptr<QMenu> menu(window.CreateFolderTreeMenu(
+            model.IndexOf(VfsPath{series + QStringLiteral("/第1卷"), QString()})));
+        menu->findChild<QAction*>(QStringLiteral("actionTreeDelete"))->trigger();
+        return asked;
+    };
+    QVERIFY(!delete_it(false)->isEmpty());
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷"));
+    QVERIFY(QFileInfo::exists(series + QStringLiteral("/第1卷")));
+
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    delete_it(true);
+    QVERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series);
+    QTRY_VERIFY(!QFileInfo::exists(series + QStringLiteral("/第1卷")));
+    QTRY_COMPARE(List(window)->currentIndex().data().toString(), QStringLiteral("第2卷"));
+}
+
+void TestMainWindow::folderTree_newFolder_madeInItsItemItsNameEdited()
+{
+    // 設計重點 9.2: made in the folder of the item ("New folder"), which is
+    // listed with it; its name then edited in the tree.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/第1卷"), QString()}).isValid());
+    const std::unique_ptr<QMenu> menu(window.CreateFolderTreeMenu(
+        model.IndexOf(VfsPath{series + QStringLiteral("/第1卷"), QString()})));
+    menu->findChild<QAction*>(QStringLiteral("actionTreeNewFolder"))->trigger();
+    QVERIFY(QFileInfo(series + QStringLiteral("/第1卷/New folder")).isDir());
+    QTRY_VERIFY(tree->findChild<QLineEdit*>() != nullptr);
+    auto* editor = tree->findChild<QLineEdit*>();
+    QTRY_VERIFY(editor->hasFocus());
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷/New folder"));
+    editor->setText(QStringLiteral("extras"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTRY_VERIFY(QFileInfo(series + QStringLiteral("/第1卷/extras")).isDir());
+    QTRY_VERIFY(
+        model.IndexOf(VfsPath{series + QStringLiteral("/第1卷/extras"), QString()}).isValid());
+}
+
+void TestMainWindow::folderTree_f2AndDelete_theTreesItemNotTheThumbnails()
+{
+    // 設計重點 7.5: with the keys in the tree, F2 edits its item's name and
+    // Delete asks to delete its item; the thumbnails' selection stays.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(series, {QStringLiteral("cover.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    MakeCurrent(window, QStringLiteral("cover.png"));
+    Action(window, "actionFolderTree")->trigger();  // the keys to the tree
+    QTRY_COMPARE(TreeCurrent(window), series);
+    QTest::keyClick(tree, Qt::Key_Down);
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    const std::shared_ptr<QString> asked = AnswerNextMessageBox(false);
+    QTest::keyClick(tree, Qt::Key_Delete);
+    QVERIFY(asked->contains(QStringLiteral("第1卷")));
+    QVERIFY(QFileInfo::exists(series + QStringLiteral("/cover.png")));
+    QCOMPARE(List(window)->currentIndex().data().toString(), QStringLiteral("cover.png"));
+    QTest::keyClick(tree, Qt::Key_F2);
+    auto* editor = tree->findChild<QLineEdit*>();
+    QVERIFY(editor != nullptr);
+    QCOMPARE(editor->text(), QStringLiteral("第1卷"));
+    QTest::keyClick(editor, Qt::Key_Escape);  // cancelled: the panel stays
+    QVERIFY(PanelOf(window)->isVisible());
+    QVERIFY(QFileInfo::exists(series + QStringLiteral("/第1卷")));
 }
 
 void TestMainWindow::layoutMenu_settingsChanged_checksAsSet()
