@@ -385,6 +385,7 @@ private slots:
     void iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars();
     void leftPanel_iconClicked_opensAndClosesAFloatingPanel();
     void leftPanel_notPinned_pressOutsideOrEscClosesItOnly();
+    void leftPanel_notPinned_viewMenuFolderTreeClosesIt();
     void leftPanel_pinned_besideTheContentOpenUntilItsButton();
     void leftPanel_autoHiddenBar_goesWithItOrPinnedComesBackWithIt();
     void leftPanel_width_draggedWithinItsLimitsAndRemembered();
@@ -6441,6 +6442,32 @@ void TestMainWindow::leftPanel_notPinned_pressOutsideOrEscClosesItOnly()
     QVERIFY(window.IsPreviewMode());
     QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, page);
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
+void TestMainWindow::leftPanel_notPinned_viewMenuFolderTreeClosesIt()
+{
+    // Code review: open, not pinned, 檢視 → 資料夾樹 closes it: the press on
+    // the menu bar that opens the menu leaves it open (closed by it, the
+    // item would open it again). A menu bar of the system's (macOS) is not
+    // pressed in the window.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    QWidget* panel = PanelOf(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(panel->isVisible());
+    if (!window.menuBar()->isNativeMenuBar()) {
+        const QRect view = window.menuBar()->actionGeometry(Menu(window, "menuView")->menuAction());
+        const QPoint at = window.menuBar()->mapTo(&window, view.center());
+        QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(panel->isVisible());
+        if (QWidget* popup = QApplication::activePopupWidget()) {
+            popup->close();
+        }
+    }
+    Action(window, "action_global_toggle_folder_tree")->trigger();  // as its item does
+    QVERIFY(!panel->isVisible());
 }
 
 void TestMainWindow::leftPanel_pinned_besideTheContentOpenUntilItsButton()

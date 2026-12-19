@@ -1025,15 +1025,17 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // M28.5-left-bar.md, 設計重點 3.3, 3.7): a press of the mouse elsewhere in
     // this window closes it, seen as the window gets it. On the content that
     // is all it does, its release too: no thumbnail selected, no page
-    // turned. Elsewhere (the toolbar, the menus, the status bar) the press
-    // goes on; on the icon bar, its button closes the panel itself.
+    // turned. Elsewhere (the toolbar, the status bar) the press goes on; on
+    // the icon bar, its button closes the panel itself. Not on the menu
+    // bar: its menu may be the one to close it, 檢視 → 資料夾樹, which would
+    // open it again (code review).
     if (event->type() == QEvent::MouseButtonPress && watched == windowHandle() &&
         IsPanelClosingByItself()) {
         const QWidget* target = childAt(static_cast<QMouseEvent*>(event)->position().toPoint());
         const auto within = [target](const QWidget* widget) {
             return target != nullptr && (target == widget || widget->isAncestorOf(target));
         };
-        if (!within(folder_panel_) && !within(icon_bar_)) {
+        if (!within(folder_panel_) && !within(icon_bar_) && !within(menuBar())) {
             SetOpenPanel(LeftPanel::None);
             if (within(views_) || within(page_slider_bar_)) {
                 swallow_release_ = true;
