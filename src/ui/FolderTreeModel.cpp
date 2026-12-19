@@ -382,7 +382,7 @@ void FolderTreeModel::RefreshListed(const VfsPath& except)
 void FolderTreeModel::RefreshItem(const VfsPath& path)
 {
     Node* node = FindNode(path);
-    if (node == nullptr || !node->CanHaveItems() || node->state != Node::State::Listed ||
+    if (node == nullptr || !node->CanHaveItems() || node->state == Node::State::NotListed ||
         (location_ && IsSameLocation(node->item.path, *location_))) {
         return;
     }

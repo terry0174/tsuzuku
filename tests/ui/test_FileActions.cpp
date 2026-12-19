@@ -263,6 +263,7 @@ private slots:
     void busyChanged_pasteRuns_toldWhenItStartsAndEnds();
     void busyChanged_someFail_endedBeforeTheFailuresAreShown();
     void moveInto_aFolderShown_movesThemThereAndSelectsIt();
+    void moveInto_aFolderNotShown_theItemAfterSelectedTheFoldersTold();
     void moveInto_nameTaken_asksAsMovingAndFollowsTheAnswer();
     void moveInto_undo_movesThemBack();
     void moveInto_itemsInAnArchive_movesNothing();
@@ -1040,7 +1041,7 @@ void TestFileActions::deleteItem_confirmed_theStepBeforeThenDeleted()
     NavigateAndWait();
     Select({2});  // 02.png: not this one
     QStringList steps;
-    QSignalSpy deleted(actions_.get(), &FileActions::ItemsDeleted);
+    QSignalSpy changed(actions_.get(), &FileActions::FoldersChanged);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     VfsNode item;
     item.path = VfsPath{Data(QStringLiteral("Vol 1")), QString()};
@@ -1054,8 +1055,8 @@ void TestFileActions::deleteItem_confirmed_theStepBeforeThenDeleted()
     QCOMPARE(ui_.confirmations, (QList<std::pair<int, bool>>{{1, false}}));
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
-    QCOMPARE(deleted.count(), 1);
-    QCOMPARE(deleted.at(0).at(0).toStringList(), QStringList{Data(QStringLiteral("Vol 1"))});
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.at(0).at(0).toStringList(), QStringList{data_->path()});  // its folder
 }
 
 void TestFileActions::deleteItem_notConfirmed_nothingDone()
@@ -1760,6 +1761,29 @@ void TestFileActions::moveInto_aFolderShown_movesThemThereAndSelectsIt()
     QCOMPARE(ui_.progress_titles, QStringList{QStringLiteral("Moving")});
     QVERIFY(ui_.move_conflicts.isEmpty());
     QVERIFY(ui_.conflicts.isEmpty());
+}
+
+void TestFileActions::moveInto_aFolderNotShown_theItemAfterSelectedTheFoldersTold()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.4: into a folder not
+    // shown (the folder tree's): gone from here, the item after them
+    // selected, as when deleted; the folders changed told (the tree lists
+    // them again, 設計重點 5.5).
+    NavigateAndWait();
+    Select({3, 4});  // 03.png, 04.png
+    QSignalSpy changed(actions_.get(), &FileActions::FoldersChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    actions_->MoveInto({VfsPath{Data(QStringLiteral("03.png")), QString()},
+                        VfsPath{Data(QStringLiteral("04.png")), QString()}},
+                       VfsPath{Other(QStringLiteral("第1卷")), QString()});
+    QVERIFY(ready.wait());
+    QVERIFY(QFileInfo::exists(Other(QStringLiteral("第1卷/03.png"))));
+    QVERIFY(QFileInfo::exists(Other(QStringLiteral("第1卷/04.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("03.png"))));
+    QTRY_COMPARE(SelectedNames(), QStringList{QStringLiteral("05.png")});
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.at(0).at(0).toStringList(),
+             (QStringList{Other(QStringLiteral("第1卷")), data_->path()}));
 }
 
 void TestFileActions::moveInto_nameTaken_asksAsMovingAndFollowsTheAnswer()

@@ -47,6 +47,7 @@ private slots:
     void toDisplayString_withInner_joinsHostAndInner();
     void joinPath_variousBases_addsOneSeparator();
     void renamedPath_itOrInIt_renamedOthersKept();
+    void isAtOrIn_itOrInIt();
     void isRootPath_variousPaths_detectsRoots();
     void equality_differentInner_isNotEqual();
     void hash_samePath_isFoundInASet();
@@ -193,6 +194,17 @@ void TestVfsTypes::renamedPath_itOrInIt_renamedOthersKept()
     QCOMPARE(RenamedPath(VfsPath{QStringLiteral("d:/漫畫/作品a/x"), QString()}, from, to),
              (VfsPath{to + QStringLiteral("/x"), QString()}));
 #endif
+}
+
+void TestVfsTypes::isAtOrIn_itOrInIt()
+{
+    const QString folder = QStringLiteral("D:/漫畫/作品A");
+    QVERIFY(IsAtOrIn(VfsPath{folder, QString()}, folder));
+    QVERIFY(IsAtOrIn(VfsPath{folder + QStringLiteral("/第01卷.zip"), QStringLiteral("x")}, folder));
+    QVERIFY(!IsAtOrIn(VfsPath{QStringLiteral("D:/漫畫/作品AB"), QString()}, folder));
+    QVERIFY(!IsAtOrIn(VfsPath{QStringLiteral("D:/漫畫"), QString()}, folder));
+    QVERIFY(IsAtOrIn(VfsPath{QStringLiteral("D:/漫畫"), QString()}, QStringLiteral("D:/")));
+    QVERIFY(!IsAtOrIn(VfsPath{folder, QString()}, QString()));
 }
 
 void TestVfsTypes::isRootPath_variousPaths_detectsRoots()

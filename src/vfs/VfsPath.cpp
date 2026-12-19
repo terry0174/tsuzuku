@@ -87,6 +87,11 @@ VfsPath RenamedPath(const VfsPath& path, const QString& from, const QString& to)
     return path;
 }
 
+bool IsAtOrIn(const VfsPath& path, const QString& host)
+{
+    return !host.isEmpty() && RenamedPath(path, host, QStringLiteral("?")) != path;
+}
+
 bool IsRootPath(const QString& path)
 {
     if (path == u"/") {

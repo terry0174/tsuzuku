@@ -109,7 +109,9 @@ public:
     // but except (the location, which the thumbnails list).
     void RefreshListed(const VfsPath& except);
     // The folder at path listed again in the background, when it is listed
-    // and not the location (a file operation changed it, 設計重點 9.2).
+    // or being listed (what comes of that is from before the change: not
+    // applied), and not the location (a file operation changed it,
+    // 設計重點 5.5).
     void RefreshItem(const VfsPath& path);
     // The folder or file from renamed to (設計重點 9.3): its item and what
     // is under it named so at once (RenamedPath()), what was open under it

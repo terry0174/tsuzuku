@@ -106,6 +106,19 @@ bool IsIn(const QString& path, const QString& folder)
                .compare(QDir::cleanPath(folder), kPathCase) == 0;
 }
 
+// The folders that paths are in, each once (FileActions::FoldersChanged()).
+QStringList FoldersOf(const QStringList& paths)
+{
+    QStringList folders;
+    for (const QString& path : paths) {
+        if (const std::optional<VfsPath> folder = VfsPath{path, QString()}.GetParent()) {
+            folders << folder->host;
+        }
+    }
+    folders.removeDuplicates();
+    return folders;
+}
+
 }  // namespace
 
 QString FileActions::FailuresText(const QList<FileOperationFailure>& failures)
@@ -872,6 +885,16 @@ void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& fo
                                  const VfsPath& shown)
 {
     undo_.AddTransfer(result);
+    if (!result.done.isEmpty()) {
+        QStringList moved;
+        for (const TransferredItem& item : result.done) {
+            moved << item.source;
+        }
+        QStringList changed = FoldersOf(moved);
+        changed.prepend(folder.host);
+        changed.removeDuplicates();
+        emit FoldersChanged(changed);
+    }
     // Cut, then moved: they cannot be pasted any more (as after pasting
     // them); what else is cut stays.
     const ClipboardFiles clipboard = clipboard_.GetFiles();
@@ -904,14 +927,28 @@ void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& fo
     if (navigator_.GetLocation() != shown) {
         return;  // another folder is shown since
     }
-    // Its cover may be another now (images moved in): made again.
+    // Its cover may be another now (images moved in): made again; it is
+    // selected.
     for (const VfsNode& node : panel_.GetShownNodes()) {
         if (IsSameLocation(node.path, folder)) {
             panel_.RefreshThumbnails(QList<VfsNode>{node});
-            break;
+            RefreshSelecting({folder.host});
+            return;
         }
     }
-    RefreshSelecting({folder.host});
+    // Into a folder not shown (the folder tree's, docs/milestones/
+    // M28.5-left-bar.md, 設計重點 9.4): gone from here, as when deleted;
+    // the item after them selected.
+    QStringList moved;
+    for (const TransferredItem& item : result.done) {
+        moved << item.source;
+    }
+    std::optional<VfsPath> select = ItemAfter(moved);
+    if (moved.isEmpty()) {
+        const VfsNode* current = panel_.GetCurrentNode();
+        select = current != nullptr ? std::optional(current->path) : std::nullopt;
+    }
+    navigator_.Refresh(select);
 }
 
 void FileActions::OnPasteFinished(const TransferResult& result,
@@ -1282,7 +1319,7 @@ void FileActions::OnDeleteFinished(const DeleteResult& result, bool use_trash,
         ui_.ShowDeleteFailures(result.failed, !use_trash);
     }
     if (!result.deleted.isEmpty()) {
-        emit ItemsDeleted(result.deleted);
+        emit FoldersChanged(FoldersOf(result.deleted));
     }
     if (result.canceled) {
         emit StatusMessage(tr("Deleting was canceled"));

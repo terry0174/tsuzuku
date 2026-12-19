@@ -35,6 +35,7 @@ private slots:
     void setListing_theLocationsItemsFromTheThumbnails_keptBelow();
     void setLocation_itsItemsTheThumbnailsOnceInTheTree();
     void refreshListed_theOthersListedAgain();
+    void refreshItem_whileBeingListed_whatCameBeforeNotApplied();
     void chainTo_andIndexOf_downToTheLocationListedOneByOne();
     void blockedRoot_theOthersListedMeanwhile();
     void labels_readInTheBackground_namedLikeFileExplorer();
@@ -335,6 +336,27 @@ void TestFolderTreeModel::refreshListed_theOthersListedAgain()
     QTRY_COMPARE(Names(model_->index(1, 0)), (QStringList{"Comics", "Music"}));
     // The location's as the thumbnails had it.
     QCOMPARE(Names(Find(QStringLiteral("D:/Comics"))), (QStringList{"Novels", "series"}));
+}
+
+void TestFolderTreeModel::refreshItem_whileBeingListed_whatCameBeforeNotApplied()
+{
+    // 設計重點 5.5: a file operation changed a folder while it was being
+    // listed (expanded while dragging over it, 設計重點 9.4): listed again,
+    // what came of the listing before the change not applied. One not
+    // listed is left so: listed when expanded.
+    MakeModel();
+    Expand(model_->index(1, 0));
+    model_->fetchMore(Find(QStringLiteral("D:/Photos")));
+    model_->WaitForBackgroundListing();  // listed as it was; not applied yet
+    backend_->AddFolder(QStringLiteral("D:/Photos"),
+                        {Entry{QStringLiteral("2024"), NodeKind::Folder}});
+    model_->RefreshItem(VfsPath{QStringLiteral("D:/Photos"), QString()});
+    QTRY_VERIFY(model_->IsListed(Find(QStringLiteral("D:/Photos"))));
+    QCOMPARE(Names(Find(QStringLiteral("D:/Photos"))), QStringList{QStringLiteral("2024")});
+    model_->RefreshItem(VfsPath{QStringLiteral("D:/Comics"), QString()});
+    QVERIFY(!model_->IsListed(Find(QStringLiteral("D:/Comics"))));
+    QVERIFY(model_->canFetchMore(Find(QStringLiteral("D:/Comics"))));
+    QCOMPARE(model_->rowCount(Find(QStringLiteral("D:/Comics"))), 0);
 }
 
 void TestFolderTreeModel::chainTo_andIndexOf_downToTheLocationListedOneByOne()

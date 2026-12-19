@@ -3,10 +3,12 @@
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPointer>
 #include <QScrollBar>
 
 #include "ui/FolderTreeModel.h"
+#include "ui/ThumbnailModel.h"
 
 namespace tsuzuku {
 
@@ -32,6 +34,143 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
             emit OpenRequested(index, true);
         }
     });
+    // A drag over a folder (設計重點 9.4): expanded after a moment; near an
+    // edge, scrolled a step at a time (as the thumbnails, M18.3).
+    expand_timer_.setSingleShot(true);
+    expand_timer_.setInterval(kExpandDelayMs);
+    connect(&expand_timer_, &QTimer::timeout, this, [this] {
+        if (hovered_.isValid()) {
+            if (tree_model_ != nullptr && tree_model_->canFetchMore(hovered_)) {
+                tree_model_->fetchMore(hovered_);
+            }
+            expand(hovered_);
+        }
+    });
+    scroll_timer_.setInterval(50);
+    connect(&scroll_timer_, &QTimer::timeout, this, &FolderTreeView::ScrollForDrag);
+}
+
+void FolderTreeView::SetMoveEnabled(bool enabled)
+{
+    move_enabled_ = enabled;
+}
+
+DropAnswer FolderTreeView::DragOver(const QMimeData& payload, const QPoint& global)
+{
+    const QList<VfsPath> items = ThumbnailModel::PathsOf(&payload);
+    if (items.isEmpty()) {
+        DragLeft();  // not items: the bookmarks' drags
+        return DropAnswer::None;
+    }
+    drag_pos_ = viewport()->mapFromGlobal(global);
+    const int margin = autoScrollMargin();
+    if (drag_pos_.y() < margin || drag_pos_.y() >= viewport()->height() - margin) {
+        if (!scroll_timer_.isActive()) {
+            scroll_timer_.start();
+        }
+    } else {
+        scroll_timer_.stop();
+    }
+    const QModelIndex index = indexAt(drag_pos_);
+    if (index != hovered_) {
+        hovered_ = index;
+        expand_timer_.stop();
+        if (index.isValid() && model()->hasChildren(index) && !isExpanded(index)) {
+            expand_timer_.start();
+        }
+    }
+    const QModelIndex target = DropIndexAt(items, drag_pos_);
+    SetDropTarget(target);
+    if (target.isValid()) {
+        return DropAnswer::Take;
+    }
+    const bool item = tree_model_ != nullptr && tree_model_->PathOf(index).has_value();
+    return item ? DropAnswer::Refuse : DropAnswer::None;
+}
+
+void FolderTreeView::DragLeft()
+{
+    expand_timer_.stop();
+    scroll_timer_.stop();
+    hovered_ = QPersistentModelIndex();
+    SetDropTarget({});
+}
+
+void FolderTreeView::Drop(const QMimeData& payload, const QPoint& global)
+{
+    const QList<VfsPath> items = ThumbnailModel::PathsOf(&payload);
+    const QModelIndex target = DropIndexAt(items, viewport()->mapFromGlobal(global));
+    const std::optional<VfsPath> folder =
+        tree_model_ != nullptr ? tree_model_->PathOf(target) : std::nullopt;
+    DragLeft();
+    if (folder) {
+        emit MoveRequested(items, *folder);
+    }
+}
+
+QModelIndex FolderTreeView::DropIndexAt(const QList<VfsPath>& items, const QPoint& pos) const
+{
+    // Items of the file system, one operation at a time (as the thumbnails'
+    // folders take them, M18.3).
+    if (!move_enabled_ || tree_model_ == nullptr || items.isEmpty() ||
+        std::any_of(items.cbegin(), items.cend(),
+                    [](const VfsPath& item) { return !item.inner.isEmpty(); })) {
+        return {};
+    }
+    const QModelIndex index = indexAt(pos);
+    const std::optional<VfsNode> folder = tree_model_->ItemOf(index);
+    // A folder or a drive: an archive cannot be written to (設計重點 9.5).
+    if (!folder || folder->kind != NodeKind::Folder) {
+        return {};
+    }
+    // Not where they are already, not into one of them or a folder in one.
+    const std::optional<VfsPath> from = items.first().GetParent();
+    if (from && IsSameLocation(*from, folder->path)) {
+        return {};
+    }
+    for (const VfsPath& item : items) {
+        if (IsAtOrIn(folder->path, item.host)) {
+            return {};
+        }
+    }
+    return index;
+}
+
+void FolderTreeView::SetDropTarget(const QModelIndex& index)
+{
+    if (QModelIndex(drop_target_) == index) {
+        return;
+    }
+    drop_target_ = index;
+    viewport()->update();
+}
+
+void FolderTreeView::ScrollForDrag()
+{
+    const int margin = autoScrollMargin();
+    QScrollBar* bar = verticalScrollBar();
+    if (drag_pos_.y() < margin) {
+        bar->setValue(bar->value() - bar->singleStep());
+    } else if (drag_pos_.y() >= viewport()->height() - margin) {
+        bar->setValue(bar->value() + bar->singleStep());
+    } else {
+        scroll_timer_.stop();
+    }
+}
+
+void FolderTreeView::drawRow(QPainter* painter, const QStyleOptionViewItem& option,
+                             const QModelIndex& index) const
+{
+    QTreeView::drawRow(painter, option, index);
+    if (drop_target_.isValid() && index == QModelIndex(drop_target_)) {
+        // Framed in the accent colour, as the thumbnails' folder (M18.3).
+        const QRect item = visualRect(index);
+        painter->save();
+        painter->setPen(QPen(palette().color(QPalette::Highlight), 2));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(item.adjusted(1, 1, -1, -1));
+        painter->restore();
+    }
 }
 
 void FolderTreeView::setModel(QAbstractItemModel* model)

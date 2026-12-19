@@ -54,5 +54,8 @@ bool IsSameLocation(const VfsPath& a, const VfsPath& b);
 // M28.5-left-bar.md, 設計重點 9.3): its host from, or in it, is to and what
 // follows; path as it is otherwise. Compared as IsSameLocation() compares.
 VfsPath RenamedPath(const VfsPath& path, const QString& from, const QString& to);
+// Whether path's host is host, or in it (a file, a folder or an archive
+// there). Compared as IsSameLocation() compares.
+bool IsAtOrIn(const VfsPath& path, const QString& host);
 
 }  // namespace tsuzuku

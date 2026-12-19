@@ -243,9 +243,10 @@ signals:
     // A folder or file renamed, or renamed back by Undo(): at to now, and
     // what was in it under to (the location there followed, M28.5).
     void PathMoved(const QString& from, const QString& to);
-    // The items deleted (their paths), what is listed of their folders to
-    // be listed again (the folder tree's).
-    void ItemsDeleted(const QStringList& paths);
+    // Folders whose items an operation changed (deleted, moved out or in;
+    // not renamed: PathMoved()): what is listed of them to be listed again
+    // (the folder tree's, docs/milestones/M28.5-left-bar.md, 設計重點 5.5).
+    void FoldersChanged(const QStringList& folders);
     // An operation going on ("Copying…"): the next of these messages, what
     // came of it, takes its place.
     void ProgressMessage(const QString& message);

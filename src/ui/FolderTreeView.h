@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QList>
+#include <QTimer>
 #include <QTreeView>
 
+#include "ui/DropTarget.h"
 #include "vfs/VfsPath.h"
 
 namespace tsuzuku {
@@ -12,8 +14,10 @@ class FolderTreeModel;
 // The folder tree in its panel (docs/milestones/M28.5-left-bar.md, 設計重點
 // 6, 7): its items opened by a click or Enter, the arrows and the keys only
 // moving and expanding (↑↓ →←); a location revealed, each level down to it
-// listed in turn, then selected and scrolled to.
-class FolderTreeView : public QTreeView {
+// listed in turn, then selected and scrolled to. The thumbnails' items
+// dragged onto its folders are moved there (設計重點 9.4～9.6): the program's
+// own drag (M18.3), as onto the thumbnails' folders.
+class FolderTreeView : public QTreeView, public IDropTarget {
     Q_OBJECT
 
 public:
@@ -29,25 +33,55 @@ public:
     void Reveal(const VfsPath& location);
     // Whether Reveal() waits for a level to be listed.
     bool IsRevealing() const { return !reveal_.isEmpty(); }
+    // Whether items can be moved into its folders now: not while another
+    // file operation runs (one at a time).
+    void SetMoveEnabled(bool enabled);
+
+    // A drag of the thumbnails' items over a folder or a drive: framed, it
+    // takes them; an archive, their own folder, one of them or a folder in
+    // one: the forbidden cursor (M18.3-02); the empty space, the arrow. A
+    // folder with items under the drag a moment is expanded, as File
+    // Explorer's; near the top and the bottom, the tree scrolls.
+    QWidget* GetDropArea() const override { return viewport(); }
+    DropAnswer DragOver(const QMimeData& payload, const QPoint& global) override;
+    void DragLeft() override;
+    void Drop(const QMimeData& payload, const QPoint& global) override;
+    // How long a folder is under a drag before it is expanded.
+    static constexpr int kExpandDelayMs = 1000;
 
 signals:
     // An item clicked (by_mouse) or Enter pressed on it: to be opened.
     void OpenRequested(const QModelIndex& index, bool by_mouse);
     // Delete pressed on an item: to be deleted (設計重點 7.5, 9.2).
     void DeleteRequested(const QModelIndex& index);
+    // The thumbnails' items let go over a folder: to be moved into it.
+    void MoveRequested(const QList<tsuzuku::VfsPath>& items, const tsuzuku::VfsPath& folder);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    // The folder a drag would go into, framed.
+    void drawRow(QPainter* painter, const QStyleOptionViewItem& option,
+                 const QModelIndex& index) const override;
 
 private:
     void ContinueReveal();
+    // The folder at pos items can go into; none where they cannot.
+    QModelIndex DropIndexAt(const QList<VfsPath>& items, const QPoint& pos) const;
+    void SetDropTarget(const QModelIndex& index);
+    void ScrollForDrag();
     // The tree scrolled sideways so that the item's start is in sight.
     void ScrollSidewaysTo(const QModelIndex& index);
 
     FolderTreeModel* tree_model_ = nullptr;
     QList<VfsPath> reveal_;                    // the levels still to go down, the location last
     Qt::MouseButton released_ = Qt::NoButton;  // the button let go, while it is
+    bool move_enabled_ = true;
+    QPersistentModelIndex drop_target_;  // framed while a drag is over it
+    QPersistentModelIndex hovered_;      // under the drag, expanded after a moment
+    QPoint drag_pos_;                    // in the viewport
+    QTimer expand_timer_;
+    QTimer scroll_timer_;
 };
 
 }  // namespace tsuzuku

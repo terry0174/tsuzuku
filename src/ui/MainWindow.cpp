@@ -410,14 +410,12 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // What a file operation renamed or deleted: the location and the folder
     // tree follow (docs/milestones/M28.5-left-bar.md, 設計重點 9.2, 9.3).
     connect(file_actions_.get(), &FileActions::PathMoved, this, &MainWindow::OnPathMoved);
-    connect(
-        file_actions_.get(), &FileActions::ItemsDeleted, this, [this](const QStringList& paths) {
-            for (const QString& path : paths) {
-                if (const std::optional<VfsPath> parent = VfsPath{path, QString()}.GetParent()) {
-                    folder_model_->RefreshItem(*parent);
+    connect(file_actions_.get(), &FileActions::FoldersChanged, this,
+            [this](const QStringList& folders) {
+                for (const QString& folder : folders) {
+                    folder_model_->RefreshItem(VfsPath{folder, QString()});
                 }
-            }
-        });
+            });
     connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
         if (IsReadingMode()) {
             reading_->ShowPage(path);
@@ -2567,6 +2565,14 @@ void MainWindow::CreateLeftBar()
 #endif
     connect(folder_tree_, &FolderTreeView::OpenRequested, this, &MainWindow::OpenFromTree);
     connect(folder_tree_, &FolderTreeView::DeleteRequested, this, &MainWindow::DeleteFromTree);
+    // The thumbnails' items dragged onto its folders (設計重點 9.4～9.6): the
+    // bar's drag goes on there too, moved as onto the thumbnails' folders;
+    // not while another file operation runs; the folder listed again.
+    bookmark_bar_->AddDropTarget(folder_tree_);
+    connect(folder_tree_, &FolderTreeView::MoveRequested, file_actions_.get(),
+            &FileActions::MoveInto);
+    connect(file_actions_.get(), &FileActions::BusyChanged, folder_tree_,
+            [this](bool busy) { folder_tree_->SetMoveEnabled(!busy); });
     connect(folder_tree_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         const std::unique_ptr<QMenu> menu(CreateFolderTreeMenu(folder_tree_->indexAt(pos)));
         if (menu) {
@@ -2833,7 +2839,7 @@ void MainWindow::DeleteFromTree(const QModelIndex& index)
     // for, the thumbnails of the folder holding it, so that nothing in it is
     // open as it goes; the item after it selected there once listed.
     const VfsPath location = navigator_.GetLocation();
-    const bool holds_location = RenamedPath(location, item->path.host, QString()) != location;
+    const bool holds_location = IsAtOrIn(location, item->path.host);
     file_actions_->DeleteItem(*item, [this, holds_location, path = item->path] {
         if (!holds_location) {
             return;
