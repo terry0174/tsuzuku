@@ -1729,6 +1729,19 @@ Folders: %4</source>
     </message>
 </context>
 <context>
+    <name>tsuzuku::FolderTreeModel</name>
+    <message>
+        <location filename="../../src/ui/FolderTreeModel.cpp" line="68"/>
+        <source>Home</source>
+        <translation>家目錄</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/FolderTreeModel.cpp" line="147"/>
+        <source>Loading…</source>
+        <translation>讀取中…</translation>
+    </message>
+</context>
+<context>
     <name>tsuzuku::ImageInfoDialog</name>
     <message>
         <location filename="../../src/ui/ImageInfoDialog.cpp" line="31"/>

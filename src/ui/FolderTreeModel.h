@@ -1,0 +1,136 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include <QAbstractItemModel>
+#include <QThreadPool>
+
+#include "vfs/IVfsBackend.h"
+#include "vfs/VfsError.h"
+#include "vfs/VfsNode.h"
+#include "vfs/VfsPath.h"
+
+namespace tsuzuku {
+
+class Vfs;
+
+// The folder tree's items (docs/milestones/M28.5-left-bar.md, 設計重點 4, 5):
+// its roots, and under each the folders and archives in the thumbnails'
+// order, listed in the background when first expanded (canFetchMore(),
+// fetchMore()) with a "Loading…" row meanwhile, on threads of its own: a
+// drive that does not answer holds up its own item only. Archives are
+// listed but not expanded (待確認問題 1 的 A). What cannot be listed has no
+// items and says why in its tooltip. One column.
+class FolderTreeModel : public QAbstractItemModel {
+    Q_OBJECT
+
+public:
+    // A root of the tree: a drive, the home folder, the file system's root,
+    // a network share.
+    struct Root {
+        VfsPath path;
+        QString name;  // shown until its label is read
+    };
+    // Reads the name of the volume at a root, in the background: empty when
+    // it has none, or for what is no drive.
+    using LabelReader = std::function<QString(const QString& root)>;
+    // How many listings run at once: as many drives that do not answer can
+    // hold them, the others waiting.
+    static constexpr int kListingThreads = 4;
+
+    // vfs must outlive it. The roots in that order; read_label, when given,
+    // names them by their volumes' labels once read ("Data (D:)").
+    FolderTreeModel(Vfs& vfs, QList<Root> roots, LabelReader read_label = {},
+                    QObject* parent = nullptr);
+    ~FolderTreeModel() override;  // waits for the listings still running
+
+    // This computer's roots (設計重點 4.1): on Windows its drives, by their
+    // letters only (the disks are not asked); elsewhere the home folder and
+    // the file system's root.
+    static QList<Root> SystemRoots();
+    // The label of the volume at a drive's root, as SystemRoots() roots are
+    // named; asks the disk, so in the background.
+    static QString ReadVolumeLabel(const QString& root);
+
+    QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
+    QModelIndex parent(const QModelIndex& child) const override;
+    int rowCount(const QModelIndex& parent = {}) const override;
+    int columnCount(const QModelIndex& parent = {}) const override;
+    // Not listed yet: true, so that it can be expanded; listed: whether it
+    // has folders or archives. Archives: false.
+    bool hasChildren(const QModelIndex& parent = {}) const override;
+    bool canFetchMore(const QModelIndex& parent) const override;
+    // Lists parent in the background: "Loading…" under it meanwhile.
+    void fetchMore(const QModelIndex& parent) override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
+
+    // The folder or archive of an item; nothing for the "Loading…" row.
+    std::optional<VfsPath> PathOf(const QModelIndex& index) const;
+    // The item of path (its host: the archive of a path in one), when it is
+    // in the tree now: under a root, its folders listed down to it.
+    QModelIndex IndexOf(const VfsPath& path) const;
+    // The paths from a root down to path's host, the root first; empty when
+    // it is under none of the roots.
+    QList<VfsPath> ChainTo(const VfsPath& path) const;
+    // Whether the items of the item are known (listed, or failed to be).
+    bool IsListed(const QModelIndex& index) const;
+    // Why the item could not be listed.
+    std::optional<VfsError> ErrorOf(const QModelIndex& index) const;
+
+    // The thumbnails' order (設計重點 4.3): the items listed sorted again,
+    // the next ones listed in it.
+    void SetSortOptions(const SortOptions& sort);
+    SortOptions GetSortOptions() const { return sort_; }
+    // What the thumbnails listed at location (設計重點 5.5): its folders and
+    // archives are its items, not listed again; or why it could not be
+    // listed. Nothing inside an archive, or for a location not in the tree.
+    void SetListing(const VfsPath& location, const QList<VfsNode>& items,
+                    const std::optional<VfsError>& error);
+    // A network share as the last root, while the location is in it
+    // (設計重點 4.1); none: no such root.
+    void SetNetworkRoot(const std::optional<VfsPath>& share);
+    // F5 (設計重點 5.5): the folders listed listed again, in the background,
+    // but except (the location, which the thumbnails list).
+    void RefreshListed(const VfsPath& except);
+    // For tests: waits until the listings running have finished; their
+    // results arrive with the next pass of the event loop.
+    void WaitForBackgroundListing();
+
+signals:
+    // The items of parent are known now: listed, or failed to be.
+    void Listed(const QModelIndex& parent);
+
+private:
+    struct Node;
+
+    Node* NodeOf(const QModelIndex& index) const;
+    QModelIndex IndexOfNode(const Node* node) const;
+    // The node of path's host, when it is in the tree now.
+    Node* FindNode(const VfsPath& path) const;
+    // Lists node in the background; quietly: without the "Loading…" row,
+    // its items staying until the new ones come.
+    void StartListing(Node* node, bool quietly);
+    void OnListed(const VfsPath& path, quint64 request, const VfsListing& listing);
+    // The folders and archives of items, in their order, become node's
+    // items: those already there kept (with what is under them), moved
+    // where they go; the others removed or added. The "Loading…" row goes.
+    void SetItems(Node* node, const QList<VfsNode>& items);
+    void ReadLabel(Node* root);
+    void OnLabel(const VfsPath& root, const QString& label);
+    // Every node listed, for each.
+    void ForEachListed(Node* node, const std::function<void(Node*)>& each);
+
+    Vfs& vfs_;
+    LabelReader read_label_;
+    std::vector<std::unique_ptr<Node>> roots_;
+    bool has_network_root_ = false;  // the last of roots_ is one
+    SortOptions sort_;
+    quint64 next_request_ = 0;
+    QThreadPool pool_;
+};
+
+}  // namespace tsuzuku

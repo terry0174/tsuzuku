@@ -1,0 +1,415 @@
+#include <QAbstractItemModelTester>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <memory>
+
+#include "../vfs/FakeBackend.h"
+#include "ui/FolderTreeModel.h"
+#include "vfs/Vfs.h"
+
+namespace tsuzuku {
+
+namespace {
+
+using Entry = FakeBackend::Entry;
+
+}  // namespace
+
+// docs/milestones/M28.5-left-bar.md, 設計重點 4, 5 (工作項目 4): the roots,
+// their folders and archives listed in the background when expanded, in the
+// thumbnails' order; the location's from the thumbnails; listed again with
+// F5. On a file system in memory, its roots made up.
+class TestFolderTreeModel : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+    void roots_asGiven_eachExpandable();
+    void fetchMore_loadingMeanwhile_thenTheFoldersAndArchivesInOrder();
+    void fetchMore_noFolders_noArrow();
+    void fetchMore_cannotBeListed_noItemsAndWhy();
+    void archives_listedButNotExpanded();
+    void setSortOptions_listedItemsSortedAgain();
+    void setListing_theLocationsItemsFromTheThumbnails_keptBelow();
+    void refreshListed_theOthersListedAgain();
+    void chainTo_andIndexOf_downToTheLocationListedOneByOne();
+    void blockedRoot_theOthersListedMeanwhile();
+    void labels_readInTheBackground_namedLikeFileExplorer();
+    void setNetworkRoot_lastWhileTheLocationIsInIt();
+    void everyChange_reportedAsTheTesterOfModelsChecks();
+
+private:
+    // A tree of C:/ and D:/, D:/ with Comics (series with vol1, vol2 and
+    // vol3.zip; Novels) and Photos.
+    void MakeModel(FolderTreeModel::LabelReader read_label = {});
+    // Lists the item and waits for its items.
+    void Expand(const QModelIndex& index);
+    // Every folder of the tree listed, the roots' too.
+    void ExpandAll(const QModelIndex& parent = {});
+    QModelIndex Find(const QString& host) const;
+    QStringList Names(const QModelIndex& parent) const;
+
+    std::unique_ptr<FakeBackend> backend_;
+    std::unique_ptr<Vfs> vfs_;
+    std::unique_ptr<FolderTreeModel> model_;
+    std::unique_ptr<QAbstractItemModelTester> tester_;
+};
+
+void TestFolderTreeModel::init()
+{
+    backend_ = std::make_unique<FakeBackend>();
+    backend_->AddFolder(QStringLiteral("C:/"),
+                        {Entry{QStringLiteral("Windows"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/"),
+                        {Entry{QStringLiteral("Photos"), NodeKind::Folder, 0, 3},
+                         Entry{QStringLiteral("Comics"), NodeKind::Folder, 0, 2},
+                         Entry{QStringLiteral("readme.txt"), NodeKind::Other},
+                         Entry{QStringLiteral("cover.png"), NodeKind::Image}});
+    backend_->AddFolder(QStringLiteral("D:/Comics"),
+                        {Entry{QStringLiteral("series"), NodeKind::Folder},
+                         Entry{QStringLiteral("Novels"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/Comics/series"),
+                        {Entry{QStringLiteral("vol10"), NodeKind::Folder, 0, 1},
+                         Entry{QStringLiteral("vol2"), NodeKind::Folder, 0, 5},
+                         Entry{QStringLiteral("vol3.zip"), NodeKind::Archive, 500, 4},
+                         Entry{QStringLiteral("001.png"), NodeKind::Image}});
+    backend_->AddFolder(QStringLiteral("D:/Comics/series/vol2"),
+                        {Entry{QStringLiteral("001.png"), NodeKind::Image}});
+    backend_->AddFolder(QStringLiteral("D:/Comics/series/vol10"), {});
+    backend_->AddFolder(QStringLiteral("D:/Comics/Novels"), {});
+    backend_->AddFolder(QStringLiteral("D:/Photos"), {});
+    vfs_ = std::make_unique<Vfs>(*backend_);
+}
+
+void TestFolderTreeModel::cleanup()
+{
+    tester_.reset();
+    model_.reset();
+    vfs_.reset();
+    backend_.reset();
+}
+
+void TestFolderTreeModel::MakeModel(FolderTreeModel::LabelReader read_label)
+{
+    model_ = std::make_unique<FolderTreeModel>(
+        *vfs_,
+        QList<FolderTreeModel::Root>{
+            {VfsPath{QStringLiteral("C:/"), QString()}, QStringLiteral("C:")},
+            {VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}},
+        std::move(read_label));
+}
+
+void TestFolderTreeModel::Expand(const QModelIndex& index)
+{
+    QVERIFY(index.isValid());
+    if (model_->IsListed(index)) {
+        return;
+    }
+    QVERIFY(model_->canFetchMore(index));
+    model_->fetchMore(index);
+    QTRY_VERIFY(model_->IsListed(index));
+}
+
+void TestFolderTreeModel::ExpandAll(const QModelIndex& parent)
+{
+    for (int row = 0; row < model_->rowCount(parent); ++row) {
+        const QModelIndex item = model_->index(row, 0, parent);
+        if (model_->canFetchMore(item)) {
+            Expand(item);
+        }
+        ExpandAll(item);
+    }
+}
+
+QModelIndex TestFolderTreeModel::Find(const QString& host) const
+{
+    return model_->IndexOf(VfsPath{host, QString()});
+}
+
+QStringList TestFolderTreeModel::Names(const QModelIndex& parent) const
+{
+    QStringList names;
+    for (int row = 0; row < model_->rowCount(parent); ++row) {
+        names << model_->index(row, 0, parent).data().toString();
+    }
+    return names;
+}
+
+void TestFolderTreeModel::roots_asGiven_eachExpandable()
+{
+    // 設計重點 4.1, 5.2: the roots in their order, each with its arrow before
+    // it is listed; nothing listed before it is expanded.
+    MakeModel();
+    QCOMPARE(Names({}), (QStringList{"C:", "D:"}));
+    for (int row = 0; row < 2; ++row) {
+        const QModelIndex root = model_->index(row, 0);
+        QVERIFY(model_->hasChildren(root));
+        QVERIFY(model_->canFetchMore(root));
+        QCOMPARE(model_->rowCount(root), 0);
+        QVERIFY(!model_->IsListed(root));
+        QVERIFY(model_->flags(root).testFlag(Qt::ItemIsSelectable));
+    }
+    QCOMPARE(*model_->PathOf(model_->index(1, 0)), (VfsPath{QStringLiteral("D:/"), QString()}));
+    QCOMPARE(model_->index(1, 0).data(Qt::DecorationRole).value<QIcon>().name(),
+             QStringLiteral("drive"));
+}
+
+void TestFolderTreeModel::fetchMore_loadingMeanwhile_thenTheFoldersAndArchivesInOrder()
+{
+    // 設計重點 4.2, 4.3, 5.1: "Loading…" under it until listed in the
+    // background; then its folders and archives only, in the order (by name
+    // by default, naturally: vol2 before vol10), folders and archives mixed.
+    MakeModel();
+    backend_->Block(QStringLiteral("D:/"));
+    const QModelIndex d = model_->index(1, 0);
+    model_->fetchMore(d);
+    QCOMPARE(Names(d), (QStringList{"Loading…"}));
+    QCOMPARE(model_->flags(model_->index(0, 0, d)), Qt::NoItemFlags);
+    QVERIFY(!model_->PathOf(model_->index(0, 0, d)));
+    QVERIFY(!model_->canFetchMore(d));  // once
+    backend_->Unblock(QStringLiteral("D:/"));
+    QTRY_VERIFY(model_->IsListed(d));
+    QCOMPARE(Names(d), (QStringList{"Comics", "Photos"}));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    Expand(Find(QStringLiteral("D:/Comics/series")));
+    const QModelIndex series = Find(QStringLiteral("D:/Comics/series"));
+    QCOMPARE(Names(series), (QStringList{"vol2", "vol3.zip", "vol10"}));
+    QCOMPARE(model_->index(0, 0, series).data(Qt::DecorationRole).value<QIcon>().name(),
+             QStringLiteral("folder"));
+    QCOMPARE(model_->index(1, 0, series).data(Qt::DecorationRole).value<QIcon>().name(),
+             QStringLiteral("archive"));
+}
+
+void TestFolderTreeModel::fetchMore_noFolders_noArrow()
+{
+    // 設計重點 5.2: listed without folders or archives (images only, or
+    // nothing), its arrow goes.
+    MakeModel();
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    Expand(Find(QStringLiteral("D:/Comics/series")));
+    const QModelIndex vol2 = Find(QStringLiteral("D:/Comics/series/vol2"));
+    QVERIFY(model_->hasChildren(vol2));  // not listed yet
+    Expand(vol2);
+    QVERIFY(!model_->hasChildren(vol2));
+    QCOMPARE(model_->rowCount(vol2), 0);
+}
+
+void TestFolderTreeModel::fetchMore_cannotBeListed_noItemsAndWhy()
+{
+    // 設計重點 5.3: no items, its arrow gone, and why as its tooltip.
+    backend_->SetError(QStringLiteral("D:/Photos"), VfsError::Kind::AccessDenied);
+    MakeModel();
+    Expand(model_->index(1, 0));
+    const QModelIndex photos = Find(QStringLiteral("D:/Photos"));
+    Expand(photos);
+    QCOMPARE(model_->rowCount(photos), 0);
+    QVERIFY(!model_->hasChildren(photos));
+    QVERIFY(model_->ErrorOf(photos).has_value());
+    QVERIFY(!photos.data(Qt::ToolTipRole).toString().isEmpty());
+    QVERIFY(Find(QStringLiteral("D:/Comics")).data(Qt::ToolTipRole).isNull());
+}
+
+void TestFolderTreeModel::archives_listedButNotExpanded()
+{
+    // 待確認問題 1 的 A: an archive is an item, never expanded.
+    MakeModel();
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    Expand(Find(QStringLiteral("D:/Comics/series")));
+    const QModelIndex archive = Find(QStringLiteral("D:/Comics/series/vol3.zip"));
+    QVERIFY(archive.isValid());
+    QVERIFY(!model_->hasChildren(archive));
+    QVERIFY(!model_->canFetchMore(archive));
+    QVERIFY(model_->flags(archive).testFlag(Qt::ItemNeverHasChildren));
+    // A location in it is its archive's item.
+    QCOMPARE(model_->IndexOf(
+                 VfsPath{QStringLiteral("D:/Comics/series/vol3.zip"), QStringLiteral("chapter1")}),
+             archive);
+}
+
+void TestFolderTreeModel::setSortOptions_listedItemsSortedAgain()
+{
+    // 設計重點 4.3: the thumbnails' order; changed, the items listed are
+    // sorted again in it, what is under them kept.
+    MakeModel();
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    Expand(Find(QStringLiteral("D:/Comics/series")));
+    const QPersistentModelIndex series = Find(QStringLiteral("D:/Comics/series"));
+    model_->SetSortOptions(SortOptions{SortKey::Modified, true});
+    QCOMPARE(Names(model_->index(1, 0)), (QStringList{"Photos", "Comics"}));
+    QCOMPARE(Names(series), (QStringList{"vol2", "vol3.zip", "vol10"}));  // days 5, 4, 1
+    QVERIFY(series.isValid());
+    QVERIFY(model_->IsListed(series));
+    model_->SetSortOptions(SortOptions{SortKey::Name, true});
+    QCOMPARE(Names(series), (QStringList{"vol10", "vol3.zip", "vol2"}));
+}
+
+void TestFolderTreeModel::setListing_theLocationsItemsFromTheThumbnails_keptBelow()
+{
+    // 設計重點 5.5: the location's folders and archives are what the
+    // thumbnails listed, not listed again; those kept keep what is under
+    // them, gone ones go, new ones come. Not in the tree: nothing.
+    MakeModel();
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    Expand(Find(QStringLiteral("D:/Comics/series")));
+    const QPersistentModelIndex series = Find(QStringLiteral("D:/Comics/series"));
+    const auto node = [](const QString& name, NodeKind kind) {
+        VfsNode item;
+        item.path = VfsPath{QStringLiteral("D:/Comics/") + name, QString()};
+        item.name = name;
+        item.kind = kind;
+        return item;
+    };
+    QSignalSpy listed(model_.get(), &FolderTreeModel::Listed);
+    model_->SetListing(VfsPath{QStringLiteral("D:/Comics"), QString()},
+                       {node(QStringLiteral("Essays"), NodeKind::Folder),
+                        node(QStringLiteral("series"), NodeKind::Folder),
+                        node(QStringLiteral("cover.png"), NodeKind::Image)},
+                       std::nullopt);
+    QCOMPARE(listed.count(), 1);
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics"))), (QStringList{"Essays", "series"}));
+    QVERIFY(series.isValid());
+    QCOMPARE(Names(series), (QStringList{"vol2", "vol3.zip", "vol10"}));
+    // Not listed by the tree since: nothing waits for it.
+    model_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(listed.count(), 1);
+    // Inside an archive, and what is not in the tree: nothing.
+    model_->SetListing(VfsPath{QStringLiteral("D:/Comics/series/vol3.zip"), QString()}, {},
+                       std::nullopt);
+    model_->SetListing(VfsPath{QStringLiteral("E:/elsewhere"), QString()}, {}, std::nullopt);
+    QCOMPARE(listed.count(), 1);
+}
+
+void TestFolderTreeModel::refreshListed_theOthersListedAgain()
+{
+    // 設計重點 5.5: F5 lists the folders listed again, in the background,
+    // except the location, the thumbnails'; no "Loading…" meanwhile.
+    MakeModel();
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    backend_->AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Comics"), NodeKind::Folder},
+                                                Entry{QStringLiteral("Music"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/Comics"),
+                        {Entry{QStringLiteral("series"), NodeKind::Folder}});
+    model_->RefreshListed(VfsPath{QStringLiteral("D:/Comics"), QString()});
+    QCOMPARE(Names(model_->index(1, 0)), (QStringList{"Comics", "Photos"}));  // until listed
+    model_->WaitForBackgroundListing();
+    QTRY_COMPARE(Names(model_->index(1, 0)), (QStringList{"Comics", "Music"}));
+    // The location's as the thumbnails had it.
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics"))), (QStringList{"Novels", "series"}));
+}
+
+void TestFolderTreeModel::chainTo_andIndexOf_downToTheLocationListedOneByOne()
+{
+    // 設計重點 6.1: down to a location, each level listed in turn; in the
+    // tree once its parents are listed. A path under no root: no chain.
+    MakeModel();
+    const VfsPath location{QStringLiteral("D:/Comics/series/vol2"), QString()};
+    const QList<VfsPath> chain = model_->ChainTo(location);
+    QCOMPARE(chain, (QList<VfsPath>{{QStringLiteral("D:/"), QString()},
+                                    {QStringLiteral("D:/Comics"), QString()},
+                                    {QStringLiteral("D:/Comics/series"), QString()},
+                                    location}));
+    QVERIFY(!model_->IndexOf(location).isValid());
+    for (qsizetype step = 0; step + 1 < chain.size(); ++step) {
+        Expand(model_->IndexOf(chain[step]));
+    }
+    const QModelIndex found = model_->IndexOf(location);
+    QVERIFY(found.isValid());
+    QCOMPARE(found.data().toString(), QStringLiteral("vol2"));
+    QCOMPARE(*model_->PathOf(found), location);
+    QVERIFY(model_->ChainTo(VfsPath{QStringLiteral("E:/elsewhere"), QString()}).isEmpty());
+}
+
+void TestFolderTreeModel::blockedRoot_theOthersListedMeanwhile()
+{
+    // 設計重點 5.4: a drive that does not answer holds up its own item only.
+    MakeModel();
+    backend_->Block(QStringLiteral("C:/"));
+    model_->fetchMore(model_->index(0, 0));
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    QCOMPARE(Names(model_->index(0, 0)), (QStringList{"Loading…"}));
+    backend_->Unblock(QStringLiteral("C:/"));
+    QTRY_COMPARE(Names(model_->index(0, 0)), (QStringList{"Windows"}));
+}
+
+void TestFolderTreeModel::labels_readInTheBackground_namedLikeFileExplorer()
+{
+    // 設計重點 4.1: a drive's label, read in the background, before its
+    // letter as File Explorer names it; none, its letter.
+    MakeModel([](const QString& root) {
+        return root == QStringLiteral("D:/") ? QStringLiteral("Data") : QString();
+    });
+    QTRY_COMPARE(Names({}), (QStringList{"C:", "Data (D:)"}));
+}
+
+void TestFolderTreeModel::setNetworkRoot_lastWhileTheLocationIsInIt()
+{
+    // 設計重點 4.1: the network share of the location, the last root; the
+    // location elsewhere, gone.
+    backend_->AddFolder(QStringLiteral("//server/share"),
+                        {Entry{QStringLiteral("books"), NodeKind::Folder}});
+    MakeModel();
+    const VfsPath share{QStringLiteral("//server/share"), QString()};
+    model_->SetNetworkRoot(share);
+    QCOMPARE(model_->rowCount(), 3);
+    QCOMPARE(*model_->PathOf(model_->index(2, 0)), share);
+    QCOMPARE(model_->index(2, 0).data().toString(), share.ToDisplayString());
+    model_->SetNetworkRoot(share);  // the same: kept
+    QCOMPARE(model_->rowCount(), 3);
+    Expand(model_->index(2, 0));
+    QCOMPARE(Names(model_->index(2, 0)), (QStringList{"books"}));
+    QCOMPARE(model_->ChainTo(VfsPath{QStringLiteral("//server/share/books"), QString()}).size(), 2);
+    model_->SetNetworkRoot(std::nullopt);
+    QCOMPARE(model_->rowCount(), 2);
+}
+
+void TestFolderTreeModel::everyChange_reportedAsTheTesterOfModelsChecks()
+{
+    // Its changes as a model says them (QAbstractItemModelTester): rows
+    // inserted, removed and moved; the tree listed first, as the tester
+    // lists what it can and would start listings while the model changes,
+    // which a view does not do.
+    MakeModel();
+    ExpandAll();
+    tester_ = std::make_unique<QAbstractItemModelTester>(
+        model_.get(), QAbstractItemModelTester::FailureReportingMode::QtTest);
+    tester_->setUseFetchMore(false);
+    model_->SetSortOptions(SortOptions{SortKey::Modified, true});
+    model_->SetSortOptions(SortOptions{SortKey::Name, false});
+    const auto node = [](const QString& name) {
+        VfsNode item;
+        item.path = VfsPath{QStringLiteral("D:/Comics/") + name, QString()};
+        item.name = name;
+        item.kind = NodeKind::Folder;
+        return item;
+    };
+    model_->SetListing(VfsPath{QStringLiteral("D:/Comics"), QString()},
+                       {node(QStringLiteral("Essays")), node(QStringLiteral("series"))},
+                       std::nullopt);
+    model_->SetListing(VfsPath{QStringLiteral("D:/Comics"), QString()},
+                       {node(QStringLiteral("series")), node(QStringLiteral("Zines")),
+                        node(QStringLiteral("Essays"))},
+                       std::nullopt);
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics"))), (QStringList{"series", "Zines", "Essays"}));
+    backend_->AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Music"), NodeKind::Folder},
+                                                Entry{QStringLiteral("Comics"), NodeKind::Folder}});
+    model_->RefreshListed(VfsPath{QStringLiteral("D:/Comics"), QString()});
+    model_->WaitForBackgroundListing();
+    QTRY_COMPARE(Names(model_->index(1, 0)), (QStringList{"Comics", "Music"}));
+    model_->SetNetworkRoot(VfsPath{QStringLiteral("//server/share"), QString()});
+    model_->SetNetworkRoot(std::nullopt);
+    QCOMPARE(model_->rowCount(), 2);
+}
+
+}  // namespace tsuzuku
+
+QTEST_MAIN(tsuzuku::TestFolderTreeModel)
+#include "test_FolderTreeModel.moc"

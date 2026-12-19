@@ -360,6 +360,10 @@ tsuzuku_add_test(test_Screenshot
     SOURCES ui/test_Screenshot.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_FolderTreeModel
+    SOURCES ui/test_FolderTreeModel.cpp vfs/FakeBackend.h
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_ThumbnailModel
     SOURCES ui/test_ThumbnailModel.cpp image/TestImages.h vfs/FakeBackend.h
     LIBRARIES tsuzuku_ui
