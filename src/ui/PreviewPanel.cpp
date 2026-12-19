@@ -1353,12 +1353,22 @@ void PreviewPanel::LoadPage(const VfsPath& path)
 
 void PreviewPanel::RenamePaths(const QString& from, const QString& to)
 {
+    const VfsPath before = path_;
     path_ = RenamedPath(path_, from, to);
     for (VfsNode& page : pages_) {
         page.path = RenamedPath(page.path, from, to);
     }
     turn_path_ = RenamedPath(turn_path_, from, to);
     shifted_location_ = RenamedPath(shifted_location_, from, to);
+    for (Shown& shown : shown_) {
+        shown.page.path = RenamedPath(shown.page.path, from, to);
+        shown.original_path = RenamedPath(shown.original_path, from, to);
+    }
+    // Its pages renamed as they show: what is being read or kept is of the
+    // paths before, all read again by the new ones, as F5 does (code review).
+    if (path_ != before && isVisible()) {
+        Reload();
+    }
 }
 
 void PreviewPanel::Reload()

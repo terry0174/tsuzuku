@@ -7249,6 +7249,9 @@ void TestMainWindow::folderTree_renameLocation_sameModeAndPageByItsNewName()
     QCOMPARE(Preview(window)->GetPagePath().host, series + QStringLiteral("/Vol One/002.png"));
     QVERIFY(window.windowTitle().startsWith(QStringLiteral("Vol One")));
     QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/Vol One"));
+    // The page shown read again by its new name (code review).
+    QTRY_COMPARE(Preview(window)->GetPage().path.host, series + QStringLiteral("/Vol One/002.png"));
+    QVERIFY(window.GetErrorCenter().GetErrors().isEmpty());
 
     // The folder holding it, from the reading mode: the view where it was.
     Action(window, "action_global_toggle_reading_mode")->trigger();
@@ -7263,6 +7266,8 @@ void TestMainWindow::folderTree_renameLocation_sameModeAndPageByItsNewName()
     QTRY_COMPARE(Reading(window)->GetCurrentPath().host,
                  renamed + QStringLiteral("/Vol One/002.png"));
     QCOMPARE(changed.count(), 0);
+    QTRY_VERIFY(!Reading(window)->IsLoading());  // nothing waits for the paths before
+    QVERIFY(window.GetErrorCenter().GetErrors().isEmpty());
 
     // Undone, back the same way (in the thumbnail mode: the modes of pages
     // undo a deletion only, M7).

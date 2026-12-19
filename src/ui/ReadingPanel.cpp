@@ -1101,11 +1101,17 @@ void ReadingPanel::KeepPagePlace(bool keep)
 
 void ReadingPanel::RenamePaths(const QString& from, const QString& to)
 {
+    const VfsPath before = current_path_;
     for (VfsNode& page : pages_) {
         page.path = RenamedPath(page.path, from, to);
     }
     wanted_ = RenamedPath(wanted_, from, to);
     current_path_ = RenamedPath(current_path_, from, to);
+    // Its pages renamed as they show: those being read or kept by the paths
+    // before, all read again by the new ones, as F5 does (code review).
+    if (current_path_ != before && isVisible()) {
+        Reload();
+    }
 }
 
 void ReadingPanel::Reload()
