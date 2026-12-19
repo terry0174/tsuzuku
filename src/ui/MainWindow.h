@@ -381,8 +381,13 @@ private:
     // The keys to the view shown: the thumbnails, or the page.
     void FocusView();
     // Full screen (docs/milestones/M7-preview-mode.md, 全螢幕), or back to
-    // the window as it was, maximized or not.
+    // the window as it was, maximized or not. In immersive mode: out of it.
     void ToggleFullScreen();
+    // Immersive mode (docs/milestones/M28.5-left-bar.md, 設計重點 11): full
+    // screen, every bar auto-hidden whatever the layout; out of it, the
+    // window (full screen or not) and the bars as before. The modes of pages
+    // only; not remembered.
+    void SetImmersive(bool immersive);
     // A mouse input in the preview or the reading mode (mode): the action set
     // for it (docs/project_plan.md, 滑鼠操作; M26), when it can be used now,
     // as its keys.
@@ -413,7 +418,8 @@ private:
     void UnfloatControlBars();
     // Whether it takes no room now: in the preview and the reading modes by
     // the layout, in full screen too (docs/milestones/M28-layout.md, 設計重點
-    // 3); never in the thumbnail mode (M28-01).
+    // 3), all of them in immersive mode (M28.5); never in the thumbnail mode
+    // (M28-01).
     bool IsAutoHidden(const ControlBar& bar) const;
     // Whether pos (in the window) is where the bar is when shown.
     bool IsAtPlaceOf(const ControlBar& bar, QPoint pos) const;
@@ -785,7 +791,10 @@ private:
     QAction* reading_mode_ = nullptr;
     QAction* thumbnail_mode_ = nullptr;
     QAction* full_screen_ = nullptr;
-    QAction* back_to_thumbnails_ = nullptr;  // the preview mode's context menu
+    QAction* immersive_mode_ = nullptr;
+    bool immersive_ = false;
+    bool full_screen_before_immersive_ = false;  // entered from full screen
+    QAction* back_to_thumbnails_ = nullptr;      // the preview mode's context menu
     QMenu* display_mode_menu_ = nullptr;
     QMenu* page_width_menu_ = nullptr;
     // The layout menu's checks: each bar shown always (M28-02).

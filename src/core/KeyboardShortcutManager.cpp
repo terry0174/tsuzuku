@@ -81,6 +81,7 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::BookmarkManager, ""},                 // none (M18)
     {KeyContext::Global, KeyAction::ToggleBookmarksBar, "Ctrl+Shift+B"},  // as Chrome (M18)
     {KeyContext::Global, KeyAction::ToggleFolderTree, ""},                // none (M28.5)
+    {KeyContext::Global, KeyAction::ToggleImmersiveMode, "Shift+F11"},    // beside F11 (M28.5)
 
     // Esc: out of full screen first, or else back to the thumbnails.
     {KeyContext::PreviewMode, KeyAction::LeaveMode, "Esc"},

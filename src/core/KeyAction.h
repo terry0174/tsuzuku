@@ -43,6 +43,9 @@ enum class KeyAction {
     BookmarkManager,
     ToggleBookmarksBar,
     ToggleFolderTree,  // the folder tree's panel opened or closed (M28.5)
+    // Full screen, every bar auto-hidden whatever the layout; out of it, the
+    // window and the bars as before (M28.5).
+    ToggleImmersiveMode,
 
     // Preview mode (some also in reading mode).
     // Out of full screen, or else out of the mode (M26; Esc, fixed before).

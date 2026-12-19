@@ -393,6 +393,9 @@ private slots:
     void leftPanel_titleBarFolders_eachMode_goToTheFoldersBeside();
     void leftPanel_titleBarFolderTooltips_theKeysAsSet();
     void folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt();
+    void immersiveMode_entered_fullScreenEveryBarAutoHidden();
+    void immersiveMode_left_eachWayBackToTheWindowBefore();
+    void immersiveMode_mouseActionSetToIt_entersIt();
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
     void folderTree_click_thumbnailModeOpensAsAThumbnailsFolder();
     void folderTree_click_modesOfPagesGoThereTheirWay();
@@ -4443,6 +4446,7 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
                           "menuThumbnailSize", "actionShowFilenames",
                           "action_global_toggle_folder_tree",  // M28.5
                           "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
+                          "action_global_toggle_immersive_mode",  // M28.5, disabled here
                           "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
@@ -4461,17 +4465,27 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                           "action_global_quit"}));
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
              (QStringList{"action_global_undo", "action_global_copy_image"}));
-    QCOMPARE(
-        ShownItems(Menu(window, "menuView")),
-        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-                     "action_global_toggle_reading_mode", "menuDisplayMode", "menuInterpolation",
-                     "menuAnimation", "action_preview_mode_zoom_in", "action_preview_mode_zoom_out",
-                     "action_preview_mode_rotate_clockwise",
-                     "action_preview_mode_rotate_counterclockwise",
-                     "action_preview_mode_flip_horizontally", "action_preview_mode_flip_vertically",
-                     "menuLayout", "action_global_toggle_folder_tree",
-                     "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
-                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+    QCOMPARE(ShownItems(Menu(window, "menuView")),
+             (QStringList{"action_global_toggle_thumbnail_mode",
+                          "action_global_toggle_preview_mode",
+                          "action_global_toggle_reading_mode",
+                          "menuDisplayMode",
+                          "menuInterpolation",
+                          "menuAnimation",
+                          "action_preview_mode_zoom_in",
+                          "action_preview_mode_zoom_out",
+                          "action_preview_mode_rotate_clockwise",
+                          "action_preview_mode_rotate_counterclockwise",
+                          "action_preview_mode_flip_horizontally",
+                          "action_preview_mode_flip_vertically",
+                          "menuLayout",
+                          "action_global_toggle_folder_tree",
+                          "action_global_toggle_bookmarks_bar",
+                          "action_global_toggle_fullscreen",
+                          "action_global_toggle_immersive_mode",
+                          "menuSort",
+                          "action_global_show_error_list",
+                          "action_global_refresh"}));
     // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
     // animation, playing and the steps grey then.
     QCOMPARE(
@@ -6747,6 +6761,147 @@ void TestMainWindow::folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt()
     Action(window, "action_global_toggle_reading_mode")->trigger();
     QTRY_VERIFY(window.IsReadingMode());
     QVERIFY(action->isVisible());
+}
+
+void TestMainWindow::immersiveMode_entered_fullScreenEveryBarAutoHidden()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 11.1 (圖 6): after Full
+    // Screen in the View menu, checked while in it. Shift+F11 in the preview
+    // mode: full screen, every bar auto-hidden whatever the layout (here all
+    // shown), floating by Tab and at the edges; the pinned panel hidden with
+    // the left bar, back with it.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    QAction* immersive = Action(window, "action_global_toggle_immersive_mode");
+    const QList<QAction*> items = Menu(window, "menuView")->actions();
+    QCOMPARE(items.indexOf(immersive),
+             items.indexOf(Action(window, "action_global_toggle_fullscreen")) + 1);
+    QCOMPARE(immersive->text(), QStringLiteral("Immersive &Mode"));
+    QVERIFY(immersive->isCheckable());
+    EnterPreviewIn(window, album, 0);
+    // A letter of its own there (I is zooming in's).
+    for (const QAction* action : items) {
+        QVERIFY2(action == immersive || !action->isVisible() || MnemonicOf(action->text()) != u'M',
+                 qPrintable(action->text()));
+    }
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QWidget* bar = IconBarOf(window);
+    QWidget* panel = PanelOf(window);
+    QVERIFY(panel->isVisible());
+    QVERIFY(IsTopBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
+    QVERIFY(immersive->isChecked());
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QVERIFY(!bar->isVisible());
+    QVERIFY(!panel->isVisible());
+    QVERIFY(FolderTreeButton(window)->isChecked());  // open still: pinned
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    QVERIFY(bar->isVisible());
+    QVERIFY(panel->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!panel->isVisible());
+    MoveMouseTo(Preview(window)->viewport(), QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    QVERIFY(panel->isVisible());
+}
+
+void TestMainWindow::immersiveMode_left_eachWayBackToTheWindowBefore()
+{
+    // 設計重點 11.2, 11.3: Shift+F11 again, Esc (before full screen or the
+    // mode), F11, or the thumbnail mode: back to the window as before, full
+    // screen or not, the bars as the layout has them. Kept between the
+    // modes of pages; disabled in the thumbnail mode.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QAction* immersive = Action(window, "action_global_toggle_immersive_mode");
+    QVERIFY(immersive->isEnabled());
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);  // again
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(!immersive->isChecked());
+    QVERIFY(IsTopBarShown(window));  // the layout's: shown
+    QVERIFY(IsBottomBarShown(window));
+
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);  // out of it, the mode kept
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(!immersive->isChecked());
+    QVERIFY(window.IsPreviewMode());
+
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(Preview(window), Qt::Key_F11);  // full screen's key
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(!immersive->isChecked());
+    QVERIFY(IsTopBarShown(window));
+    // Out of full screen by the system (Windows+Down): out of it too.
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
+    QTRY_VERIFY(window.isFullScreen());
+    window.setWindowState(window.windowState() & ~Qt::WindowFullScreen);
+    QVERIFY(!immersive->isChecked());
+    QVERIFY(IsTopBarShown(window));
+
+    // From full screen: full screen after, the bars as the layout has them.
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(IsTopBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
+    QVERIFY(immersive->isChecked());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QVERIFY(!immersive->isChecked());
+    QVERIFY(window.isFullScreen());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(window.IsPreviewMode());
+
+    // Between the modes of pages, kept; the thumbnail mode: out of it, full
+    // screen as before it.
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
+    QVERIFY(immersive->isChecked());
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QVERIFY(immersive->isChecked());
+    QVERIFY(!ToolBar(window)->isVisible());
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QVERIFY(!window.IsReadingMode());
+    QVERIFY(!immersive->isChecked());
+    QVERIFY(window.isFullScreen());
+    QVERIFY(!immersive->isEnabled());
+    QTest::keyClick(List(window), Qt::Key_F11, Qt::ShiftModifier);
+    QVERIFY(!immersive->isChecked());
+    QVERIFY(IsTopBarShown(window));
+}
+
+void TestMainWindow::immersiveMode_mouseActionSetToIt_entersIt()
+{
+    // 設計重點 11.4: a global action, which the mouse tab offers too.
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::DoubleClick,
+                              KeyAction::ToggleImmersiveMode);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewAt(window, 2);
+    Preview(window)->SetClickLayout(ClickLayout::None);
+    QWidget* page = Preview(window)->viewport();
+    const QPoint middle = page->rect().center();
+    QTest::mouseDClick(page, Qt::LeftButton, Qt::NoModifier, middle);
+    QTest::mouseRelease(page, Qt::LeftButton, Qt::NoModifier, middle);
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(Action(window, "action_global_toggle_immersive_mode")->isChecked());
+    QVERIFY(!ToolBar(window)->isVisible());
 }
 
 void TestMainWindow::folderTree_followsTheLocation_expandedSelectedAndSeen()
@@ -10708,8 +10863,8 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
                      "menuReadingAnimation",  // M16.5
                      "menuInterpolation", "action_reading_mode_toggle_control_bars", "menuLayout",
                      "action_global_toggle_folder_tree", "action_global_toggle_bookmarks_bar",
-                     "action_global_toggle_fullscreen", "menuSort", "action_global_show_error_list",
-                     "action_global_refresh"}));
+                     "action_global_toggle_fullscreen", "action_global_toggle_immersive_mode",
+                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)
              (QStringList{"action_reading_mode_zoom_original", "actionPageWidth200",
                           "actionPageWidth150", "action_reading_mode_zoom_fit", "actionPageWidth90",

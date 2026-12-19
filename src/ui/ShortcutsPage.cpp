@@ -65,7 +65,8 @@ const QList<ListedGroup>& ListedGroups()
           KeyAction::ZoomIn,
           KeyAction::ZoomOut,
           KeyAction::ToggleFullscreen,
-          KeyAction::ToggleFolderTree,  // M28.5
+          KeyAction::ToggleImmersiveMode,  // M28.5
+          KeyAction::ToggleFolderTree,     // M28.5
           KeyAction::Refresh,
           KeyAction::GoBack,
           KeyAction::GoForward,
@@ -597,6 +598,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Show Bookmarks Bar");
         case KeyAction::ToggleFolderTree:
             return tr("Folder Tree");
+        case KeyAction::ToggleImmersiveMode:
+            return tr("Immersive Mode");
         case KeyAction::NextImage:
             return tr("Next Page");
         case KeyAction::PreviousImage:

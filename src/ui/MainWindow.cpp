@@ -833,6 +833,11 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() == QEvent::WindowStateChange && full_screen_ != nullptr) {
         full_screen_->setChecked(isFullScreen());
     }
+    if (event->type() == QEvent::WindowStateChange && immersive_ && !isFullScreen()) {
+        // Out of full screen by the system: out of immersive mode too.
+        immersive_ = false;
+        immersive_mode_->setChecked(false);
+    }
     // In or out of full screen, another window in front: the pointer shown,
     // and hidden again only in full screen (M16).
     if (event->type() == QEvent::WindowStateChange || event->type() == QEvent::ActivationChange) {
@@ -1302,6 +1307,10 @@ void MainWindow::CreateActions()
     full_screen_ = make(KeyAction::ToggleFullscreen, tr("&Full Screen"));
     full_screen_->setCheckable(true);  // checked while it is (changeEvent())
     connect(full_screen_, &QAction::triggered, this, &MainWindow::ToggleFullScreen);
+    // M: I is zooming in's in the modes of pages.
+    immersive_mode_ = make(KeyAction::ToggleImmersiveMode, tr("Immersive &Mode"));
+    immersive_mode_->setCheckable(true);
+    connect(immersive_mode_, &QAction::triggered, this, &MainWindow::SetImmersive);
     // Kept for the next start; shown only in the preview mode, over the page
     // (docs/milestones/M8-cache-and-timing.md, 效能計時與除錯覆蓋層).
     debug_overlay_ = make(KeyAction::ToggleDebugOverlay, tr("&Debug Overlay"));
@@ -1553,6 +1562,7 @@ void MainWindow::CreateMenus()
     view_menu->addAction(folder_tree_action_);  // the three modes' (圖 6)
     view_menu->addAction(show_bookmarks_bar_);
     view_menu->addAction(full_screen_);
+    view_menu->addAction(immersive_mode_);  // disabled in the thumbnail mode (圖 6)
     view_menu->addSeparator();
     QMenu* sort_menu = view_menu->addMenu(tr("&Sort By"));
     sort_menu->setObjectName(QStringLiteral("menuSort"));
@@ -2340,6 +2350,7 @@ void MainWindow::UpdateModeWidgets()
     preview_mode_->setChecked(preview);
     reading_mode_->setChecked(reading);
     thumbnail_mode_->setChecked(!pages);
+    immersive_mode_->setEnabled(pages);
     for (QAction* action : std::as_const(preview_only_)) {
         action->setVisible(preview);
     }
@@ -2472,7 +2483,9 @@ bool MainWindow::IsAutoHidden(const ControlBar& bar) const
     if (!IsViewerMode()) {
         return false;
     }
-    return settings_.GetBarMode(bar.which) == BarMode::AutoHide;
+    // In immersive mode, all of them (docs/milestones/M28.5-left-bar.md,
+    // 設計重點 11.1).
+    return immersive_ || settings_.GetBarMode(bar.which) == BarMode::AutoHide;
 }
 
 bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
@@ -3279,6 +3292,7 @@ void MainWindow::LeaveViewer()
     if (!IsViewerMode()) {
         return;
     }
+    SetImmersive(false);  // the window as before it (設計重點 11.2)
     const VfsPath page = ClearViewer();
     const bool opening = opening_viewer_;
     opening_viewer_ = false;
@@ -3344,9 +3358,35 @@ void MainWindow::HideCursorIfIdle()
 
 void MainWindow::ToggleFullScreen()
 {
+    // In immersive mode, F11, Esc and the full screen button leave it, back
+    // to the window before (設計重點 11.2): full screen still when it was.
+    if (immersive_) {
+        SetImmersive(false);
+        return;
+    }
     // Only the full screen state changes: a maximized window stays so under
     // it, and is maximized again after.
     setWindowState(windowState() ^ Qt::WindowFullScreen);
+}
+
+void MainWindow::SetImmersive(bool immersive)
+{
+    immersive = immersive && IsViewerMode();
+    if (immersive == immersive_) {
+        immersive_mode_->setChecked(immersive_);  // the check as it is
+        return;
+    }
+    if (immersive) {
+        full_screen_before_immersive_ = isFullScreen();
+    }
+    immersive_ = immersive;
+    immersive_mode_->setChecked(immersive);
+    if (isFullScreen() != (immersive || full_screen_before_immersive_)) {
+        setWindowState(windowState() ^ Qt::WindowFullScreen);  // the bars: changeEvent()
+    } else {
+        UnfloatControlBars();
+        UpdateControlBars();
+    }
 }
 
 void MainWindow::ShowOpenedFolder()

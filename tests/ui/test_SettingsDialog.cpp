@@ -1646,7 +1646,8 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                          "Zoom In",
                                          "Zoom Out",
                                          "Toggle Full Screen",
-                                         "Folder Tree",  // M28.5
+                                         "Immersive Mode",  // M28.5
+                                         "Folder Tree",     // M28.5
                                          "Refresh",
                                          "Back",
                                          "Forward",
@@ -5448,8 +5449,8 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
     const QStringList others =
         line + listed(QStringLiteral("Global")) + line + listed(QStringLiteral("File Operations")) +
         line + listed(QStringLiteral("Bookmarks")) + line + listed(QStringLiteral("Animation"));
-    // 圖 1; M28 the location field, M28.5 the folder tree.
-    QCOMPARE(others.size(), 4 + 21 + 10 + 3 + 8);
+    // 圖 1; M28 the location field, M28.5 the folder tree and immersive mode.
+    QCOMPARE(others.size(), 4 + 22 + 10 + 3 + 8);
     for (const MouseList& each : MouseLists()) {
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;
