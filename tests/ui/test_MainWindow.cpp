@@ -367,10 +367,9 @@ private slots:
     void controlBars_autoHidden_leaveTheWindowToThePage();
     void controlBars_mouseAtTheirPlace_floatOverThePageWithoutMovingIt();
     void controlBars_tab_showsAndHidesThem();
-    void controlBars_tab_shownByTheLayout_hiddenForNow();
-    void controlBars_tab_oneShownOneAutoHidden_bothShownOrHidden();
-    void controlBars_tab_backAsTheLayoutHasThem_otherModeFullScreenOrSettings();
-    void controlBars_tab_keptWhenTheWindowIsMaximizedOrRestored();
+    void controlBars_tab_shownByTheLayout_staysAsItIs();
+    void controlBars_tab_oneShownOneAutoHidden_onlyTheAutoHiddenOne();
+    void controlBars_tab_hiddenAgain_otherModeWindowStateOrSettings();
     void controlBars_fullScreen_followTheLayout();
     void controlBars_thumbnailMode_shownWhateverTheLayout();
     void layoutMenu_previewAndReadingModesOnly_aCheckForEachBar();
@@ -5358,8 +5357,14 @@ void TestMainWindow::hideCursorIfIdle_fullScreenWithTheBarsShown_onlyOverThePage
     QVERIFY(hidden());
     QTest::mouseMove(view, view->rect().center() + QPoint(10, 10));  // used again
     QVERIFY(!hidden());
-    // Hidden by Tab, the page in the whole screen: where they were is the
-    // page's, the mouse not moved since (code review).
+    // Auto-hidden, shown by Tab and hidden again with the pointer still on
+    // where the toolbar was: the page's, as they are hidden (code review).
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
+    window.ApplySettings();
+    QVERIFY(!toolbar->isVisible());
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(toolbar->isVisible());
     MoveMouseTo(toolbar, toolbar->rect().center());
     QTest::keyClick(Preview(window), Qt::Key_Tab);
     QVERIFY(!toolbar->isVisible());
@@ -5851,121 +5856,116 @@ void TestMainWindow::controlBars_tab_showsAndHidesThem()
     QVERIFY(QApplication::focusWidget() == Preview(window));  // the keys stay with the page
 }
 
-void TestMainWindow::controlBars_tab_shownByTheLayout_hiddenForNow()
+void TestMainWindow::controlBars_tab_shownByTheLayout_staysAsItIs()
 {
-    // docs/milestones/M28-layout.md, 設計重點 5.1: always shown, Tab hides
-    // them for now, the page in the whole window; once more, they are back.
-    // Hidden so, they float at their place as auto-hidden ones do.
+    // docs/milestones/M28-layout.md, 設計重點 5.1 (M28-04): Tab shows and
+    // hides the auto-hidden ones only, as in 1.3.0; those always shown stay,
+    // the page where it is, in full screen too.
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    const QRect page = Preview(window)->geometry();
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
     QVERIFY(IsTopBarShown(window));
     QVERIFY(IsBottomBarShown(window));
-    QTest::keyClick(Preview(window), Qt::Key_Tab);
-    QVERIFY(!ToolBar(window)->isVisible());
-    QVERIFY(window.menuBar()->isNativeMenuBar() || !window.menuBar()->isVisible());
-    QVERIFY(!window.findChild<QWidget*>(QStringLiteral("pageSliderBar"))->isVisible());
-    QVERIFY(!window.statusBar()->isVisible());
     window.layout()->activate();
-    QCOMPARE(Preview(window)->size(), window.size());
+    QCOMPARE(Preview(window)->geometry(), page);
     QVERIFY(QApplication::focusWidget() == Preview(window));  // the keys stay with the page
-
-    QWidget* page = Preview(window)->viewport();
-    MoveMouseTo(page, QPoint(400, 2));
-    QTRY_VERIFY(IsTopBarShown(window));
-    MoveMouseTo(page, QPoint(400, 300));
-    QTRY_VERIFY(!ToolBar(window)->isVisible());
-
     QTest::keyClick(Preview(window), Qt::Key_Tab);
     QVERIFY(IsTopBarShown(window));
     QVERIFY(IsBottomBarShown(window));
-    window.layout()->activate();
-    QVERIFY(Preview(window)->height() < window.height());  // taking their room again
+
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
 }
 
-void TestMainWindow::controlBars_tab_oneShownOneAutoHidden_bothShownOrHidden()
+void TestMainWindow::controlBars_tab_oneShownOneAutoHidden_onlyTheAutoHiddenOne()
 {
-    // 設計重點 5.1: both seen, both hidden; else both shown, each as it
-    // shows: the auto-hidden one over the page, hidden again when the mouse
-    // leaves it, the other as the layout has it.
+    // 設計重點 5.1 (M28-04): the auto-hidden one shown over the page and
+    // hidden again, the page not scaled again; the other as the layout has it.
     settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
-    const QString album = Data(QStringLiteral("畫冊"));
-    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    CreateStripedImage(album + QStringLiteral("/001.png"));
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    const double scale = Preview(window)->GetGeometry().GetScale();
     QVERIFY(IsTopBarShown(window));
-    QVERIFY(!window.statusBar()->isVisible());
-    QTest::keyClick(Preview(window), Qt::Key_Tab);  // the bottom one hidden: both shown
-    QVERIFY(IsTopBarShown(window));
-    QVERIFY(IsBottomBarShown(window));
-    QTest::keyClick(Preview(window), Qt::Key_Tab);  // both seen: both hidden
-    QVERIFY(!ToolBar(window)->isVisible());
     QVERIFY(!window.statusBar()->isVisible());
     QTest::keyClick(Preview(window), Qt::Key_Tab);
     QVERIFY(IsTopBarShown(window));
     QVERIFY(IsBottomBarShown(window));
-    QWidget* page = Preview(window)->viewport();
-    MoveMouseTo(page, QPoint(400, 300));
+    window.layout()->activate();
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);  // over the page
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(!window.statusBar()->isVisible());
+    window.layout()->activate();
+    QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);
+
+    QTest::keyClick(Preview(window), Qt::Key_Tab);  // as when auto-hidden: away with the mouse
+    QVERIFY(IsBottomBarShown(window));
+    QWidget* view = Preview(window)->viewport();
+    MoveMouseTo(view, QPoint(400, 300));
     QTRY_VERIFY(!window.statusBar()->isVisible());
     QVERIFY(IsTopBarShown(window));
 }
 
-void TestMainWindow::controlBars_tab_backAsTheLayoutHasThem_otherModeFullScreenOrSettings()
+void TestMainWindow::controlBars_tab_hiddenAgain_otherModeWindowStateOrSettings()
 {
-    // 設計重點 5.1: for now only: as the layout has them again in another
-    // mode, in or out of full screen, and when the settings are applied.
+    // Shown by Tab, hidden again in another mode, when the window is
+    // maximized or restored, in or out of full screen, and when the settings
+    // are applied, as in 1.3.0 (docs/milestones/M28-layout.md, 設計重點 5.1).
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, album, 0);
     QTest::keyClick(Preview(window), Qt::Key_Tab);
-    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(IsTopBarShown(window));
     QTest::keyClick(Preview(window), Qt::Key_3);  // the reading mode
     QTRY_VERIFY(window.IsReadingMode());
-    QVERIFY(IsTopBarShown(window));
-    QVERIFY(IsBottomBarShown(window));
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
 
     QTest::keyClick(Reading(window), Qt::Key_Tab);
-    QVERIFY(!ToolBar(window)->isVisible());
-    Action(window, "action_global_toggle_fullscreen")->trigger();
-    QTRY_VERIFY(window.isFullScreen());
     QVERIFY(IsTopBarShown(window));
-    QVERIFY(IsBottomBarShown(window));
-    QTest::keyClick(Reading(window), Qt::Key_Tab);
-    QVERIFY(!ToolBar(window)->isVisible());
-    Action(window, "action_global_toggle_fullscreen")->trigger();
-    QTRY_VERIFY(!window.isFullScreen());
-    QVERIFY(IsTopBarShown(window));
-
-    QTest::keyClick(Reading(window), Qt::Key_Tab);
-    QVERIFY(!ToolBar(window)->isVisible());
-    window.ApplySettings();
-    QVERIFY(IsTopBarShown(window));
-    QVERIFY(IsBottomBarShown(window));
-}
-
-void TestMainWindow::controlBars_tab_keptWhenTheWindowIsMaximizedOrRestored()
-{
-    // 設計重點 5.1 (code review): for now until another mode, full screen or
-    // the settings; the window maximized or restored keeps them hidden.
-    const QString album = Data(QStringLiteral("畫冊"));
-    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
-    MainWindow window(*settings_, paths_);
-    EnterPreviewIn(window, album, 0);
-    QTest::keyClick(Preview(window), Qt::Key_Tab);
-    QVERIFY(!ToolBar(window)->isVisible());
     window.setWindowState(Qt::WindowMaximized);
     QVERIFY(!ToolBar(window)->isVisible());
     QVERIFY(!IsBottomBarShown(window));
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
     window.setWindowState(Qt::WindowNoState);
     QVERIFY(!ToolBar(window)->isVisible());
     QVERIFY(!IsBottomBarShown(window));
-    window.setWindowState(Qt::WindowFullScreen);
+
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
     QVERIFY(IsTopBarShown(window));
-    QVERIFY(IsBottomBarShown(window));
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    Action(window, "action_global_toggle_fullscreen")->trigger();
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+
+    QTest::keyClick(Reading(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    window.ApplySettings();
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
 }
 
 void TestMainWindow::controlBars_fullScreen_followTheLayout()
@@ -9612,9 +9612,9 @@ void TestMainWindow::readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThe
 void TestMainWindow::readingMode_controlBars_autoHiddenByTheViewLayout()
 {
     // docs/milestones/M14-reading-mode.md, 控制列與全螢幕: Tab shows and
-    // hides them. The view layout's, the preview mode's too
+    // hides them. The layout's, the preview mode's too
     // (docs/milestones/M28-layout.md, 設計重點 1; the reading mode's own
-    // settings before); the thumbnails' the browsing layout's.
+    // settings before); the thumbnails' shown always (M28-01).
     settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
     settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("條漫"));

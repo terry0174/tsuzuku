@@ -43,7 +43,6 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWindow>
-#include <QWindowStateChangeEvent>
 
 #include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
@@ -822,14 +821,8 @@ void MainWindow::changeEvent(QEvent* event)
     }
     if (event->type() == QEvent::WindowStateChange && page_slider_bar_ != nullptr) {
         // In and out of full screen as the layout has them (docs/milestones/
-        // M28-layout.md, 設計重點 3.2, 5.1): those floating hidden, the place
-        // kept under them another one; those hidden by Tab back, not when the
-        // window is maximized or restored only (code review).
-        const auto* change = static_cast<QWindowStateChangeEvent*>(event);
-        if ((change->oldState() ^ windowState()) & Qt::WindowFullScreen) {
-            top_bar_.tucked = false;
-            bottom_bar_.tucked = false;
-        }
+        // M28-layout.md, 設計重點 3.2): those floating hidden, the place kept
+        // under them another one.
         SetFloating(top_bar_, false);
         SetFloating(bottom_bar_, false);
         UpdateControlBars();
@@ -2242,12 +2235,9 @@ void MainWindow::SetLayoutBar(LayoutBar bar, BarMode mode)
 {
     settings_.SetBarMode(bar, mode);
     ScheduleSave();
-    // As when the settings are applied: as set now, none floating or hidden
-    // by Tab for now.
+    // As when the settings are applied: as set now, none floating.
     SetFloating(top_bar_, false);
     SetFloating(bottom_bar_, false);
-    top_bar_.tucked = false;
-    bottom_bar_.tucked = false;
     UpdateControlBars();
     UpdateLayoutMenu();
 }
@@ -2350,9 +2340,8 @@ bool MainWindow::IsAutoHidden(const ControlBar& bar) const
     if (!IsViewerMode()) {
         return false;
     }
-    return bar.tucked ||
-           settings_.GetBarMode(&bar == &top_bar_ ? LayoutBar::Top : LayoutBar::Bottom) ==
-               BarMode::AutoHide;
+    return settings_.GetBarMode(&bar == &top_bar_ ? LayoutBar::Top : LayoutBar::Bottom) ==
+           BarMode::AutoHide;
 }
 
 bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
@@ -2421,24 +2410,12 @@ void MainWindow::SetFloating(ControlBar& bar, bool floating)
 
 void MainWindow::ToggleControlBars()
 {
-    const auto seen = [this](const ControlBar& bar) {
-        return !IsAutoHidden(bar) || bar.floating;
-    };
-    const bool hide = seen(top_bar_) && seen(bottom_bar_);
-    for (ControlBar* bar : {&top_bar_, &bottom_bar_}) {
-        if (hide) {
-            if (!bar->floating) {
-                bar->tucked = true;  // seen as the layout has it
-            }
-            SetFloating(*bar, false);
-        } else if (bar->tucked) {
-            bar->tucked = false;
-            SetFloating(*bar, false);  // taking its room again
-        } else {
-            SetFloating(*bar, true);
-        }
-    }
-    UpdateControlBars();
+    // The auto-hidden ones only, as in 1.3.0 (docs/milestones/M28-layout.md,
+    // 設計重點 5.1; M28-04): shown over the page when none floats, else
+    // hidden; those always shown stay as they are.
+    const bool show = !top_bar_.floating && !bottom_bar_.floating;
+    SetFloating(top_bar_, show);
+    SetFloating(bottom_bar_, show);
 }
 
 void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
@@ -2717,8 +2694,6 @@ VfsPath MainWindow::ClearViewer()
     history_.SaveNow();
     SetFloating(top_bar_, false);  // each mode hides its own
     SetFloating(bottom_bar_, false);
-    top_bar_.tucked = false;  // hidden by Tab for now only (M28), as set again
-    bottom_bar_.tucked = false;
     VfsPath page;
     if (IsPreviewMode()) {
         page = preview_->GetPagePath();
@@ -2780,8 +2755,8 @@ void MainWindow::HideCursorIfIdle()
     // after a while, the pointer may stand still once it is not (a menu
     // closed with the keys; M16 code review). On the bars too, shown in full
     // screen by the layout (docs/milestones/M28-layout.md, 設計重點 3.2) as
-    // floating ones: not over the page. Where hidden ones would be (by Tab,
-    // or auto-hidden) is the page's (code review).
+    // floating ones: not over the page. Where auto-hidden ones would be is
+    // the page's (code review).
     const auto on = [this](const ControlBar& bar) {
         return mouse_pos_ && !IsAutoHidden(bar) && IsAtPlaceOf(bar, *mouse_pos_);
     };
@@ -3899,8 +3874,6 @@ void MainWindow::ApplySettings()
     ApplyReadingSettings();
     SetFloating(top_bar_, false);  // auto-hidden or not, as they are now
     SetFloating(bottom_bar_, false);
-    top_bar_.tucked = false;  // and as the layout has them (M28)
-    bottom_bar_.tucked = false;
     UpdateControlBars();
     UpdateLayoutMenu();
     // Only when the setting changed, so that --verbose stays until then.
