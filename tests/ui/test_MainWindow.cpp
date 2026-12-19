@@ -7217,7 +7217,7 @@ void TestMainWindow::folderTree_drop_movesTheItemsThereTheTreeFollows()
 {
     // 設計重點 9.4: let go over a folder, the items moved there, as onto the
     // thumbnails' folders (M18.3); in the tree where they are now, not where
-    // they were (設計重點 5.5); undone.
+    // they were (設計重點 5.5); undone, the tree too.
     const QString series = Data(QStringLiteral("系列"));
     CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
     CreateImages(series + QStringLiteral("/第1卷/特典"), {QStringLiteral("001.png")});
@@ -7252,6 +7252,9 @@ void TestMainWindow::folderTree_drop_movesTheItemsThereTheTreeFollows()
     QTRY_VERIFY(!model.IndexOf(extra).isValid());  // the thumbnails listed again
     Action(window, "action_global_undo")->trigger();
     QTRY_VERIFY(QFileInfo::exists(extra.host));
+    QTRY_VERIFY(
+        !model.IndexOf(VfsPath{series + QStringLiteral("/第2卷/特典"), QString()}).isValid());
+    QTRY_VERIFY(model.IndexOf(extra).isValid());
 }
 
 void TestMainWindow::folderTree_dropOnADriveNameTaken_askedAsMoving()

@@ -119,6 +119,21 @@ QStringList FoldersOf(const QStringList& paths)
     return folders;
 }
 
+// The folders that result changed: into, and where the items moved were.
+QStringList FoldersChangedBy(const TransferResult& result, const QString& into)
+{
+    QStringList moved;
+    if (result.mode == TransferMode::Move) {
+        for (const TransferredItem& item : result.done) {
+            moved << item.source;
+        }
+    }
+    QStringList folders = FoldersOf(moved);
+    folders.prepend(into);
+    folders.removeDuplicates();
+    return folders;
+}
+
 }  // namespace
 
 QString FileActions::FailuresText(const QList<FileOperationFailure>& failures)
@@ -744,6 +759,23 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
                 emit PathMoved(item.target, item.source);
             }
         }
+    } else {
+        // Put back, moved back, or gone (copies, a folder made): the folders
+        // they are in now and were in (docs/milestones/M28.5-left-bar.md,
+        // 設計重點 5.5).
+        QStringList paths;
+        for (const TransferredItem& item : entry.items) {
+            if (entry.kind == UndoEntry::Kind::Move) {
+                paths << item.source;
+            }
+            paths << item.target;
+        }
+        for (const TrashedItem& item : entry.trashed) {
+            paths << item.path;
+        }
+        if (const QStringList folders = FoldersOf(paths); !folders.isEmpty()) {
+            emit FoldersChanged(folders);
+        }
     }
     if (!result.failed.isEmpty()) {
         ui_.ShowUndoFailures(result.failed);
@@ -886,14 +918,7 @@ void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& fo
 {
     undo_.AddTransfer(result);
     if (!result.done.isEmpty()) {
-        QStringList moved;
-        for (const TransferredItem& item : result.done) {
-            moved << item.source;
-        }
-        QStringList changed = FoldersOf(moved);
-        changed.prepend(folder.host);
-        changed.removeDuplicates();
-        emit FoldersChanged(changed);
+        emit FoldersChanged(FoldersChangedBy(result, folder.host));
     }
     // Cut, then moved: they cannot be pasted any more (as after pasting
     // them); what else is cut stays.
@@ -955,6 +980,9 @@ void FileActions::OnPasteFinished(const TransferResult& result,
                                   const ClipboardFiles& from_clipboard, const QString& folder)
 {
     undo_.AddTransfer(result);
+    if (!result.done.isEmpty()) {
+        emit FoldersChanged(FoldersChangedBy(result, folder));
+    }
     if (from_clipboard.cut && !result.done.isEmpty()) {
         // As in Explorer: moved, they cannot be pasted a second time. Only
         // they: what was copied while they moved stays.

@@ -237,6 +237,7 @@ private slots:
     void cut_putsThemOnTheClipboardCutAndFaint();
     void paste_copied_copiesThemHereAndSelectsThem();
     void paste_cut_movesThemHereAndEmptiesTheClipboard();
+    void paste_cut_theFoldersChangedTold();
     void paste_copiedIntoTheirOwnFolder_namesTheCopies();
     void paste_folderIntoItself_saysWhyAndPastesNothing();
     void paste_rootOfADrive_saysWhyAndPastesNothing();
@@ -256,6 +257,7 @@ private slots:
     void undo_deleteForGood_isNotPossible();
     void undo_copy_movesTheCopiesToTheTrash();
     void undo_move_movesThemBack();
+    void undo_theFoldersChangedTold();
     void undo_oneAfterAnother_namesEachInTheMenu();
     void undo_itemGone_saysWhyAndDropsIt();
     void undo_someFail_canBeTriedAgain();
@@ -805,6 +807,45 @@ void TestFileActions::undo_copy_movesTheCopiesToTheTrash()
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
     QCOMPARE(shell_.trashed, QStringList{Data(QStringLiteral("a.png"))});
     QVERIFY(QFileInfo::exists(Other(QStringLiteral("a.png"))));
+}
+
+void TestFileActions::paste_cut_theFoldersChangedTold()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 5.5: the folder pasted
+    // into and, moved, the one they were in (the folder tree lists them
+    // again).
+    PutOnClipboard({Other(QStringLiteral("第1卷"))}, true);
+    NavigateAndWait();
+    QSignalSpy changed(actions_.get(), &FileActions::FoldersChanged);
+    PasteAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("第1卷/001.png"))));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.at(0).at(0).toStringList(), (QStringList{data_->path(), other_->path()}));
+}
+
+void TestFileActions::undo_theFoldersChangedTold()
+{
+    // 設計重點 5.5: undone, the folders the items are in now and were in
+    // (the folder tree lists them again).
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    MoveIntoAndWait({QStringLiteral("03.png")}, QStringLiteral("Vol 1"));
+    QSignalSpy changed(actions_.get(), &FileActions::FoldersChanged);
+    UndoAndWait();
+    QCOMPARE(changed.count(), 1);
+    QStringList folders = changed.at(0).at(0).toStringList();
+    folders.sort();
+    QStringList expected{data_->path(), Data(QStringLiteral("Vol 1"))};
+    expected.sort();
+    QCOMPARE(folders, expected);
+    // Put back from the trash: the folder it was in.
+    Select({1});  // 01.png
+    DeleteAndWait();
+    changed.clear();
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.at(0).at(0).toStringList(), QStringList{data_->path()});
 }
 
 void TestFileActions::undo_newFolder_movesItToTheTrash()
