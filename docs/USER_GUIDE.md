@@ -7,6 +7,8 @@ Tsuzuku is a viewer for manga and pictures: open a folder or an archive, find th
 - [Installing](#installing)
 - [Opening manga](#opening-manga)
 - [The three modes](#the-three-modes)
+- [The bars](#the-bars)
+- [The folder tree](#the-folder-tree)
 - [Bookmarks and reading history](#bookmarks-and-reading-history)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [The mouse](#the-mouse)
@@ -99,7 +101,7 @@ Browse as in a file manager: folders and archives show their covers (their first
 - Sort: View → Sort By: name (in natural order: 1, 2, 10), date modified or size, also reversed
 - Search: Ctrl+F shows only the items whose names match (ignoring case, and full-width against half-width characters)
 - Alt+↓ and Alt+↑ go to the next and previous folder or archive beside this one
-- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them
+- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
 
 ### Preview mode
 
@@ -114,6 +116,7 @@ One page, or two side by side, at a time.
 - **Rotating and flipping**: R rotates to the right, Shift+R to the left; H flips horizontally, V vertically (press again to flip back); this page only. Also in the View menu and the context menu's Rotate and Flip
 - **Auto-rotate** (the display mode menu, or Settings → Preview Mode): when the window is taller than wide, a page wider than tall is turned 90° to the right or left (as you choose), as on a screen turned upright; with two pages, only a page shown alone
 - **Full screen**: F11, Alt+Enter or the middle button; Esc leaves it. The bars stay as the layout has them (see [The bars](#the-bars)); Tab shows or hides those that hide automatically
+- **Immersive mode**: Shift+F11 (View → Immersive Mode, in the preview and the reading mode): full screen with every bar hidden, whatever the layout; they show at the edges of the window or with Tab. Shift+F11, Esc or F11 leaves it, back to the window as it was
 - **Quality**: I switches the interpolation (by default area averaging when shrinking, bicubic when enlarging)
 - **Animation**: P plays or pauses, `.` and `,` the next and previous frame, `]` and `[` faster and slower, `\` back to normal speed
 
@@ -129,7 +132,20 @@ All the pages, one below the other, for webtoons.
 
 In the preview and the reading mode, the bars above (the menu bar, the toolbar and the bookmarks bar) and below (the page slider and the status bar) can each always show or hide automatically: Settings → General → Layout (checked, a bar always shows), or View → Layout. A hidden bar shows over the pages when the mouse stays at its edge, without moving them, and hides again when the mouse leaves. Full screen has them as set. The thumbnail mode shows its bars always.
 
-In the preview and the reading mode, Tab shows the bars that hide automatically over the pages, and hides them again; bars that always show stay as they are.
+The left bar (its icons, and the panel an icon opens) shows always in the thumbnail mode; in the preview and the reading mode it hides automatically by default (Settings → General → Layout → Left bar, or View → Layout), showing when the mouse stays at the left edge of the window.
+
+In the preview and the reading mode, Tab shows the bars that hide automatically over the pages, the left bar too, and hides them again; bars that always show stay as they are.
+
+## The folder tree
+
+The folder icon of the left bar opens the folder tree (View → Folder Tree, in every mode; it has no key unless you set one in Settings → Keyboard Shortcuts). It lists the drives, folders and archives, in the order of the thumbnails, and follows where you are, expanding down to it. A drive that is slow or not there only keeps its own folders loading.
+
+- Click a folder or an archive, or press Enter on it: in the thumbnail mode it opens as a folder among the thumbnails does; in the preview and the reading mode at its first page. The arrow keys move without opening
+- Above the tree: the previous and next folder (as Alt+↑ and Alt+↓), reveal where you are, collapse all, and pin
+- Not pinned, the panel shows over the pages or the thumbnails, and closes when you click outside it or press Esc. Pinned, it stays open; when the left bar always shows (in the thumbnail mode, say), it takes its room beside the pages or thumbnails. Drag its right edge to make it wider or narrower
+- Right-click an item: open, show in Explorer, delete, rename, new folder, bookmark, refresh. While the tree has the keys, F2 renames and Delete deletes the item selected in it. Renaming the folder you are reading keeps your place
+- Drag thumbnails onto a folder or a drive of the tree to move them there; pin the panel first. A folder you stay over for a moment expands
+- What you change in Tsuzuku shows in the tree at once; for changes made elsewhere, press F5
 
 ## Bookmarks and reading history
 
@@ -152,7 +168,8 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | Backspace | Up a level |
 | Alt+←, Alt+→ | Back, forward |
 | F11, Alt+Enter | Full screen |
-| Esc | Leave full screen; or else back to the thumbnails |
+| Shift+F11 | Immersive mode |
+| Esc | Leave immersive mode or full screen; or else back to the thumbnails |
 | Tab | Show or hide the bars that hide automatically |
 | Ctrl+L, Alt+D | Go to the location field |
 | D | One page or two |
@@ -186,7 +203,7 @@ Settings → Mouse changes them for each mode: the double-click and the middle, 
 
 File → Settings (Ctrl+,):
 
-- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, which bars hide in the preview and the reading mode (Layout), interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
+- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, which bars hide in the preview and the reading mode (Layout: above, below, at the left), interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
 - **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, auto-rotate, the gap between pages
 - **Animation**: playback speed, autoplay, looping
 - **File Operations**: whether to ask before deleting, an external program
