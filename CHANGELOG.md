@@ -11,8 +11,7 @@ Layout. / 版面。
 ### English
 
 - **Layout**: in the preview and the reading mode, the bars above (the menu bar, the toolbar and the bookmarks bar) and below (the page slider and the status bar) can each always show or hide automatically, the two modes sharing the setting now: Settings → General → Layout (checked, a bar always shows), or View → Layout. A hidden bar shows over the pages when the mouse stays at its edge, without moving them, and hides again when the mouse leaves. The thumbnail mode shows its bars always, as before
-- **Full screen follows the layout**: the bars show in full screen as set; until 1.3.0 full screen always hid them in the preview and the reading mode. To see only the pages, uncheck the bars in Layout, or press Tab
-- **Tab** (preview and reading mode): hides the bars for a while when both show (those always shown too), or else shows them; another mode, full screen or the settings bring them back as set
+- **Full screen follows the layout**: the bars show in full screen as set; until 1.3.0 full screen always hid them in the preview and the reading mode. To see only the pages, uncheck the bars in Layout; Tab shows and hides the bars that hide automatically, as before
 - **Go to the location field**: Ctrl+L or Alt+D, as in a browser and the file explorer; a hidden top bar shows meanwhile
 - **Upgrading from 1.3.0**: the auto-hiding the preview and the reading mode had apart becomes one: a bar either mode hid hides automatically
 
@@ -32,8 +31,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 ### 正體中文
 
 - **版面**：預覽、閱讀模式的上方列（選單列、工具列與書籤列）與下方列（頁面滑桿與狀態列）可以各自固定顯示或自動隱藏，兩個模式現在共用一組設定：「設定 → 通用 → 版面」（勾選的固定顯示），或「檢視 → 版面」。隱藏的列在滑鼠停在它的邊緣時浮出，蓋在頁面上，不移動頁面，滑鼠離開後收回。縮圖模式照舊一律顯示控制列
-- **全螢幕跟隨版面**：全螢幕時控制列照設定顯示；1.3.0 之前，預覽、閱讀模式的全螢幕一律隱藏控制列。只想看頁面時，在「版面」取消勾選，或按 Tab
-- **Tab**（預覽、閱讀模式）：上下的列都看得到時暫時隱藏（固定顯示的也是），否則暫時顯示；換模式、進出全螢幕或改了設定時回到設定的樣子
+- **全螢幕跟隨版面**：全螢幕時控制列照設定顯示；1.3.0 之前，預覽、閱讀模式的全螢幕一律隱藏控制列。只想看頁面時，在「版面」取消勾選；Tab 同以前，顯示或隱藏自動隱藏的列
 - **前往路徑欄**：Ctrl+L 或 Alt+D，同瀏覽器與檔案總管；上方列隱藏時跟著浮出
 - **從 1.3.0 升級**：預覽、閱讀模式各自的自動隱藏合成一組：任一個模式隱藏的那一列就是自動隱藏
 
