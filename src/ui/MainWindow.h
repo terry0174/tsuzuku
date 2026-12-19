@@ -692,6 +692,7 @@ private:
     // The layout menu's checks: each bar shown always (M28-02).
     QAction* layout_top_bar_ = nullptr;
     QAction* layout_bottom_bar_ = nullptr;
+    QAction* layout_left_bar_ = nullptr;  // M28.5
     // The menu items of one mode, hidden in the others (and their keys off);
     // of both modes of pages.
     QList<QAction*> preview_only_;

@@ -6035,7 +6035,8 @@ void TestMainWindow::layoutMenu_previewAndReadingModesOnly_aCheckForEachBar()
     // docs/milestones/M28-layout.md, 設計重點 6, 圖 2 (M28-02): above the
     // bookmarks bar, in the preview and the reading modes only (the thumbnail
     // mode's bars show always); a check for each bar, checked when it always
-    // shows, each with its letter.
+    // shows, each with its letter. The left bar third, auto-hidden by default
+    // (docs/milestones/M28.5-left-bar.md, 圖 6).
     settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
     MainWindow window(*settings_, paths_);
     const QMenu* menu = Menu(window, "menuLayout");
@@ -6047,14 +6048,17 @@ void TestMainWindow::layoutMenu_previewAndReadingModesOnly_aCheckForEachBar()
     EnterPreviewAt(window, 2);
     QVERIFY(menu->menuAction()->isVisible());
     QCOMPARE(ShownItemsAndSeparators(menu),
-             (QStringList{"actionLayoutTopBar", "actionLayoutBottomBar"}));
+             (QStringList{"actionLayoutTopBar", "actionLayoutBottomBar", "actionLayoutLeftBar"}));
     QAction* top = Action(window, "actionLayoutTopBar");
     QAction* bottom = Action(window, "actionLayoutBottomBar");
+    QAction* left = Action(window, "actionLayoutLeftBar");
     QCOMPARE(top->text(), QStringLiteral("&Top Bar"));
     QCOMPARE(bottom->text(), QStringLiteral("&Bottom Bar"));
-    QVERIFY(top->isCheckable() && bottom->isCheckable());
+    QCOMPARE(left->text(), QStringLiteral("&Left Bar"));
+    QVERIFY(top->isCheckable() && bottom->isCheckable() && left->isCheckable());
     QVERIFY(top->isChecked());
     QVERIFY(!bottom->isChecked());
+    QVERIFY(!left->isChecked());
     Action(window, "action_global_toggle_reading_mode")->trigger();
     QTRY_VERIFY(window.IsReadingMode());
     QVERIFY(menu->menuAction()->isVisible());
@@ -6079,12 +6083,16 @@ void TestMainWindow::layoutMenu_checked_appliedAtOnceAndWritten()
         Action(window, "actionLayoutTopBar")->trigger();  // checked again
         QCOMPARE(settings_->GetBarMode(LayoutBar::Top), BarMode::Shown);
         QVERIFY(IsTopBarShown(window));
+        Action(window, "actionLayoutLeftBar")->trigger();  // M28.5: checked
+        QCOMPARE(settings_->GetBarMode(LayoutBar::Left), BarMode::Shown);
+        QVERIFY(Action(window, "actionLayoutLeftBar")->isChecked());
         window.close();
     }
     Settings reloaded(paths_.GetSettingsFile());
     QVERIFY(reloaded.Load().file_existed);
     QCOMPARE(reloaded.GetBarMode(LayoutBar::Top), BarMode::Shown);
     QCOMPARE(reloaded.GetBarMode(LayoutBar::Bottom), BarMode::AutoHide);
+    QCOMPARE(reloaded.GetBarMode(LayoutBar::Left), BarMode::Shown);
 }
 
 void TestMainWindow::layoutMenu_settingsChanged_checksAsSet()
@@ -6095,11 +6103,14 @@ void TestMainWindow::layoutMenu_settingsChanged_checksAsSet()
     window.ApplySettings();
     QVERIFY(!Action(window, "actionLayoutTopBar")->isChecked());
     QVERIFY(Action(window, "actionLayoutBottomBar")->isChecked());
+    QVERIFY(!Action(window, "actionLayoutLeftBar")->isChecked());
     settings_->SetBarMode(LayoutBar::Top, BarMode::Shown);
     settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
     window.ApplySettings();
     QVERIFY(Action(window, "actionLayoutTopBar")->isChecked());
     QVERIFY(!Action(window, "actionLayoutBottomBar")->isChecked());
+    QVERIFY(Action(window, "actionLayoutLeftBar")->isChecked());
 }
 
 void TestMainWindow::controlBars_alt_showsTheTopOnesForTheMenus()

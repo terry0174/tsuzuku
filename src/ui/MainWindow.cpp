@@ -1420,20 +1420,26 @@ void MainWindow::CreateMenus()
     view_menu->addSeparator();
     // docs/milestones/M28-layout.md, 圖 2 (M28-02): a check for each bar,
     // checked when it always shows; set as in the settings. The preview and
-    // the reading modes' only: the thumbnail mode shows its bars always.
+    // the reading modes' only: the thumbnail mode shows its bars always. The
+    // left bar third (docs/milestones/M28.5-left-bar.md, 圖 6).
     QMenu* layout_menu = view_menu->addMenu(tr("La&yout"));
     layout_menu->setObjectName(QStringLiteral("menuLayout"));
-    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
-        QAction* action =
-            layout_menu->addAction(bar == LayoutBar::Top ? tr("&Top Bar") : tr("&Bottom Bar"));
-        action->setObjectName(bar == LayoutBar::Top ? QStringLiteral("actionLayoutTopBar")
-                                                    : QStringLiteral("actionLayoutBottomBar"));
+    const auto add_layout_bar = [this, layout_menu](LayoutBar bar, const QString& text,
+                                                    const QString& name) {
+        QAction* action = layout_menu->addAction(text);
+        action->setObjectName(name);
         action->setCheckable(true);
         connect(action, &QAction::triggered, this, [this, bar](bool shown) {
             SetLayoutBar(bar, shown ? BarMode::Shown : BarMode::AutoHide);
         });
-        (bar == LayoutBar::Top ? layout_top_bar_ : layout_bottom_bar_) = action;
-    }
+        return action;
+    };
+    layout_top_bar_ =
+        add_layout_bar(LayoutBar::Top, tr("&Top Bar"), QStringLiteral("actionLayoutTopBar"));
+    layout_bottom_bar_ = add_layout_bar(LayoutBar::Bottom, tr("&Bottom Bar"),
+                                        QStringLiteral("actionLayoutBottomBar"));
+    layout_left_bar_ =
+        add_layout_bar(LayoutBar::Left, tr("&Left Bar"), QStringLiteral("actionLayoutLeftBar"));
     viewer_only_ << layout_menu->menuAction();
     UpdateLayoutMenu();
     view_menu->addAction(show_bookmarks_bar_);
@@ -2259,6 +2265,7 @@ void MainWindow::UpdateLayoutMenu()
 {
     layout_top_bar_->setChecked(settings_.GetBarMode(LayoutBar::Top) == BarMode::Shown);
     layout_bottom_bar_->setChecked(settings_.GetBarMode(LayoutBar::Bottom) == BarMode::Shown);
+    layout_left_bar_->setChecked(settings_.GetBarMode(LayoutBar::Left) == BarMode::Shown);
 }
 
 void MainWindow::ApplyPreviewSettings()

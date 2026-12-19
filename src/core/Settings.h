@@ -137,14 +137,29 @@ public:
     bool GetSliderThumbnails() const;
     void SetSliderThumbnails(bool show);
 
-    // ui.layout.top_bar, ui.layout.bottom_bar: how each bar shows in the
-    // preview and the reading modes (docs/milestones/M28-layout.md, 設計重點
-    // 1; the thumbnail mode's always), "show" (the default) or "auto_hide"
-    // (taking no room, floating over the pages when the mouse is at its
-    // place). Load() takes 1.3.0's auto-hiding of the two modes over once
-    // (設計重點 2).
+    // ui.layout.top_bar, ui.layout.bottom_bar, ui.layout.left_bar: how each
+    // bar shows in the preview and the reading modes (docs/milestones/
+    // M28-layout.md, 設計重點 1; the thumbnail mode's always), "show" or
+    // "auto_hide" (taking no room, floating over the pages when the mouse is
+    // at its place). Shown by default, the left one auto-hidden
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.4). Load() takes 1.3.0's
+    // auto-hiding of the two modes over once (M28's 設計重點 2).
     BarMode GetBarMode(LayoutBar bar) const;
     void SetBarMode(LayoutBar bar, BarMode mode);
+
+    // The left bar's panel (docs/milestones/M28.5-left-bar.md, 設計重點
+    // 3.11). ui.left_panel.pinned: whether it closes by itself, default
+    // false. ui.left_panel.open: the panel open while pinned, opened again at
+    // the start, "folder_tree" or "" (none, the default). ui.left_panel.width:
+    // its width in pixels; 0, the default, by the interface's font. The
+    // setter clamps it to 0 and kLargestLeftPanelWidth.
+    static constexpr int kLargestLeftPanelWidth = 10000;
+    bool GetLeftPanelPinned() const;
+    void SetLeftPanelPinned(bool pinned);
+    LeftPanel GetOpenLeftPanel() const;
+    void SetOpenLeftPanel(LeftPanel panel);
+    int GetLeftPanelWidth() const;
+    void SetLeftPanelWidth(int width);
 
     // viewer.preview_mode.display_mode: how the preview mode shows a page,
     // "original_size", "fit_width", "fit_height", "fit_window" (the default)

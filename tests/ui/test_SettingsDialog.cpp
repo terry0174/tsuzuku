@@ -3022,20 +3022,24 @@ void TestSettingsDialog::general_layout_firstOfViewingABoxForEachBarWrittenAtOnc
     // bar, checked when it always shows, unchecked when it hides; what that
     // is under them. No letters: none of their words is left on the page.
     // Side by side where the room allows, one under the other where not (in
-    // English at the largest fonts).
+    // English at the largest fonts). The left bar third, auto-hidden by
+    // default (docs/milestones/M28.5-left-bar.md, 設計重點 2.1, 圖 5).
     settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
     SettingsDialog dialog(*settings_, QStringLiteral("en"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     auto* top = Find<QCheckBox>(dialog, "layoutTopBarCheck");
     auto* bottom = Find<QCheckBox>(dialog, "layoutBottomBarCheck");
+    auto* left = Find<QCheckBox>(dialog, "layoutLeftBarCheck");
 #ifdef Q_OS_MACOS
     QCOMPARE(top->text(), QStringLiteral("Top bar (toolbar)"));  // the menu bar is the screen's
 #else
     QCOMPARE(top->text(), QStringLiteral("Top bar (menu bar, toolbar)"));
 #endif
     QCOMPARE(bottom->text(), QStringLiteral("Bottom bar (page slider, status bar)"));
+    QCOMPARE(left->text(), QStringLiteral("Left bar (icon bar)"));
     QVERIFY(!top->isChecked());
     QVERIFY(bottom->isChecked());
+    QVERIFY(!left->isChecked());
     QCOMPARE(LabelOf(top), QStringLiteral("Layout:"));
     QCOMPARE(Find<QLabel>(dialog, "layoutNote")->text(),
              QStringLiteral("Unchecked, a bar hides automatically: it shows when the mouse goes "
@@ -3044,35 +3048,44 @@ void TestSettingsDialog::general_layout_firstOfViewingABoxForEachBarWrittenAtOnc
     ShowOnTab(dialog, QStringLiteral("&General"));
     QWidget* row = top->parentWidget();
     QVERIFY(row == bottom->parentWidget());
+    QVERIFY(row == left->parentWidget());
     QVERIFY(row->hasHeightForWidth());
-    const int one_line = std::max(top->sizeHint().height(), bottom->sizeHint().height());
+    const int one_line = std::max(
+        {top->sizeHint().height(), bottom->sizeHint().height(), left->sizeHint().height()});
     QCOMPARE(row->heightForWidth(row->sizeHint().width()), one_line);
     QVERIFY(row->minimumSizeHint().width() < row->sizeHint().width());
     QVERIFY(row->heightForWidth(row->minimumSizeHint().width()) > one_line);
     QCOMPARE(row->height(), row->heightForWidth(row->width()));
     if (row->width() >= row->sizeHint().width()) {
         QCOMPARE(bottom->y(), top->y());
+        QCOMPARE(left->y(), top->y());
         QVERIFY(bottom->x() > top->x() + top->width());
+        QVERIFY(left->x() > bottom->x() + bottom->width());
     } else {
         QVERIFY(bottom->y() >= top->y() + top->height());
+        QVERIFY(left->y() >= bottom->y() + bottom->height());
         QCOMPARE(bottom->x(), top->x());
+        QCOMPARE(left->x(), top->x());
     }
     // Tab as they are laid out: after opening, before the interpolation.
     Find<QComboBox>(dialog, "openImageModeCombo")->setFocus();
     QStringList order;
-    for (int step = 0; step < 3; ++step) {
+    for (int step = 0; step < 4; ++step) {
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
         order << dialog.focusWidget()->objectName();
     }
-    QCOMPARE(order, (QStringList{QStringLiteral("layoutTopBarCheck"),
-                                 QStringLiteral("layoutBottomBarCheck"),
-                                 QStringLiteral("interpolationCombo")}));
+    QCOMPARE(
+        order,
+        (QStringList{QStringLiteral("layoutTopBarCheck"), QStringLiteral("layoutBottomBarCheck"),
+                     QStringLiteral("layoutLeftBarCheck"), QStringLiteral("interpolationCombo")}));
 
     top->setChecked(true);
     QCOMPARE(settings_->GetBarMode(LayoutBar::Top), BarMode::Shown);
     bottom->setChecked(false);
     QCOMPARE(settings_->GetBarMode(LayoutBar::Bottom), BarMode::AutoHide);
-    QCOMPARE(changed.count(), 2);
+    left->setChecked(true);
+    QCOMPARE(settings_->GetBarMode(LayoutBar::Left), BarMode::Shown);
+    QCOMPARE(changed.count(), 3);
 }
 
 void TestSettingsDialog::general_sliderThumbnails_areNamedForGoingToAPage()
@@ -4750,6 +4763,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
         settings_->SetBarMode(bar, BarMode::AutoHide);  // M28
     }
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);  // M28.5, auto-hidden by default
     settings_->SetConfirmMoveToTrash(false);
     settings_->SetExternalProgram(QStringLiteral("C:/Tools/viewer.exe"));
     settings_->SetReadThreadCount(4);
@@ -4797,7 +4811,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
     QCOMPARE(settings_->GetPreviousFolderPage(), defaults.GetPreviousFolderPage());  // M27-01
     QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
-    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
+    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom, LayoutBar::Left}) {
         QCOMPARE(settings_->GetBarMode(bar), defaults.GetBarMode(bar));
     }
     QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs

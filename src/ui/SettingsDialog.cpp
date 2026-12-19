@@ -1364,8 +1364,9 @@ QWidget* SettingsDialog::CreateGeneralPage()
     AddSection(form, tr("Viewing (Preview and Reading Modes)"));
     // First, the layout's bars (docs/milestones/M28-layout.md, 設計重點 7,
     // 圖 1; M28-01): a check box for each, checked when it always shows, what
-    // unchecked is under them. No letters: none of their words is left on
-    // the page.
+    // unchecked is under them; the left bar third (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 2.1, 圖 5). No letters: none of their words
+    // is left on the page.
     const auto bar_box = [this, page](const char* name, const QString& text, LayoutBar bar,
                                       const char* key) {
         auto* box = new QCheckBox(text, page);
@@ -1382,10 +1383,13 @@ QWidget* SettingsDialog::CreateGeneralPage()
     QCheckBox* bottom_bar =
         bar_box("layoutBottomBarCheck", tr("Bottom bar (page slider, status bar)"),
                 LayoutBar::Bottom, "ui.layout.bottom_bar");
+    QCheckBox* left_bar = bar_box("layoutLeftBarCheck", tr("Left bar (icon bar)"), LayoutBar::Left,
+                                  "ui.layout.left_bar");
     QLabel* layout_note = Note(
         tr("Unchecked, a bar hides automatically: it shows when the mouse goes to its edge"), page);
     layout_note->setObjectName(QStringLiteral("layoutNote"));
-    AddRow(form, tr("Layout:"), top_bar, Stack({RowOrColumn({top_bar, bottom_bar}), layout_note}));
+    AddRow(form, tr("Layout:"), top_bar,
+           Stack({RowOrColumn({top_bar, bottom_bar, left_bar}), layout_note}));
     auto* interpolation = new QComboBox(page);
     interpolation->setObjectName(QStringLiteral("interpolationCombo"));
     for (const Interpolation each : kInterpolations) {
@@ -1530,8 +1534,9 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, open_folder, open_image, top_bar, bottom_bar, interpolation,
-         shrink_only, set_background, at_last_page, previous_folder_page, thumbnails] {
+        [language, theme, font, open_folder, open_image, top_bar, bottom_bar, left_bar,
+         interpolation, shrink_only, set_background, at_last_page, previous_folder_page,
+         thumbnails] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
@@ -1542,6 +1547,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
                 open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
             top_bar->setChecked(defaults.GetBarMode(LayoutBar::Top) == BarMode::Shown);
             bottom_bar->setChecked(defaults.GetBarMode(LayoutBar::Bottom) == BarMode::Shown);
+            left_bar->setChecked(defaults.GetBarMode(LayoutBar::Left) == BarMode::Shown);
             interpolation->setCurrentIndex(
                 interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
             shrink_only->setChecked(defaults.GetShrinkOnly());

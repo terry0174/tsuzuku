@@ -38,6 +38,11 @@ const QString kShowBookmarksBar = QStringLiteral("ui.show_bookmarks_bar");
 // The bars of the layout of the preview and the reading modes (M28).
 const QString kTopBar = QStringLiteral("ui.layout.top_bar");
 const QString kBottomBar = QStringLiteral("ui.layout.bottom_bar");
+const QString kLeftBar = QStringLiteral("ui.layout.left_bar");  // M28.5
+// The left bar's panel (M28.5).
+const QString kLeftPanelPinned = QStringLiteral("ui.left_panel.pinned");
+const QString kLeftPanelOpen = QStringLiteral("ui.left_panel.open");
+const QString kLeftPanelWidth = QStringLiteral("ui.left_panel.width");
 const QString kSortKey = QStringLiteral("viewer.sort.key");
 const QString kSortDescending = QStringLiteral("viewer.sort.descending");
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
@@ -101,6 +106,10 @@ constexpr std::pair<DisplayMode, const char*> kDisplayModeNames[] = {
 constexpr std::pair<BarMode, const char*> kBarModeNames[] = {
     {BarMode::Shown, "show"},
     {BarMode::AutoHide, "auto_hide"},
+};
+constexpr std::pair<LeftPanel, const char*> kLeftPanelNames[] = {
+    {LeftPanel::None, ""},
+    {LeftPanel::FolderTree, "folder_tree"},
 };
 
 constexpr std::pair<ViewMode, const char*> kViewModeNames[] = {
@@ -363,7 +372,25 @@ bool IsBarMode(const QJsonValue& value)
 // Where a bar of the layout is set.
 const QString& BarKey(LayoutBar bar)
 {
-    return bar == LayoutBar::Top ? kTopBar : kBottomBar;
+    switch (bar) {
+        case LayoutBar::Top:
+            return kTopBar;
+        case LayoutBar::Bottom:
+            return kBottomBar;
+        case LayoutBar::Left:
+            break;
+    }
+    return kLeftBar;
+}
+
+bool IsLeftPanel(const QJsonValue& value)
+{
+    return IsOneOf(value, {"", "folder_tree"});
+}
+
+bool IsLeftPanelWidth(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 0, Settings::kLargestLeftPanelWidth);
 }
 
 bool IsViewMode(const QJsonValue& value)
@@ -569,6 +596,10 @@ QList<KnownKey> MakeKnownKeys()
         {kShowBookmarksBar, false, IsBool},  // hidden at first, as Chrome's (M18-08)
         {kTopBar, QStringLiteral("show"), IsBarMode},
         {kBottomBar, QStringLiteral("show"), IsBarMode},
+        {kLeftBar, QStringLiteral("auto_hide"), IsBarMode},  // M28.5, 設計重點 2.4
+        {kLeftPanelPinned, false, IsBool},
+        {kLeftPanelOpen, QString(), IsLeftPanel},
+        {kLeftPanelWidth, 0, IsLeftPanelWidth},
         {kSortKey, QStringLiteral("name"), IsSortKey},
         {kSortDescending, false, IsBool},
         {kLastLocationHost, QString(), IsString},
@@ -1056,6 +1087,46 @@ void Settings::SetBarMode(LayoutBar bar, BarMode mode)
             SetValueAt(root_, BarKey(bar), QLatin1String(name));
         }
     }
+}
+
+bool Settings::GetLeftPanelPinned() const
+{
+    return ValidValue(root_, kLeftPanelPinned).toBool();
+}
+
+void Settings::SetLeftPanelPinned(bool pinned)
+{
+    SetValueAt(root_, kLeftPanelPinned, pinned);
+}
+
+LeftPanel Settings::GetOpenLeftPanel() const
+{
+    const QString name = ValidValue(root_, kLeftPanelOpen).toString();
+    for (const auto& [panel, panel_name] : kLeftPanelNames) {
+        if (name == QLatin1String(panel_name)) {
+            return panel;
+        }
+    }
+    return LeftPanel::None;
+}
+
+void Settings::SetOpenLeftPanel(LeftPanel panel)
+{
+    for (const auto& [each, name] : kLeftPanelNames) {
+        if (each == panel) {
+            SetValueAt(root_, kLeftPanelOpen, QLatin1String(name));
+        }
+    }
+}
+
+int Settings::GetLeftPanelWidth() const
+{
+    return ValidValue(root_, kLeftPanelWidth).toInt();
+}
+
+void Settings::SetLeftPanelWidth(int width)
+{
+    SetValueAt(root_, kLeftPanelWidth, std::clamp(width, 0, kLargestLeftPanelWidth));
 }
 
 DisplayMode Settings::GetPreviewDisplayMode() const

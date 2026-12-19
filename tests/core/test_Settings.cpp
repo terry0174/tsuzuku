@@ -30,6 +30,10 @@ private slots:
     void load_version130AutoHide_layoutTakesItOver_data();
     void load_version130AutoHide_layoutTakesItOver();
     void load_version130AutoHideWithLayoutSet_layoutKept();
+    void setBarMode_leftBar_isSavedByItsName();
+    void load_leftBarInvalid_usesAutoHide();
+    void setLeftPanel_values_areSavedAndReadBack();
+    void load_leftPanelInvalid_usesDefaults();
     void save_thenLoad_keepsValues();
     void setAtLastPage_eachValue_isSavedByItsName_data();
     void setAtLastPage_eachValue_isSavedByItsName();
@@ -311,6 +315,100 @@ void TestSettings::load_version130AutoHideWithLayoutSet_layoutKept()
     QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), BarMode::AutoHide);
 }
 
+void TestSettings::setBarMode_leftBar_isSavedByItsName()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 2.4: ui.layout.left_bar,
+    // "show" or "auto_hide" (the default), as the other bars.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        QCOMPARE(settings.GetBarMode(LayoutBar::Left), BarMode::AutoHide);
+        settings.SetBarMode(LayoutBar::Left, BarMode::Shown);
+        QCOMPARE(settings.GetBarMode(LayoutBar::Left), BarMode::Shown);
+        QCOMPARE(settings.GetBarMode(LayoutBar::Top), BarMode::Shown);
+        QCOMPARE(settings.GetBarMode(LayoutBar::Bottom), BarMode::Shown);
+        QString error;
+        QVERIFY2(settings.Save(&error), qPrintable(error));
+    }
+    const QJsonObject layout = ReadSettingsFile()
+                                   .value(QStringLiteral("ui"))
+                                   .toObject()
+                                   .value(QStringLiteral("layout"))
+                                   .toObject();
+    QCOMPARE(layout.value(QStringLiteral("left_bar")), QJsonValue(QStringLiteral("show")));
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(settings.GetBarMode(LayoutBar::Left), BarMode::Shown);
+    settings.SetBarMode(LayoutBar::Left, BarMode::AutoHide);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Left), BarMode::AutoHide);
+}
+
+void TestSettings::load_leftBarInvalid_usesAutoHide()
+{
+    // Not "show" or "auto_hide": auto-hidden, its default, with a warning.
+    WriteSettingsFile(R"({ "ui": { "layout": { "left_bar": "hidden" } } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(result.warnings.size(), 1);
+    QCOMPARE(settings.GetBarMode(LayoutBar::Left), BarMode::AutoHide);
+}
+
+void TestSettings::setLeftPanel_values_areSavedAndReadBack()
+{
+    // 設計重點 3.11: ui.left_panel.pinned; .open, the panel open while pinned
+    // ("folder_tree", or "" for none); .width in pixels (0: by the font),
+    // clamped.
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetLeftPanelPinned(true);
+        settings.SetOpenLeftPanel(LeftPanel::FolderTree);
+        settings.SetLeftPanelWidth(260);
+        QString error;
+        QVERIFY2(settings.Save(&error), qPrintable(error));
+    }
+    const QJsonObject panel = ReadSettingsFile()
+                                  .value(QStringLiteral("ui"))
+                                  .toObject()
+                                  .value(QStringLiteral("left_panel"))
+                                  .toObject();
+    QCOMPARE(panel.value(QStringLiteral("pinned")), QJsonValue(true));
+    QCOMPARE(panel.value(QStringLiteral("open")), QJsonValue(QStringLiteral("folder_tree")));
+    QCOMPARE(panel.value(QStringLiteral("width")), QJsonValue(260));
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
+    QVERIFY(settings.GetLeftPanelPinned());
+    QCOMPARE(settings.GetOpenLeftPanel(), LeftPanel::FolderTree);
+    QCOMPARE(settings.GetLeftPanelWidth(), 260);
+    settings.SetOpenLeftPanel(LeftPanel::None);
+    QCOMPARE(settings.GetOpenLeftPanel(), LeftPanel::None);
+    settings.SetLeftPanelWidth(-10);
+    QCOMPARE(settings.GetLeftPanelWidth(), 0);
+    settings.SetLeftPanelWidth(Settings::kLargestLeftPanelWidth + 1);
+    QCOMPARE(settings.GetLeftPanelWidth(), Settings::kLargestLeftPanelWidth);
+}
+
+void TestSettings::load_leftPanelInvalid_usesDefaults()
+{
+    // Each not one of its values: its default, with a warning.
+    WriteSettingsFile(R"({ "ui": { "left_panel": { "pinned": "yes", "open": "bookmarks",
+                                                   "width": -5 } } })");
+    {
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QCOMPARE(result.warnings.size(), 3);
+        QVERIFY(!settings.GetLeftPanelPinned());
+        QCOMPARE(settings.GetOpenLeftPanel(), LeftPanel::None);
+        QCOMPARE(settings.GetLeftPanelWidth(), 0);
+    }
+    WriteSettingsFile(R"({ "ui": { "left_panel": { "width": 20000.5 } } })");
+    Settings settings(SettingsPath());
+    QCOMPARE(settings.Load().warnings.size(), 1);
+    QCOMPARE(settings.GetLeftPanelWidth(), 0);
+}
+
 void TestSettings::load_missingFile_usesDefaults()
 {
     Settings settings(SettingsPath());
@@ -332,6 +430,10 @@ void TestSettings::load_missingFile_usesDefaults()
     for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom}) {
         QCOMPARE(settings.GetBarMode(bar), BarMode::Shown);  // M28
     }
+    QCOMPARE(settings.GetBarMode(LayoutBar::Left), BarMode::AutoHide);  // M28.5
+    QVERIFY(!settings.GetLeftPanelPinned());
+    QCOMPARE(settings.GetOpenLeftPanel(), LeftPanel::None);
+    QCOMPARE(settings.GetLeftPanelWidth(), 0);  // by the font
     QCOMPARE(settings.GetPreviewDisplayMode(), DisplayMode::FitWindow);
     QCOMPARE(settings.GetAtLastPage(), AtLastPage::NextFolder);
     QCOMPARE(settings.GetPreviewInterpolation(), Interpolation::Auto);
