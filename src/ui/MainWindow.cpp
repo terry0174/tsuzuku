@@ -357,12 +357,18 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         reading_->SetAnimationSpeed(preview_->GetAnimationSpeed());
         ScheduleSave();
     });
-    // The views, over the preview mode's page slider (CreatePreviewBars()).
+    // The views, over the modes of pages' page slider (CreatePreviewBars()),
+    // in a room of their own: its left margin the left bar's, the slider
+    // under the left bar as wide as the window (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 1.1).
     auto* central = new QWidget(this);
     auto* central_layout = new QVBoxLayout(central);
     central_layout->setContentsMargins(0, 0, 0, 0);
     central_layout->setSpacing(0);
-    central_layout->addWidget(views_, 1);
+    views_room_ = new QVBoxLayout;
+    views_room_->setContentsMargins(0, 0, 0, 0);
+    views_room_->addWidget(views_);
+    central_layout->addLayout(views_room_, 1);
     setCentralWidget(central);
     toasts_ = new ToastStack(views_, this);
     loading_ = new LoadingIndicator(views_);
@@ -914,9 +920,11 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
-    // The icon bar as high as the content (docs/milestones/M28.5-left-bar.md,
-    // 設計重點 1.1): it is out of the content's layout.
-    if (event->type() == QEvent::Resize && watched == centralWidget()) {
+    // The icon bar as high as the views' room (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 1.1): it is out of the content's layout.
+    // The views' own resize: the content's comes to this filter before its
+    // layout has resized them.
+    if (event->type() == QEvent::Resize && watched == views_) {
         UpdateLeftBar();
     }
     // The location field takes Delete, as it takes Ctrl+X, C, V and Z:
@@ -2504,12 +2512,13 @@ bool MainWindow::IsAtPlaceOf(const ControlBar& bar, QPoint pos) const
         case LayoutBar::Left:
             break;
     }
-    // The left edge of the content, between the top and the bottom bars;
-    // and its panel while it shows (docs/milestones/M28.5-left-bar.md,
-    // 設計重點 3.8).
-    const QRect content(centralWidget()->mapTo(this, QPoint(0, 0)), centralWidget()->size());
-    const bool at_edge = icon_bar_ != nullptr && content.contains(pos) &&
-                         pos.x() < content.left() + icon_bar_->sizeHint().width();
+    // The icon bar's, also while it is hidden: the left edge of the views,
+    // between the top and the bottom bars, over the page slider in the
+    // modes of pages (docs/milestones/M28.5-left-bar.md, 設計重點 1.1,
+    // M28.5-02); and its panel while it shows (設計重點 3.8).
+    const bool at_edge =
+        icon_bar_ != nullptr &&
+        QRect(icon_bar_->mapTo(this, QPoint(0, 0)), icon_bar_->size()).contains(pos);
     const bool on_panel =
         folder_panel_ != nullptr && folder_panel_->isVisibleTo(this) &&
         QRect(folder_panel_->mapTo(this, QPoint(0, 0)), folder_panel_->size()).contains(pos);
@@ -2685,9 +2694,9 @@ void MainWindow::UpdateLeftBar()
         return;  // made after the other bars
     }
     // The icon bar shown always (the thumbnail mode; the layout's 固定顯示):
-    // beside the content, whose margin is its room. Auto-hidden: over the
-    // content while it floats, the page where it was (docs/milestones/
-    // M28.5-left-bar.md, 設計重點 2.3).
+    // beside the views, in the left margin of their room. Auto-hidden:
+    // over the views while it floats, the page where it was
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.3).
     const bool auto_hidden = IsAutoHidden(left_bar_);
     const bool bar_shown = !auto_hidden || left_bar_.floating;
     const bool pinned = settings_.GetLeftPanelPinned();
@@ -2704,13 +2713,16 @@ void MainWindow::UpdateLeftBar()
     const bool beside = panel_shown && pinned && !auto_hidden;
     const int bar_width = icon_bar_->sizeHint().width();
     const int panel_width = GetPanelWidth();
-    QLayout* content = centralWidget()->layout();
+    // The views' room only: the page slider under the left bar, as wide as
+    // the window as the status bar is (設計重點 1.1, M28.5-02).
     const int margin = (auto_hidden ? 0 : bar_width) + (beside ? panel_width : 0);
-    if (content->contentsMargins().left() != margin) {
-        content->setContentsMargins(margin, 0, 0, 0);
-        content->activate();
+    if (views_room_->contentsMargins().left() != margin) {
+        views_room_->setContentsMargins(margin, 0, 0, 0);
     }
-    const int height = centralWidget()->height();
+    // As high as the views, laid out first: the page slider may have been
+    // shown or hidden just now.
+    centralWidget()->layout()->activate();
+    const int height = views_->height();
     icon_bar_->setGeometry(0, 0, bar_width, height);
     icon_bar_->setVisible(bar_shown);
     folder_panel_->setGeometry(bar_width, 0, panel_width, height);
@@ -2996,6 +3008,33 @@ void MainWindow::ToggleControlBars()
     }
 }
 
+bool MainWindow::IsAboutToFloat(LayoutBar which) const
+{
+    for (const ControlBar* bar : AllControlBars()) {
+        if (bar->which == which) {
+            return bar->show_timer.isActive();
+        }
+    }
+    return false;
+}
+
+bool MainWindow::IsCalledOutAt(const ControlBar& bar, QPoint pos) const
+{
+    // Over another bar shown there, that one's: the left one floating as
+    // high as the window, say, its button at the top bar's place
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.5; M28.5-02).
+    for (const ControlBar* other : AllControlBars()) {
+        if (other != &bar && IsShown(*other) && IsAtPlaceOf(*other, pos)) {
+            return false;
+        }
+    }
+    // None shown there: the left edge's ends the top and the bottom ones'
+    // (the menus at the top-left corner, the page slider's first page at
+    // the bottom-left).
+    return bar.which != LayoutBar::Left ||
+           (!IsAtPlaceOf(top_bar_, pos) && !IsAtPlaceOf(bottom_bar_, pos));
+}
+
 void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
 {
     mouse_pos_ = pos;
@@ -3005,7 +3044,12 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
         }
         if (pos && IsAtPlaceOf(*bar, *pos)) {
             bar->hide_timer.stop();
-            if (!bar->floating && !bar->show_timer.isActive()) {
+            if (bar->floating) {
+                continue;
+            }
+            if (!IsCalledOutAt(*bar, *pos)) {
+                bar->show_timer.stop();
+            } else if (!bar->show_timer.isActive()) {
                 bar->show_timer.start();
             }
         } else {

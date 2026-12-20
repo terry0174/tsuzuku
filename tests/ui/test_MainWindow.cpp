@@ -380,8 +380,11 @@ private slots:
     void layoutMenu_checked_appliedAtOnceAndWritten();
     void layoutMenu_settingsChanged_checksAsSet();
     void iconBar_thumbnailMode_shownBesideTheThumbnailsWhateverTheLayout();
-    void iconBar_shownByTheLayout_besideThePageAndItsSlider();
+    void iconBar_shownByTheLayout_besideThePageAboveItsSlider();
     void iconBar_autoHidden_floatsAtTheLeftEdgeWithoutMovingThePage();
+    void iconBar_autoHidden_overThePageOnlyNotCalledFromItsSlider();
+    void controlBars_corners_theTopAndBottomOnesNotTheLeftOne();
+    void controlBars_overTheLeftBarShown_noOtherCalledOut();
     void iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars();
     void leftPanel_iconClicked_opensAndClosesAFloatingPanel();
     void leftPanel_notPinned_pressOutsideOrEscClosesItOnly();
@@ -6232,11 +6235,13 @@ void TestMainWindow::iconBar_thumbnailMode_shownBesideTheThumbnailsWhateverTheLa
     QCOMPARE(List(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
 }
 
-void TestMainWindow::iconBar_shownByTheLayout_besideThePageAndItsSlider()
+void TestMainWindow::iconBar_shownByTheLayout_besideThePageAboveItsSlider()
 {
-    // 設計重點 1.1, 2.1: shown always by the layout, the page and its slider
-    // beside it, in both modes of pages and in full screen; auto-hidden from
-    // the menu, gone at once, the page taking its room.
+    // 設計重點 1.1, 2.1: shown always by the layout, the page beside it; the
+    // page slider under it, as wide as the window as the status bar is
+    // (M28.5-02), the panel pinned beside it too; in both modes of pages and
+    // in full screen; auto-hidden from the menu, gone at once, the page
+    // taking its room.
     settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
@@ -6246,21 +6251,37 @@ void TestMainWindow::iconBar_shownByTheLayout_besideThePageAndItsSlider()
     window.layout()->activate();
     QWidget* central = window.centralWidget();
     QWidget* bar = IconBarOf(window);
-    QVERIFY(bar->isVisible());
-    QCOMPARE(bar->geometry(), QRect(0, 0, bar->width(), central->height()));
-    QCOMPARE(Preview(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
     auto* slider_bar = window.findChild<QWidget*>(QStringLiteral("pageSliderBar"));
+    const auto under_all = [central, slider_bar] {
+        return slider_bar->geometry() == QRect(0, central->height() - slider_bar->height(),
+                                               central->width(), slider_bar->height());
+    };
+    QVERIFY(bar->isVisible());
     QVERIFY(slider_bar->isVisible());
-    QCOMPARE(slider_bar->mapTo(central, QPoint(0, 0)).x(), bar->width());
-    QCOMPARE(slider_bar->geometry().right(), central->width() - 1);
+    QVERIFY(under_all());
+    QCOMPARE(bar->geometry(), QRect(0, 0, bar->width(), slider_bar->y()));
+    QCOMPARE(Preview(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
+    QCOMPARE(Preview(window)->geometry().bottom() + 1, slider_bar->y());
+    // The panel pinned beside it: the page beside the panel, the slider under
+    // both.
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    Action(window, "actionPinPanel")->trigger();
+    QWidget* panel = PanelOf(window);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(panel->geometry(), QRect(bar->width(), 0, panel->width(), slider_bar->y()));
+    QCOMPARE(Preview(window)->mapTo(central, QPoint(0, 0)).x(), bar->width() + panel->width());
+    QVERIFY(under_all());
 
     Action(window, "action_global_toggle_reading_mode")->trigger();
     QTRY_VERIFY(window.IsReadingMode());
     QVERIFY(bar->isVisible());
-    QCOMPARE(Reading(window)->mapTo(central, QPoint(0, 0)).x(), bar->width());
+    QCOMPARE(Reading(window)->mapTo(central, QPoint(0, 0)).x(), bar->width() + panel->width());
+    QVERIFY(under_all());
     window.showFullScreen();
     QTRY_VERIFY(window.isFullScreen());
     QVERIFY(bar->isVisible());
+    QTRY_VERIFY(under_all());
+    QCOMPARE(bar->geometry(), QRect(0, 0, bar->width(), slider_bar->y()));
 
     Action(window, "actionLayoutLeftBar")->trigger();  // auto-hidden
     QVERIFY(!bar->isVisible());
@@ -6289,7 +6310,9 @@ void TestMainWindow::iconBar_autoHidden_floatsAtTheLeftEdgeWithoutMovingThePage(
 
     MoveMouseTo(viewport, QPoint(2, 300));
     QTRY_VERIFY(bar->isVisible());
-    QCOMPARE(bar->geometry(), QRect(0, 0, bar->width(), central->height()));
+    // Above the page slider (M28.5-02).
+    auto* slider_bar = window.findChild<QWidget*>(QStringLiteral("pageSliderBar"));
+    QCOMPARE(bar->geometry(), QRect(0, 0, bar->width(), slider_bar->y()));
     QCOMPARE(Preview(window)->geometry(), page);
     QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);
     // Away from it: hidden after a while, the page where it was.
@@ -6322,6 +6345,112 @@ void TestMainWindow::iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars()
     QVERIFY(!bar->isVisible());
     QVERIFY(IsTopBarShown(window));
     QVERIFY(QApplication::focusWidget() == Preview(window));  // the keys stay with the page
+}
+
+void TestMainWindow::iconBar_autoHidden_overThePageOnlyNotCalledFromItsSlider()
+{
+    // M28.5-02 (設計重點 1.1, 2.5): auto-hidden, the bottom bar shown (the
+    // defaults): the page slider as wide as the window, its first page at
+    // the left edge; the mouse there does not call the left bar out, which
+    // floats over the page only, above the slider.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QWidget* bar = IconBarOf(window);
+    auto* slider_bar = window.findChild<QWidget*>(QStringLiteral("pageSliderBar"));
+    QCOMPARE(slider_bar->x(), 0);
+    QCOMPARE(slider_bar->width(), window.centralWidget()->width());
+    MoveMouseTo(slider_bar, QPoint(2, slider_bar->height() / 2));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Left));
+    QVERIFY(!bar->isVisible());
+
+    // From the page's left edge: over the page, above the slider.
+    MoveMouseTo(Preview(window)->viewport(), QPoint(2, 300));
+    QVERIFY(window.IsAboutToFloat(LayoutBar::Left));
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(bar->geometry().bottom() + 1, slider_bar->y());
+}
+
+void TestMainWindow::controlBars_corners_theTopAndBottomOnesNotTheLeftOne()
+{
+    // M28.5-02 (設計重點 2.5): every bar auto-hidden, none shown: the left
+    // edge's ends, at the top and the bottom bars' places, call those out,
+    // not the left one (the menus at the top-left corner, the page slider's
+    // first page at the bottom-left); between them, the left one.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QWidget* bar = IconBarOf(window);
+    QVERIFY(!IsTopBarShown(window) && !IsBottomBarShown(window) && !bar->isVisible());
+
+    MoveMouseTo(&window, QPoint(2, 2));
+    QVERIFY(window.IsAboutToFloat(LayoutBar::Top));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Left));
+    QTRY_VERIFY(IsTopBarShown(window));
+    QVERIFY(!bar->isVisible());
+    MoveMouseTo(&window, QPoint(400, 300));
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
+
+    MoveMouseTo(&window, QPoint(2, window.height() - 3));
+    QVERIFY(window.IsAboutToFloat(LayoutBar::Bottom));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Left));
+    QTRY_VERIFY(IsBottomBarShown(window));
+    QVERIFY(!bar->isVisible());
+    MoveMouseTo(&window, QPoint(400, 300));
+    QTRY_VERIFY(!window.statusBar()->isVisible());
+
+    MoveMouseTo(&window, QPoint(2, 300));
+    QVERIFY(window.IsAboutToFloat(LayoutBar::Left));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Top));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Bottom));
+}
+
+void TestMainWindow::controlBars_overTheLeftBarShown_noOtherCalledOut()
+{
+    // M28.5-02 (設計重點 2.5): the mouse over the left bar shown, floating
+    // or by the layout, calls no hidden bar out where their places are: its
+    // top at the top bar's (its button there), its bottom at the bottom
+    // bar's; beside it, along the edges, they float.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QWidget* bar = IconBarOf(window);
+    MoveMouseTo(&window, QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(bar->geometry().height(), window.centralWidget()->height());  // the others hidden
+    MoveMouseTo(&window, QPoint(2, 2));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Top));
+    MoveMouseTo(&window, QPoint(2, window.height() - 3));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Bottom));
+    QVERIFY(bar->isVisible());
+    MoveMouseTo(&window, QPoint(bar->width() + 100, 2));
+    QVERIFY(window.IsAboutToFloat(LayoutBar::Top));
+
+    // Shown by the layout, the same.
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    window.ApplySettings();
+    MoveMouseTo(&window, QPoint(400, 300));
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(bar->isVisible());
+    MoveMouseTo(&window, QPoint(2, 2));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Top));
+    MoveMouseTo(&window, QPoint(2, window.height() - 3));
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Bottom));
+    MoveMouseTo(&window, QPoint(bar->width() + 100, window.height() - 3));
+    QVERIFY(window.IsAboutToFloat(LayoutBar::Bottom));
 }
 
 void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()

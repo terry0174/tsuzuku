@@ -29,6 +29,7 @@
 
 class QAction;
 class QActionGroup;
+class QBoxLayout;
 class QLabel;
 class QLineEdit;
 class QMenu;
@@ -96,6 +97,10 @@ public:
     // a test's folders are under one (docs/milestones/M28.5-left-bar.md).
     void SetFolderTreeRoots(QList<FolderTreeModel::Root> roots);
     FolderTreeModel& GetFolderTreeModel() { return *folder_model_; }
+    // For tests: whether the auto-hidden bar floats in a moment, the mouse
+    // having stopped at its place (docs/milestones/M28.5-left-bar.md,
+    // 設計重點 2.5).
+    bool IsAboutToFloat(LayoutBar which) const;
     // The keyboard shortcuts (the settings change them).
     KeyboardShortcutManager& GetShortcuts() { return shortcuts_; }
 
@@ -413,6 +418,10 @@ private:
     };
     // The three of them.
     std::array<ControlBar*, 3> AllControlBars() { return {&top_bar_, &bottom_bar_, &left_bar_}; }
+    std::array<const ControlBar*, 3> AllControlBars() const
+    {
+        return {&top_bar_, &bottom_bar_, &left_bar_};
+    }
     // None floating: each as the layout has it (another mode, the window or
     // the settings changed).
     void UnfloatControlBars();
@@ -423,6 +432,13 @@ private:
     bool IsAutoHidden(const ControlBar& bar) const;
     // Whether pos (in the window) is where the bar is when shown.
     bool IsAtPlaceOf(const ControlBar& bar, QPoint pos) const;
+    // Whether it shows now: by the layout, or floating.
+    bool IsShown(const ControlBar& bar) const { return !IsAutoHidden(bar) || bar.floating; }
+    // Whether the mouse at pos (in the window), at the hidden bar's place,
+    // calls it out (docs/milestones/M28.5-left-bar.md, 設計重點 2.5): not
+    // over another bar shown there; the left one not at the top and the
+    // bottom ones' places, the left edge's ends theirs.
+    bool IsCalledOutAt(const ControlBar& bar, QPoint pos) const;
     // How tall the top bars are when shown: their place at the window's top.
     int GetTopBarHeight() const;
     // Shows or hides the bars as they are to be; while some float, the page
@@ -660,6 +676,10 @@ private:
     KeyboardShortcutManager shortcuts_;
 
     QStackedWidget* views_ = nullptr;
+    // The views' room in the content: its left margin the left bar's, the
+    // page slider under it as wide as the window (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 1.1).
+    QBoxLayout* views_room_ = nullptr;
     ToastStack* toasts_ = nullptr;  // over the bottom-right of the views
     // Over the bottom-left of the views: what is waited for (docs/milestones/
     // M16.5-loading-and-reading-animation.md, 載入提示).
