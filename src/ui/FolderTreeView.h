@@ -36,6 +36,9 @@ public:
     // Whether items can be moved into its folders now: not while another
     // file operation runs (one at a time).
     void SetMoveEnabled(bool enabled);
+    // Down and up as QTreeView's; sideways only when the item's start is out
+    // of sight (docs/milestones/M28.5-left-bar.md, 設計重點 7.6).
+    void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) override;
 
     // A drag of the thumbnails' items over a folder or a drive: framed, it
     // takes them; an archive, their own folder, one of them or a folder in

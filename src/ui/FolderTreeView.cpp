@@ -55,6 +55,24 @@ void FolderTreeView::SetMoveEnabled(bool enabled)
     move_enabled_ = enabled;
 }
 
+void FolderTreeView::scrollTo(const QModelIndex& index, ScrollHint hint)
+{
+    // QTreeView's goes sideways to the start of the column whenever the
+    // column is wider than the tree, as it is once the tree can scroll
+    // sideways: back to the far left a moment after a click or a right click
+    // on an item (its delayed auto scroll), and when the current item changes
+    // (↑↓) (M28.5-01). Sideways here only when the item's start is out of
+    // sight: to it, one indentation (its arrow) before it.
+    QScrollBar* sideways = horizontalScrollBar();
+    const int value = sideways->value();
+    QTreeView::scrollTo(index, hint);
+    sideways->setValue(value);
+    const QRect rect = visualRect(index);
+    if (!rect.isEmpty() && (rect.left() < 0 || rect.left() >= viewport()->width())) {
+        sideways->setValue(value + rect.left() - indentation());
+    }
+}
+
 DropAnswer FolderTreeView::DragOver(const QMimeData& payload, const QPoint& global)
 {
     const QList<VfsPath> items = ThumbnailModel::PathsOf(&payload);
