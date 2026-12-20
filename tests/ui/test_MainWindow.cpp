@@ -467,6 +467,7 @@ private slots:
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
     void controlBars_menuOpenedAndClosedWithTheMouseStill_topBarStays();
+    void controlBars_windowLeftAfterAMoveWhileMenuOpen_topBarHidesAfterTheMenu();
     void controlBars_mouseOverAMenuOverThePage_topBarHidesAfterTheMenu();
     void controlBars_mouseOverAMenuAtTheLeftEdge_noBarCalledOut();
     void controlBars_statusBarHidden_toastsAreSeen();
@@ -8013,6 +8014,31 @@ void TestMainWindow::controlBars_menuOpenedAndClosedWithTheMouseStill_topBarStay
     QVERIFY(QApplication::activePopupWidget() == nullptr);
     QVERIFY(!window.IsAboutToHide(LayoutBar::Top));
     QVERIFY(IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_windowLeftAfterAMoveWhileMenuOpen_topBarHidesAfterTheMenu()
+{
+    // M28.5-08 (設計重點 2.7; code review): the window left after the mouse
+    // moved while a menu is open is the mouse's leaving, as Wayland tells it
+    // as the mouse goes out over the menu bar (the menu has no moves out of
+    // the window there): the bar hides once the menu closed (Esc).
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    MoveMouseTo(&window, QPoint(300, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    auto* view = window.findChild<QMenu*>(QStringLiteral("menuView"));
+    view->popup(window.mapToGlobal(QPoint(300, 20)));
+    QTRY_VERIFY(QApplication::activePopupWidget() == view);
+    MoveMouseWhileMenuOpen(view, window.mapToGlobal(QPoint(310, 2)));
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(&window, &leave);
+    view->hide();
+    QTRY_VERIFY(!IsTopBarShown(window));
 }
 
 void TestMainWindow::controlBars_mouseOverAMenuOverThePage_topBarHidesAfterTheMenu()

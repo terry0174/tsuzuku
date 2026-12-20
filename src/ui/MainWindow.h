@@ -779,6 +779,9 @@ private:
     QAction* locate_ = nullptr;
     QAction* collapse_all_ = nullptr;
     std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it
+    // A menu of this window opened, the mouse not moved since: this window
+    // left meanwhile is the menu taking the mouse (eventFilter(), M28.5-08).
+    QPointer<QWidget> menu_before_moves_;
     // The image selected alone: its size shows once its thumbnail is made.
     std::optional<VfsPath> selected_image_;
     bool opening_last_location_ = false;

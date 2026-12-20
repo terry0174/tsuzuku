@@ -1177,11 +1177,21 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             OnMouseOverWindow(rect().contains(at) ? std::optional<QPoint>(at) : std::nullopt);
         }
     }
-    // Left, not as a menu opens: it takes the mouse, which Windows tells
-    // this window as its leaving, though the mouse is still over it; where
-    // it is, the moves over the menu tell (M28.5-08).
-    if (event->type() == QEvent::Leave && watched == this &&
-        QApplication::activePopupWidget() == nullptr) {
+    // Left: not as a menu of this window opens, the mouse not moved since:
+    // the menu takes the mouse, which Windows tells this window as its
+    // leaving, though the mouse is still over it (the moves over the menu
+    // tell where it is). After a move, the mouse's own leaving: out over the
+    // menu bar, say, which Wayland tells so only, the menu having no moves
+    // out of the windows (M28.5-08).
+    if (event->type() == QEvent::Show) {
+        auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget != nullptr && widget->isWindow() && IsPopupOfThisWindow(widget)) {
+            menu_before_moves_ = widget;
+        }
+    } else if (event->type() == QEvent::MouseMove) {
+        menu_before_moves_ = nullptr;
+    } else if (event->type() == QEvent::Leave && watched == this &&
+               (menu_before_moves_ == nullptr || !menu_before_moves_->isVisible())) {
         OnMouseOverWindow(std::nullopt);
     }
     // The side buttons of the mouse move back and forward, as in a browser,
