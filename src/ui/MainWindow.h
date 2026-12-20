@@ -101,6 +101,9 @@ public:
     // having stopped at its place (docs/milestones/M28.5-left-bar.md,
     // 設計重點 2.5).
     bool IsAboutToFloat(LayoutBar which) const;
+    // For tests: whether the floating bar hides in a moment, the mouse
+    // having left it (docs/milestones/M28.5-left-bar.md, 設計重點 2.6).
+    bool IsAboutToHide(LayoutBar which) const;
     // The keyboard shortcuts (the settings change them).
     KeyboardShortcutManager& GetShortcuts() { return shortcuts_; }
 

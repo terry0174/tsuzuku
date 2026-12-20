@@ -430,7 +430,7 @@ private slots:
     void iconBar_autoHidden_overThePageOnlyNotCalledFromItsSlider();
     void controlBars_corners_theTopAndBottomOnesNotTheLeftOne();
     void controlBars_overTheLeftBarShown_noOtherCalledOut();
-    void controlBars_leftBarFloating_theOthersWaitAndHideWithIt();
+    void controlBars_leftBarFloating_theFloatingOnesStayAndHideTogether();
     void iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars();
     void leftPanel_iconClicked_opensAndClosesAFloatingPanel();
     void leftPanel_notPinned_pressOutsideOrEscClosesItOnly();
@@ -6500,12 +6500,13 @@ void TestMainWindow::controlBars_overTheLeftBarShown_noOtherCalledOut()
     QVERIFY(window.IsAboutToFloat(LayoutBar::Bottom));
 }
 
-void TestMainWindow::controlBars_leftBarFloating_theOthersWaitAndHideWithIt()
+void TestMainWindow::controlBars_leftBarFloating_theFloatingOnesStayAndHideTogether()
 {
-    // M28.5-03 (設計重點 2.6): every bar auto-hidden; while the left bar
-    // floats, the bottom and the top ones called out beside it stay, hidden
-    // with it (its height changed once by each, as they floated); the one
-    // the mouse is over stays, hidden after a while.
+    // M28.5-03, M28.5-07 (設計重點 2.6): every bar auto-hidden; while the left
+    // bar floats, the bottom and the top ones called out beside it stay,
+    // hidden with it (its height changed once by each, as they floated);
+    // the mouse over any of them, they all stay, hidden together once it
+    // left them all.
     settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
     settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
@@ -6536,15 +6537,25 @@ void TestMainWindow::controlBars_leftBarFloating_theOthersWaitAndHideWithIt()
     QCOMPARE(recorder.hidden.size(), 3);
     QCOMPARE(recorder.hidden.first(), bar);  // none before it
 
-    // The mouse over the top one as the left one hides: it stays.
+    // The mouse over the bottom one as the whiles of the left and the top
+    // ones go by: they all stay.
     MoveMouseTo(&window, QPoint(2, 300));
     QTRY_VERIFY(bar->isVisible());
     MoveMouseTo(&window, QPoint(300, 2));
     QTRY_VERIFY(IsTopBarShown(window));
-    QTRY_VERIFY(!bar->isVisible());
+    MoveMouseTo(&window, QPoint(300, window.height() - 3));
+    QTRY_VERIFY(IsBottomBarShown(window));
+    recorder.hidden.clear();
+    QTRY_VERIFY(!window.IsAboutToHide(LayoutBar::Left) && !window.IsAboutToHide(LayoutBar::Top));
+    QVERIFY(bar->isVisible());
     QVERIFY(IsTopBarShown(window));
-    MoveMouseTo(&window, QPoint(400, 300));
-    QTRY_VERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(IsBottomBarShown(window));
+    QVERIFY(recorder.hidden.isEmpty());
+    MoveMouseTo(&window, QPoint(400, 300));  // away from them all
+    QTRY_VERIFY(!bar->isVisible());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QCOMPARE(recorder.hidden.size(), 3);
 }
 
 void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()

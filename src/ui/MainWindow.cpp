@@ -3018,6 +3018,16 @@ bool MainWindow::IsAboutToFloat(LayoutBar which) const
     return false;
 }
 
+bool MainWindow::IsAboutToHide(LayoutBar which) const
+{
+    for (const ControlBar* bar : AllControlBars()) {
+        if (bar->which == which) {
+            return bar->hide_timer.isActive();
+        }
+    }
+    return false;
+}
+
 bool MainWindow::IsCalledOutAt(const ControlBar& bar, QPoint pos) const
 {
     // Over another bar shown there, that one's: the left one floating as
@@ -3068,20 +3078,25 @@ void MainWindow::OnHideTimeout(ControlBar& bar)
         bar.hide_timer.start();
         return;
     }
-    // The top and the bottom ones not while the left one floats: hidden
-    // with it, which they made shorter once each as they floated
-    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6; M28.5-03).
-    if (bar.which != LayoutBar::Left && left_bar_.floating) {
+    // While the left one floats, the floating ones stay together: the mouse
+    // over another, or having left it a moment ago (its while going on),
+    // they wait; once it left them all, they hide together, the left one
+    // first, which the others made shorter once each as they floated
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6; M28.5-03, M28.5-07).
+    if (left_bar_.floating) {
+        for (const ControlBar* other : AllControlBars()) {
+            if (other != &bar && other->floating &&
+                (other->hide_timer.isActive() ||
+                 (mouse_pos_ && IsAtPlaceOf(*other, *mouse_pos_)))) {
+                return;
+            }
+        }
+        for (ControlBar* each : {&left_bar_, &top_bar_, &bottom_bar_}) {
+            SetFloating(*each, false);
+        }
         return;
     }
     SetFloating(bar, false);
-    if (bar.which == LayoutBar::Left) {
-        for (ControlBar* other : {&top_bar_, &bottom_bar_}) {
-            if (other->floating && !(mouse_pos_ && IsAtPlaceOf(*other, *mouse_pos_))) {
-                SetFloating(*other, false);
-            }
-        }
-    }
 }
 
 bool MainWindow::IsControlBarInUse() const
