@@ -1,4 +1,5 @@
 #include <QScrollBar>
+#include <QSignalSpy>
 #include <QStandardItemModel>
 #include <QTest>
 
@@ -21,8 +22,19 @@ private slots:
     void scrollTo_itsStartInSight_theTreeStaysSideways();
     void scrollTo_itsStartOutOfSight_scrolledSidewaysToIt();
     void scrollTo_belowTheTree_scrolledDownOnly();
+    void click_selectsTheItemOnly();
+    void doubleClick_leftButton_opensNeitherExpandedNorCollapsed();
+    void doubleClick_otherButtonOrTheArrow_opensNothing();
 
 private:
+    // A double click there: a click, the double click (all that
+    // QTest::mouseDClick() sends) and a release.
+    void DoubleClick(Qt::MouseButton button, QPoint pos)
+    {
+        QTest::mouseClick(tree_->viewport(), button, Qt::NoModifier, pos);
+        QTest::mouseDClick(tree_->viewport(), button, Qt::NoModifier, pos);
+        QTest::mouseRelease(tree_->viewport(), button, Qt::NoModifier, pos);
+    }
     // Its start (after its arrow) in the tree, seen.
     bool IsStartInSight(const QModelIndex& index) const
     {
@@ -131,6 +143,56 @@ void TestFolderTreeView::scrollTo_belowTheTree_scrolledDownOnly()
     QVERIFY(rect.top() >= 0);
     QVERIFY(rect.bottom() < tree_->viewport()->height());
     QCOMPARE(sideways->value(), value);
+}
+
+void TestFolderTreeView::click_selectsTheItemOnly()
+{
+    // M28.5-04 (設計重點 7.4): a click selects the item, as ↑↓ do; it opens
+    // nothing.
+    QSignalSpy open(tree_.get(), &FolderTreeView::OpenRequested);
+    const QModelIndex volume = model_->index(2, 0, deepest_);
+    tree_->scrollTo(volume);
+    QTest::mouseClick(tree_->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      tree_->visualRect(volume).center());
+    QCOMPARE(tree_->currentIndex(), volume);
+    QVERIFY(tree_->selectionModel()->isSelected(volume));
+    QCOMPARE(open.count(), 0);
+}
+
+void TestFolderTreeView::doubleClick_leftButton_opensNeitherExpandedNorCollapsed()
+{
+    // M28.5-04 (設計重點 7.4): a double click opens the item, by the mouse
+    // (the keys back to the view); a folder open stays open, a closed one
+    // closed (QTreeView's would have toggled it: closed, then open again
+    // once the tree follows the location).
+    QSignalSpy open(tree_.get(), &FolderTreeView::OpenRequested);
+    QVERIFY(tree_->isExpanded(deepest_));
+    tree_->scrollTo(deepest_);
+    DoubleClick(Qt::LeftButton, tree_->visualRect(deepest_).center());
+    QCOMPARE(open.count(), 1);
+    QCOMPARE(open.first().at(0).value<QModelIndex>(), deepest_);
+    QCOMPARE(open.first().at(1).toBool(), true);
+    QVERIFY(tree_->isExpanded(deepest_));
+
+    tree_->collapse(deepest_);
+    DoubleClick(Qt::LeftButton, tree_->visualRect(deepest_).center());
+    QCOMPARE(open.count(), 2);
+    QVERIFY(!tree_->isExpanded(deepest_));
+}
+
+void TestFolderTreeView::doubleClick_otherButtonOrTheArrow_opensNothing()
+{
+    // The right button's opens nothing (its menu has Open); on the arrow,
+    // which expands and collapses, nothing either.
+    QSignalSpy open(tree_.get(), &FolderTreeView::OpenRequested);
+    tree_->scrollTo(deepest_);
+    DoubleClick(Qt::RightButton, tree_->visualRect(deepest_).center());
+    QCOMPARE(open.count(), 0);
+
+    tree_->scrollTo(deepest_);
+    const QRect rect = tree_->visualRect(deepest_);
+    DoubleClick(Qt::LeftButton, QPoint(rect.left() - tree_->indentation() / 2, rect.center().y()));
+    QCOMPARE(open.count(), 0);
 }
 
 }  // namespace tsuzuku

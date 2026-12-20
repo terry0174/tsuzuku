@@ -459,11 +459,12 @@ private:
     // it does not, 設計重點 5.6).
     void UpdateFolderTree();
     void RevealLocationInTree();
-    // An item of the folder tree clicked (by_mouse) or Enter pressed on it
-    // (設計重點 7): gone to, as a folder of the thumbnails is opened in the
-    // thumbnail mode (待確認問題 4 的 B), as the folders beside are in the
-    // modes of pages; the location's own item does nothing. Clicked, the
-    // keys back to the view (設計重點 3.10).
+    // An item of the folder tree double-clicked or opened from its menu
+    // (by_mouse), or Enter pressed on it (設計重點 7, M28.5-04): gone to,
+    // as a folder of the thumbnails is opened in the thumbnail mode
+    // (待確認問題 4 的 B), as the folders beside are in the modes of pages;
+    // the location's own item does nothing. By the mouse, the keys back to
+    // the view (設計重點 3.10).
     void OpenFromTree(const QModelIndex& index, bool by_mouse);
     // The folder tree's file operations (設計重點 9.2, 9.3): its item
     // deleted, asked first; the location in it left first, to the

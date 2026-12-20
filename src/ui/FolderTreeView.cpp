@@ -27,10 +27,14 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     // no room for its name.
     header()->setStretchLastSection(false);
     header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    // A click on an item (not on its arrow, which QTreeView takes) opens it
-    // (設計重點 7): the left button's.
-    connect(this, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
-        if (released_ == Qt::LeftButton) {
+    // A double click on an item (not on its arrow, which QTreeView takes)
+    // opens it, the left button's; a click only selects it, as ↑↓ do
+    // (設計重點 7.4, M28.5-04). Neither expanded nor collapsed by it (the
+    // arrows and →← do that): QTreeView's would close an open folder, then
+    // open it again once the tree follows the location.
+    setExpandsOnDoubleClick(false);
+    connect(this, &QAbstractItemView::doubleClicked, this, [this](const QModelIndex& index) {
+        if (double_clicked_ == Qt::LeftButton) {
             emit OpenRequested(index, true);
         }
     });
@@ -251,11 +255,11 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
     QTreeView::keyPressEvent(event);
 }
 
-void FolderTreeView::mouseReleaseEvent(QMouseEvent* event)
+void FolderTreeView::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    released_ = event->button();
-    QTreeView::mouseReleaseEvent(event);  // clicked() comes from it
-    released_ = Qt::NoButton;
+    double_clicked_ = event->button();
+    QTreeView::mouseDoubleClickEvent(event);  // doubleClicked() comes from it
+    double_clicked_ = Qt::NoButton;
 }
 
 void FolderTreeView::ScrollSidewaysTo(const QModelIndex& index)

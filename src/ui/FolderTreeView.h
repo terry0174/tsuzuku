@@ -12,11 +12,12 @@ namespace tsuzuku {
 class FolderTreeModel;
 
 // The folder tree in its panel (docs/milestones/M28.5-left-bar.md, 設計重點
-// 6, 7): its items opened by a click or Enter, the arrows and the keys only
-// moving and expanding (↑↓ →←); a location revealed, each level down to it
-// listed in turn, then selected and scrolled to. The thumbnails' items
-// dragged onto its folders are moved there (設計重點 9.4～9.6): the program's
-// own drag (M18.3), as onto the thumbnails' folders.
+// 6, 7): its items opened by a double click or Enter, a click, the arrows
+// and the keys only selecting, moving and expanding (↑↓ →←); a location
+// revealed, each level down to it listed in turn, then selected and
+// scrolled to. The thumbnails' items dragged onto its folders are moved
+// there (設計重點 9.4～9.6): the program's own drag (M18.3), as onto the
+// thumbnails' folders.
 class FolderTreeView : public QTreeView, public IDropTarget {
     Q_OBJECT
 
@@ -53,7 +54,8 @@ public:
     static constexpr int kExpandDelayMs = 1000;
 
 signals:
-    // An item clicked (by_mouse) or Enter pressed on it: to be opened.
+    // An item double-clicked (by_mouse) or Enter pressed on it: to be
+    // opened.
     void OpenRequested(const QModelIndex& index, bool by_mouse);
     // Delete pressed on an item: to be deleted (設計重點 7.5, 9.2).
     void DeleteRequested(const QModelIndex& index);
@@ -62,7 +64,7 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     // The folder a drag would go into, framed.
     void drawRow(QPainter* painter, const QStyleOptionViewItem& option,
                  const QModelIndex& index) const override;
@@ -77,8 +79,8 @@ private:
     void ScrollSidewaysTo(const QModelIndex& index);
 
     FolderTreeModel* tree_model_ = nullptr;
-    QList<VfsPath> reveal_;                    // the levels still to go down, the location last
-    Qt::MouseButton released_ = Qt::NoButton;  // the button let go, while it is
+    QList<VfsPath> reveal_;  // the levels still to go down, the location last
+    Qt::MouseButton double_clicked_ = Qt::NoButton;  // its button, while it is
     bool move_enabled_ = true;
     QPersistentModelIndex drop_target_;  // framed while a drag is over it
     QPersistentModelIndex hovered_;      // under the drag, expanded after a moment
