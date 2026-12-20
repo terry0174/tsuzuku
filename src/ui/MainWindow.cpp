@@ -2986,6 +2986,7 @@ void MainWindow::SetFloating(ControlBar& bar, bool floating)
 {
     bar.show_timer.stop();
     bar.hide_timer.stop();
+    bar.waiting = false;
     floating = floating && IsAutoHidden(bar);
     if (bar.floating == floating) {
         return;
@@ -3054,6 +3055,7 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
         }
         if (pos && IsAtPlaceOf(*bar, *pos)) {
             bar->hide_timer.stop();
+            bar->waiting = false;
             if (bar->floating) {
                 continue;
             }
@@ -3064,7 +3066,7 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
             }
         } else {
             bar->show_timer.stop();
-            if (bar->floating && !bar->hide_timer.isActive()) {
+            if (bar->floating && !bar->waiting && !bar->hide_timer.isActive()) {
                 bar->hide_timer.start();
             }
         }
@@ -3080,14 +3082,17 @@ void MainWindow::OnHideTimeout(ControlBar& bar)
     }
     // While the left one floats, the floating ones stay together: the mouse
     // over another, or having left it a moment ago (its while going on),
-    // they wait; once it left them all, they hide together, the left one
-    // first, which the others made shorter once each as they floated
+    // this one waits, not timed again as the mouse moves elsewhere (the
+    // whiles would hold each other up, code review); once the mouse left
+    // them all, they hide together, the left one first, which the others
+    // made shorter once each as they floated
     // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6; M28.5-03, M28.5-07).
     if (left_bar_.floating) {
         for (const ControlBar* other : AllControlBars()) {
             if (other != &bar && other->floating &&
                 (other->hide_timer.isActive() ||
                  (mouse_pos_ && IsAtPlaceOf(*other, *mouse_pos_)))) {
+                bar.waiting = true;
                 return;
             }
         }

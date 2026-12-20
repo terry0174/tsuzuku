@@ -6506,7 +6506,9 @@ void TestMainWindow::controlBars_leftBarFloating_theFloatingOnesStayAndHideToget
     // bar floats, the bottom and the top ones called out beside it stay,
     // hidden with it (its height changed once by each, as they floated);
     // the mouse over any of them, they all stay, hidden together once it
-    // left them all.
+    // left them all, also while it moves over the page (code review: the
+    // whiles of those waiting started again by each move, as the whiles
+    // went by one after another).
     settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
     settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
@@ -6556,6 +6558,25 @@ void TestMainWindow::controlBars_leftBarFloating_theFloatingOnesStayAndHideToget
     QVERIFY(!ToolBar(window)->isVisible());
     QVERIFY(!IsBottomBarShown(window));
     QCOMPARE(recorder.hidden.size(), 3);
+
+    // Left one after another without stopping, their whiles going by one
+    // after another as the mouse moves over the page (moved as each check
+    // is made): hidden together all the same.
+    MoveMouseTo(&window, QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    MoveMouseTo(&window, QPoint(300, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    MoveMouseTo(&window, QPoint(300, window.height() - 3));
+    QTRY_VERIFY(IsBottomBarShown(window));
+    int moves = 0;
+    const auto moved = [&window, &moves] {
+        MoveMouseTo(&window, QPoint(400 + moves++ % 2 * 10, 300));
+        return true;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(moved() && !bar->isVisible(), 3000);
+    QVERIFY(moves > 2);
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
 }
 
 void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()

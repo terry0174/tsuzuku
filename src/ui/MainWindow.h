@@ -418,6 +418,10 @@ private:
         bool floating = false;  // auto-hidden, and shown over the view now
         QTimer show_timer;      // the mouse at its place: shown after a moment
         QTimer hide_timer;      // the mouse away from it: hidden after a while
+        // Its while gone by as another floating one held them
+        // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6): hidden with
+        // them, not timed again as the mouse moves elsewhere.
+        bool waiting = false;
     };
     // The three of them.
     std::array<ControlBar*, 3> AllControlBars() { return {&top_bar_, &bottom_bar_, &left_bar_}; }
