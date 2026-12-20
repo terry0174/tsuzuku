@@ -510,8 +510,12 @@ private:
     // The mouse at pos (in the window), or out of it: the bars it is at the
     // place of float after a moment, those it left hide after a while; the
     // top and the bottom ones with the left one while it floats
-    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6).
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6). None floats while a
+    // menu is open (設計重點 2.7).
     void OnMouseOverWindow(std::optional<QPoint> pos);
+    // A popup of this window (a menu, the list of a combo box): opened from
+    // it, or from another of them.
+    bool IsPopupOfThisWindow(const QWidget* widget) const;
     void OnHideTimeout(ControlBar& bar);
     // A floating bar is in use: a menu is open, the slider is dragged or
     // the keys operate it, the location field has the keys (to type a path

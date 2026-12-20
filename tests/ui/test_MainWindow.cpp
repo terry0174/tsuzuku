@@ -29,6 +29,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -465,6 +466,9 @@ private slots:
     void folderTree_dragOverACollapsedFolder_expandedAfterAMoment();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
+    void controlBars_menuOpenedAndClosedWithTheMouseStill_topBarStays();
+    void controlBars_mouseOverAMenuOverThePage_topBarHidesAfterTheMenu();
+    void controlBars_mouseOverAMenuAtTheLeftEdge_noBarCalledOut();
     void controlBars_statusBarHidden_toastsAreSeen();
     void previewSettings_areAppliedToThePageAndAtOnce();
     void previewSettings_displayModeAndDirectionChosenInThePreview_areSaved();
@@ -751,6 +755,16 @@ private:
     {
         QTest::mouseMove(widget, pos + QPoint(1, 1));
         QTest::mouseMove(widget, pos);
+    }
+    // The mouse moved to global (on the screen) while the menu is open, as on
+    // Windows, where the menu takes the mouse: the move goes to the menu, the
+    // window under it sees none (QTest::mouseMove() moves the cursor, and
+    // the offscreen platform tells the window it left it for the menu).
+    static void MoveMouseWhileMenuOpen(QMenu* menu, QPoint global)
+    {
+        QMouseEvent move(QEvent::MouseMove, menu->mapFromGlobal(global), global, Qt::NoButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(menu, &move);
     }
     // The top control bar is shown: the menu bar (unless it is the system's,
     // at the top of the screen on macOS) and the toolbar.
@@ -7970,6 +7984,94 @@ void TestMainWindow::controlBars_altThenMenusLeft_hideWithoutTheMouse()
     QVERIFY(IsTopBarShown(window));
     Preview(window)->setFocus();
     QTRY_VERIFY(!IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_menuOpenedAndClosedWithTheMouseStill_topBarStays()
+{
+    // M28.5-08 (docs/milestones/M28.5-left-bar.md, 設計重點 2.7): the mouse
+    // over the auto-hidden top bar called out, a menu opened and closed again
+    // (on its title), the mouse still: the bar stays. As the menu takes the
+    // mouse, Windows tells the window that it was left (so does the offscreen
+    // platform as the menu shows; sent here too, as it does), and nothing
+    // told that the mouse was still over it: the bar went a while after the
+    // menu closed.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    MoveMouseTo(&window, QPoint(300, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    auto* view = window.findChild<QMenu*>(QStringLiteral("menuView"));
+    view->popup(window.mapToGlobal(QPoint(300, 20)));
+    QTRY_VERIFY(QApplication::activePopupWidget() == view);
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(&window, &leave);
+    view->hide();
+    QVERIFY(QApplication::activePopupWidget() == nullptr);
+    QVERIFY(!window.IsAboutToHide(LayoutBar::Top));
+    QVERIFY(IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_mouseOverAMenuOverThePage_topBarHidesAfterTheMenu()
+{
+    // M28.5-08 (設計重點 2.7): the mouse over a menu of the window is where
+    // that is over the window: over its part over the top bar, the bar stays;
+    // over its part over the page, the bar is to hide, waiting while the menu
+    // is open; the menu closed (an item chosen there), it hides. The menu
+    // took the mouse after it was over the top bar: the bar stayed until the
+    // mouse moved after the menu closed.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    MoveMouseTo(&window, QPoint(300, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    auto* view = window.findChild<QMenu*>(QStringLiteral("menuView"));
+    view->popup(window.mapToGlobal(QPoint(300, 20)));
+    QTRY_VERIFY(QApplication::activePopupWidget() == view);
+    QToolBar* toolbar = ToolBar(window);
+    const int below_top_bar = toolbar->mapTo(&window, QPoint(0, toolbar->height())).y();
+    const QPoint over_top_bar = window.mapToGlobal(QPoint(320, below_top_bar - 5));
+    const QPoint over_page = window.mapToGlobal(QPoint(320, below_top_bar + 40));
+    QVERIFY(view->geometry().contains(over_top_bar));
+    QVERIFY(view->geometry().contains(over_page));
+    MoveMouseWhileMenuOpen(view, over_top_bar);
+    QVERIFY(!window.IsAboutToHide(LayoutBar::Top));
+    MoveMouseWhileMenuOpen(view, over_page);
+    QVERIFY(window.IsAboutToHide(LayoutBar::Top));
+    QVERIFY(IsTopBarShown(window));
+    view->hide();
+    QTRY_VERIFY(!IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_mouseOverAMenuAtTheLeftEdge_noBarCalledOut()
+{
+    // M28.5-08 (設計重點 2.7): while a menu is open, the mouse over it where
+    // the auto-hidden left bar would be called out calls out none.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    MoveMouseTo(&window, QPoint(400, 300));
+    QWidget* bar = IconBarOf(window);
+    QVERIFY(!bar->isVisible());
+    auto* file = window.findChild<QMenu*>(QStringLiteral("menuFile"));
+    file->popup(window.mapToGlobal(QPoint(0, 150)));
+    QTRY_VERIFY(QApplication::activePopupWidget() == file);
+    const QPoint at_edge = window.mapToGlobal(QPoint(2, 250));
+    QVERIFY(file->geometry().contains(at_edge));
+    MoveMouseWhileMenuOpen(file, at_edge);
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Left));
+    QVERIFY(!bar->isVisible());
+    file->hide();
 }
 
 void TestMainWindow::controlBars_statusBarHidden_toastsAreSeen()

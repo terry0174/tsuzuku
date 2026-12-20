@@ -1167,9 +1167,21 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
                     top_bar_.hide_timer.start();
                 }
             }
+        } else if (event->type() == QEvent::MouseMove && widget != nullptr &&
+                   IsPopupOfThisWindow(widget)) {
+            // Over a menu of this window, which has the mouse while it is
+            // open: where that is over the window, none out of it
+            // (docs/milestones/M28.5-left-bar.md, 設計重點 2.7; M28.5-08).
+            const QPoint at =
+                mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint());
+            OnMouseOverWindow(rect().contains(at) ? std::optional<QPoint>(at) : std::nullopt);
         }
     }
-    if (event->type() == QEvent::Leave && watched == this) {
+    // Left, not as a menu opens: it takes the mouse, which Windows tells
+    // this window as its leaving, though the mouse is still over it; where
+    // it is, the moves over the menu tell (M28.5-08).
+    if (event->type() == QEvent::Leave && watched == this &&
+        QApplication::activePopupWidget() == nullptr) {
         OnMouseOverWindow(std::nullopt);
     }
     // The side buttons of the mouse move back and forward, as in a browser,
@@ -3049,6 +3061,9 @@ bool MainWindow::IsCalledOutAt(const ControlBar& bar, QPoint pos) const
 void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
 {
     mouse_pos_ = pos;
+    // None called out while a menu is open, the mouse over it or the menu
+    // bar (docs/milestones/M28.5-left-bar.md, 設計重點 2.7).
+    const bool menu_open = QApplication::activePopupWidget() != nullptr;
     for (ControlBar* bar : AllControlBars()) {
         if (!IsAutoHidden(*bar)) {
             continue;
@@ -3059,7 +3074,7 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
             if (bar->floating) {
                 continue;
             }
-            if (!IsCalledOutAt(*bar, *pos)) {
+            if (menu_open || !IsCalledOutAt(*bar, *pos)) {
                 bar->show_timer.stop();
             } else if (!bar->show_timer.isActive()) {
                 bar->show_timer.start();
@@ -3071,6 +3086,24 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
             }
         }
     }
+}
+
+bool MainWindow::IsPopupOfThisWindow(const QWidget* widget) const
+{
+    // A popup's parent is what it was opened from: the menu bar, a button,
+    // the menu of a submenu.
+    for (const QWidget* popup = widget->window();
+         popup != nullptr && popup->windowType() == Qt::Popup;) {
+        const QWidget* opener = popup->parentWidget();
+        if (opener == nullptr) {
+            return false;
+        }
+        if (opener->window() == this) {
+            return true;
+        }
+        popup = opener->window();
+    }
+    return false;
 }
 
 void MainWindow::OnHideTimeout(ControlBar& bar)
