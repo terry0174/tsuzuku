@@ -143,6 +143,21 @@ bool IsImageInfoOf(MainWindow& window, const QString& name)
            dialog->GetText().startsWith(QStringLiteral("Name: %1\n").arg(name));
 }
 
+// Records the widgets it watches as they are hidden, in that order.
+class HideRecorder : public QObject {
+public:
+    QList<QObject*> hidden;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::Hide) {
+            hidden << watched;
+        }
+        return false;
+    }
+};
+
 // Chooses the other language in the settings dialog.
 void SwitchLanguage(QWidget& dialog)
 {
@@ -385,6 +400,7 @@ private slots:
     void iconBar_autoHidden_overThePageOnlyNotCalledFromItsSlider();
     void controlBars_corners_theTopAndBottomOnesNotTheLeftOne();
     void controlBars_overTheLeftBarShown_noOtherCalledOut();
+    void controlBars_leftBarFloating_theOthersWaitAndHideWithIt();
     void iconBar_tab_showsAndHidesItWithTheOtherAutoHiddenBars();
     void leftPanel_iconClicked_opensAndClosesAFloatingPanel();
     void leftPanel_notPinned_pressOutsideOrEscClosesItOnly();
@@ -6451,6 +6467,53 @@ void TestMainWindow::controlBars_overTheLeftBarShown_noOtherCalledOut()
     QVERIFY(!window.IsAboutToFloat(LayoutBar::Bottom));
     MoveMouseTo(&window, QPoint(bar->width() + 100, window.height() - 3));
     QVERIFY(window.IsAboutToFloat(LayoutBar::Bottom));
+}
+
+void TestMainWindow::controlBars_leftBarFloating_theOthersWaitAndHideWithIt()
+{
+    // M28.5-03 (設計重點 2.6): every bar auto-hidden; while the left bar
+    // floats, the bottom and the top ones called out beside it stay, hidden
+    // with it (its height changed once by each, as they floated); the one
+    // the mouse is over stays, hidden after a while.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QWidget* bar = IconBarOf(window);
+    HideRecorder recorder;
+    for (QWidget* widget :
+         {bar, static_cast<QWidget*>(ToolBar(window)), static_cast<QWidget*>(window.statusBar())}) {
+        widget->installEventFilter(&recorder);
+    }
+    MoveMouseTo(&window, QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    MoveMouseTo(&window, QPoint(300, window.height() - 3));
+    QTRY_VERIFY(IsBottomBarShown(window));
+    // The bottom one's while (to be hidden) goes by as the top one floats.
+    MoveMouseTo(&window, QPoint(300, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    MoveMouseTo(&window, QPoint(2, 300));  // back over the left one
+    QVERIFY(bar->isVisible());
+    MoveMouseTo(&window, QPoint(400, 300));  // away from them all
+    QTRY_VERIFY(!bar->isVisible());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QCOMPARE(recorder.hidden.size(), 3);
+    QCOMPARE(recorder.hidden.first(), bar);  // none before it
+
+    // The mouse over the top one as the left one hides: it stays.
+    MoveMouseTo(&window, QPoint(2, 300));
+    QTRY_VERIFY(bar->isVisible());
+    MoveMouseTo(&window, QPoint(300, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    QTRY_VERIFY(!bar->isVisible());
+    QVERIFY(IsTopBarShown(window));
+    MoveMouseTo(&window, QPoint(400, 300));
+    QTRY_VERIFY(!ToolBar(window)->isVisible());
 }
 
 void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()

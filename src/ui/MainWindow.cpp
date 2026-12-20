@@ -3068,7 +3068,20 @@ void MainWindow::OnHideTimeout(ControlBar& bar)
         bar.hide_timer.start();
         return;
     }
+    // The top and the bottom ones not while the left one floats: hidden
+    // with it, which they made shorter once each as they floated
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6; M28.5-03).
+    if (bar.which != LayoutBar::Left && left_bar_.floating) {
+        return;
+    }
     SetFloating(bar, false);
+    if (bar.which == LayoutBar::Left) {
+        for (ControlBar* other : {&top_bar_, &bottom_bar_}) {
+            if (other->floating && !(mouse_pos_ && IsAtPlaceOf(*other, *mouse_pos_))) {
+                SetFloating(*other, false);
+            }
+        }
+    }
 }
 
 bool MainWindow::IsControlBarInUse() const

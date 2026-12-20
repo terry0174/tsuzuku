@@ -501,7 +501,9 @@ private:
     // (docs/milestones/M28-layout.md, 設計重點 5.1).
     void ToggleControlBars();
     // The mouse at pos (in the window), or out of it: the bars it is at the
-    // place of float after a moment, those it left hide after a while.
+    // place of float after a moment, those it left hide after a while; the
+    // top and the bottom ones with the left one while it floats
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6).
     void OnMouseOverWindow(std::optional<QPoint> pos);
     void OnHideTimeout(ControlBar& bar);
     // A floating bar is in use: a menu is open, the slider is dragged or
