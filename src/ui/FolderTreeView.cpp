@@ -213,6 +213,7 @@ void FolderTreeView::setModel(QAbstractItemModel* model)
 void FolderTreeView::Reveal(const VfsPath& location)
 {
     reveal_ = tree_model_ != nullptr ? tree_model_->ChainTo(location) : QList<VfsPath>();
+    looked_up_.reset();
     if (reveal_.isEmpty()) {
         clearSelection();  // under none of the roots
         return;
@@ -286,7 +287,8 @@ void FolderTreeView::ContinueReveal()
     while (!reveal_.isEmpty()) {
         const QModelIndex index = tree_model_->IndexOf(reveal_.first());
         if (!index.isValid()) {
-            // Not in its parent (hidden, gone): as far as it goes.
+            // Not in its parent (gone; a hidden folder not found there): as
+            // far as it goes.
             reveal_.clear();
             clearSelection();
             return;
@@ -315,6 +317,16 @@ void FolderTreeView::ContinueReveal()
             }
             expand(index);
             return;  // on once it is listed (setModel())
+        }
+        // Its next level not among its items, listed before the location was
+        // under it: a hidden folder on the way, looked for once (設計重點
+        // 4.2; M28.5-05); on once it is listed again.
+        if (!tree_model_->IndexOf(reveal_.at(1)).isValid() && looked_up_ != reveal_.at(1)) {
+            looked_up_ = reveal_.at(1);
+            if (tree_model_->LookUpHidden(index)) {
+                expand(index);
+                return;
+            }
         }
         expand(index);
         reveal_.removeFirst();

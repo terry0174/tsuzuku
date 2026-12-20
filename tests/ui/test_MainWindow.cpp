@@ -77,6 +77,7 @@
 #include "ui/FolderTreeModel.h"
 #include "ui/FolderTreeView.h"
 #include "ui/FrozenView.h"
+#include "ui/Icons.h"
 #include "ui/ImageInfoDialog.h"
 #include "ui/LoadingIndicator.h"
 #include "ui/MainWindow.h"
@@ -97,6 +98,8 @@
 struct _EXCEPTION_POINTERS;
 extern "C" __declspec(dllimport) long(__stdcall* __stdcall SetUnhandledExceptionFilter(
     long(__stdcall* filter)(_EXCEPTION_POINTERS*)))(_EXCEPTION_POINTERS*);
+extern "C" __declspec(dllimport) int __stdcall SetFileAttributesW(const wchar_t* name,
+                                                                  unsigned long attributes);
 #endif
 
 namespace tsuzuku {
@@ -157,6 +160,33 @@ protected:
         return false;
     }
 };
+
+// A hidden folder made in parent, its path: on Windows by its attribute, as
+// AppData is; elsewhere by its name, starting with '.'.
+QString MakeHiddenFolder(const QString& parent)
+{
+#ifdef Q_OS_WIN
+    const QString path = parent + QStringLiteral("/隱藏");
+    QDir().mkpath(path);
+    constexpr unsigned long kHidden = 0x2;  // FILE_ATTRIBUTE_HIDDEN
+    SetFileAttributesW(reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(path).utf16()),
+                       kHidden);
+#else
+    const QString path = parent + QStringLiteral("/.隱藏");
+    QDir().mkpath(path);
+#endif
+    return path;
+}
+
+// Whether an item of the folder tree is drawn faint: its icon in the
+// disabled colour (docs/milestones/M28.5-left-bar.md, 設計重點 4.2).
+bool IsFaint(const QModelIndex& index)
+{
+    const QSize size(16, 16);
+    return index.isValid() &&
+           index.data(Qt::DecorationRole).value<QIcon>().pixmap(size).toImage() ==
+               ThemedIcon(QStringLiteral("folder")).pixmap(size, QIcon::Disabled).toImage();
+}
 
 // Chooses the other language in the settings dialog.
 void SwitchLanguage(QWidget& dialog)
@@ -417,6 +447,7 @@ private slots:
     void immersiveMode_left_eachWayBackToTheWindowBefore();
     void immersiveMode_mouseActionSetToIt_entersIt();
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
+    void folderTree_locationInAHiddenFolder_listedThroughItWhileThere();
     void folderTree_doubleClick_thumbnailModeOpensAsAThumbnailsFolder();
     void folderTree_doubleClick_modesOfPagesGoThereTheirWay();
     void folderTree_click_selectsOnlyTheKeysInTheTree();
@@ -7165,6 +7196,42 @@ void TestMainWindow::folderTree_followsTheLocation_expandedSelectedAndSeen()
     QVERIFY(!model.IsListed(model.IndexOf(VfsPath{Data(QStringLiteral("畫冊")), QString()})));
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QTRY_COMPARE(selected(), Data(QStringLiteral("畫冊/風景")));
+}
+
+void TestMainWindow::folderTree_locationInAHiddenFolder_listedThroughItWhileThere()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 4.2 (M28.5-05): the
+    // location under a hidden folder (as AppData is): the tree goes down
+    // through it, listed and faint while the location is in it, the folders
+    // under it listed as anywhere; elsewhere, gone; back there, looked for
+    // again in its folder, listed before.
+    const QString hidden = MakeHiddenFolder(data_->path());
+    const QString series = hidden + QStringLiteral("/系列");
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/第2卷"), {QStringLiteral("001.png")});
+    CreateImages(Data(QStringLiteral("畫冊")), {QStringLiteral("001.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QVERIFY(IsFaint(model.IndexOf(VfsPath{hidden, QString()})));
+    const QModelIndex series_item = model.IndexOf(VfsPath{series, QString()});
+    QVERIFY(series_item.isValid());
+    QVERIFY(!IsFaint(series_item));
+    QCOMPARE(model.rowCount(series_item), 2);
+
+    NavigateAndWait(window, Data(QStringLiteral("畫冊")));
+    QTRY_COMPARE(TreeCurrent(window), Data(QStringLiteral("畫冊")));
+    QVERIFY(!model.IndexOf(VfsPath{hidden, QString()}).isValid());
+
+    NavigateAndWait(window, series + QStringLiteral("/第2卷"));
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第2卷"));
+    QVERIFY(IsFaint(model.IndexOf(VfsPath{hidden, QString()})));
 }
 
 void TestMainWindow::folderTree_doubleClick_thumbnailModeOpensAsAThumbnailsFolder()

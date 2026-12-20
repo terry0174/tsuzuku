@@ -21,6 +21,10 @@ int ToolBarIconSide(const QFont& font);
 // disabled text colour. A null icon, and a warning in the log, for a name
 // without a file.
 QIcon ThemedIcon(const QString& name);
+// As ThemedIcon(), drawn in the disabled colour also when enabled (selected,
+// as the others): a hidden folder the folder tree lists on the way to the
+// location (docs/milestones/M28.5-left-bar.md, 設計重點 4.2).
+QIcon FaintThemedIcon(const QString& name);
 
 // The program's icon (resources/icons/tsuzuku.svg, docs/milestones/
 // M20-packaging-release.md, 程式的圖示): a white つ on a red tile, in its own

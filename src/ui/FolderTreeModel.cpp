@@ -49,6 +49,9 @@ struct FolderTreeModel::Node {
     State state = State::NotListed;
     std::optional<VfsError> error;
     quint64 request = 0;  // the listing whose result is wanted
+    // Not listed by its folder, listed as it is on the way to the location
+    // (設計重點 4.2): drawn faint.
+    bool hidden = false;
 
     bool CanHaveItems() const { return kind == Kind::Root || kind == Kind::Folder; }
 };
@@ -196,9 +199,13 @@ QVariant FolderTreeModel::data(const QModelIndex& index, int role) const
                 case Node::Kind::Root:
                     return ThemedIcon(QStringLiteral("drive"));
                 case Node::Kind::Folder:
-                    return ThemedIcon(QStringLiteral("folder"));
-                case Node::Kind::Archive:
-                    return ThemedIcon(QStringLiteral("archive"));
+                case Node::Kind::Archive: {
+                    const QString name = node->kind == Node::Kind::Folder
+                                             ? QStringLiteral("folder")
+                                             : QStringLiteral("archive");
+                    // A hidden one on the way to the location, faint (設計重點 4.2).
+                    return node->hidden ? FaintThemedIcon(name) : ThemedIcon(name);
+                }
                 case Node::Kind::Loading:
                     break;
             }
@@ -307,6 +314,25 @@ std::optional<VfsError> FolderTreeModel::ErrorOf(const QModelIndex& index) const
     return node != nullptr ? node->error : std::nullopt;
 }
 
+bool FolderTreeModel::LookUpHidden(const QModelIndex& index)
+{
+    Node* node = NodeOf(index);
+    if (node == nullptr || !node->CanHaveItems() || node->state != Node::State::Listed) {
+        return false;
+    }
+    const std::optional<VfsPath> next = NextOnTheWay(node->item.path);
+    if (!next) {
+        return false;
+    }
+    for (const auto& child : node->children) {
+        if (child->kind != Node::Kind::Loading && IsSameLocation(child->item.path, *next)) {
+            return false;
+        }
+    }
+    StartListing(node, true);  // looks for it (StartListing())
+    return true;
+}
+
 void FolderTreeModel::SetSortOptions(const SortOptions& sort)
 {
     if (sort == sort_) {
@@ -337,6 +363,14 @@ void FolderTreeModel::SetLocation(const VfsPath& location)
     }
     location_items_.reset();
     location_error_.reset();
+    // The hidden folders on the way there (設計重點 4.2): those on the way
+    // before, off it now, gone; the others looked for as their folders are
+    // listed (StartListing(), LookUpHidden()).
+    way_to_.reset();
+    if (!location.host.isEmpty()) {
+        way_to_ = VfsPath{location.host, QString()};
+    }
+    RemoveHiddenOffTheWay();
 }
 
 void FolderTreeModel::SetListing(const VfsPath& location, const QList<VfsNode>& items,
@@ -467,6 +501,9 @@ void FolderTreeModel::RenamePaths(const QString& from, const QString& to)
     if (location_) {
         location_ = RenamedPath(*location_, from, to);
     }
+    if (way_to_) {
+        way_to_ = RenamedPath(*way_to_, from, to);
+    }
     if (location_items_) {
         for (VfsNode& item : *location_items_) {
             item.path = RenamedPath(item.path, from, to);
@@ -583,15 +620,30 @@ void FolderTreeModel::StartListing(Node* node, bool quietly)
     const VfsPath path = node->item.path;
     const quint64 request = node->request;
     const SortOptions sort = sort_;
-    pool_.start([this, path, request, sort] {
+    // The next folder on the way to the location (設計重點 4.2), when the
+    // listing does not have it: hidden if it is there.
+    const std::optional<VfsPath> next = NextOnTheWay(path);
+    pool_.start([this, path, request, sort, next] {
         const VfsListing listing = vfs_.List(path, sort);
+        std::optional<VfsPath> hidden;
+        if (next && !listing.error &&
+            std::none_of(
+                listing.nodes.cbegin(), listing.nodes.cend(),
+                [&next](const VfsNode& item) { return IsSameLocation(item.path, *next); })) {
+            const VfsListing its = vfs_.List(*next);
+            if (!its.error || its.error->kind != VfsError::Kind::NotFound) {
+                hidden = next;
+            }
+        }
         QMetaObject::invokeMethod(
-            this, [this, path, request, listing] { OnListed(path, request, listing); },
+            this,
+            [this, path, request, listing, hidden] { OnListed(path, request, listing, hidden); },
             Qt::QueuedConnection);
     });
 }
 
-void FolderTreeModel::OnListed(const VfsPath& path, quint64 request, const VfsListing& listing)
+void FolderTreeModel::OnListed(const VfsPath& path, quint64 request, const VfsListing& listing,
+                               const std::optional<VfsPath>& hidden)
 {
     Node* node = nullptr;
     for (Node* each : FindNodes(path)) {
@@ -609,8 +661,34 @@ void FolderTreeModel::OnListed(const VfsPath& path, quint64 request, const VfsLi
             containers << item;
         }
     }
+    // The hidden folder on the way to the location, still on it: listed too
+    // (設計重點 4.2). Only the location's own can be an archive.
+    const std::optional<VfsPath> next = NextOnTheWay(node->item.path);
+    const bool with_hidden = hidden && next && IsSameLocation(*hidden, *next);
+    if (with_hidden) {
+        VfsNode item;
+        item.path = *next;
+        item.name = next->GetName();
+        item.kind =
+            IsSameLocation(*next, *way_to_) && KindFromFileName(item.name) == NodeKind::Archive
+                ? NodeKind::Archive
+                : NodeKind::Folder;
+        containers << item;
+    }
     SortNodes(containers, sort_);  // the order may have changed meanwhile
     SetItems(node, containers);
+    // Faint: that one only, not one its folder lists now.
+    const QModelIndex parent = IndexOfNode(node);
+    for (size_t row = 0; row < node->children.size(); ++row) {
+        Node* child = node->children[row].get();
+        const bool is_hidden = with_hidden && child->kind != Node::Kind::Loading &&
+                               IsSameLocation(child->item.path, *next);
+        if (child->hidden != is_hidden) {
+            child->hidden = is_hidden;
+            const QModelIndex index = this->index(static_cast<int>(row), 0, parent);
+            emit dataChanged(index, index);
+        }
+    }
     node->state = Node::State::Listed;
     node->error = listing.error;
     const QModelIndex index = IndexOfNode(node);
@@ -772,6 +850,52 @@ void FolderTreeModel::ForEachListed(Node* node, const std::function<void(Node*)>
     each(node);
     for (const auto& child : node->children) {
         ForEachListed(child.get(), each);
+    }
+}
+
+std::optional<VfsPath> FolderTreeModel::NextOnTheWay(const VfsPath& from) const
+{
+    // Up from the location to the one under from.
+    std::optional<VfsPath> at = way_to_;
+    while (at) {
+        std::optional<VfsPath> parent = at->GetParent();
+        if (parent && IsSameLocation(*parent, from)) {
+            return at;
+        }
+        at = std::move(parent);
+    }
+    return std::nullopt;
+}
+
+bool FolderTreeModel::IsOnTheWay(const VfsPath& path) const
+{
+    return way_to_ && (IsSameLocation(path, *way_to_) || NextOnTheWay(path));
+}
+
+void FolderTreeModel::RemoveHiddenOffTheWay()
+{
+    // Their paths first: one under another is gone with it.
+    QList<VfsPath> off;
+    for (const auto& root : roots_) {
+        ForEachListed(root.get(), [this, &off](Node* node) {
+            for (const auto& child : node->children) {
+                if (child->hidden && !IsOnTheWay(child->item.path)) {
+                    off << child->item.path;
+                }
+            }
+        });
+    }
+    for (const VfsPath& path : off) {
+        for (Node* node : FindNodes(path)) {
+            if (!node->hidden || node->parent == nullptr) {
+                continue;
+            }
+            Node* folder = node->parent;
+            const int row = IndexOfNode(node).row();
+            beginRemoveRows(IndexOfNode(folder), row, row);
+            folder->children.erase(folder->children.begin() + row);
+            endRemoveRows();
+        }
     }
 }
 

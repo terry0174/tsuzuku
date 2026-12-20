@@ -30,7 +30,10 @@ namespace {
 // failure icons, the program's icon).
 class ThemedIconEngine : public QIconEngine {
 public:
-    ThemedIconEngine(QString name, QByteArray svg) : name_(std::move(name)), svg_(std::move(svg)) {}
+    ThemedIconEngine(QString name, QByteArray svg, bool faint = false)
+        : name_(std::move(name)), svg_(std::move(svg)), faint_(faint)
+    {
+    }
 
     void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override
     {
@@ -45,9 +48,11 @@ public:
     }
 
     // size is in logical pixels; the pixmap has size * scale physical pixels.
-    QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State /*state*/,
+    QPixmap scaledPixmap(const QSize& size, QIcon::Mode asked, QIcon::State /*state*/,
                          qreal scale) override
     {
+        // Faint: as disabled, unless selected.
+        const QIcon::Mode mode = faint_ && asked != QIcon::Selected ? QIcon::Disabled : asked;
         const QColor color = ColorFor(mode);
         const QColor accent = mode == QIcon::Disabled ? color
                                                       : QGuiApplication::palette().color(
@@ -86,7 +91,7 @@ public:
 
     QString iconName() override { return name_; }
     QString key() const override { return QStringLiteral("tsuzuku.themed"); }
-    QIconEngine* clone() const override { return new ThemedIconEngine(name_, svg_); }
+    QIconEngine* clone() const override { return new ThemedIconEngine(name_, svg_, faint_); }
     bool isNull() override { return svg_.isEmpty(); }
 
 private:
@@ -107,19 +112,30 @@ private:
 
     QString name_;
     QByteArray svg_;
+    bool faint_ = false;
     QHash<QString, QPixmap> pixmaps_;
 };
 
-}  // namespace
-
-QIcon ThemedIcon(const QString& name)
+QIcon MakeThemedIcon(const QString& name, bool faint)
 {
     QFile file(QStringLiteral(":/icons/%1.svg").arg(name));
     if (!file.open(QIODevice::ReadOnly)) {
         qCWarning(lcUi).noquote() << "No icon named" << name;
         return {};
     }
-    return QIcon(new ThemedIconEngine(name, file.readAll()));
+    return QIcon(new ThemedIconEngine(name, file.readAll(), faint));
+}
+
+}  // namespace
+
+QIcon ThemedIcon(const QString& name)
+{
+    return MakeThemedIcon(name, false);
+}
+
+QIcon FaintThemedIcon(const QString& name)
+{
+    return MakeThemedIcon(name, true);
 }
 
 QIcon AppIcon()

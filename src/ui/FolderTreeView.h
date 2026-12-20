@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <QList>
 #include <QTimer>
 #include <QTreeView>
@@ -80,6 +82,8 @@ private:
 
     FolderTreeModel* tree_model_ = nullptr;
     QList<VfsPath> reveal_;  // the levels still to go down, the location last
+    // A hidden folder on the way looked for while going down, once.
+    std::optional<VfsPath> looked_up_;
     Qt::MouseButton double_clicked_ = Qt::NoButton;  // its button, while it is
     bool move_enabled_ = true;
     QPersistentModelIndex drop_target_;  // framed while a drag is over it

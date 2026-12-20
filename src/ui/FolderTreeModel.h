@@ -23,7 +23,9 @@ class Vfs;
 // fetchMore()) with a "Loading…" row meanwhile, on threads of its own: a
 // drive that does not answer holds up its own item only. Archives are
 // listed but not expanded (待確認問題 1 的 A). What cannot be listed has no
-// items and says why in its tooltip. One column.
+// items and says why in its tooltip. A hidden folder on the way to the
+// location, which its folder does not list, is listed too, faint, while the
+// location is in it (設計重點 4.2; M28.5-05). One column.
 class FolderTreeModel : public QAbstractItemModel {
     Q_OBJECT
 
@@ -88,6 +90,12 @@ public:
     bool IsListed(const QModelIndex& index) const;
     // Why the item could not be listed.
     std::optional<VfsError> ErrorOf(const QModelIndex& index) const;
+    // The next folder from index on the way to the location, not among its
+    // items (hidden, 設計重點 4.2; M28.5-05): looked for, index listed again
+    // quietly in the background, Listed() once it is. False when there is
+    // none to look for: index not listed, the location not under it, or the
+    // folder among its items.
+    bool LookUpHidden(const QModelIndex& index);
 
     // The thumbnails' order (設計重點 4.3): the items listed sorted again,
     // the next ones listed in it.
@@ -146,7 +154,10 @@ private:
     // Lists node in the background; quietly: without the "Loading…" row,
     // its items staying until the new ones come.
     void StartListing(Node* node, bool quietly);
-    void OnListed(const VfsPath& path, quint64 request, const VfsListing& listing);
+    // hidden: the next folder on the way to the location, there though the
+    // listing does not have it (設計重點 4.2).
+    void OnListed(const VfsPath& path, quint64 request, const VfsListing& listing,
+                  const std::optional<VfsPath>& hidden);
     // The folders and archives of items, in their order, become node's
     // items: those already there kept (with what is under them), moved
     // where they go; the others removed or added. The "Loading…" row goes.
@@ -160,6 +171,14 @@ private:
     void OnLabel(const VfsPath& root, const QString& label);
     // Every node listed, for each.
     void ForEachListed(Node* node, const std::function<void(Node*)>& each);
+    // The folder (or the archive) under from on the way to the location;
+    // none when the location is not under from (設計重點 4.2).
+    std::optional<VfsPath> NextOnTheWay(const VfsPath& from) const;
+    // Whether path is the location's folder (or archive), or above it.
+    bool IsOnTheWay(const VfsPath& path) const;
+    // The hidden folders listed on the way before, off it now: gone, with
+    // what is under them.
+    void RemoveHiddenOffTheWay();
 
     Vfs& vfs_;
     LabelReader read_label_;
@@ -171,6 +190,9 @@ private:
     std::optional<VfsPath> location_;
     std::optional<QList<VfsNode>> location_items_;
     std::optional<VfsError> location_error_;
+    // The location's folder, or its archive for one in an archive: the
+    // hidden folders on the way to it are listed (設計重點 4.2).
+    std::optional<VfsPath> way_to_;
     QThreadPool pool_;
     QThreadPool label_pool_;
 };

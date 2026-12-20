@@ -4,10 +4,12 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include <algorithm>
 #include <memory>
 
 #include "../vfs/FakeBackend.h"
 #include "ui/FolderTreeModel.h"
+#include "ui/Icons.h"
 #include "vfs/Vfs.h"
 
 namespace tsuzuku {
@@ -46,6 +48,9 @@ private slots:
     void blockedRoot_theOthersListedMeanwhile();
     void labels_readInTheBackground_namedLikeFileExplorer();
     void setNetworkRoot_lastWhileTheLocationIsInIt();
+    void hiddenOnTheWay_listedFaintWhileTheLocationIsInIt();
+    void hiddenOnTheWay_itsFolderListedBefore_lookedUpWhenAsked();
+    void hiddenOnTheWay_listedAgainSortedOrShown_keptOrNotFaint();
     void everyChange_reportedAsTheTesterOfModelsChecks();
 
 private:
@@ -58,6 +63,9 @@ private:
     void ExpandAll(const QModelIndex& parent = {});
     QModelIndex Find(const QString& host) const;
     QStringList Names(const QModelIndex& parent) const;
+    // D:/Comics/Unlisted (with inside and other), which D:/Comics does not
+    // list: a hidden folder.
+    void AddHiddenFolder();
 
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<Vfs> vfs_;
@@ -144,6 +152,29 @@ QStringList TestFolderTreeModel::Names(const QModelIndex& parent) const
     }
     return names;
 }
+
+void TestFolderTreeModel::AddHiddenFolder()
+{
+    backend_->AddFolder(QStringLiteral("D:/Comics/Unlisted"),
+                        {Entry{QStringLiteral("inside"), NodeKind::Folder},
+                         Entry{QStringLiteral("other"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/Comics/Unlisted/inside"),
+                        {Entry{QStringLiteral("001.png"), NodeKind::Image}});
+    backend_->AddFolder(QStringLiteral("D:/Comics/Unlisted/other"), {});
+}
+
+namespace {
+
+// Whether an item is drawn faint: its icon in the disabled colour, as a
+// hidden folder on the way to the location is (設計重點 4.2).
+bool IsFaint(const QModelIndex& index, const QString& icon = QStringLiteral("folder"))
+{
+    const QSize size(16, 16);
+    return index.data(Qt::DecorationRole).value<QIcon>().pixmap(size).toImage() ==
+           ThemedIcon(icon).pixmap(size, QIcon::Disabled).toImage();
+}
+
+}  // namespace
 
 void TestFolderTreeModel::roots_asGiven_eachExpandable()
 {
@@ -525,12 +556,116 @@ void TestFolderTreeModel::setNetworkRoot_lastWhileTheLocationIsInIt()
     QCOMPARE(model_->rowCount(), 2);
 }
 
+void TestFolderTreeModel::hiddenOnTheWay_listedFaintWhileTheLocationIsInIt()
+{
+    // 設計重點 4.2 (M28.5-05): a hidden folder on the way to the location,
+    // which its folder does not list: listed as its folder is, drawn faint,
+    // what is under it listed as anywhere; the location elsewhere, gone with
+    // what is under it. Not one that is not there.
+    AddHiddenFolder();
+    MakeModel();
+    QVERIFY(ThemedIcon(QStringLiteral("folder")).pixmap(QSize(16, 16)).toImage() !=
+            ThemedIcon(QStringLiteral("folder")).pixmap(QSize(16, 16), QIcon::Disabled).toImage());
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Comics/Unlisted/inside"), QString()});
+    Expand(model_->index(1, 0));
+    QCOMPARE(Names(model_->index(1, 0)), (QStringList{"Comics", "Photos"}));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics"))),
+             (QStringList{"Novels", "series", "Unlisted"}));
+    const QModelIndex hidden = Find(QStringLiteral("D:/Comics/Unlisted"));
+    QVERIFY(IsFaint(hidden));
+    QCOMPARE(hidden.data(Qt::DecorationRole).value<QIcon>().name(), QStringLiteral("folder"));
+    QVERIFY(!IsFaint(Find(QStringLiteral("D:/Comics/series"))));
+    QVERIFY(model_->flags(hidden).testFlag(Qt::ItemIsEditable));  // a folder as the others
+    Expand(hidden);
+    QCOMPARE(Names(hidden), (QStringList{"inside", "other"}));
+    QVERIFY(!IsFaint(Find(QStringLiteral("D:/Comics/Unlisted/inside"))));
+
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Comics/Unlisted/other"), QString()});
+    QVERIFY(Find(QStringLiteral("D:/Comics/Unlisted")).isValid());  // still on the way
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Comics/series"), QString()});
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics"))), (QStringList{"Novels", "series"}));
+    QVERIFY(!Find(QStringLiteral("D:/Comics/Unlisted/inside")).isValid());
+
+    // Not there: not listed.
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Photos/Missing/x"), QString()});
+    Expand(Find(QStringLiteral("D:/Photos")));
+    QCOMPARE(Names(Find(QStringLiteral("D:/Photos"))), QStringList());
+}
+
+void TestFolderTreeModel::hiddenOnTheWay_itsFolderListedBefore_lookedUpWhenAsked()
+{
+    // 設計重點 4.2, 5.6 (M28.5-05): its folder listed before the location
+    // went under it: looked for when the tree goes down there (its panel
+    // shows), its folder listed again quietly, Listed() once it is; nothing
+    // to look for once it is there, or under a folder not on the way.
+    AddHiddenFolder();
+    MakeModel();
+    Expand(model_->index(1, 0));
+    const QModelIndex comics = Find(QStringLiteral("D:/Comics"));
+    Expand(comics);
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Comics/Unlisted/inside"), QString()});
+    QCOMPARE(Names(comics), (QStringList{"Novels", "series"}));
+    QVERIFY(!model_->LookUpHidden(model_->index(1, 0)));                // its next folder there
+    QVERIFY(!model_->LookUpHidden(Find(QStringLiteral("D:/Photos"))));  // not on the way
+    QSignalSpy listed(model_.get(), &FolderTreeModel::Listed);
+    QVERIFY(model_->LookUpHidden(comics));
+    QCOMPARE(Names(comics), (QStringList{"Novels", "series"}));  // quietly, no "Loading…"
+    QTRY_COMPARE(listed.count(), 1);
+    QCOMPARE(listed.at(0).at(0).value<QModelIndex>(), comics);
+    QCOMPARE(Names(comics), (QStringList{"Novels", "series", "Unlisted"}));
+    QVERIFY(IsFaint(Find(QStringLiteral("D:/Comics/Unlisted"))));
+    QVERIFY(!model_->LookUpHidden(comics));  // there now
+
+    // One that is not there: looked for, not found.
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Comics/Missing/x"), QString()});
+    QCOMPARE(Names(comics), (QStringList{"Novels", "series"}));  // off the way
+    QVERIFY(model_->LookUpHidden(comics));
+    QTRY_COMPARE(listed.count(), 2);
+    QCOMPARE(Names(comics), (QStringList{"Novels", "series"}));
+}
+
+void TestFolderTreeModel::hiddenOnTheWay_listedAgainSortedOrShown_keptOrNotFaint()
+{
+    // 設計重點 4.2, 4.3, 5.5 (M28.5-05): listed again (F5) or sorted
+    // otherwise, a hidden folder on the way stays, faint; shown by its
+    // folder since (no longer hidden), as the others.
+    AddHiddenFolder();
+    MakeModel();
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Comics/Unlisted/inside"), QString()});
+    Expand(model_->index(1, 0));
+    const QModelIndex comics = Find(QStringLiteral("D:/Comics"));
+    Expand(comics);
+    QSignalSpy listed(model_.get(), &FolderTreeModel::Listed);
+    model_->RefreshListed(VfsPath{QStringLiteral("D:/Comics/Unlisted/inside"), QString()});
+    QTRY_VERIFY(std::any_of(listed.cbegin(), listed.cend(), [&comics](const QList<QVariant>& args) {
+        return args.at(0).value<QModelIndex>() == comics;
+    }));
+    QCOMPARE(Names(comics), (QStringList{"Novels", "series", "Unlisted"}));
+    QVERIFY(IsFaint(Find(QStringLiteral("D:/Comics/Unlisted"))));
+    model_->SetSortOptions(SortOptions{SortKey::Name, true});
+    QCOMPARE(Names(comics), (QStringList{"Unlisted", "series", "Novels"}));
+    QVERIFY(IsFaint(Find(QStringLiteral("D:/Comics/Unlisted"))));
+
+    backend_->AddFolder(QStringLiteral("D:/Comics"),
+                        {Entry{QStringLiteral("series"), NodeKind::Folder},
+                         Entry{QStringLiteral("Novels"), NodeKind::Folder},
+                         Entry{QStringLiteral("Unlisted"), NodeKind::Folder}});
+    listed.clear();
+    model_->RefreshItem(VfsPath{QStringLiteral("D:/Comics"), QString()});
+    QTRY_VERIFY(!listed.isEmpty());
+    QCOMPARE(Names(comics), (QStringList{"Unlisted", "series", "Novels"}));
+    QVERIFY(!IsFaint(Find(QStringLiteral("D:/Comics/Unlisted"))));
+}
+
 void TestFolderTreeModel::everyChange_reportedAsTheTesterOfModelsChecks()
 {
     // Its changes as a model says them (QAbstractItemModelTester): rows
     // inserted, removed and moved; the tree listed first, as the tester
     // lists what it can and would start listings while the model changes,
-    // which a view does not do.
+    // which a view does not do. A hidden folder on the way to the location
+    // too (設計重點 4.2): added, drawn faint, gone.
+    AddHiddenFolder();
     MakeModel();
     ExpandAll();
     tester_ = std::make_unique<QAbstractItemModelTester>(
@@ -561,6 +696,12 @@ void TestFolderTreeModel::everyChange_reportedAsTheTesterOfModelsChecks()
     model_->SetNetworkRoot(VfsPath{QStringLiteral("//server/share"), QString()});
     model_->SetNetworkRoot(std::nullopt);
     QCOMPARE(model_->rowCount(), 2);
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Comics/Unlisted/inside"), QString()});
+    QVERIFY(model_->LookUpHidden(Find(QStringLiteral("D:/Comics"))));
+    QTRY_VERIFY(Find(QStringLiteral("D:/Comics/Unlisted")).isValid());
+    Expand(Find(QStringLiteral("D:/Comics/Unlisted")));
+    model_->SetLocation(VfsPath{QStringLiteral("D:/Photos"), QString()});
+    QVERIFY(!Find(QStringLiteral("D:/Comics/Unlisted")).isValid());
 }
 
 }  // namespace tsuzuku
