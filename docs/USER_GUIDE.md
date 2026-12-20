@@ -132,7 +132,7 @@ All the pages, one below the other, for webtoons.
 
 In the preview and the reading mode, the bars above (the menu bar, the toolbar and the bookmarks bar) and below (the page slider and the status bar) can each always show or hide automatically: Settings → General → Layout (checked, a bar always shows), or View → Layout. A hidden bar shows over the pages when the mouse stays at its edge, without moving them, and hides again when the mouse leaves. Full screen has them as set. The thumbnail mode shows its bars always.
 
-The left bar (its icons, and the panel an icon opens) shows always in the thumbnail mode; in the preview and the reading mode it hides automatically by default (Settings → General → Layout → Left bar, or View → Layout), showing when the mouse stays at the left edge of the window.
+The left bar (its icons, and the panel an icon opens) shows always in the thumbnail mode; in the preview and the reading mode it hides automatically by default (Settings → General → Layout → Left bar, or View → Layout), showing when the mouse stays at the left edge of the window. It is between the bars above and below; the page slider, as wide as the window, is below it. While the mouse is on a bar that shows, no other bar shows; the corners of the left edge show the bars above and below, not the left bar. Bars that show while the left bar shows over the pages stay until it hides, and hide with it.
 
 In the preview and the reading mode, Tab shows the bars that hide automatically over the pages, the left bar too, and hides them again; bars that always show stay as they are.
 
@@ -140,7 +140,7 @@ In the preview and the reading mode, Tab shows the bars that hide automatically 
 
 The folder icon of the left bar opens the folder tree (View → Folder Tree, in every mode; it has no key unless you set one in Settings → Keyboard Shortcuts). It lists the drives, folders and archives, in the order of the thumbnails, and follows where you are, expanding down to it. A drive that is slow or not there only keeps its own folders loading.
 
-- Click a folder or an archive, or press Enter on it: in the thumbnail mode it opens as a folder among the thumbnails does; in the preview and the reading mode at its first page. The arrow keys move without opening
+- Double-click a folder or an archive, or press Enter on it: in the thumbnail mode it opens as a folder among the thumbnails does; in the preview and the reading mode at its first page. A click only selects it, and the arrow keys move without opening; the arrows beside the folders expand and collapse them
 - Above the tree: the previous and next folder (as Alt+↑ and Alt+↓), reveal where you are, collapse all, and pin
 - Not pinned, the panel shows over the pages or the thumbnails, and closes when you click outside it or press Esc. Pinned, it stays open; when the left bar always shows (in the thumbnail mode, say), it takes its room beside the pages or thumbnails. Drag its right edge to make it wider or narrower
 - Right-click an item: open, show in Explorer, delete, rename, new folder, bookmark, refresh. While the tree has the keys, F2 renames and Delete deletes the item selected in it. Renaming the folder you are reading keeps your place
