@@ -15,7 +15,7 @@ Layout, the folder tree and immersive mode. / 版面、資料夾樹與沉浸模�
 - **Go to the location field**: Ctrl+L or Alt+D, as in a browser and the file explorer; a hidden top bar shows meanwhile
 - **Upgrading from 1.3.0**: the auto-hiding the preview and the reading mode had apart becomes one: a bar either mode hid hides automatically
 - **Folder tree**: a bar of icons at the left of the window opens the folder tree, in every mode (View → Folder Tree; no key unless you set one). It lists the drives, folders and archives and follows where you are; double-click one to go there. Above it: the previous and next folder, reveal where you are, collapse all, and pin. Not pinned, it shows over the pages and closes when you click outside it; pinned, it stays open beside them. Right-click an item to open, delete, rename or bookmark it or make a new folder in it, and drag thumbnails onto a folder of the tree to move them there. The left bar shows always in the thumbnail mode; in the preview and the reading mode it hides automatically by default (Layout has a third check for it)
-- **Immersive mode**: Shift+F11 (View → Immersive Mode) in the preview and the reading mode: full screen with every bar hidden whatever the layout, showing at the edges or with Tab. Shift+F11, Esc or F11 leaves it, back to the window as it was
+- **Immersive mode**: Shift+F11 (View → Immersive Mode): full screen with every bar of the preview and the reading mode hidden whatever the layout, showing at the edges or with Tab; the thumbnail mode keeps its bars, so there it is full screen, and switching modes keeps it. Shift+F11, Esc or F11 leaves it, back to the window as it was
 - **Menus and hiding bars**: a bar that hides automatically no longer hides as a menu opened from it (the menu bar, a toolbar button, the bookmarks bar) is closed with the mouse still over the bar
 
 **Downloads**:
@@ -38,7 +38,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **前往路徑欄**：Ctrl+L 或 Alt+D，同瀏覽器與檔案總管；上方列隱藏時跟著浮出
 - **從 1.3.0 升級**：預覽、閱讀模式各自的自動隱藏合成一組：任一個模式隱藏的那一列就是自動隱藏
 - **資料夾樹**：視窗左邊的圖示列打開資料夾樹，三個模式都有（「檢視 → 資料夾樹」；預設沒有快速鍵，可以自己設）。它列出磁碟機、資料夾與壓縮檔，跟著目前的位置，雙擊就到那裡。上方是目前的位置的名稱（點一下樹就回到那裡）與釘選，右鍵選單也能定位到目前的位置、全部摺疊。沒有釘選時浮在頁面上，點面板外就關閉；釘選之後一直開著，在頁面旁邊。在項目上按右鍵可以開啟、刪除、重新命名、加入書籤或在其中新增資料夾，把縮圖拖到樹的資料夾上是移動。左側列在縮圖模式一律顯示；預覽、閱讀模式預設自動隱藏（「版面」多了它的勾選）
-- **沉浸模式**：預覽、閱讀模式按 Shift+F11（「檢視 → 沉浸模式」）：全螢幕，不管版面的設定，所有的列都隱藏，滑鼠移到邊緣或按 Tab 時浮出。再按 Shift+F11、Esc 或 F11 離開，回到原本的視窗
+- **沉浸模式**：按 Shift+F11（「檢視 → 沉浸模式」）：全螢幕，預覽、閱讀模式不管版面的設定，所有的列都隱藏，滑鼠移到邊緣或按 Tab 時浮出；縮圖模式的列照舊顯示，所以就是全螢幕，切換模式時不離開。再按 Shift+F11、Esc 或 F11 離開，回到原本的視窗
 - **選單與自動隱藏的列**：從自動隱藏的列打開選單（選單列、工具列的按鈕、書籤列），滑鼠還在列上時關閉選單，列不再跟著收回
 
 **下載**：

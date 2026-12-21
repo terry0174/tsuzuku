@@ -116,7 +116,7 @@ One page, or two side by side, at a time.
 - **Rotating and flipping**: R rotates to the right, Shift+R to the left; H flips horizontally, V vertically (press again to flip back); this page only. Also in the View menu and the context menu's Rotate and Flip
 - **Auto-rotate** (the display mode menu, or Settings → Preview Mode): when the window is taller than wide, a page wider than tall is turned 90° to the right or left (as you choose), as on a screen turned upright; with two pages, only a page shown alone
 - **Full screen**: F11, Alt+Enter or the middle button; Esc leaves it. The bars stay as the layout has them (see [The bars](#the-bars)); Tab shows or hides those that hide automatically
-- **Immersive mode**: Shift+F11 (View → Immersive Mode, in the preview and the reading mode): full screen with every bar hidden, whatever the layout; they show at the edges of the window or with Tab. Shift+F11, Esc or F11 leaves it, back to the window as it was
+- **Immersive mode**: Shift+F11 (View → Immersive Mode): full screen with every bar of the preview and the reading mode hidden, whatever the layout; they show at the edges of the window or with Tab. The thumbnail mode shows its bars as always, so there it is full screen, and switching modes keeps it. Shift+F11, Esc or F11 leaves it, back to the window as it was
 - **Quality**: I switches the interpolation (by default area averaging when shrinking, bicubic when enlarging)
 - **Animation**: P plays or pauses, `.` and `,` the next and previous frame, `]` and `[` faster and slower, `\` back to normal speed
 

@@ -392,9 +392,10 @@ private:
     // the window as it was, maximized or not. In immersive mode: out of it.
     void ToggleFullScreen();
     // Immersive mode (docs/milestones/M28.5-left-bar.md, 設計重點 11): full
-    // screen, every bar auto-hidden whatever the layout; out of it, the
-    // window (full screen or not) and the bars as before. The modes of pages
-    // only; not remembered.
+    // screen, every bar of the modes of pages auto-hidden whatever the
+    // layout (the thumbnail mode's shown as always: full screen there,
+    // M28.5-17); out of it, the window (full screen or not) and the bars as
+    // before. Kept between the modes; not remembered.
     void SetImmersive(bool immersive);
     // A mouse input in the preview or the reading mode (mode): the action set
     // for it (docs/project_plan.md, 滑鼠操作; M26), when it can be used now,

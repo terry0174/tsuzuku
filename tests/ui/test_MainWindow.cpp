@@ -443,6 +443,7 @@ private slots:
     void folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt();
     void immersiveMode_entered_fullScreenEveryBarAutoHidden();
     void immersiveMode_left_eachWayBackToTheWindowBefore();
+    void immersiveMode_thumbnailMode_fullScreenItsBarsShownKeptAcrossTheModes();
     void immersiveMode_mouseActionSetToIt_entersIt();
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
     void folderTree_opened_drawnOnceAtTheLocation();
@@ -4549,7 +4550,7 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
                           "menuThumbnailSize", "actionShowFilenames",
                           "action_global_toggle_folder_tree",  // M28.5
                           "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
-                          "action_global_toggle_immersive_mode",  // M28.5, disabled here
+                          "action_global_toggle_immersive_mode",  // M28.5 (M28.5-17: here too)
                           "menuSort", "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
@@ -7032,9 +7033,9 @@ void TestMainWindow::immersiveMode_entered_fullScreenEveryBarAutoHidden()
 void TestMainWindow::immersiveMode_left_eachWayBackToTheWindowBefore()
 {
     // 設計重點 11.2, 11.3: Shift+F11 again, Esc (before full screen or the
-    // mode), F11, or the thumbnail mode: back to the window as before, full
-    // screen or not, the bars as the layout has them. Kept between the
-    // modes of pages; disabled in the thumbnail mode.
+    // mode) or F11: back to the window as before, full screen or not, the
+    // bars as the layout has them. Kept between the modes of pages (and the
+    // thumbnail mode, M28.5-17: the test after this one).
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -7084,21 +7085,72 @@ void TestMainWindow::immersiveMode_left_eachWayBackToTheWindowBefore()
     QVERIFY(IsTopBarShown(window));
     QVERIFY(window.IsPreviewMode());
 
-    // Between the modes of pages, kept; the thumbnail mode: out of it, full
-    // screen as before it.
+    // Between the modes of pages, kept.
     QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
     QVERIFY(immersive->isChecked());
     Action(window, "action_global_toggle_reading_mode")->trigger();
     QTRY_VERIFY(window.IsReadingMode());
     QVERIFY(immersive->isChecked());
     QVERIFY(!ToolBar(window)->isVisible());
+}
+
+void TestMainWindow::immersiveMode_thumbnailMode_fullScreenItsBarsShownKeptAcrossTheModes()
+{
+    // 設計重點 11.3 (M28.5-17): entered in the thumbnail mode too, which is
+    // full screen there, its bars shown as always; kept between the modes,
+    // those of pages hiding every bar again; Esc and F11 leave it there too,
+    // back to the window before it.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QAction* immersive = Action(window, "action_global_toggle_immersive_mode");
+    QVERIFY(immersive->isEnabled());
+    QTest::keyClick(List(window), Qt::Key_F11, Qt::ShiftModifier);
+    QVERIFY(immersive->isChecked());
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(window.statusBar()->isVisible());
+    QVERIFY(IconBarOf(window)->isVisible());
+
+    // Opened: every bar hidden; back: shown again, in it still.
+    EnterPreviewIn(window, album, 0);
+    QVERIFY(immersive->isChecked());
+    QVERIFY(window.isFullScreen());
+    QVERIFY(!ToolBar(window)->isVisible());
+    QVERIFY(!IsBottomBarShown(window));
+    QVERIFY(!IconBarOf(window)->isVisible());
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QVERIFY(!window.IsPreviewMode());
+    QVERIFY(immersive->isChecked());
+    QVERIFY(window.isFullScreen());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(window.statusBar()->isVisible());
+    QVERIFY(IconBarOf(window)->isVisible());
+    QTest::keyClick(List(window), Qt::Key_Escape);  // out of it, the window before
+    QVERIFY(!immersive->isChecked());
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(!window.IsPreviewMode());
+    // The platform tells of the window's state later (offscreen: each change
+    // queued): told before it changes again, not as if the system had taken
+    // the window out of full screen once it is in immersive mode again.
+    QCoreApplication::processEvents();
+
+    // From the reading mode the same; F11 leaves it there too.
+    QTest::keyClick(List(window), Qt::Key_F11, Qt::ShiftModifier);
+    QTRY_VERIFY(window.isFullScreen());
+    EnterReadingIn(window, album, 1);
+    QVERIFY(immersive->isChecked());
+    QVERIFY(!ToolBar(window)->isVisible());
     Action(window, "action_global_toggle_thumbnail_mode")->trigger();
     QVERIFY(!window.IsReadingMode());
+    QVERIFY(immersive->isChecked());
+    QVERIFY(IsTopBarShown(window));
+    QTest::keyClick(List(window), Qt::Key_F11);
     QVERIFY(!immersive->isChecked());
-    QVERIFY(window.isFullScreen());
-    QVERIFY(!immersive->isEnabled());
-    QTest::keyClick(List(window), Qt::Key_F11, Qt::ShiftModifier);
-    QVERIFY(!immersive->isChecked());
+    QTRY_VERIFY(!window.isFullScreen());
     QVERIFY(IsTopBarShown(window));
 }
 

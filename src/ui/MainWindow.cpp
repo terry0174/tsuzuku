@@ -1594,7 +1594,7 @@ void MainWindow::CreateMenus()
     view_menu->addAction(folder_tree_action_);  // the three modes' (圖 6)
     view_menu->addAction(show_bookmarks_bar_);
     view_menu->addAction(full_screen_);
-    view_menu->addAction(immersive_mode_);  // disabled in the thumbnail mode (圖 6)
+    view_menu->addAction(immersive_mode_);  // the three modes' (圖 6, M28.5-17)
     view_menu->addSeparator();
     QMenu* sort_menu = view_menu->addMenu(tr("&Sort By"));
     sort_menu->setObjectName(QStringLiteral("menuSort"));
@@ -2376,7 +2376,6 @@ void MainWindow::UpdateModeWidgets()
     preview_mode_->setChecked(preview);
     reading_mode_->setChecked(reading);
     thumbnail_mode_->setChecked(!pages);
-    immersive_mode_->setEnabled(pages);
     for (QAction* action : std::as_const(preview_only_)) {
         action->setVisible(preview);
     }
@@ -3409,7 +3408,8 @@ void MainWindow::LeaveViewer()
     if (!IsViewerMode()) {
         return;
     }
-    SetImmersive(false);  // the window as before it (設計重點 11.2)
+    // In immersive mode still: full screen, the thumbnail mode's bars shown
+    // (M28.5-17).
     const VfsPath page = ClearViewer();
     const bool opening = opening_viewer_;
     opening_viewer_ = false;
@@ -3488,7 +3488,6 @@ void MainWindow::ToggleFullScreen()
 
 void MainWindow::SetImmersive(bool immersive)
 {
-    immersive = immersive && IsViewerMode();
     if (immersive == immersive_) {
         immersive_mode_->setChecked(immersive_);  // the check as it is
         return;
