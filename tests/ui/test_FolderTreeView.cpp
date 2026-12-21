@@ -1,5 +1,6 @@
 #include <QHelpEvent>
 #include <QImage>
+#include <QKeyEvent>
 #include <QMimeData>
 #include <QScopeGuard>
 #include <QScrollBar>
@@ -39,6 +40,8 @@ private slots:
     void holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile();
     void holdPaint_inputMeanwhile_showsTheTreeDoingNothingElse();
     void holdPaintAtNextReveal_drawnBefore_notHeld();
+    void holdPaint_atTheLocationNotYetSideways_aPaintDrawsNothingYet();
+    void holdPaint_keyTheTreeDoesNotTake_goesOnToTheWindow();
 
 private:
     // A double click there: a click, the double click (all that
@@ -403,6 +406,65 @@ void TestFolderTreeView::holdPaintAtNextReveal_drawnBefore_notHeld()
     QVERIFY(tree.IsRevealing());  // D:/Other to be listed
     QVERIFY(!tree.IsPaintHeld());
     QTRY_COMPARE(tree.currentIndex(), model.IndexOf(deep));
+}
+
+void TestFolderTreeView::holdPaint_atTheLocationNotYetSideways_aPaintDrawsNothingYet()
+{
+    // M28.5-14 (code review): at the location, the tree drawn once it is
+    // scrolled sideways (queued after it): a paint asked for before then
+    // draws nothing yet, not the tree where it was sideways.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Slow"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow"), {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    backend.Block(QStringLiteral("D:/Slow"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
+    tree.Reveal(VfsPath{QStringLiteral("D:/Slow/deep"), QString()});
+    QTRY_VERIFY(model.IndexOf(VfsPath{QStringLiteral("D:/Slow"), QString()}).isValid());
+    tree.HoldPaintWhileRevealing();
+    QVERIFY(tree.IsPaintHeld());
+    tree.Reveal(VfsPath{QStringLiteral("D:/"), QString()});  // there at once
+    QVERIFY(!tree.IsRevealing());
+    QVERIFY(tree.IsPaintHeld());
+    tree.viewport()->repaint();
+    QVERIFY(tree.IsPaintHeld());
+    QTRY_VERIFY(!tree.IsPaintHeld());
+}
+
+void TestFolderTreeView::holdPaint_keyTheTreeDoesNotTake_goesOnToTheWindow()
+{
+    // M28.5-14 (code review): held, nothing seen, a key the tree does not
+    // take (Esc: the window's, out of full screen) is not taken by it either;
+    // the tree is shown.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Slow"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow"), {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    backend.Block(QStringLiteral("D:/Slow"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
+    tree.Reveal(VfsPath{QStringLiteral("D:/Slow/deep"), QString()});
+    QVERIFY(tree.IsRevealing());
+    tree.HoldPaintWhileRevealing();
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(&tree, &escape);
+    QVERIFY(!escape.isAccepted());
+    QVERIFY(!tree.IsPaintHeld());
 }
 
 }  // namespace tsuzuku

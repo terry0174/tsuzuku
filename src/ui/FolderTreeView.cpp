@@ -164,25 +164,30 @@ void FolderTreeView::paintEvent(QPaintEvent* event)
 
 bool FolderTreeView::viewportEvent(QEvent* event)
 {
-    // At the location already, only drawn once scrolled sideways (queued):
-    // drawn at once, the input taken as ever.
-    if (paint_held_ && !IsRevealing()) {
-        ReleasePaint();
-    }
+    // The input only: a paint before the tree is scrolled sideways at the
+    // location (queued) draws nothing yet (code review). At the location
+    // already, the input shows it and is taken as ever.
     if (paint_held_) {
+        const bool unseen = IsRevealing();
         switch (event->type()) {
             case QEvent::MouseButtonPress:
             case QEvent::MouseButtonDblClick:
             case QEvent::Wheel:
             case QEvent::ContextMenu:
                 ReleasePaint();
-                event->accept();
-                return true;
+                if (unseen) {
+                    event->accept();
+                    return true;
+                }
+                break;
             case QEvent::MouseButtonRelease:
             case QEvent::MouseMove:
             case QEvent::ToolTip:
-                event->accept();
-                return true;
+                if (unseen) {
+                    event->accept();
+                    return true;
+                }
+                break;
             default:
                 break;
         }
@@ -380,12 +385,23 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
         QTreeView::keyPressEvent(event);
         return;
     }
-    // Held, nothing seen: the keys show the tree and do nothing else; at the
-    // location already, they are taken as ever.
+    // Held, nothing seen: a key shows the tree; those the tree takes (moving,
+    // opening, F2, Delete, a name typed) do nothing else, the others go on as
+    // ever (Esc to the window, out of full screen: code review). At the
+    // location already, all are taken as ever.
     if (paint_held_) {
         const bool unseen = IsRevealing();
         ReleasePaint();
-        if (unseen) {
+        const Qt::KeyboardModifiers held =
+            event->modifiers() & ~(Qt::KeypadModifier | Qt::ShiftModifier);
+        const int code = event->key();
+        const bool tree_key =
+            code == Qt::Key_Up || code == Qt::Key_Down || code == Qt::Key_Left ||
+            code == Qt::Key_Right || code == Qt::Key_Home || code == Qt::Key_End ||
+            code == Qt::Key_PageUp || code == Qt::Key_PageDown || code == Qt::Key_Return ||
+            code == Qt::Key_Enter || code == Qt::Key_F2 || code == Qt::Key_Delete ||
+            (!event->text().isEmpty() && event->text().at(0).isPrint());
+        if (unseen && held == Qt::NoModifier && tree_key) {
             event->accept();
             return;
         }
