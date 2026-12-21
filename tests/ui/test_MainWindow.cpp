@@ -535,7 +535,7 @@ private slots:
     void folderTreeDrag_ontoAThumbnailsFolderFromAFloatingPanel_moved();
     void folderTreeDrag_theLocationOrAFolderHoldingIt_onlyBookmarked();
     void folderTreeDrag_previewMode_movedThere();
-    void folderTreeDrag_readingModeIntoTheFolderShown_notListedUntilTheThumbnails();
+    void folderTreeDrag_readingModeIntoTheFolderShown_treeFollowsPagesKept();
     void emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
@@ -9618,12 +9618,12 @@ void TestMainWindow::folderTreeDrag_previewMode_movedThere()
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
 }
 
-void TestMainWindow::folderTreeDrag_readingModeIntoTheFolderShown_notListedUntilTheThumbnails()
+void TestMainWindow::folderTreeDrag_readingModeIntoTheFolderShown_treeFollowsPagesKept()
 {
-    // M28.5-19 (code review): in the reading mode, a folder of the tree moved
-    // into the folder shown does not list it again (its pages would be read
-    // again, its animations started over); the thumbnails list it once they
-    // show.
+    // M28.5-19 (code review): in the reading mode, a folder of the tree
+    // moved into the folder shown is listed there, in the tree too (its
+    // pages are not read again for it: test_ReadingPanel); a folder made
+    // there in the tree has its name edited at once.
     const QString series = Data(QStringLiteral("系列"));
     CreateImages(series + QStringLiteral("/第1卷"),
                  {QStringLiteral("001.png"), QStringLiteral("002.png")});
@@ -9641,18 +9641,22 @@ void TestMainWindow::folderTreeDrag_readingModeIntoTheFolderShown_notListedUntil
     const VfsPath shown{series + QStringLiteral("/第1卷"), QString()};
     QTRY_VERIFY(model.IndexOf(extra).isValid() && model.IndexOf(shown).isValid());
     QTRY_VERIFY(IsTreeDrawn(window));
-    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
     const QPoint onto = tree->visualRect(model.IndexOf(shown)).center();
     DragTreeItem(tree, model.IndexOf(extra), tree->viewport(), onto);
     QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
     QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, onto);
     QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/第1卷/特典/001.png")));
-    QTRY_VERIFY(!window.GetFileActions().IsBusy());
-    QTRY_VERIFY(!window.GetNavigator().IsListing());
-    QCOMPARE(ready.count(), 0);
+    QTRY_VERIFY(
+        model.IndexOf(VfsPath{series + QStringLiteral("/第1卷/特典"), QString()}).isValid());
     QVERIFY(window.IsReadingMode());
+
+    const std::unique_ptr<QMenu> menu(window.CreateFolderTreeMenu(model.IndexOf(shown)));
+    menu->findChild<QAction*>(QStringLiteral("actionTreeNewFolder"))->trigger();
+    QTRY_VERIFY(tree->findChild<QLineEdit*>() != nullptr);
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷/New folder"));
+    QTest::keyClick(tree->findChild<QLineEdit*>(), Qt::Key_Escape);
+
     Action(window, "action_global_toggle_thumbnail_mode")->trigger();
-    QVERIFY(ready.wait());
     QTRY_VERIFY(!ThumbnailCenter(List(window), QStringLiteral("特典")).isNull());
 }
 

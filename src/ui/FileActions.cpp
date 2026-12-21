@@ -622,15 +622,9 @@ void FileActions::OnSettingsChanged()
 
 void FileActions::SetPreviewMode(bool preview)
 {
-    const std::optional<VfsNode> page = std::exchange(preview_page_, std::nullopt);
     preview_ = preview;
+    preview_page_.reset();
     preview_frame_ = 0;
-    if (!preview && unlisted_) {
-        if (*unlisted_ == navigator_.GetLocation()) {
-            navigator_.Refresh(page ? std::optional(page->path) : std::nullopt);
-        }
-        unlisted_.reset();
-    }
     UpdateActions();
 }
 
@@ -848,8 +842,10 @@ bool FileActions::ChangesPages(const UndoEntry& entry) const
     if (entry.kind == UndoEntry::Kind::Trash) {
         return false;
     }
-    const auto page = [this](const QString& path) {
-        return IsPageShown(path);
+    const QString folder = navigator_.GetLocation().host;
+    const auto page = [&folder](const QString& path) {
+        return IsIn(path, folder) &&
+               KindFromFileName(QFileInfo(path).fileName()) == NodeKind::Image;
     };
     const bool back = entry.kind == UndoEntry::Kind::Rename || entry.kind == UndoEntry::Kind::Move;
     for (const TransferredItem& item : entry.items) {
@@ -912,8 +908,7 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
             here << path;
         }
     }
-    RefreshSelecting(here, std::any_of(here.cbegin(), here.cend(),
-                                       [this](const QString& path) { return IsPageShown(path); }));
+    RefreshSelecting(here);
     if (!preview_) {
         return;
     }
@@ -1077,18 +1072,12 @@ void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& fo
     if (navigator_.GetLocation() != shown) {
         return;  // another folder is shown since
     }
-    // Pages moved in or out (in the thumbnail mode: the folder tree's items,
-    // in the modes of pages, are never pages).
-    const bool pages =
-        std::any_of(result.done.cbegin(), result.done.cend(), [this](const TransferredItem& item) {
-            return IsPageShown(item.source) || IsPageShown(item.target);
-        });
     // Its cover may be another now (images moved in): made again; it is
     // selected.
     for (const VfsNode& node : panel_.GetShownNodes()) {
         if (IsSameLocation(node.path, folder)) {
             panel_.RefreshThumbnails(QList<VfsNode>{node});
-            RefreshSelecting({folder.host}, pages);
+            RefreshSelecting({folder.host});
             return;
         }
     }
@@ -1099,7 +1088,7 @@ void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& fo
         for (const TransferredItem& item : result.done) {
             here << item.target;
         }
-        RefreshSelecting(here, pages);
+        RefreshSelecting(here);
         return;
     }
     // Into a folder not shown (the folder tree's, docs/milestones/
@@ -1120,7 +1109,7 @@ void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& fo
         const VfsNode* current = panel_.GetCurrentNode();
         select = current != nullptr ? std::optional(current->path) : std::nullopt;
     }
-    ListShownAgain(select, pages);
+    navigator_.Refresh(select);
 }
 
 void FileActions::OnPasteFinished(const TransferResult& result,
@@ -1156,21 +1145,6 @@ void FileActions::OnPasteFinished(const TransferResult& result,
     RefreshSelecting(pasted);
 }
 
-void FileActions::ListShownAgain(const std::optional<VfsPath>& select, bool pages)
-{
-    if (preview_ && !pages) {
-        unlisted_ = navigator_.GetLocation();
-        return;
-    }
-    navigator_.Refresh(select);
-}
-
-bool FileActions::IsPageShown(const QString& path) const
-{
-    return IsIn(path, navigator_.GetLocation().host) &&
-           KindFromFileName(QFileInfo(path).fileName()) == NodeKind::Image;
-}
-
 bool FileActions::HoldsLocation(const QList<VfsPath>& items) const
 {
     const VfsPath location = navigator_.GetLocation();
@@ -1179,12 +1153,8 @@ bool FileActions::HoldsLocation(const QList<VfsPath>& items) const
     });
 }
 
-void FileActions::RefreshSelecting(const QStringList& paths, bool pages)
+void FileActions::RefreshSelecting(const QStringList& paths)
 {
-    if (preview_ && !pages) {
-        unlisted_ = navigator_.GetLocation();
-        return;
-    }
     if (paths.isEmpty()) {
         const VfsNode* current = panel_.GetCurrentNode();
         navigator_.Refresh(current != nullptr ? std::optional(current->path) : std::nullopt);
@@ -1389,7 +1359,7 @@ std::optional<VfsPath> FileActions::NewFolderIn(const VfsPath& folder)
     undo_.AddNewFolder(made.path);
     UpdateActions();
     if (IsSameLocation(folder, navigator_.GetLocation())) {
-        ListShownAgain(VfsPath{made.path, QString()}, false);  // the thumbnails have it too
+        navigator_.Refresh(VfsPath{made.path, QString()});  // the thumbnails have it too
     }
     return VfsPath{made.path, QString()};
 }
@@ -1443,8 +1413,7 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
                 const std::optional<VfsPath> parent =
                     VfsPath{result.new_path, QString()}.GetParent();
                 if (parent && IsSameLocation(*parent, navigator_.GetLocation())) {
-                    ListShownAgain(VfsPath{result.new_path, QString()},
-                                   IsPageShown(path.host) || IsPageShown(result.new_path));
+                    navigator_.Refresh(VfsPath{result.new_path, QString()});
                 }
             }
             return;
@@ -1546,8 +1515,7 @@ void FileActions::OnDeleteFinished(const DeleteResult& result, bool use_trash,
         const VfsNode* current = panel_.GetCurrentNode();
         select = current != nullptr ? std::optional(current->path) : std::nullopt;
     }
-    ListShownAgain(select, std::any_of(result.deleted.cbegin(), result.deleted.cend(),
-                                       [this](const QString& path) { return IsPageShown(path); }));
+    navigator_.Refresh(select);
 }
 
 std::optional<VfsPath> FileActions::ItemAfter(const QStringList& deleted) const

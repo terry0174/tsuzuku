@@ -408,6 +408,7 @@ private slots:
     void currentPage_pageJumpedToDeleted_theOneNowInItsPlace();
     void refresh_viewInTheBlockBeforeTheFirstPage_thatPageFollowedListedLower();
     void refresh_viewInTheGapAboveAPageThenListedFirst_itsTop();
+    void refresh_samePages_theViewKeptItsPagesNotReadAgain();
     void paint_pageLoaded_drawnInTheColumnOnTheBackground();
     void pageFailed_isAFailureNotLoadedAgain();
     void pageFailedForNow_notReadAgainWhileNear_butWhenNearAgain();
@@ -1071,6 +1072,44 @@ void TestReadingPanel::refresh_viewInTheGapAboveAPageThenListedFirst_itsTop()
     QCOMPARE(panel->GetPageCount(), 5);
     QCOMPARE(panel->GetScroll(), 0);
     QCOMPARE(panel->GetPageAt(QPoint(50, 1)), 0);  // the page that was below the gap
+}
+
+void TestReadingPanel::refresh_samePages_theViewKeptItsPagesNotReadAgain()
+{
+    // docs/milestones/M28.5-left-bar.md, M28.5-19 (code review): listed
+    // again with the same pages (a folder of the folder tree moved into the
+    // folder shown, say), the view stays as it is: the animation playing is
+    // not closed and started over, its pages not laid out and read again (F5
+    // reads them again itself, Reload()). Pages changed: as before.
+    QVERIFY(NavigateToAnimations());
+    const auto panel = MakePanel(QSize(64, 150));
+    QVERIFY(panel);
+    QVERIFY(ShowAndCenter(*panel, 3));  // 004.gif
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetAnimationPage(), 3, kTimeoutMs);
+    const AnimationPlayer& player = panel->GetAnimation();
+    QTRY_VERIFY_WITH_TIMEOUT(player.GetState() == AnimationPlayer::State::Playing, kTimeoutMs);
+    const int scroll = panel->GetScroll();
+    QList<FakeBackend::Entry> entries;
+    for (int i = 0; i < 6; ++i) {
+        entries.append({AnimationsPageName(i)});
+    }
+    entries.append({QStringLiteral("extras"), NodeKind::Folder});
+    backend_->AddFolder(kAnimations, entries);
+    QSignalSpy states(&player, &AnimationPlayer::StateChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(states.count(), 0);
+    QCOMPARE(panel->GetAnimationPage(), 3);
+    QCOMPARE(panel->GetScroll(), scroll);
+    QCOMPARE(panel->GetPageCount(), 6);
+
+    entries.removeFirst();  // 001.png gone
+    backend_->AddFolder(kAnimations, entries);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QCOMPARE(panel->GetPageCount(), 5);
+    QVERIFY(states.count() > 0);  // closed, to be opened again once laid out
 }
 
 void TestReadingPanel::paint_pageLoaded_drawnInTheColumnOnTheBackground()
