@@ -89,6 +89,7 @@ protected:
     // (DragOver()) (code review). At the location already (drawn once it is
     // scrolled sideways), they show it and are taken as ever.
     bool viewportEvent(QEvent* event) override;
+    bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     // The folder a drag would go into, framed.
@@ -99,6 +100,9 @@ private:
     void ContinueReveal();
     // Drawn again (HoldPaintWhileRevealing()).
     void ReleasePaint();
+    // Input while held: the tree drawn; whether nothing of it was seen (still
+    // going down to the location), the input to do nothing else.
+    bool TakeUnseenInput();
     // The folder at pos items can go into; none where they cannot.
     QModelIndex DropIndexAt(const QList<VfsPath>& items, const QPoint& pos) const;
     void SetDropTarget(const QModelIndex& index);
@@ -119,6 +123,11 @@ private:
     QTimer scroll_timer_;
     bool paint_held_ = false;
     bool hold_next_reveal_ = false;
+    // Input taken while nothing was seen: a menu after it (the system's,
+    // after its key or click: on Windows at the release, the tree maybe
+    // drawn meanwhile) is not shown, until a key or click on the tree drawn.
+    bool unseen_input_ = false;
+    bool swallowed_press_ = false;  // its moves and release do nothing either
     QTimer hold_paint_timer_;
 };
 

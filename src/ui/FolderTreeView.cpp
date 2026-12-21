@@ -133,8 +133,17 @@ void FolderTreeView::HoldPaintWhileRevealing()
 {
     if (IsRevealing()) {
         paint_held_ = true;
+        unseen_input_ = false;
         hold_paint_timer_.start();
     }
+}
+
+bool FolderTreeView::TakeUnseenInput()
+{
+    const bool unseen = IsRevealing();
+    ReleasePaint();
+    unseen_input_ = unseen_input_ || unseen;
+    return unseen;
 }
 
 void FolderTreeView::HoldPaintAtNextReveal()
@@ -162,20 +171,64 @@ void FolderTreeView::paintEvent(QPaintEvent* event)
     QTreeView::paintEvent(event);
 }
 
+bool FolderTreeView::event(QEvent* event)
+{
+    // Held, nothing seen: a name typed with an input method shows the tree
+    // only; so does the menu asked for by the keys (to the tree, not its
+    // viewport), also after the key that showed it, before it is drawn
+    // (the system's menu comes after its key) (code review).
+    if (event->type() == QEvent::InputMethod && paint_held_ && TakeUnseenInput()) {
+        event->accept();
+        return true;
+    }
+    if (event->type() == QEvent::ContextMenu &&
+        (unseen_input_ || (paint_held_ && TakeUnseenInput()))) {
+        event->accept();
+        return true;
+    }
+    return QTreeView::event(event);
+}
+
 bool FolderTreeView::viewportEvent(QEvent* event)
 {
     // The input only: a paint before the tree is scrolled sideways at the
     // location (queued) draws nothing yet (code review). At the location
     // already, the input shows it and is taken as ever.
+    if (event->type() == QEvent::ContextMenu && unseen_input_) {
+        event->accept();  // after a click that showed the tree
+        return true;
+    }
+    // After a press that only showed the tree: the mouse moved with it held
+    // and let go do nothing either, no item selected as by a drag (code
+    // review).
+    if (swallowed_press_ &&
+        (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease)) {
+        if (event->type() == QEvent::MouseButtonRelease ||
+            static_cast<QMouseEvent*>(event)->buttons() == Qt::NoButton) {
+            swallowed_press_ = false;
+        }
+        event->accept();
+        return true;
+    }
+    // A click on the tree in sight: its menu shown again.
+    if (!paint_held_ && (event->type() == QEvent::MouseButtonPress ||
+                         event->type() == QEvent::MouseButtonDblClick)) {
+        unseen_input_ = false;
+    }
     if (paint_held_) {
         const bool unseen = IsRevealing();
         switch (event->type()) {
             case QEvent::MouseButtonPress:
             case QEvent::MouseButtonDblClick:
+                if (TakeUnseenInput()) {
+                    swallowed_press_ = true;
+                    event->accept();
+                    return true;
+                }
+                break;
             case QEvent::Wheel:
             case QEvent::ContextMenu:
-                ReleasePaint();
-                if (unseen) {
+                if (TakeUnseenInput()) {
                     event->accept();
                     return true;
                 }
@@ -222,12 +275,8 @@ DropAnswer FolderTreeView::DragOver(const QMimeData& payload, const QPoint& glob
 {
     // Held, nothing seen: shown, taking nothing this time; at the location
     // already, as ever.
-    if (paint_held_) {
-        const bool unseen = IsRevealing();
-        ReleasePaint();
-        if (unseen) {
-            return DropAnswer::None;
-        }
+    if (paint_held_ && TakeUnseenInput()) {
+        return DropAnswer::None;
     }
     const QList<VfsPath> items = ThumbnailModel::PathsOf(&payload);
     if (items.isEmpty()) {
@@ -385,26 +434,34 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
         QTreeView::keyPressEvent(event);
         return;
     }
-    // Held, nothing seen: a key shows the tree; those the tree takes (moving,
-    // opening, F2, Delete, a name typed) do nothing else, the others go on as
-    // ever (Esc to the window, out of full screen: code review). At the
-    // location already, all are taken as ever.
-    if (paint_held_) {
-        const bool unseen = IsRevealing();
+    // Held, nothing seen: a key shows the tree and does nothing else, any of
+    // them (moving, selecting, expanding, opening, its menu, a name typed,
+    // with Ctrl too: code review); but Esc goes on to the window as ever
+    // (out of full screen), so do keys with Alt the tree does not take (the
+    // system's, Alt+F4). At the location already, all are taken as ever. A
+    // modifier pressed alone (before the key with it) does neither.
+    const int code = event->key();
+    const bool modifier = code == Qt::Key_Shift || code == Qt::Key_Control || code == Qt::Key_Alt ||
+                          code == Qt::Key_Meta || code == Qt::Key_AltGr;
+    const bool tree_key = code == Qt::Key_Up || code == Qt::Key_Down || code == Qt::Key_Left ||
+                          code == Qt::Key_Right || code == Qt::Key_Home || code == Qt::Key_End ||
+                          code == Qt::Key_PageUp || code == Qt::Key_PageDown ||
+                          code == Qt::Key_Return || code == Qt::Key_Enter || code == Qt::Key_F2 ||
+                          code == Qt::Key_Delete || code == Qt::Key_Menu || code == Qt::Key_Space ||
+                          code == Qt::Key_Plus || code == Qt::Key_Minus ||
+                          code == Qt::Key_Asterisk || code == Qt::Key_Select;
+    const bool goes_on =
+        code == Qt::Key_Escape || (event->modifiers().testFlag(Qt::AltModifier) && !tree_key);
+    if (paint_held_ && !modifier && !goes_on && TakeUnseenInput()) {
+        event->accept();
+        return;
+    }
+    if (paint_held_ && goes_on) {
         ReleasePaint();
-        const Qt::KeyboardModifiers held =
-            event->modifiers() & ~(Qt::KeypadModifier | Qt::ShiftModifier);
-        const int code = event->key();
-        const bool tree_key =
-            code == Qt::Key_Up || code == Qt::Key_Down || code == Qt::Key_Left ||
-            code == Qt::Key_Right || code == Qt::Key_Home || code == Qt::Key_End ||
-            code == Qt::Key_PageUp || code == Qt::Key_PageDown || code == Qt::Key_Return ||
-            code == Qt::Key_Enter || code == Qt::Key_F2 || code == Qt::Key_Delete ||
-            (!event->text().isEmpty() && event->text().at(0).isPrint());
-        if (unseen && held == Qt::NoModifier && tree_key) {
-            event->accept();
-            return;
-        }
+    }
+    // A key on the tree in sight: its menu shown again.
+    if (!modifier) {
+        unseen_input_ = false;
     }
     // Enter opens; the arrows only move and expand (設計重點 7.5).
     const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;

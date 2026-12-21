@@ -1,7 +1,10 @@
+#include <QContextMenuEvent>
 #include <QHelpEvent>
 #include <QImage>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QScopeGuard>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -42,6 +45,8 @@ private slots:
     void holdPaintAtNextReveal_drawnBefore_notHeld();
     void holdPaint_atTheLocationNotYetSideways_aPaintDrawsNothingYet();
     void holdPaint_keyTheTreeDoesNotTake_goesOnToTheWindow();
+    void holdPaint_modifiedKeyOrMenuKey_doNothingElse();
+    void holdPaint_pressDraggedOrAltKey_selectNothingWindowKeysGoOn();
 
 private:
     // A double click there: a click, the double click (all that
@@ -464,6 +469,139 @@ void TestFolderTreeView::holdPaint_keyTheTreeDoesNotTake_goesOnToTheWindow()
     QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
     QCoreApplication::sendEvent(&tree, &escape);
     QVERIFY(!escape.isAccepted());
+    QVERIFY(!tree.IsPaintHeld());
+}
+
+void TestFolderTreeView::holdPaint_modifiedKeyOrMenuKey_doNothingElse()
+{
+    // M28.5-14 (code review): held, nothing seen, any key but Esc only shows
+    // the tree: with Ctrl too (moving, selecting), * + - (expanding,
+    // collapsing), the keyboard's menu key; so does a name typed with an
+    // input method (注音). A menu following such a key or click (the
+    // system's, after it: on Windows at the release, the tree maybe drawn
+    // meanwhile) is not shown; one after a key or click on the tree drawn is.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Comics"), NodeKind::Folder},
+                                              Entry{QStringLiteral("Slow"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Comics"), {});
+    backend.AddFolder(QStringLiteral("D:/Slow"), {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    backend.Block(QStringLiteral("D:/Slow"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
+    tree.Reveal(VfsPath{QStringLiteral("D:/Slow/deep"), QString()});
+    QTRY_VERIFY(model.IndexOf(VfsPath{QStringLiteral("D:/Comics"), QString()}).isValid());
+    const QModelIndex root = model.IndexOf(VfsPath{QStringLiteral("D:/"), QString()});
+    QVERIFY(tree.isExpanded(root));
+    QSignalSpy menu(&tree, &QWidget::customContextMenuRequested);
+
+    tree.setCurrentIndex(QModelIndex());
+    tree.HoldPaintWhileRevealing();
+    QTest::keyClick(&tree, Qt::Key_Down, Qt::ControlModifier);
+    QVERIFY(!tree.IsPaintHeld());
+    QVERIFY(!tree.currentIndex().isValid());
+
+    tree.setCurrentIndex(root);
+    tree.HoldPaintWhileRevealing();
+    QTest::keyClick(&tree, Qt::Key_Minus, Qt::ControlModifier);
+    QVERIFY(tree.isExpanded(root));
+    tree.HoldPaintWhileRevealing();
+    QTest::keyClick(&tree, Qt::Key_Space, Qt::ControlModifier);
+    QVERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), root);
+
+    tree.setCurrentIndex(QModelIndex());
+    tree.HoldPaintWhileRevealing();
+    QInputMethodEvent typed;
+    typed.setCommitString(QStringLiteral("C"));
+    QCoreApplication::sendEvent(&tree, &typed);
+    QVERIFY(!tree.IsPaintHeld());
+    QVERIFY(!tree.currentIndex().isValid());
+
+    // The menu key, the system's menu after it, the tree not drawn yet.
+    tree.HoldPaintWhileRevealing();
+    QKeyEvent menu_key(QEvent::KeyPress, Qt::Key_Menu, Qt::NoModifier);
+    QCoreApplication::sendEvent(&tree, &menu_key);
+    QVERIFY(menu_key.isAccepted());
+    QVERIFY(!tree.IsPaintHeld());
+    tree.viewport()->repaint();
+    QContextMenuEvent by_keyboard(QContextMenuEvent::Keyboard, QPoint(10, 10),
+                                  tree.mapToGlobal(QPoint(10, 10)));
+    QCoreApplication::sendEvent(&tree, &by_keyboard);
+    QCOMPARE(menu.count(), 0);
+    // A right click, its menu after it.
+    tree.HoldPaintWhileRevealing();
+    QTest::mousePress(tree.viewport(), Qt::RightButton, {}, QPoint(10, 10));
+    QVERIFY(!tree.IsPaintHeld());
+    tree.viewport()->repaint();
+    QTest::mouseRelease(tree.viewport(), Qt::RightButton, {}, QPoint(10, 10));
+    QContextMenuEvent by_mouse(QContextMenuEvent::Mouse, QPoint(10, 10),
+                               tree.viewport()->mapToGlobal(QPoint(10, 10)));
+    QCoreApplication::sendEvent(tree.viewport(), &by_mouse);
+    QCOMPARE(menu.count(), 0);
+    // A key or a click on the tree drawn: its menu is shown.
+    QKeyEvent seen_key(QEvent::KeyPress, Qt::Key_Menu, Qt::NoModifier);
+    QCoreApplication::sendEvent(&tree, &seen_key);
+    QCoreApplication::sendEvent(&tree, &by_keyboard);
+    QCOMPARE(menu.count(), 1);
+    QTest::mousePress(tree.viewport(), Qt::RightButton, {}, QPoint(10, 10));
+    QTest::mouseRelease(tree.viewport(), Qt::RightButton, {}, QPoint(10, 10));
+    QCoreApplication::sendEvent(tree.viewport(), &by_mouse);
+    QCOMPARE(menu.count(), 2);
+}
+
+void TestFolderTreeView::holdPaint_pressDraggedOrAltKey_selectNothingWindowKeysGoOn()
+{
+    // M28.5-14 (code review): held, nothing seen, a press shows the tree and
+    // nothing else, the mouse moved with it held and let go too (no item
+    // selected as by a drag); a key with Alt the tree does not take (Alt+F4,
+    // the system's) goes on as ever.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Comics"), NodeKind::Folder},
+                                              Entry{QStringLiteral("Slow"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Comics"), {});
+    backend.AddFolder(QStringLiteral("D:/Slow"), {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    backend.Block(QStringLiteral("D:/Slow"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
+    tree.Reveal(VfsPath{QStringLiteral("D:/Slow/deep"), QString()});
+    QTRY_VERIFY(model.IndexOf(VfsPath{QStringLiteral("D:/Comics"), QString()}).isValid());
+    const QModelIndex comics = model.IndexOf(VfsPath{QStringLiteral("D:/Comics"), QString()});
+    tree.setCurrentIndex(QModelIndex());
+    tree.clearSelection();
+    QSignalSpy clicked(&tree, &QAbstractItemView::clicked);
+
+    tree.HoldPaintWhileRevealing();
+    const QPoint at = tree.visualRect(comics).center();
+    QTest::mousePress(tree.viewport(), Qt::LeftButton, {}, at + QPoint(0, -20));
+    QVERIFY(!tree.IsPaintHeld());
+    QMouseEvent moved(QEvent::MouseMove, at, tree.viewport()->mapToGlobal(at), Qt::NoButton,
+                      Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(tree.viewport(), &moved);
+    QTest::mouseRelease(tree.viewport(), Qt::LeftButton, {}, at);
+    QVERIFY(!tree.currentIndex().isValid());
+    QVERIFY(!tree.selectionModel()->hasSelection());
+    QCOMPARE(clicked.count(), 0);
+
+    tree.HoldPaintWhileRevealing();
+    QKeyEvent close(QEvent::KeyPress, Qt::Key_F4, Qt::AltModifier);
+    QCoreApplication::sendEvent(&tree, &close);
+    QVERIFY(!close.isAccepted());
     QVERIFY(!tree.IsPaintHeld());
 }
 
