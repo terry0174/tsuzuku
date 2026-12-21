@@ -99,6 +99,71 @@ QString UndoText(const UndoEntry* entry)
     return FileActions::tr("&Undo");
 }
 
+// What undoing entry did, for the hint after it (docs/milestones/
+// M28.5-left-bar.md, M28.5-20), so that Ctrl+Z pressed by mistake is seen:
+// its items not left to undo, one by its name, several by how many. Empty
+// when none was undone.
+QString UndoneText(const UndoEntry& entry, const UndoEntry& left)
+{
+    const auto name = [](const QString& path) {
+        return QFileInfo(path).fileName();
+    };
+    if (entry.kind == UndoEntry::Kind::Trash) {
+        QStringList back;
+        for (const TrashedItem& item : entry.trashed) {
+            const bool still = std::any_of(
+                left.trashed.cbegin(), left.trashed.cend(),
+                [&item](const TrashedItem& left_item) { return left_item.path == item.path; });
+            if (!still) {
+                back << name(item.path);
+            }
+        }
+        if (back.isEmpty()) {
+            return {};
+        }
+        return back.size() == 1 ? FileActions::tr("Delete undone: \"%1\" is back").arg(back.first())
+                                : FileActions::tr("Delete undone: %1 items are back")
+                                      .arg(QString::number(back.size()));
+    }
+    QList<TransferredItem> done;
+    for (const TransferredItem& item : entry.items) {
+        const bool still =
+            std::any_of(left.items.cbegin(), left.items.cend(), [&item](const TransferredItem& at) {
+                return at.source == item.source && at.target == item.target;
+            });
+        if (!still) {
+            done << item;
+        }
+    }
+    if (done.isEmpty()) {
+        return {};
+    }
+    const TransferredItem& first = done.first();
+    const QString count = QString::number(done.size());
+    switch (entry.kind) {
+        case UndoEntry::Kind::Rename:
+            return FileActions::tr("Rename undone: \"%1\" is \"%2\" again")
+                .arg(name(first.target), name(first.source));
+        case UndoEntry::Kind::Copy:
+            return done.size() == 1 ? FileActions::tr("Copy undone: \"%1\" is in %2")
+                                          .arg(name(first.target), TrashName())
+                                    : FileActions::tr("Copy undone: %1 copies are in %2")
+                                          .arg(count, TrashName());
+        case UndoEntry::Kind::Move:
+            return done.size() == 1
+                       ? FileActions::tr("Move undone: \"%1\" is back where it was")
+                             .arg(name(first.source))
+                       : FileActions::tr("Move undone: %1 items are back where they were")
+                             .arg(count);
+        case UndoEntry::Kind::NewFolder:
+            return FileActions::tr("New folder undone: \"%1\" is in %2")
+                .arg(name(first.target), TrashName());
+        case UndoEntry::Kind::Trash:
+            break;
+    }
+    return {};
+}
+
 // Whether path is in folder (not in a folder inside it).
 bool IsIn(const QString& path, const QString& folder)
 {
@@ -821,6 +886,10 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
         if (const QStringList folders = FoldersOf(paths); !folders.isEmpty()) {
             emit FoldersChanged(folders);
         }
+    }
+    // What was undone (M28.5-20), before the box of what failed.
+    if (const QString done = UndoneText(entry, result.left); !done.isEmpty()) {
+        emit StatusMessage(done);
     }
     if (!result.failed.isEmpty()) {
         ui_.ShowUndoFailures(result.failed);

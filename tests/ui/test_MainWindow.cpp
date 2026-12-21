@@ -7803,7 +7803,7 @@ void TestMainWindow::undo_aModeOfPages_theTreesRenameUndoneThere()
 {
     // M28.5-18 (the modes of pages undoing what changes no page there): a
     // folder renamed in the tree in the preview mode, Ctrl+Z there renames
-    // it back, the page as it was.
+    // it back, the page as it was; what it undid told (M28.5-20).
     const QString series = Data(QStringLiteral("系列"));
     CreateImages(series + QStringLiteral("/Vol 1"),
                  {QStringLiteral("001.png"), QStringLiteral("002.png")});
@@ -7835,6 +7835,8 @@ void TestMainWindow::undo_aModeOfPages_theTreesRenameUndoneThere()
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
     QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/Vol 2"), QString()}).isValid());
+    QVERIFY(
+        Toasts(window).contains(QStringLiteral("Rename undone: \"Volume 2\" is \"Vol 2\" again")));
 }
 
 void TestMainWindow::folderTree_newFolder_madeInItsItemItsNameEdited()

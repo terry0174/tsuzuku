@@ -263,6 +263,7 @@ private slots:
     void undo_itemGone_saysWhyAndDropsIt();
     void undo_someFail_canBeTriedAgain();
     void undo_changesTheLocation_notUndoneAHintKeptForLater();
+    void undo_done_toldWhatWasUndone();
     void paste_cutAndClipboardChangedMeanwhile_keepsTheNewContent();
     void busyChanged_pasteRuns_toldWhenItStartsAndEnds();
     void busyChanged_someFail_endedBeforeTheFailuresAreShown();
@@ -1178,6 +1179,45 @@ void TestFileActions::undo_changesTheLocation_notUndoneAHintKeptForLater()
     NavigateAndWait();
     UndoAndWait();
     QVERIFY(!QFileInfo::exists(made->host));
+}
+
+void TestFileActions::undo_done_toldWhatWasUndone()
+{
+    // docs/milestones/M28.5-left-bar.md, M28.5-20: what was undone is told
+    // (a hint), so that Ctrl+Z pressed by mistake is seen: one item by its
+    // name, several by how many.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
+    const auto undone = [this, &told] {
+        told.clear();
+        UndoAndWait();
+        return told.isEmpty() ? QString() : told.last().first().toString();
+    };
+    RenameAndWait(1, QStringLiteral("cover.png"));  // 01.png
+    QCOMPARE(undone(), QStringLiteral("Rename undone: \"cover.png\" is \"01.png\" again"));
+    Select({2});  // 02.png
+    DeleteAndWait();
+    QCOMPARE(undone(), QStringLiteral("Delete undone: \"02.png\" is back"));
+    Select({2, 3});
+    DeleteAndWait();
+    QCOMPARE(undone(), QStringLiteral("Delete undone: 2 items are back"));
+    MoveIntoAndWait({QStringLiteral("03.png")}, QStringLiteral("Vol 1"));
+    QCOMPARE(undone(), QStringLiteral("Move undone: \"03.png\" is back where it was"));
+    MoveIntoAndWait({QStringLiteral("03.png"), QStringLiteral("04.png")}, QStringLiteral("Vol 1"));
+    QCOMPARE(undone(), QStringLiteral("Move undone: 2 items are back where they were"));
+    // Those gone to the trash, which is the system's name for it.
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    PasteAndWait();
+    QVERIFY(undone().startsWith(QStringLiteral("Copy undone: \"a.png\" is in ")));
+    PutOnClipboard({Other(QStringLiteral("a.png")), Other(QStringLiteral("第1卷"))}, false);
+    PasteAndWait();
+    QVERIFY(undone().startsWith(QStringLiteral("Copy undone: 2 copies are in ")));
+    const std::optional<VfsPath> made = actions_->NewFolderIn(VfsPath{data_->path(), QString()});
+    QVERIFY(made);
+    QTRY_VERIFY(navigator_->GetItems().size() > 0 && !NodeNamed(made->GetName()).name.isEmpty());
+    QVERIFY(undone().startsWith(
+        QStringLiteral("New folder undone: \"%1\" is in ").arg(made->GetName())));
 }
 
 void TestFileActions::undo_rename_pathMovedBack()
