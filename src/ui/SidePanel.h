@@ -13,12 +13,12 @@ namespace tsuzuku {
 class ElidedLabel;
 
 // A panel of the window's left bar (docs/milestones/M28.5-left-bar.md,
-// 設計重點 3, 8): a title bar over its content, the title first, then the
-// buttons after it (the folders beside) and at its right (the tree's), the
-// pin at the right end. In the toolbar's colours with a divider on its right
-// edge (the style sheet's QWidget#leftPanel, 設計重點 3.6), which drags its
-// width. The window places it: beside the content while it is pinned with
-// the bar shown always, over it otherwise.
+// 設計重點 3, 8): a title bar over its content, two rows (M28.5-12): the
+// title, the pin at the right end; under them the buttons "after the title"
+// at the left (the folders beside), the others at the right (the tree's). In the toolbar's colours
+// with a divider on its right edge (the style sheet's QWidget#leftPanel, 設計重點 3.6), which drags
+// its width. The window places it: beside the content while it is pinned with the bar shown always,
+// over it otherwise.
 class SidePanel : public QWidget {
     Q_OBJECT
 
@@ -29,8 +29,8 @@ public:
     void SetContent(QWidget* content);
     QWidget* GetContent() const { return content_; }
     // A button on the title bar for action: its icon, tooltip and enabled
-    // state are the action's. After the title, or at the right before the
-    // pin.
+    // state are the action's. Under the title, at the left (after those
+    // before it) or at the right.
     enum class Side { AfterTitle, Right };
     QToolButton* AddTitleButton(QAction* action, Side side);
     // The pin (設計重點 3.2): checked while the panel is pinned.
@@ -63,7 +63,8 @@ private:
 
     QString own_title_;
     QWidget* title_bar_ = nullptr;
-    QHBoxLayout* title_layout_ = nullptr;
+    QHBoxLayout* title_layout_ = nullptr;    // the title, the pin at the right end
+    QHBoxLayout* buttons_layout_ = nullptr;  // the other buttons, under it
     ElidedLabel* title_ = nullptr;
     int after_title_ = 0;  // the buttons after the title so far
     QVBoxLayout* layout_ = nullptr;

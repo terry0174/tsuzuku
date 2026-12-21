@@ -1,5 +1,6 @@
 #include "ui/SidePanel.h"
 
+#include <algorithm>
 #include <utility>
 
 #include <QAction>
@@ -22,9 +23,10 @@ namespace {
 constexpr int kTitleLeft = 8;
 constexpr int kTitleRight = 2;
 constexpr int kTitleVertical = 2;
-constexpr int kTitleGap = 6;   // between the title and the buttons after it
-constexpr int kDivider = 1;    // the right edge's line
-constexpr int kSashWidth = 4;  // where the divider is dragged, inside the edge
+constexpr int kTitleGap = 6;       // between the title and the pin
+constexpr int kButtonPadding = 4;  // around a title bar button's icon
+constexpr int kDivider = 1;        // the right edge's line
+constexpr int kSashWidth = 4;      // where the divider is dragged, inside the edge
 
 }  // namespace
 
@@ -82,9 +84,23 @@ SidePanel::SidePanel(const QString& title, QWidget* parent) : QWidget(parent)
 
     title_bar_ = new QWidget(this);
     title_bar_->setObjectName(QStringLiteral("leftPanelTitleBar"));
-    title_layout_ = new QHBoxLayout(title_bar_);
-    title_layout_->setContentsMargins(kTitleLeft, kTitleVertical, kTitleRight, kTitleVertical);
+    // Two rows (M28.5-12): the title has the room of the first, but the pin
+    // at its right end; the other buttons under them, at the left as far as
+    // the title (their icons under its text: a button has its padding) and
+    // at the right.
+    auto* rows = new QVBoxLayout(title_bar_);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+    title_layout_ = new QHBoxLayout;
+    title_layout_->setContentsMargins(kTitleLeft, kTitleVertical, kTitleRight, 0);
     title_layout_->setSpacing(0);
+    rows->addLayout(title_layout_);
+    buttons_layout_ = new QHBoxLayout;
+    buttons_layout_->setContentsMargins(kTitleLeft - kButtonPadding, 0, kTitleRight,
+                                        kTitleVertical);
+    buttons_layout_->setSpacing(0);
+    buttons_layout_->addStretch();
+    rows->addLayout(buttons_layout_);
     title_ = new ElidedLabel(title_bar_);
     title_->setObjectName(QStringLiteral("leftPanelTitle"));
     // Bold in the interface's font, whatever its size (as the bookmark
@@ -92,12 +108,11 @@ SidePanel::SidePanel(const QString& title, QWidget* parent) : QWidget(parent)
     title_->setStyleSheet(QStringLiteral("font-weight: bold;"));
     own_title_ = title;
     title_->SetFullText(title);
-    title_layout_->addWidget(title_);
+    title_layout_->addWidget(title_, 1);
     title_layout_->addSpacing(kTitleGap);
-    title_layout_->addStretch();
     layout_->addWidget(title_bar_);
 
-    // The pin at the right end (設計重點 8.1).
+    // The pin at the right end of the title's row (設計重點 8.1).
     pin_ = new QAction(ThemedIcon(QStringLiteral("pin")), tr("Pin: the panel stays open"), this);
     pin_->setObjectName(QStringLiteral("actionPinPanel"));
     pin_->setCheckable(true);
@@ -129,14 +144,14 @@ QToolButton* SidePanel::AddTitleButton(QAction* action, Side side)
         button->setIconSize(buttons_.first()->iconSize());
     }
     if (side == Side::AfterTitle) {
-        // After the title, its gap and the others after it.
-        title_layout_->insertWidget(2 + after_title_, button);
+        // Under the title, after the others there.
+        buttons_layout_->insertWidget(after_title_, button);
         ++after_title_;
     } else if (pin_ == nullptr || action == pin_) {
-        title_layout_->addWidget(button);  // the pin, last
+        title_layout_->addWidget(button);  // the pin, at the title's right end
     } else {
-        // Before the pin, after the others at the right.
-        title_layout_->insertWidget(title_layout_->count() - 1, button);
+        // At the right under it, after the others there.
+        buttons_layout_->addWidget(button);
     }
     buttons_.append(button);
     return button;
@@ -162,8 +177,10 @@ void SidePanel::SetTitle(const QString& title, const QString& tool_tip)
 
 int SidePanel::GetTitleBarWidth() const
 {
-    return title_bar_->sizeHint().width() - title_->sizeHint().width() +
-           title_->SizeHintFor(own_title_).width() + kDivider;
+    // The wider of its rows, the first with its own title.
+    const int first = title_layout_->sizeHint().width() - title_->sizeHint().width() +
+                      title_->SizeHintFor(own_title_).width();
+    return std::max(first, buttons_layout_->sizeHint().width()) + kDivider;
 }
 
 void SidePanel::resizeEvent(QResizeEvent* event)

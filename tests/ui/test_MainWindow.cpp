@@ -6601,9 +6601,10 @@ void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()
     // docs/milestones/M28.5-left-bar.md, 設計重點 3.1, 3.3, 3.6, 8 (圖 2):
     // its button opens the panel beside the icon bar, over the thumbnails,
     // which stay where they are, a shadow at its right edge; clicked again,
-    // closed. Its title bar: the title (the location's name, M28.5-12), the
-    // folders beside after it, the tree's buttons and the pin at the right.
-    // Clicked, the keys stay with the thumbnails (設計重點 3.10).
+    // closed. Its title bar, two rows (M28.5-12): the title (the location's
+    // name) and the pin at the right end; under them the folders beside at
+    // the left, the tree's buttons at the right. Clicked, the keys stay with
+    // the thumbnails (設計重點 3.10).
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -6627,28 +6628,34 @@ void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()
 
     QCOMPARE(panel->findChild<ElidedLabel*>(QStringLiteral("leftPanelTitle"))->GetFullText(),
              QStringLiteral("畫冊"));
-    QList<QToolButton*> buttons = panel->findChild<QWidget*>(QStringLiteral("leftPanelTitleBar"))
-                                      ->findChildren<QToolButton*>();
-    std::sort(buttons.begin(), buttons.end(),
-              [](const QToolButton* a, const QToolButton* b) { return a->x() < b->x(); });
-    QStringList names;
-    for (const QToolButton* button : buttons) {
-        names << button->objectName();
-        QVERIFY(button->isVisible());
+    // Side by side, at the ends of their rows (whatever the fonts' widths:
+    // offscreen has none).
+    const auto* title_bar = panel->findChild<QWidget*>(QStringLiteral("leftPanelTitleBar"));
+    QCOMPARE(title_bar->findChildren<QToolButton*>().size(), 5);
+    const auto button = [title_bar](const char* name) {
+        return title_bar->findChild<QToolButton*>(QLatin1String(name));
+    };
+    const QToolButton* previous = button("actionPanelPreviousFolderButton");
+    const QToolButton* next = button("actionPanelNextFolderButton");
+    const QToolButton* locate = button("actionLocateButton");
+    const QToolButton* collapse = button("actionCollapseAllButton");
+    const QToolButton* pin = button("actionPinPanelButton");
+    for (const QToolButton* each : {previous, next, locate, collapse, pin}) {
+        QVERIFY(each != nullptr && each->isVisible());
     }
-    QCOMPARE(names, (QStringList{"actionPanelPreviousFolderButton", "actionPanelNextFolderButton",
-                                 "actionLocateButton", "actionCollapseAllButton",
-                                 "actionPinPanelButton"}));
-    // The folders after the title, side by side; the tree's and the pin
-    // side by side at the right end (whatever the fonts' widths: offscreen
-    // has none).
-    const QWidget* title_bar = buttons.first()->parentWidget();
-    QVERIFY(buttons[0]->x() >
-            title_bar->findChild<QWidget*>(QStringLiteral("leftPanelTitle"))->x());
-    QCOMPARE(buttons[1]->x(), buttons[0]->geometry().right() + 1);
-    QCOMPARE(buttons[3]->x(), buttons[2]->geometry().right() + 1);
-    QCOMPARE(buttons[4]->x(), buttons[3]->geometry().right() + 1);
-    QVERIFY(title_bar->width() - 1 - buttons[4]->geometry().right() <= 4);
+    const QWidget* title = title_bar->findChild<QWidget*>(QStringLiteral("leftPanelTitle"));
+    QVERIFY(pin->x() > title->geometry().right());
+    QVERIFY(title_bar->width() - 1 - pin->geometry().right() <= 4);
+    for (const QToolButton* each : {previous, next, locate, collapse}) {
+        QVERIFY(each->y() > pin->geometry().bottom());
+        QVERIFY(each->y() > title->geometry().bottom());
+        QCOMPARE(each->y(), previous->y());
+    }
+    QVERIFY(previous->x() <= title->x());
+    QCOMPARE(next->x(), previous->geometry().right() + 1);
+    QVERIFY(locate->x() > next->geometry().right());
+    QCOMPARE(collapse->x(), locate->geometry().right() + 1);
+    QVERIFY(title_bar->width() - 1 - collapse->geometry().right() <= 4);
     QCOMPARE(Action(window, "actionPinPanel")->toolTip(),
              QStringLiteral("Pin: the panel stays open"));
     QVERIFY(Action(window, "actionPinPanel")->isCheckable());
