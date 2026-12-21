@@ -481,6 +481,9 @@ private:
     // last root; revealed while the tree shows (not listing anything while
     // it does not, 設計重點 5.6); its name the panel's title (設計重點 8.1).
     void UpdateFolderTree();
+    // The tree down to the location; the first time since the panel showed,
+    // drawn once there (設計重點 5.7): also when it showed before a location
+    // was open, at the start pinned and open (M28.5-14).
     void RevealLocationInTree();
     // An item of the folder tree double-clicked or opened from its menu
     // (by_mouse), or Enter pressed on it (設計重點 7, M28.5-04): gone to,
@@ -779,6 +782,7 @@ private:
     QAction* locate_ = nullptr;
     QAction* collapse_all_ = nullptr;
     std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it
+    bool hold_next_reveal_ = false;    // the panel shown, the tree not yet down at a location
     // A menu of this window opened, the mouse not moved since: this window
     // left meanwhile is the menu taking the mouse (eventFilter(), M28.5-08).
     QPointer<QWidget> menu_before_moves_;

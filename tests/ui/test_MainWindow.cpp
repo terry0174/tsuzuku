@@ -449,6 +449,7 @@ private slots:
     void immersiveMode_mouseActionSetToIt_entersIt();
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
     void folderTree_opened_drawnOnceAtTheLocation();
+    void folderTree_pinnedOpenAtStart_drawnOnceAtTheLocation();
     void folderPanel_title_theLocationsNameItsPathInTheTooltip();
     void folderTree_locationInAHiddenFolder_listedThroughItWhileThere();
     void folderTree_doubleClick_thumbnailModeOpensAsAThumbnailsFolder();
@@ -804,6 +805,20 @@ private:
     static QWidget* IconBarOf(MainWindow& window)
     {
         return window.findChild<QWidget*>(QStringLiteral("iconBar"));
+    }
+    // Something drawn in the tree: its items (M28.5-11), more than its
+    // background alone.
+    static bool IsDrawn(QTreeView* tree)
+    {
+        const QImage image = tree->viewport()->grab().toImage();
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.pixel(x, y) != image.pixel(0, 0)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
     static QWidget* PanelOf(MainWindow& window)
     {
@@ -7272,15 +7287,7 @@ void TestMainWindow::folderTree_opened_drawnOnceAtTheLocation()
     window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
     auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
     const auto drawn = [tree] {
-        const QImage image = tree->viewport()->grab().toImage();
-        for (int y = 0; y < image.height(); ++y) {
-            for (int x = 0; x < image.width(); ++x) {
-                if (image.pixel(x, y) != image.pixel(0, 0)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return IsDrawn(tree);
     };
     NavigateAndWait(window, series + QStringLiteral("/第1卷"));
     ShowWithFocusInList(window);
@@ -7296,6 +7303,29 @@ void TestMainWindow::folderTree_opened_drawnOnceAtTheLocation()
     QVERIFY(!drawn());
     QTRY_COMPARE(TreeCurrent(window), Data(QStringLiteral("畫冊/風景")));
     QTRY_VERIFY(drawn());
+}
+
+void TestMainWindow::folderTree_pinnedOpenAtStart_drawnOnceAtTheLocation()
+{
+    // M28.5-14 (docs/milestones/M28.5-left-bar.md, 設計重點 5.7): pinned and
+    // open when the program was closed, the panel shows as the window is
+    // made, no location open yet; the tree draws its items once it is down
+    // at the location opened then (the last one, at the start), not the
+    // roots and the levels on the way first.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    settings_->SetLeftPanelPinned(true);
+    settings_->SetOpenLeftPanel(LeftPanel::FolderTree);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    QVERIFY(PanelOf(window)->isVisibleTo(&window));
+    ShowWithFocusInList(window);
+    window.OpenPaths({series + QStringLiteral("/第1卷")});
+    QVERIFY(!IsDrawn(tree));
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QTRY_VERIFY(IsDrawn(tree));
 }
 
 void TestMainWindow::folderPanel_title_theLocationsNameItsPathInTheTooltip()

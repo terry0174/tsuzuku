@@ -40,10 +40,12 @@ public:
     // done or kHoldPaintMs have passed: the tree opened, it shows at the
     // location at once, not the levels on the way to it first
     // (docs/milestones/M28.5-left-bar.md, 設計重點 5.7). None going on, it
-    // draws as ever.
+    // draws as ever. Long enough for a deep location through a hidden folder
+    // as the program starts, about half a second (M28.5-14: 0.3 s was not),
+    // and for a slow disk; a drive that does not answer, drawn after it.
     void HoldPaintWhileRevealing();
     bool IsPaintHeld() const { return paint_held_; }
-    static constexpr int kHoldPaintMs = 300;
+    static constexpr int kHoldPaintMs = 2000;
     // Whether items can be moved into its folders now: not while another
     // file operation runs (one at a time).
     void SetMoveEnabled(bool enabled);
