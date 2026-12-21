@@ -409,6 +409,7 @@ private slots:
     void refresh_viewInTheBlockBeforeTheFirstPage_thatPageFollowedListedLower();
     void refresh_viewInTheGapAboveAPageThenListedFirst_itsTop();
     void refresh_samePages_theViewKeptItsPagesNotReadAgain();
+    void refresh_samePages_theFoldersBesideLookedUpAgain();
     void paint_pageLoaded_drawnInTheColumnOnTheBackground();
     void pageFailed_isAFailureNotLoadedAgain();
     void pageFailedForNow_notReadAgainWhileNear_butWhenNearAgain();
@@ -1110,6 +1111,32 @@ void TestReadingPanel::refresh_samePages_theViewKeptItsPagesNotReadAgain()
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(panel->GetPageCount(), 5);
     QVERIFY(states.count() > 0);  // closed, to be opened again once laid out
+}
+
+void TestReadingPanel::refresh_samePages_theFoldersBesideLookedUpAgain()
+{
+    // M28.5-19 (code review): listed again with the same pages, the view as
+    // it is, but the folders beside are looked up again: they may be others
+    // (F5 after another program made one, a folder of the folder tree moved).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    const QString go_on =
+        QStringLiteral("This is the last page\nClick here or drag the pages up to go to %1");
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(), go_on.arg(QStringLiteral("other")), kTimeoutMs);
+    const QString made = QStringLiteral("D:/book 2");
+    backend_->AddFolder(made, {{QStringLiteral("001.png")}});
+    backend_->AddFile(JoinPath(made, QStringLiteral("001.png")), Png(QSize(100, 100), Qt::green));
+    backend_->AddFolder(QStringLiteral("D:/"), {{QStringLiteral("animation"), NodeKind::Folder},
+                                                {QStringLiteral("book"), NodeKind::Folder},
+                                                {QStringLiteral("book 2"), NodeKind::Folder},
+                                                {QStringLiteral("other"), NodeKind::Folder},
+                                                {QStringLiteral("strip"), NodeKind::Folder}});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(), go_on.arg(QStringLiteral("book 2")), kTimeoutMs);
 }
 
 void TestReadingPanel::paint_pageLoaded_drawnInTheColumnOnTheBackground()

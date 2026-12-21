@@ -1548,13 +1548,17 @@ void ReadingPanel::OnItemsReady()
     // tree moved into or out of the folder shown, docs/milestones/
     // M28.5-left-bar.md, M28.5-19, code review), none of them gone to or
     // waited for: the view as it is, its pages not read again nor its
-    // animation started over. F5 reads them again itself (Reload()).
+    // animation started over. F5 reads them again itself (Reload()). The
+    // folders beside may be others: looked up again, as below.
     const QList<VfsNode> images = navigator_.GetImages();
     const auto same = [](const VfsNode& a, const VfsNode& b) {
         return a.path == b.path && a.size == b.size && a.modified == b.modified;
     };
     if (!opening_folder_ && wanted_.host.isEmpty() && !pages_.isEmpty() &&
         std::equal(images.cbegin(), images.cend(), pages_.cbegin(), pages_.cend(), same)) {
+        if (active_) {
+            LookUpNextFolder();
+        }
         return;
     }
     StopScrolling();
