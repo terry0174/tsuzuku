@@ -2759,9 +2759,11 @@ void MainWindow::UpdateLeftBar()
     loading_->SetLeftInset(covered);
     toasts_->SetLeftRoom(covered + LoadingIndicator::kSize + LoadingIndicator::kMargin);
     // Shown, the tree shows where the location is (設計重點 5.6, 6.1): it
-    // lists nothing while hidden.
+    // lists nothing while hidden. Drawn once there, not the levels on the
+    // way to it first (設計重點 5.7, M28.5-11).
     if (newly_shown) {
         RevealLocationInTree();
+        folder_tree_->HoldPaintWhileRevealing();
     }
 }
 

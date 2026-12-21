@@ -1,4 +1,6 @@
 #include <QHelpEvent>
+#include <QImage>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStandardItemModel>
@@ -7,7 +9,10 @@
 
 #include <memory>
 
+#include "../vfs/FakeBackend.h"
+#include "ui/FolderTreeModel.h"
 #include "ui/FolderTreeView.h"
+#include "vfs/Vfs.h"
 
 namespace tsuzuku {
 
@@ -29,6 +34,7 @@ private slots:
     void doubleClick_otherButtonOrTheArrow_opensNothing();
     void longName_countsAsWideAsTheMostCharactersAtMost();
     void longName_shortenedInItsItem_wholeInItsTooltip();
+    void holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile();
 
 private:
     // A double click there: a click, the double click (all that
@@ -246,6 +252,64 @@ void TestFolderTreeView::longName_shortenedInItsItem_wholeInItsTooltip()
     };
     QCOMPARE(tooltip_at(model.index(0, 0)), long_name + QStringLiteral("\nAccess denied"));
     QCOMPARE(tooltip_at(model.index(1, 0)), QStringLiteral("Not found"));
+}
+
+void TestFolderTreeView::holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile()
+{
+    // M28.5-11 (設計重點 5.7): held while a reveal goes on, its background
+    // only drawn; drawn once it is at the location; a level that does not
+    // list (a slow drive), drawn after kHoldPaintMs anyway. None going on,
+    // nothing held.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Comics"), NodeKind::Folder},
+                                              Entry{QStringLiteral("Slow"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Comics"),
+                      {Entry{QStringLiteral("series"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Comics/series"), {});
+    backend.AddFolder(QStringLiteral("D:/Slow"), {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    const auto drawn = [&tree] {
+        const QImage image = tree.viewport()->grab().toImage();
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.pixel(x, y) != image.pixel(0, 0)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    QVERIFY(drawn());  // the root
+    tree.HoldPaintWhileRevealing();
+    QVERIFY(!tree.IsPaintHeld());
+
+    const VfsPath series{QStringLiteral("D:/Comics/series"), QString()};
+    tree.Reveal(series);
+    QVERIFY(tree.IsRevealing());
+    tree.HoldPaintWhileRevealing();
+    QVERIFY(tree.IsPaintHeld());
+    QVERIFY(!drawn());
+    QTRY_VERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), model.IndexOf(series));
+    QVERIFY(drawn());
+
+    backend.Block(QStringLiteral("D:/Slow"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
+    tree.Reveal(VfsPath{QStringLiteral("D:/Slow/deep"), QString()});
+    QVERIFY(tree.IsRevealing());
+    tree.HoldPaintWhileRevealing();
+    QVERIFY(tree.IsPaintHeld());
+    QTRY_VERIFY(!tree.IsPaintHeld());
+    QVERIFY(tree.IsRevealing());
+    QVERIFY(drawn());
 }
 
 }  // namespace tsuzuku

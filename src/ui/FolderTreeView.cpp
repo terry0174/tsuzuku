@@ -124,6 +124,34 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     });
     scroll_timer_.setInterval(50);
     connect(&scroll_timer_, &QTimer::timeout, this, &FolderTreeView::ScrollForDrag);
+    hold_paint_timer_.setSingleShot(true);
+    hold_paint_timer_.setInterval(kHoldPaintMs);
+    connect(&hold_paint_timer_, &QTimer::timeout, this, &FolderTreeView::ReleasePaint);
+}
+
+void FolderTreeView::HoldPaintWhileRevealing()
+{
+    if (IsRevealing()) {
+        paint_held_ = true;
+        hold_paint_timer_.start();
+    }
+}
+
+void FolderTreeView::ReleasePaint()
+{
+    hold_paint_timer_.stop();
+    if (paint_held_) {
+        paint_held_ = false;
+        viewport()->update();
+    }
+}
+
+void FolderTreeView::paintEvent(QPaintEvent* event)
+{
+    // Held: the background only, which the viewport fills.
+    if (!paint_held_) {
+        QTreeView::paintEvent(event);
+    }
 }
 
 void FolderTreeView::SetMoveEnabled(bool enabled)
@@ -288,6 +316,7 @@ void FolderTreeView::Reveal(const VfsPath& location)
     looked_up_.reset();
     if (reveal_.isEmpty()) {
         clearSelection();  // under none of the roots
+        ReleasePaint();
         return;
     }
     ContinueReveal();
@@ -363,6 +392,7 @@ void FolderTreeView::ContinueReveal()
             // far as it goes.
             reveal_.clear();
             clearSelection();
+            ReleasePaint();
             return;
         }
         if (reveal_.size() == 1) {
@@ -381,6 +411,16 @@ void FolderTreeView::ContinueReveal()
                 scrollTo(index, QAbstractItemView::PositionAtCenter);
             }
             ScrollSidewaysTo(index);
+            // Drawn there once it is scrolled sideways too (queued before),
+            // unless another reveal goes on by then.
+            QMetaObject::invokeMethod(
+                this,
+                [this] {
+                    if (!IsRevealing()) {
+                        ReleasePaint();
+                    }
+                },
+                Qt::QueuedConnection);
             return;
         }
         if (!tree_model_->IsListed(index)) {

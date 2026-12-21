@@ -365,7 +365,7 @@ tsuzuku_add_test(test_FolderTreeModel
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_FolderTreeView
-    SOURCES ui/test_FolderTreeView.cpp
+    SOURCES ui/test_FolderTreeView.cpp vfs/FakeBackend.h
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_ThumbnailModel

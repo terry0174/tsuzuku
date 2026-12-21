@@ -448,6 +448,7 @@ private slots:
     void immersiveMode_left_eachWayBackToTheWindowBefore();
     void immersiveMode_mouseActionSetToIt_entersIt();
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
+    void folderTree_opened_drawnOnceAtTheLocation();
     void folderTree_locationInAHiddenFolder_listedThroughItWhileThere();
     void folderTree_doubleClick_thumbnailModeOpensAsAThumbnailsFolder();
     void folderTree_doubleClick_modesOfPagesGoThereTheirWay();
@@ -7243,6 +7244,46 @@ void TestMainWindow::folderTree_followsTheLocation_expandedSelectedAndSeen()
     QVERIFY(!model.IsListed(model.IndexOf(VfsPath{Data(QStringLiteral("畫冊")), QString()})));
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QTRY_COMPARE(selected(), Data(QStringLiteral("畫冊/風景")));
+}
+
+void TestMainWindow::folderTree_opened_drawnOnceAtTheLocation()
+{
+    // M28.5-11 (docs/milestones/M28.5-left-bar.md, 設計重點 5.7): opened, the
+    // tree draws its items once it is down at the location, not the roots
+    // first (it lists nothing while closed); opened again after the location
+    // changed meanwhile, not where it was either.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(Data(QStringLiteral("畫冊/風景")), {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    const auto drawn = [tree] {
+        const QImage image = tree->viewport()->grab().toImage();
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.pixel(x, y) != image.pixel(0, 0)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(!drawn());
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QTRY_VERIFY(drawn());
+
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);  // closed
+    QVERIFY(!PanelOf(window)->isVisible());
+    NavigateAndWait(window, Data(QStringLiteral("畫冊/風景")));
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(!drawn());
+    QTRY_COMPARE(TreeCurrent(window), Data(QStringLiteral("畫冊/風景")));
+    QTRY_VERIFY(drawn());
 }
 
 void TestMainWindow::folderTree_locationInAHiddenFolder_listedThroughItWhileThere()

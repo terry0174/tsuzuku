@@ -36,6 +36,14 @@ public:
     void Reveal(const VfsPath& location);
     // Whether Reveal() waits for a level to be listed.
     bool IsRevealing() const { return !reveal_.isEmpty(); }
+    // Its items not drawn, its background only, until the reveal going on is
+    // done or kHoldPaintMs have passed: the tree opened, it shows at the
+    // location at once, not the levels on the way to it first
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 5.7). None going on, it
+    // draws as ever.
+    void HoldPaintWhileRevealing();
+    bool IsPaintHeld() const { return paint_held_; }
+    static constexpr int kHoldPaintMs = 300;
     // Whether items can be moved into its folders now: not while another
     // file operation runs (one at a time).
     void SetMoveEnabled(bool enabled);
@@ -68,6 +76,7 @@ signals:
     void MoveRequested(const QList<tsuzuku::VfsPath>& items, const tsuzuku::VfsPath& folder);
 
 protected:
+    void paintEvent(QPaintEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     // The folder a drag would go into, framed.
@@ -76,6 +85,8 @@ protected:
 
 private:
     void ContinueReveal();
+    // Drawn again (HoldPaintWhileRevealing()).
+    void ReleasePaint();
     // The folder at pos items can go into; none where they cannot.
     QModelIndex DropIndexAt(const QList<VfsPath>& items, const QPoint& pos) const;
     void SetDropTarget(const QModelIndex& index);
@@ -94,6 +105,8 @@ private:
     QPoint drag_pos_;                    // in the viewport
     QTimer expand_timer_;
     QTimer scroll_timer_;
+    bool paint_held_ = false;
+    QTimer hold_paint_timer_;
 };
 
 }  // namespace tsuzuku
