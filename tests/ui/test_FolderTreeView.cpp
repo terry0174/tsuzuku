@@ -50,6 +50,7 @@ private slots:
     void holdPaint_pressDraggedOrAltKey_selectNothingWindowKeysGoOn();
     void holdPaint_loadingAtOnceTheLeastTime_thenTheTreeAndItsScrollBars();
     void holdPaint_atTheLocationNotDrawnYet_inputShowsTheTreeOnly();
+    void holdPaint_atADeepLocation_drawnWithItsStartInSight();
 
 private:
     // A double click there: a click, the double click (all that
@@ -743,6 +744,66 @@ void TestFolderTreeView::holdPaint_atTheLocationNotDrawnYet_inputShowsTheTreeOnl
     QTest::keyClick(&tree, Qt::Key_Down);
     QVERIFY(!tree.IsPaintHeld());
     QCOMPARE(tree.currentIndex(), root);
+}
+
+void TestFolderTreeView::holdPaint_atADeepLocation_drawnWithItsStartInSight()
+{
+    // M28.5-15 (code review): gone to while held, without the scroll bars,
+    // then kept in sight once they show: sideways too, a deep location's
+    // start seen (not the tree back at its left), whether the hold ends by
+    // itself or by a click.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    QString folder = QStringLiteral("D:/");
+    QString name = QStringLiteral("L0");
+    backend.AddFolder(
+        folder, {Entry{name, NodeKind::Folder}, Entry{QStringLiteral("Slow"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow"), {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow/deep"), {});
+    for (int level = 1; level < 12; ++level) {
+        folder += (level == 1 ? QString() : QStringLiteral("/")) + name;
+        name = QStringLiteral("L%1").arg(level);
+        backend.AddFolder(folder, {Entry{name, NodeKind::Folder}});
+    }
+    folder += QStringLiteral("/") + name;
+    backend.AddFolder(folder, {});
+    const VfsPath deepest{folder, QString()};
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(150, 120);  // the deepest out of sight from the top
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    const auto start_in_sight = [&tree] {
+        const int left = tree.visualRect(tree.currentIndex()).left();
+        return left >= 0 && left < tree.viewport()->width();
+    };
+
+    tree.Reveal(deepest);
+    QVERIFY(tree.IsRevealing());
+    tree.HoldPaintWhileRevealing();
+    QTRY_VERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), model.IndexOf(deepest));
+    QVERIFY(tree.horizontalScrollBar()->value() > 0);
+    QVERIFY(start_in_sight());
+
+    // Back at the top left, held, gone to again at once (listed): a click
+    // while the loading look still shows draws it there.
+    backend.Block(QStringLiteral("D:/Slow"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
+    tree.verticalScrollBar()->setValue(0);
+    tree.horizontalScrollBar()->setValue(0);
+    tree.Reveal(VfsPath{QStringLiteral("D:/Slow/deep"), QString()});
+    QVERIFY(tree.IsRevealing());
+    tree.HoldPaintWhileRevealing();
+    tree.Reveal(deepest);
+    QVERIFY(tree.IsPaintHeld());
+    QVERIFY(start_in_sight());
+    QTest::mouseClick(tree.viewport(), Qt::LeftButton, {}, QPoint(5, 5));
+    QVERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), model.IndexOf(deepest));
+    QVERIFY(start_in_sight());
 }
 
 }  // namespace tsuzuku
