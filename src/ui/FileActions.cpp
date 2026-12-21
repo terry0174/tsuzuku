@@ -597,8 +597,9 @@ void FileActions::UpdateActions()
     const UndoEntry* last = undo_.GetLast();
     actions_[KeyAction::Undo]->setText(UndoText(last));
     if (preview_) {
-        // Four, on the page; undoing only a deletion (a rename, for example,
-        // is undone back in the thumbnail mode).
+        // Four, on the page; undoing as in the thumbnail mode, but not what
+        // would change the pages (Undo(), M28.5-18; a deletion only before
+        // it).
         const bool page = preview_page_.has_value();
         const bool in_archive = page && !preview_page_->path.inner.isEmpty();
         for (const KeyAction kind : {KeyAction::OpenExternally, KeyAction::Cut, KeyAction::Copy,
@@ -608,8 +609,7 @@ void FileActions::UpdateActions()
         actions_[KeyAction::ShowInExplorer]->setEnabled(page);
         actions_[KeyAction::CopyImage]->setEnabled(GetImageTarget() != nullptr);
         actions_[KeyAction::MoveToTrash]->setEnabled(page && free && !in_archive);
-        actions_[KeyAction::Undo]->setEnabled(free && last != nullptr &&
-                                              last->kind == UndoEntry::Kind::Trash);
+        actions_[KeyAction::Undo]->setEnabled(free && last != nullptr);
         return;
     }
     // In an archive, only showing it and copying images (M6-R2).
@@ -718,7 +718,21 @@ void FileActions::Paste()
 void FileActions::Undo()
 {
     const UndoEntry* last = undo_.GetLast();
-    if (last == nullptr || IsBusy() || (preview_ && last->kind != UndoEntry::Kind::Trash)) {
+    if (last == nullptr || IsBusy()) {
+        return;
+    }
+    // Not the location or a folder holding it (M28.5-18), nor the pages of
+    // the modes of pages, which stay as they are while shown (M7): why, and
+    // it stays next, to be undone from elsewhere.
+    if (ChangesLocation(*last)) {
+        emit StatusMessage(
+            tr("Cannot undo: it would change the current location or a folder holding it"));
+        return;
+    }
+    if (preview_ && ChangesPages(*last)) {
+        emit StatusMessage(
+            tr("Cannot undo here: it would change the pages being viewed. Undo it "
+               "in the thumbnail mode"));
         return;
     }
     // Checked first: an item gone, or a place taken, undoes nothing.
@@ -745,6 +759,37 @@ void FileActions::Undo()
         [entry, result, &history](IJobControl& control) { *result = history.Undo(entry, control); },
         tr("Undo"), tr("Undoing %1"),
         [this, result, folder, entry] { OnUndoFinished(*result, folder, entry); });
+}
+
+bool FileActions::ChangesLocation(const UndoEntry& entry) const
+{
+    if (entry.kind == UndoEntry::Kind::Trash) {
+        return false;  // put back where nothing is now
+    }
+    const VfsPath location = navigator_.GetLocation();
+    return std::any_of(
+        entry.items.cbegin(), entry.items.cend(),
+        [&location](const TransferredItem& item) { return IsAtOrIn(location, item.target); });
+}
+
+bool FileActions::ChangesPages(const UndoEntry& entry) const
+{
+    if (entry.kind == UndoEntry::Kind::Trash) {
+        return false;
+    }
+    const QString folder = navigator_.GetLocation().host;
+    const auto page = [&folder](const QString& path) {
+        return IsIn(path, folder) &&
+               KindFromFileName(QFileInfo(path).fileName()) == NodeKind::Image;
+    };
+    const bool back = entry.kind == UndoEntry::Kind::Rename || entry.kind == UndoEntry::Kind::Move;
+    for (const TransferredItem& item : entry.items) {
+        if (page(item.target) || (back && page(item.source))) {
+            return true;
+        }
+    }
+    return std::any_of(entry.trashed.cbegin(), entry.trashed.cend(),
+                       [&page](const TrashedItem& item) { return page(item.path); });
 }
 
 void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder,
@@ -1261,6 +1306,9 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
         case RenameProblem::None:
             if (result.new_path != path.host) {
                 undo_.AddRename(path.host, result.new_path);
+                // Undo enabled for it: in the modes of pages (the folder
+                // tree's) nothing listed again tells it (M28.5-18).
+                UpdateActions();
                 emit PathMoved(path.host, result.new_path);
                 // In the folder shown: listed again, it selected.
                 const std::optional<VfsPath> parent =
@@ -1294,15 +1342,15 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
 
 void FileActions::DeleteSelected()
 {
-    Delete(GetTargets(), {});
+    Delete(GetTargets());
 }
 
-void FileActions::DeleteItem(const VfsNode& item, const std::function<void()>& before_deleting)
+void FileActions::DeleteItem(const VfsNode& item)
 {
-    Delete({item}, before_deleting);
+    Delete({item});
 }
 
-void FileActions::Delete(const QList<VfsNode>& items, const std::function<void()>& before_deleting)
+void FileActions::Delete(const QList<VfsNode>& items)
 {
     // Never an item in an archive: its file is the whole archive (M6-R2).
     if (items.isEmpty() || IsBusy() || AnyInArchive(items)) {
@@ -1319,9 +1367,6 @@ void FileActions::Delete(const QList<VfsNode>& items, const std::function<void()
             settings_.SetConfirmMoveToTrash(false);
             emit SettingsChanged();
         }
-    }
-    if (before_deleting) {
-        before_deleting();  // the location left, before the folder shown is known
     }
     // In the background: a large folder takes a while to delete for good,
     // and the trash takes a while per item (M6-R1).

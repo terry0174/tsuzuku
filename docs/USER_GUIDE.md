@@ -101,7 +101,7 @@ Browse as in a file manager: folders and archives show their covers (their first
 - Sort: View → Sort By: name (in natural order: 1, 2, 10), date modified or size, also reversed
 - Search: Ctrl+F shows only the items whose names match (ignoring case, and full-width against half-width characters)
 - Alt+↓ and Alt+↑ go to the next and previous folder or archive beside this one
-- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
+- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
 
 ### Preview mode
 
@@ -143,7 +143,7 @@ The folder icon of the left bar opens the folder tree (View → Folder Tree, in 
 - Double-click a folder or an archive, or press Enter on it: in the thumbnail mode it opens as a folder among the thumbnails does; in the preview and the reading mode at its first page. A click only selects it, and the arrow keys move without opening; the arrows beside the folders, or → and ←, expand and collapse them, and ← on a folder not expanded goes to the one it is in. Type the first letters of a name to go to a folder whose name starts with them
 - Above the tree: the name of where you are (rest the mouse on it to see its whole path) and the pin. Click the name to bring the tree back to where you are (after scrolling away or collapsing all, say)
 - Not pinned, the panel shows over the pages or the thumbnails, and closes when you click outside it or press Esc. Pinned, it stays open; when the left bar always shows (in the thumbnail mode, say), it takes its room beside the pages or thumbnails. Drag its right edge to make it wider or narrower
-- Right-click an item: open, show in Explorer, delete, rename, new folder, bookmark, refresh, and last reveal where you are and collapse all (only these two on the empty space). While the tree has the keys, F2 renames and Delete deletes the item selected in it. Renaming the folder you are reading keeps your place
+- Right-click an item: open, show in Explorer, delete, rename, new folder, bookmark, refresh, and last reveal where you are and collapse all (only these two on the empty space). While the tree has the keys, F2 renames and Delete deletes the item selected in it. Where you are and the folders holding it cannot be renamed or deleted (F2 and Delete there tell you so), and Ctrl+Z does not undo what would change them until you are elsewhere
 - Drag thumbnails onto a folder or a drive of the tree to move them there; pin the panel first. A folder you stay over for a moment expands
 - What you change in Tsuzuku shows in the tree at once; for changes made elsewhere, press F5
 

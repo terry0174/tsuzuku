@@ -491,14 +491,21 @@ private:
     // the view (設計重點 3.10).
     void OpenFromTree(const QModelIndex& index, bool by_mouse);
     // The folder tree's file operations (設計重點 9.2, 9.3): its item
-    // deleted, asked first; the location in it left first, to the
-    // thumbnails of the folder holding it. A folder made in its item, its
-    // name then edited in the tree.
+    // deleted, asked first; its name edited in the tree; a folder made in
+    // its item, its name then edited. Neither renamed nor deleted, the
+    // location and the folders holding it (HoldsLocation(), M28.5-18): a
+    // hint why instead.
     void DeleteFromTree(const QModelIndex& index);
+    void RenameInTree(const QModelIndex& index);
     void NewFolderInTree(const QModelIndex& index);
-    // A folder or file renamed (or back): the location in it there by its
-    // new name, the mode and the page as they were (設計重點 9.3); the
-    // folder tree's folder holding it listed again.
+    // Whether path is the location or a folder holding it (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 9.3): not renamed, deleted or moved in
+    // Tsuzuku (M28.5-18).
+    bool HoldsLocation(const VfsPath& path) const;
+    // A folder or file renamed (or back): the folder tree, the history and
+    // the pages named so, the location in it too (設計重點 9.3; since
+    // M28.5-18 only for what another program renamed it to, F5); the folder
+    // tree's folder holding it listed again.
     void OnPathMoved(const QString& from, const QString& to);
     // The location renamed (ContentNavigator::LocationRenamed()): the same
     // place, named so (the title, the location field, the folder tree).

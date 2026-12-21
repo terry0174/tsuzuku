@@ -184,7 +184,8 @@ private slots:
     void previewMode_copyImage_copiesThePageShown();
     void previewMode_copyImageOfAnAnimation_copiesTheFrameShown();
     void previewMode_copyImageAfterAnAnimation_copiesTheNextPageWhole();
-    void previewMode_undo_onlyADeletionAndShowsItsImage();
+    void previewMode_undo_notWhatChangesThePagesAHintInstead();
+    void previewMode_undo_whatChangesNoPageUndone();
     void previewMode_undoFolderDeletion_showsNoPage();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
     void delete_folderOfAnArchiveJustRead_deletesIt();
@@ -248,7 +249,7 @@ private slots:
     void paste_someFail_showsTheFailures();
     void undo_nothingDone_isDisabled();
     void undo_rename_givesTheOldNameBackAndSelectsIt();
-    void deleteItem_confirmed_theStepBeforeThenDeleted();
+    void deleteItem_confirmed_deletedAndTold();
     void deleteItem_notConfirmed_nothingDone();
     void rename_pathMoved_listedAgainOnlyWhenInTheFolderShown();
     void undo_rename_pathMovedBack();
@@ -261,6 +262,7 @@ private slots:
     void undo_oneAfterAnother_namesEachInTheMenu();
     void undo_itemGone_saysWhyAndDropsIt();
     void undo_someFail_canBeTriedAgain();
+    void undo_changesTheLocation_notUndoneAHintKeptForLater();
     void paste_cutAndClipboardChangedMeanwhile_keepsTheNewContent();
     void busyChanged_pasteRuns_toldWhenItStartsAndEnds();
     void busyChanged_someFail_endedBeforeTheFailuresAreShown();
@@ -1074,25 +1076,21 @@ void TestFileActions::Select(const QList<int>& rows)
     }
 }
 
-void TestFileActions::deleteItem_confirmed_theStepBeforeThenDeleted()
+void TestFileActions::deleteItem_confirmed_deletedAndTold()
 {
-    // docs/milestones/M28.5-left-bar.md, 設計重點 9.2, 9.3: an item given
-    // (the folder tree's), not the selection; asked as set, the step before
-    // after the answer, then deleted and told.
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.2: an item given (the
+    // folder tree's), not the selection; asked as set, then deleted and
+    // told.
     NavigateAndWait();
     Select({2});  // 02.png: not this one
-    QStringList steps;
     QSignalSpy changed(actions_.get(), &FileActions::FoldersChanged);
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     VfsNode item;
     item.path = VfsPath{Data(QStringLiteral("Vol 1")), QString()};
     item.name = QStringLiteral("Vol 1");
     item.kind = NodeKind::Folder;
-    actions_->DeleteItem(item, [this, &steps] {
-        steps << QStringLiteral("before, asked %1").arg(ui_.confirmations.size());
-    });
+    actions_->DeleteItem(item);
     QVERIFY(ready.wait());
-    QCOMPARE(steps, QStringList{QStringLiteral("before, asked 1")});
     QCOMPARE(ui_.confirmations, (QList<std::pair<int, bool>>{{1, false}}));
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
@@ -1104,13 +1102,12 @@ void TestFileActions::deleteItem_notConfirmed_nothingDone()
 {
     NavigateAndWait();
     ui_.answer = false;
-    bool stepped = false;
     VfsNode item;
     item.path = VfsPath{Data(QStringLiteral("Vol 1")), QString()};
     item.name = QStringLiteral("Vol 1");
     item.kind = NodeKind::Folder;
-    actions_->DeleteItem(item, [&stepped] { stepped = true; });
-    QVERIFY(!stepped);
+    actions_->DeleteItem(item);
+    QCOMPARE(ui_.confirmations.size(), 1);
     QVERIFY(!actions_->IsBusy());
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
 }
@@ -1138,6 +1135,49 @@ void TestFileActions::rename_pathMoved_listedAgainOnlyWhenInTheFolderShown()
     QCOMPARE(moved.count(), 2);
     QVERIFY(QFileInfo::exists(Other(QStringLiteral("第二卷"))));
     QVERIFY(!navigator_->IsListing());
+}
+
+void TestFileActions::undo_changesTheLocation_notUndoneAHintKeptForLater()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.3 (M28.5-18): undoing
+    // what would rename, move or remove the location or a folder holding it
+    // is not done: why is told, and it stays next, undone once elsewhere.
+    shell_.trash_folder = Trash();
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("Vol 1/extras"))));
+    NavigateAndWait();
+    RenameAndWait(0, QStringLiteral("Volume 1"));  // Vol 1
+    QAction* undo = Action("action_global_undo");
+    const QString why =
+        QStringLiteral("Cannot undo: it would change the current location or a folder holding it");
+    for (const QString& location :
+         {Data(QStringLiteral("Volume 1/extras")), Data(QStringLiteral("Volume 1"))}) {
+        NavigateAndWait(VfsPath{location, QString()});
+        QVERIFY(undo->isEnabled());
+        QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
+        undo->trigger();
+        QCOMPARE(told.count(), 1);
+        QCOMPARE(told.first().first().toString(), why);
+        QVERIFY(!actions_->IsBusy());
+        QVERIFY(ui_.cannot_undo.isEmpty());  // no box: not dropped
+        QVERIFY(QFileInfo::exists(Data(QStringLiteral("Volume 1"))));
+        QCOMPARE(undo->text(), QStringLiteral("&Undo Rename"));
+    }
+    NavigateAndWait();
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/extras"))));
+
+    // A folder made, gone into: not moved to the trash from there.
+    const std::optional<VfsPath> made = actions_->NewFolderIn(VfsPath{data_->path(), QString()});
+    QVERIFY(made && QFileInfo(made->host).isDir());
+    NavigateAndWait(*made);
+    QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
+    undo->trigger();
+    QCOMPARE(told.count(), 1);
+    QCOMPARE(told.first().first().toString(), why);
+    QVERIFY(QFileInfo(made->host).isDir());
+    NavigateAndWait();
+    UndoAndWait();
+    QVERIFY(!QFileInfo::exists(made->host));
 }
 
 void TestFileActions::undo_rename_pathMovedBack()
@@ -1377,28 +1417,73 @@ void TestFileActions::previewMode_copyImageAfterAnAnimation_copiesTheNextPageWho
     QCOMPARE(ui_.clipboard.size(), QSize(64, 48));
 }
 
-void TestFileActions::previewMode_undo_onlyADeletionAndShowsItsImage()
+void TestFileActions::previewMode_undo_notWhatChangesThePagesAHintInstead()
 {
-    // A rename (in the thumbnail mode) is undone back there; a deletion here,
-    // and the image put back is shown.
+    // docs/milestones/M28.5-left-bar.md, M28.5-18: what would change the
+    // pages (an image renamed in the thumbnail mode) is not undone in the
+    // modes of pages: why is told, and it stays next, undone back in the
+    // thumbnail mode. A deletion is undone there, the image put back shown
+    // (M7).
     shell_.trash_folder = Trash();
     NavigateAndWait();
     RenameAndWait(1, QStringLiteral("cover.png"));  // 01.png
     actions_->SetPreviewMode(true);
     actions_->SetPreviewPage(NodeNamed(QStringLiteral("05.png")));
-    QVERIFY(!Action("action_global_undo")->isEnabled());
-    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Rename"));
+    QAction* undo = Action("action_global_undo");
+    QVERIFY(undo->isEnabled());
+    QCOMPARE(undo->text(), QStringLiteral("&Undo Rename"));
+    QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
+    undo->trigger();
+    QCOMPARE(told.count(), 1);
+    QCOMPARE(told.first().first().toString(),
+             QStringLiteral("Cannot undo here: it would change the pages being viewed. Undo it "
+                            "in the thumbnail mode"));
+    QVERIFY(!actions_->IsBusy());
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("cover.png"))));
+    QCOMPARE(undo->text(), QStringLiteral("&Undo Rename"));
 
     DeleteAndWait();
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("05.png"))));
-    QVERIFY(Action("action_global_undo")->isEnabled());
-    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Delete"));
+    QVERIFY(undo->isEnabled());
+    QCOMPARE(undo->text(), QStringLiteral("&Undo Delete"));
     QSignalSpy restored(actions_.get(), &FileActions::ImageRestored);
     UndoAndWait();
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("05.png"))));
     QCOMPARE(restored.count(), 1);
     QCOMPARE(restored.first().first().value<VfsPath>().host, Data(QStringLiteral("05.png")));
-    QVERIFY(!Action("action_global_undo")->isEnabled());  // the rename is next
+    QCOMPARE(undo->text(), QStringLiteral("&Undo Rename"));  // next, here still not undone
+
+    actions_->SetPreviewMode(false);
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("cover.png"))));
+}
+
+void TestFileActions::previewMode_undo_whatChangesNoPageUndone()
+{
+    // M28.5-18: in the modes of pages, what changes none of their pages is
+    // undone as in the thumbnail mode: a folder renamed in the folder shown,
+    // one made elsewhere (the folder tree's operations, for example).
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    RenameAndWait(0, QStringLiteral("Volume 1"));  // Vol 1
+    const std::optional<VfsPath> made = actions_->NewFolderIn(VfsPath{other_->path(), QString()});
+    QVERIFY(made && QFileInfo(made->host).isDir());
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("05.png")));
+    QAction* undo = Action("action_global_undo");
+    QVERIFY(undo->isEnabled());
+    QCOMPARE(undo->text(), QStringLiteral("&Undo New Folder"));
+    undo->trigger();
+    QTRY_VERIFY(!QFileInfo::exists(made->host));
+    QTRY_VERIFY(!actions_->IsBusy());
+    QCOMPARE(undo->text(), QStringLiteral("&Undo Rename"));
+    QSignalSpy restored(actions_.get(), &FileActions::ImageRestored);
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Volume 1"))));
+    QCOMPARE(restored.count(), 0);  // no page
+    QVERIFY(!undo->isEnabled());
 }
 
 void TestFileActions::previewMode_undoFolderDeletion_showsNoPage()

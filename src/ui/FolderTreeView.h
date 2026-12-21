@@ -85,6 +85,9 @@ signals:
     void OpenRequested(const QModelIndex& index, bool by_mouse);
     // Delete pressed on an item: to be deleted (設計重點 7.5, 9.2).
     void DeleteRequested(const QModelIndex& index);
+    // F2 pressed on an item: its name to be edited, when it can be (not the
+    // location or a folder holding it, M28.5-18).
+    void RenameRequested(const QModelIndex& index);
     // The thumbnails' items let go over a folder: to be moved into it.
     void MoveRequested(const QList<tsuzuku::VfsPath>& items, const tsuzuku::VfsPath& folder);
 

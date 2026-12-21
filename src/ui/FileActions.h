@@ -214,7 +214,10 @@ public:
     // for items in an archive or into a folder in one.
     void MoveInto(const QList<VfsPath>& items, const VfsPath& folder);
     // Undoes the last operation that can be (docs/milestones/
-    // M6.5-file-management.md, 復原).
+    // M6.5-file-management.md, 復原). Not what would change the location or
+    // a folder holding it, nor in the modes of pages what would change their
+    // pages (but putting deleted ones back, M7): why is told, and it stays
+    // next (docs/milestones/M28.5-left-bar.md, M28.5-18).
     void Undo();
 
     // The folder tree's (docs/milestones/M28.5-left-bar.md, 設計重點 9.2):
@@ -223,10 +226,9 @@ public:
     // says why not; then PathMoved(), and the folder shown listed again
     // with it selected when it is in it (the thumbnails' cell edited).
     void Rename(const VfsPath& path, const QString& old_name, const QString& name);
-    // Deletes item, asking first as set; once asked, before_deleting (the
-    // window leaving the location in it, 設計重點 9.3), then in the
-    // background, ItemsDeleted() after.
-    void DeleteItem(const VfsNode& item, const std::function<void()>& before_deleting = {});
+    // Deletes item, asking first as set, then in the background,
+    // FoldersChanged() after.
+    void DeleteItem(const VfsNode& item);
     // Makes a folder in folder ("New folder", numbered when taken), undone
     // by Undo(): its path, the folder shown listed again when it is that
     // folder; nothing, and why (StatusMessage()), when it cannot be made.
@@ -241,7 +243,8 @@ signals:
     // M9.5-keyboard.md, 提示): what came of an operation.
     void StatusMessage(const QString& message);
     // A folder or file renamed, or renamed back by Undo(): at to now, and
-    // what was in it under to (the location there followed, M28.5).
+    // what was in it under to (the folder tree and the history follow it,
+    // M28.5).
     void PathMoved(const QString& from, const QString& to);
     // Folders whose items an operation or Undo() changed (deleted, moved out
     // or in, pasted, put back; not renamed: PathMoved()): what is listed of
@@ -312,11 +315,19 @@ private:
     // Lists the folder again, then selects the items at paths.
     void RefreshSelecting(const QStringList& paths);
     // Deletes items (DeleteSelected(), DeleteItem()).
-    void Delete(const QList<VfsNode>& items, const std::function<void()>& before_deleting);
+    void Delete(const QList<VfsNode>& items);
     // The item to select once deleted are gone: the first after them, else
     // the last before them.
     std::optional<VfsPath> ItemAfter(const QStringList& deleted) const;
     void OnDeleteFinished(const DeleteResult& result, bool use_trash, const QString& folder);
+    // Whether undoing entry would rename, move or remove the location or a
+    // folder holding it: the items where they are now (M28.5-18).
+    bool ChangesLocation(const UndoEntry& entry) const;
+    // Whether undoing entry would change the pages of the modes of pages,
+    // the images in the folder shown: renamed or moved (where they are and
+    // go back to), copies removed, those replaced put back. Deleted ones put
+    // back are shown (M7): not.
+    bool ChangesPages(const UndoEntry& entry) const;
     // entry: what was undone, the renames' paths told (PathMoved()).
     void OnUndoFinished(const UndoResult& result, const QString& folder, const UndoEntry& entry);
     // Hands a copied image (or why there is none) to the main thread. Called

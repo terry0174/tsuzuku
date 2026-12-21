@@ -564,9 +564,7 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
     // F2 and Delete on its item, as in the thumbnails (設計重點 7.5).
     if (event->modifiers() == Qt::NoModifier && currentIndex().isValid()) {
         if (event->key() == Qt::Key_F2) {
-            if (currentIndex().flags().testFlag(Qt::ItemIsEditable)) {
-                edit(currentIndex());
-            }
+            emit RenameRequested(currentIndex());
             event->accept();
             return;
         }

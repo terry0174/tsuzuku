@@ -2610,6 +2610,7 @@ void MainWindow::CreateLeftBar()
 #endif
     connect(folder_tree_, &FolderTreeView::OpenRequested, this, &MainWindow::OpenFromTree);
     connect(folder_tree_, &FolderTreeView::DeleteRequested, this, &MainWindow::DeleteFromTree);
+    connect(folder_tree_, &FolderTreeView::RenameRequested, this, &MainWindow::RenameInTree);
     // The thumbnails' items dragged onto its folders (設計重點 9.4～9.6): the
     // bar's drag goes on there too, moved as onto the thumbnails' folders;
     // not while another file operation runs; the folder listed again.
@@ -2751,9 +2752,19 @@ void MainWindow::MakeFolderTreeModel(QList<FolderTreeModel::Root> roots,
     folder_model_ = new FolderTreeModel(vfs_, std::move(roots), std::move(read_label), this);
     folder_model_->SetSortOptions(navigator_.GetSortOptions());
     folder_tree_->setModel(folder_model_);
-    // Its names edited (設計重點 9.2): renamed as the thumbnails' are.
-    connect(folder_model_, &FolderTreeModel::RenameRequested, file_actions_.get(),
-            &FileActions::Rename);
+    // Its names edited (設計重點 9.2): renamed as the thumbnails' are. Not
+    // the location or a folder holding it, which it may have become while
+    // the name was edited (gone back with Alt+←, M28.5-18).
+    connect(folder_model_, &FolderTreeModel::RenameRequested, this,
+            [this](const VfsPath& path, const QString& old_name, const QString& name) {
+                if (HoldsLocation(path)) {
+                    ShowToast(
+                        tr("Cannot rename: this is the current location or a folder "
+                           "holding it"));
+                    return;
+                }
+                file_actions_->Rename(path, old_name, name);
+            });
     // A folder made there, listed: its name edited.
     connect(folder_model_, &FolderTreeModel::Listed, this, [this] {
         if (!edit_when_listed_) {
@@ -2821,11 +2832,13 @@ QMenu* MainWindow::CreateFolderTreeMenu(const QModelIndex& index)
         return menu;
     }
     // 圖 7: as the thumbnails' menu has them, by their names (the deletion
-    // as set); a drive not renamed or deleted, nothing made in an archive,
-    // none of them while another file operation runs.
+    // as set); a drive, the location and the folders holding it (M28.5-18)
+    // not renamed or deleted, nothing made in an archive, none of them
+    // while another file operation runs.
     const QPersistentModelIndex persistent(index);
     const bool root = folder_model_->IsRoot(index);
     const bool busy = file_actions_->IsBusy();
+    const bool kept = root || busy || HoldsLocation(item->path);
     auto* menu = new QMenu(this);
     menu->setObjectName(QStringLiteral("menuFolderTree"));
     const auto add = [this, menu](const QString& text, const char* name, bool enabled,
@@ -2841,15 +2854,10 @@ QMenu* MainWindow::CreateFolderTreeMenu(const QModelIndex& index)
     add(file_actions_->GetAction(KeyAction::ShowInExplorer)->text(), "actionTreeShowInExplorer",
         true, [this, path = item->path] { file_actions_->ShowItemInFileManager(path); });
     menu->addSeparator();
-    add(file_actions_->GetAction(KeyAction::MoveToTrash)->text(), "actionTreeDelete",
-        !root && !busy, [this, persistent] { DeleteFromTree(persistent); });
-    add(file_actions_->GetAction(KeyAction::Rename)->text(), "actionTreeRename", !root && !busy,
-        [this, persistent] {
-            if (persistent.isValid()) {
-                folder_tree_->setCurrentIndex(persistent);
-                folder_tree_->edit(persistent);
-            }
-        });
+    add(file_actions_->GetAction(KeyAction::MoveToTrash)->text(), "actionTreeDelete", !kept,
+        [this, persistent] { DeleteFromTree(persistent); });
+    add(file_actions_->GetAction(KeyAction::Rename)->text(), "actionTreeRename", !kept,
+        [this, persistent] { RenameInTree(persistent); });
     menu->addSeparator();
     add(file_actions_->GetAction(KeyAction::NewFolder)->text(), "actionTreeNewFolder",
         item->kind != NodeKind::Archive && !busy,
@@ -2876,24 +2884,39 @@ QMenu* MainWindow::CreateFolderTreeMenu(const QModelIndex& index)
 
 void MainWindow::DeleteFromTree(const QModelIndex& index)
 {
-    std::optional<VfsNode> item = folder_model_->ItemOf(index);
+    const std::optional<VfsNode> item = folder_model_->ItemOf(index);
     if (!item || folder_model_->IsRoot(index) || file_actions_->IsBusy()) {
         return;
     }
-    // The location in it (待確認問題 11 的 B): once the deletion is asked
-    // for, the thumbnails of the folder holding it, so that nothing in it is
-    // open as it goes; the item after it selected there once listed.
-    const VfsPath location = navigator_.GetLocation();
-    const bool holds_location = IsAtOrIn(location, item->path.host);
-    file_actions_->DeleteItem(*item, [this, holds_location, path = item->path] {
-        if (!holds_location) {
-            return;
-        }
-        LeaveViewer();
-        if (const std::optional<VfsPath> parent = path.GetParent()) {
-            navigator_.Navigate(*parent, path);
-        }
-    });
+    // Not the location or a folder holding it (M28.5-18; before it, the
+    // location left first, 待確認問題 11 的 B): Delete pressed there, why.
+    if (HoldsLocation(item->path)) {
+        ShowToast(tr("Cannot delete: this is the current location or a folder holding it"));
+        return;
+    }
+    file_actions_->DeleteItem(*item);
+}
+
+void MainWindow::RenameInTree(const QModelIndex& index)
+{
+    const std::optional<VfsNode> item = folder_model_->ItemOf(index);
+    if (!item || !index.flags().testFlag(Qt::ItemIsEditable)) {
+        return;  // a drive
+    }
+    // As DeleteFromTree() (M28.5-18): F2 pressed there, why.
+    if (HoldsLocation(item->path)) {
+        ShowToast(tr("Cannot rename: this is the current location or a folder holding it"));
+        return;
+    }
+    folder_tree_->setCurrentIndex(index);
+    folder_tree_->edit(index);
+}
+
+bool MainWindow::HoldsLocation(const VfsPath& path) const
+{
+    // A folder or an archive of the file system: the location's file, or a
+    // folder above it.
+    return path.inner.isEmpty() && IsAtOrIn(navigator_.GetLocation(), path.host);
 }
 
 void MainWindow::NewFolderInTree(const QModelIndex& index)
