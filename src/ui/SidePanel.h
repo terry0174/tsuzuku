@@ -63,6 +63,8 @@ private:
 
     QString own_title_;
     QWidget* title_bar_ = nullptr;
+    QWidget* title_row_ = nullptr;           // the title and the pin
+    QWidget* buttons_row_ = nullptr;         // the other buttons, under them
     QHBoxLayout* title_layout_ = nullptr;    // the title, the pin at the right end
     QHBoxLayout* buttons_layout_ = nullptr;  // the other buttons, under it
     ElidedLabel* title_ = nullptr;

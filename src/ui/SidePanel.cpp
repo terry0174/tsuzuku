@@ -87,21 +87,26 @@ SidePanel::SidePanel(const QString& title, QWidget* parent) : QWidget(parent)
     // Two rows (M28.5-12): the title has the room of the first, but the pin
     // at its right end; the other buttons under them, at the left as far as
     // the title (their icons under its text: a button has its padding) and
-    // at the right.
+    // at the right. Each row a widget of its own, whose layout is told at
+    // once when the title or a button asks for another size; a layout in
+    // another is not until it is shown (code review: the panel closed, the
+    // width of a long title shown before stayed).
     auto* rows = new QVBoxLayout(title_bar_);
     rows->setContentsMargins(0, 0, 0, 0);
     rows->setSpacing(0);
-    title_layout_ = new QHBoxLayout;
+    title_row_ = new QWidget(title_bar_);
+    title_layout_ = new QHBoxLayout(title_row_);
     title_layout_->setContentsMargins(kTitleLeft, kTitleVertical, kTitleRight, 0);
     title_layout_->setSpacing(0);
-    rows->addLayout(title_layout_);
-    buttons_layout_ = new QHBoxLayout;
+    rows->addWidget(title_row_);
+    buttons_row_ = new QWidget(title_bar_);
+    buttons_layout_ = new QHBoxLayout(buttons_row_);
     buttons_layout_->setContentsMargins(kTitleLeft - kButtonPadding, 0, kTitleRight,
                                         kTitleVertical);
     buttons_layout_->setSpacing(0);
     buttons_layout_->addStretch();
-    rows->addLayout(buttons_layout_);
-    title_ = new ElidedLabel(title_bar_);
+    rows->addWidget(buttons_row_);
+    title_ = new ElidedLabel(title_row_);
     title_->setObjectName(QStringLiteral("leftPanelTitle"));
     // Bold in the interface's font, whatever its size (as the bookmark
     // bubble's title).
@@ -135,7 +140,8 @@ void SidePanel::SetContent(QWidget* content)
 
 QToolButton* SidePanel::AddTitleButton(QAction* action, Side side)
 {
-    auto* button = new QToolButton(title_bar_);
+    const bool pin = side == Side::Right && (pin_ == nullptr || action == pin_);
+    auto* button = new QToolButton(pin ? title_row_ : buttons_row_);
     button->setDefaultAction(action);
     button->setAutoRaise(true);
     button->setFocusPolicy(Qt::NoFocus);  // the keys stay where they are, as the toolbar's
@@ -147,8 +153,8 @@ QToolButton* SidePanel::AddTitleButton(QAction* action, Side side)
         // Under the title, after the others there.
         buttons_layout_->insertWidget(after_title_, button);
         ++after_title_;
-    } else if (pin_ == nullptr || action == pin_) {
-        title_layout_->addWidget(button);  // the pin, at the title's right end
+    } else if (pin) {
+        title_layout_->addWidget(button);  // at the title's right end
     } else {
         // At the right under it, after the others there.
         buttons_layout_->addWidget(button);
@@ -178,9 +184,9 @@ void SidePanel::SetTitle(const QString& title, const QString& tool_tip)
 int SidePanel::GetTitleBarWidth() const
 {
     // The wider of its rows, the first with its own title.
-    const int first = title_layout_->sizeHint().width() - title_->sizeHint().width() +
+    const int first = title_row_->sizeHint().width() - title_->sizeHint().width() +
                       title_->SizeHintFor(own_title_).width();
-    return std::max(first, buttons_layout_->sizeHint().width()) + kDivider;
+    return std::max(first, buttons_row_->sizeHint().width()) + kDivider;
 }
 
 void SidePanel::resizeEvent(QResizeEvent* event)

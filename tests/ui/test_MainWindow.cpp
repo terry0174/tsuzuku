@@ -6643,19 +6643,23 @@ void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()
     for (const QToolButton* each : {previous, next, locate, collapse, pin}) {
         QVERIFY(each != nullptr && each->isVisible());
     }
-    const QWidget* title = title_bar->findChild<QWidget*>(QStringLiteral("leftPanelTitle"));
-    QVERIFY(pin->x() > title->geometry().right());
-    QVERIFY(title_bar->width() - 1 - pin->geometry().right() <= 4);
+    // Where each is in the title bar (the rows are widgets of their own).
+    const auto at = [title_bar](const QWidget* widget) {
+        return QRect(widget->mapTo(title_bar, QPoint(0, 0)), widget->size());
+    };
+    const QRect title = at(title_bar->findChild<QWidget*>(QStringLiteral("leftPanelTitle")));
+    QVERIFY(at(pin).left() > title.right());
+    QVERIFY(title_bar->width() - 1 - at(pin).right() <= 4);
     for (const QToolButton* each : {previous, next, locate, collapse}) {
-        QVERIFY(each->y() > pin->geometry().bottom());
-        QVERIFY(each->y() > title->geometry().bottom());
-        QCOMPARE(each->y(), previous->y());
+        QVERIFY(at(each).top() > at(pin).bottom());
+        QVERIFY(at(each).top() > title.bottom());
+        QCOMPARE(at(each).top(), at(previous).top());
     }
-    QVERIFY(previous->x() <= title->x());
-    QCOMPARE(next->x(), previous->geometry().right() + 1);
-    QVERIFY(locate->x() > next->geometry().right());
-    QCOMPARE(collapse->x(), locate->geometry().right() + 1);
-    QVERIFY(title_bar->width() - 1 - collapse->geometry().right() <= 4);
+    QVERIFY(at(previous).left() <= title.left());
+    QCOMPARE(at(next).left(), at(previous).right() + 1);
+    QVERIFY(at(locate).left() > at(next).right());
+    QCOMPARE(at(collapse).left(), at(locate).right() + 1);
+    QVERIFY(title_bar->width() - 1 - at(collapse).right() <= 4);
     QCOMPARE(Action(window, "actionPinPanel")->toolTip(),
              QStringLiteral("Pin: the panel stays open"));
     QVERIFY(Action(window, "actionPinPanel")->isCheckable());
@@ -7299,7 +7303,9 @@ void TestMainWindow::folderPanel_title_theLocationsNameItsPathInTheTooltip()
     // M28.5-12 (docs/milestones/M28.5-left-bar.md, 設計重點 8.1, 3.5): the
     // panel's title is the location's name, its whole path in the tooltip;
     // in an archive, the archive's name; none open, the panel's own. The
-    // panel as wide by default whatever the name.
+    // panel as wide by default whatever the name, also a short one after a
+    // long one shown (code review: the title's row, a layout in another, kept
+    // the long one's width while the panel was closed).
     const QString name = QString(2 * FolderTreeView::kMostNameChars, QChar(0x4E00));
     CreateImages(Data(name), {QStringLiteral("001.png")});
     const QString zip = Data(QStringLiteral("第1卷.zip"));
@@ -7320,10 +7326,14 @@ void TestMainWindow::folderPanel_title_theLocationsNameItsPathInTheTooltip()
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QVERIFY(PanelOf(window)->isVisible());
     QCOMPARE(PanelOf(window)->width(), width);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
 
     NavigateAndWait(window, zip);
     QCOMPARE(title->GetFullText(), QStringLiteral("第1卷.zip"));
     QCOMPARE(title->toolTip(), QDir::toNativeSeparators(zip));
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(PanelOf(window)->isVisible());
+    QCOMPARE(PanelOf(window)->width(), width);
 }
 
 void TestMainWindow::folderTree_locationInAHiddenFolder_listedThroughItWhileThere()
