@@ -535,6 +535,7 @@ private slots:
     void folderTreeDrag_ontoAThumbnailsFolderFromAFloatingPanel_moved();
     void folderTreeDrag_theLocationOrAFolderHoldingIt_onlyBookmarked();
     void folderTreeDrag_previewMode_movedThere();
+    void folderTreeDrag_readingModeIntoTheFolderShown_notListedUntilTheThumbnails();
     void emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
@@ -9615,6 +9616,44 @@ void TestMainWindow::folderTreeDrag_previewMode_movedThere()
     QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/第2卷/特典/001.png")));
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
+void TestMainWindow::folderTreeDrag_readingModeIntoTheFolderShown_notListedUntilTheThumbnails()
+{
+    // M28.5-19 (code review): in the reading mode, a folder of the tree moved
+    // into the folder shown does not list it again (its pages would be read
+    // again, its animations started over); the thumbnails list it once they
+    // show.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(series + QStringLiteral("/特典"), {QStringLiteral("001.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<FolderTreeView*>();
+    EnterReadingIn(window, series + QStringLiteral("/第1卷"), 1);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    const VfsPath extra{series + QStringLiteral("/特典"), QString()};
+    const VfsPath shown{series + QStringLiteral("/第1卷"), QString()};
+    QTRY_VERIFY(model.IndexOf(extra).isValid() && model.IndexOf(shown).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    const QPoint onto = tree->visualRect(model.IndexOf(shown)).center();
+    DragTreeItem(tree, model.IndexOf(extra), tree->viewport(), onto);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, onto);
+    QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/第1卷/特典/001.png")));
+    QTRY_VERIFY(!window.GetFileActions().IsBusy());
+    QTRY_VERIFY(!window.GetNavigator().IsListing());
+    QCOMPARE(ready.count(), 0);
+    QVERIFY(window.IsReadingMode());
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QVERIFY(ready.wait());
+    QTRY_VERIFY(!ThumbnailCenter(List(window), QStringLiteral("特典")).isNull());
 }
 
 void TestMainWindow::itemDrag_fileOperationRunning_theFoldersTakeNone()

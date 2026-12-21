@@ -156,7 +156,9 @@ public:
     // showing it in the file manager, copying it to the clipboard, deleting
     // it (the preview then shows the page in its place, once the folder is
     // listed again) and undoing a deletion (ImageRestored()). The others do
-    // nothing.
+    // nothing. Back to the thumbnails, what an operation changed meanwhile
+    // in the folder shown and was not listed (ListShownAgain()) is listed,
+    // the page last shown selected.
     void SetPreviewMode(bool preview);
     // The page shown; none until it is known (its folder is being listed).
     void SetPreviewPage(const std::optional<VfsNode>& page);
@@ -315,8 +317,21 @@ private:
                          const QString& folder);
     // MoveInto()'s; shown: the location shown as it started.
     void OnMoveFinished(const TransferResult& result, const VfsPath& folder, const VfsPath& shown);
-    // Lists the folder again, then selects the items at paths.
-    void RefreshSelecting(const QStringList& paths);
+    // Lists the folder shown again after an operation, select selected once
+    // listed. In the modes of pages only when one of their pages changed
+    // (pages): they would read their pages again for nothing (the reading
+    // mode's animations restart; a folder moved in the folder tree, code
+    // review); the thumbnails are listed once they show (SetPreviewMode()).
+    void ListShownAgain(const std::optional<VfsPath>& select, bool pages);
+    // Lists the folder again, then selects the items at paths; in the modes
+    // of pages, as ListShownAgain().
+    void RefreshSelecting(const QStringList& paths, bool pages = true);
+    // Whether path is one of the pages of the modes of pages: an image in
+    // the folder shown.
+    bool IsPageShown(const QString& path) const;
+    // Whether one of items is the location or a folder holding it (docs/
+    // milestones/M28.5-left-bar.md, M28.5-18): never moved or deleted.
+    bool HoldsLocation(const QList<VfsPath>& items) const;
     // Deletes items (DeleteSelected(), DeleteItem()).
     void Delete(const QList<VfsNode>& items);
     // The item to select once deleted are gone: the first after them, else
@@ -358,6 +373,9 @@ private:
     QPointer<FileJob> job_;    // the file operation that runs; a child of this object
     bool preview_ = false;
     std::optional<VfsNode> preview_page_;
+    // The folder shown, changed by an operation in the modes of pages and
+    // not listed again (ListShownAgain()).
+    std::optional<VfsPath> unlisted_;
     int preview_frame_ = 0;
     mutable std::optional<std::pair<VfsPath, bool>> location_in_archive_;  // IsLocationInArchive()
     ArchiveBackend* archives_ = nullptr;                                   // SetArchives()

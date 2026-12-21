@@ -57,6 +57,9 @@ public:
     {
         confirmations.append({static_cast<int>(items.size()), for_good});
         *dont_ask_again = tick_dont_ask_again;
+        if (on_confirm) {
+            on_confirm();  // while asked
+        }
         return answer;
     }
     void ShowDeleteFailures(const QList<FileOperationFailure>& failures, bool /*for_good*/) override
@@ -119,6 +122,7 @@ public:
     }
 
     bool answer = true;
+    std::function<void()> on_confirm;
     bool tick_dont_ask_again = false;
     QList<std::pair<int, bool>> confirmations;  // item count, for good
     QList<FileOperationFailure> shown_failures;
@@ -273,6 +277,8 @@ private slots:
     void moveInto_undo_movesThemBack();
     void moveInto_fromElsewhere_theFolderShownListedOnlyWhenItChanged();
     void moveInto_previewMode_theTreesItemsMoved();
+    void previewMode_whatChangesNoPage_listedOnceTheThumbnailsShow();
+    void moveIntoOrDelete_theLocationOrAFolderHoldingIt_notDoneButTold();
     void moveInto_itemsInAnArchive_movesNothing();
     void moveInto_whileAnotherRuns_movesNothing();
     void moveInto_itemsCutBefore_theClipboardIsEmptied();
@@ -1265,6 +1271,82 @@ void TestFileActions::moveInto_previewMode_theTreesItemsMoved()
     QTRY_VERIFY(!actions_->IsBusy());
 }
 
+void TestFileActions::previewMode_whatChangesNoPage_listedOnceTheThumbnailsShow()
+{
+    // docs/milestones/M28.5-left-bar.md, M28.5-19 (code review): in the modes
+    // of pages, what changes none of their pages (a folder made, moved in,
+    // renamed or deleted, the folder tree's) does not list the folder shown
+    // again (the reading mode would read its pages again); the thumbnails
+    // are, once they show, the page last shown selected.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("05.png")));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    const std::optional<VfsPath> made = actions_->NewFolderIn(VfsPath{data_->path(), QString()});
+    QVERIFY(made);
+    actions_->MoveInto({VfsPath{Other(QStringLiteral("第1卷")), QString()}},
+                       VfsPath{data_->path(), QString()});
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("第1卷/001.png"))));
+    QTRY_VERIFY(!actions_->IsBusy());
+    actions_->Rename(VfsPath{Data(QStringLiteral("Vol 1")), QString()}, QStringLiteral("Vol 1"),
+                     QStringLiteral("Volume 1"));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Volume 1"))));
+    VfsNode volume;
+    volume.path = VfsPath{Data(QStringLiteral("Volume 1")), QString()};
+    volume.name = QStringLiteral("Volume 1");
+    volume.kind = NodeKind::Folder;
+    actions_->DeleteItem(volume);
+    QTRY_VERIFY(!QFileInfo::exists(Data(QStringLiteral("Volume 1"))));
+    QTRY_VERIFY(!actions_->IsBusy());
+    QTRY_VERIFY(!navigator_->IsListing());
+    QCOMPARE(ready.count(), 0);
+
+    actions_->SetPreviewMode(false);
+    QVERIFY(ready.wait());
+    QVERIFY(!NodeNamed(QStringLiteral("第1卷")).name.isEmpty());
+    QVERIFY(!NodeNamed(made->GetName()).name.isEmpty());
+    QVERIFY(NodeNamed(QStringLiteral("Vol 1")).name.isEmpty());
+    QTRY_COMPARE(SelectedNames(), QStringList{QStringLiteral("05.png")});
+}
+
+void TestFileActions::moveIntoOrDelete_theLocationOrAFolderHoldingIt_notDoneButTold()
+{
+    // M28.5-18, M28.5-19 (code review): never the location or a folder
+    // holding it, though it became so after its drag started, or while its
+    // deletion was asked: why is told, nothing done.
+    NavigateAndWait(VfsPath{Data(QStringLiteral("Vol 1")), QString()});
+    QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
+    actions_->MoveInto({VfsPath{Data(QStringLiteral("Vol 1")), QString()}},
+                       VfsPath{other_->path(), QString()});
+    actions_->MoveInto({VfsPath{data_->path(), QString()}}, VfsPath{other_->path(), QString()});
+    QVERIFY(!actions_->IsBusy());
+    QCOMPARE(told.count(), 2);
+    for (const QList<QVariant>& message : std::as_const(told)) {
+        QCOMPARE(
+            message.first().toString(),
+            QStringLiteral("Cannot move: this is the current location or a folder holding it"));
+    }
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+
+    NavigateAndWait();
+    ui_.on_confirm = [this] {
+        navigator_->Navigate(VfsPath{Data(QStringLiteral("Vol 1")), QString()});
+    };
+    VfsNode item;
+    item.path = VfsPath{Data(QStringLiteral("Vol 1")), QString()};
+    item.name = QStringLiteral("Vol 1");
+    item.kind = NodeKind::Folder;
+    told.clear();
+    actions_->DeleteItem(item);
+    QCOMPARE(ui_.confirmations.size(), 1);
+    QCOMPARE(told.count(), 1);
+    QCOMPARE(told.first().first().toString(),
+             QStringLiteral("Cannot delete: this is the current location or a folder holding it"));
+    QVERIFY(!actions_->IsBusy());
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+}
+
 void TestFileActions::undo_rename_pathMovedBack()
 {
     // Renamed back by Undo(): from the new name to the old (the location
@@ -1564,8 +1646,9 @@ void TestFileActions::previewMode_undo_whatChangesNoPageUndone()
     QTRY_VERIFY(!actions_->IsBusy());
     QCOMPARE(undo->text(), QStringLiteral("&Undo Rename"));
     QSignalSpy restored(actions_.get(), &FileActions::ImageRestored);
-    UndoAndWait();
-    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    undo->trigger();
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QTRY_VERIFY(!actions_->IsBusy());
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Volume 1"))));
     QCOMPARE(restored.count(), 0);  // no page
     QVERIFY(!undo->isEnabled());
@@ -1583,9 +1666,13 @@ void TestFileActions::previewMode_undoFolderDeletion_showsNoPage()
     actions_->SetPreviewMode(true);
     actions_->SetPreviewPage(NodeNamed(QStringLiteral("05.png")));
     QSignalSpy restored(actions_.get(), &FileActions::ImageRestored);
-    UndoAndWait();
-    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    Action("action_global_undo")->trigger();
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QTRY_VERIFY(!actions_->IsBusy());
+    QTRY_VERIFY(!navigator_->IsListing());
     QCOMPARE(restored.count(), 0);
+    QCOMPARE(ready.count(), 0);  // no page: not listed again (code review)
 }
 
 void TestFileActions::delete_confirmed_movesToTrashAndSelectsTheNextItem()
