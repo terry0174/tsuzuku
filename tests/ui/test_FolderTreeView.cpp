@@ -1,5 +1,6 @@
 #include <QHelpEvent>
 #include <QImage>
+#include <QMimeData>
 #include <QScopeGuard>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -12,6 +13,7 @@
 #include "../vfs/FakeBackend.h"
 #include "ui/FolderTreeModel.h"
 #include "ui/FolderTreeView.h"
+#include "ui/ThumbnailModel.h"
 #include "vfs/Vfs.h"
 
 namespace tsuzuku {
@@ -35,6 +37,8 @@ private slots:
     void longName_countsAsWideAsTheMostCharactersAtMost();
     void longName_shortenedInItsItem_wholeInItsTooltip();
     void holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile();
+    void holdPaint_inputMeanwhile_showsTheTreeDoingNothingElse();
+    void holdPaintAtNextReveal_drawnBefore_notHeld();
 
 private:
     // A double click there: a click, the double click (all that
@@ -310,6 +314,95 @@ void TestFolderTreeView::holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile()
     QTRY_VERIFY(!tree.IsPaintHeld());
     QVERIFY(tree.IsRevealing());
     QVERIFY(drawn());
+}
+
+void TestFolderTreeView::holdPaint_inputMeanwhile_showsTheTreeDoingNothingElse()
+{
+    // M28.5-14 (code review): held, nothing of it seen: a click, a key or a
+    // drag over it shows the tree, and does nothing else (nothing selected,
+    // opened or dropped onto out of sight).
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Comics"), NodeKind::Folder},
+                                              Entry{QStringLiteral("Slow"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Comics"), {});
+    backend.AddFolder(QStringLiteral("D:/Slow"), {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    backend.Block(QStringLiteral("D:/Slow"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
+    tree.Reveal(VfsPath{QStringLiteral("D:/Slow/deep"), QString()});
+    QTRY_VERIFY(model.IndexOf(VfsPath{QStringLiteral("D:/Comics"), QString()}).isValid());
+    const QModelIndex comics = model.IndexOf(VfsPath{QStringLiteral("D:/Comics"), QString()});
+    tree.setCurrentIndex(QModelIndex());
+    QSignalSpy open(&tree, &FolderTreeView::OpenRequested);
+
+    tree.HoldPaintWhileRevealing();
+    QVERIFY(tree.IsPaintHeld());
+    QTest::mouseClick(tree.viewport(), Qt::LeftButton, {}, tree.visualRect(comics).center());
+    QVERIFY(!tree.IsPaintHeld());
+    QVERIFY(!tree.currentIndex().isValid());
+
+    tree.HoldPaintWhileRevealing();
+    QVERIFY(tree.IsPaintHeld());
+    QTest::keyClick(&tree, Qt::Key_Down);
+    QVERIFY(!tree.IsPaintHeld());
+    QVERIFY(!tree.currentIndex().isValid());
+
+    tree.HoldPaintWhileRevealing();
+    const std::unique_ptr<QMimeData> payload(
+        ThumbnailModel::MimeOf({VfsPath{QStringLiteral("C:/x.png"), QString()}}));
+    const QPoint over = tree.viewport()->mapToGlobal(tree.visualRect(comics).center());
+    QCOMPARE(tree.DragOver(*payload, over), DropAnswer::None);
+    QVERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.DragOver(*payload, over), DropAnswer::Take);  // seen now
+    tree.DragLeft();
+    QCOMPARE(open.count(), 0);
+    QVERIFY(tree.IsRevealing());
+}
+
+void TestFolderTreeView::holdPaintAtNextReveal_drawnBefore_notHeld()
+{
+    // M28.5-14 (code review): the next reveal held unless the tree is drawn
+    // before it (the panel shown with no location open, the drives seen: a
+    // location opened later is gone to in sight).
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Comics"), NodeKind::Folder},
+                                              Entry{QStringLiteral("Other"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Comics"), {});
+    backend.AddFolder(QStringLiteral("D:/Other"),
+                      {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Other/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    const VfsPath comics{QStringLiteral("D:/Comics"), QString()};
+
+    tree.HoldPaintAtNextReveal();
+    tree.Reveal(comics);
+    QVERIFY(tree.IsRevealing());
+    QVERIFY(tree.IsPaintHeld());
+    QTRY_VERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), model.IndexOf(comics));
+
+    tree.HoldPaintAtNextReveal();
+    tree.viewport()->repaint();
+    const VfsPath deep{QStringLiteral("D:/Other/deep"), QString()};
+    tree.Reveal(deep);
+    QVERIFY(tree.IsRevealing());  // D:/Other to be listed
+    QVERIFY(!tree.IsPaintHeld());
+    QTRY_COMPARE(tree.currentIndex(), model.IndexOf(deep));
 }
 
 }  // namespace tsuzuku

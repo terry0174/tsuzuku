@@ -2761,9 +2761,9 @@ void MainWindow::UpdateLeftBar()
     // Shown, the tree shows where the location is (設計重點 5.6, 6.1): it
     // lists nothing while hidden. Drawn once there, not the levels on the
     // way to it first (設計重點 5.7, M28.5-11); none open yet, once at the
-    // one opened next (M28.5-14).
+    // one opened next, unless the tree is seen meanwhile (M28.5-14).
     if (newly_shown) {
-        hold_next_reveal_ = true;
+        folder_tree_->HoldPaintAtNextReveal();
         RevealLocationInTree();
     }
 }
@@ -2825,13 +2825,8 @@ void MainWindow::UpdateFolderTree()
 void MainWindow::RevealLocationInTree()
 {
     const VfsPath location = navigator_.GetLocation();
-    if (location.host.isEmpty()) {
-        return;
-    }
-    folder_tree_->Reveal(location);
-    if (hold_next_reveal_) {
-        hold_next_reveal_ = false;
-        folder_tree_->HoldPaintWhileRevealing();
+    if (!location.host.isEmpty()) {
+        folder_tree_->Reveal(location);
     }
 }
 

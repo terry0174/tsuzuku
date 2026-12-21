@@ -137,6 +137,11 @@ void FolderTreeView::HoldPaintWhileRevealing()
     }
 }
 
+void FolderTreeView::HoldPaintAtNextReveal()
+{
+    hold_next_reveal_ = true;
+}
+
 void FolderTreeView::ReleasePaint()
 {
     hold_paint_timer_.stop();
@@ -149,9 +154,40 @@ void FolderTreeView::ReleasePaint()
 void FolderTreeView::paintEvent(QPaintEvent* event)
 {
     // Held: the background only, which the viewport fills.
-    if (!paint_held_) {
-        QTreeView::paintEvent(event);
+    if (paint_held_) {
+        return;
     }
+    // Seen as it is: the next reveal goes on in sight.
+    hold_next_reveal_ = false;
+    QTreeView::paintEvent(event);
+}
+
+bool FolderTreeView::viewportEvent(QEvent* event)
+{
+    // At the location already, only drawn once scrolled sideways (queued):
+    // drawn at once, the input taken as ever.
+    if (paint_held_ && !IsRevealing()) {
+        ReleasePaint();
+    }
+    if (paint_held_) {
+        switch (event->type()) {
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseButtonDblClick:
+            case QEvent::Wheel:
+            case QEvent::ContextMenu:
+                ReleasePaint();
+                event->accept();
+                return true;
+            case QEvent::MouseButtonRelease:
+            case QEvent::MouseMove:
+            case QEvent::ToolTip:
+                event->accept();
+                return true;
+            default:
+                break;
+        }
+    }
+    return QTreeView::viewportEvent(event);
 }
 
 void FolderTreeView::SetMoveEnabled(bool enabled)
@@ -179,6 +215,15 @@ void FolderTreeView::scrollTo(const QModelIndex& index, ScrollHint hint)
 
 DropAnswer FolderTreeView::DragOver(const QMimeData& payload, const QPoint& global)
 {
+    // Held, nothing seen: shown, taking nothing this time; at the location
+    // already, as ever.
+    if (paint_held_) {
+        const bool unseen = IsRevealing();
+        ReleasePaint();
+        if (unseen) {
+            return DropAnswer::None;
+        }
+    }
     const QList<VfsPath> items = ThumbnailModel::PathsOf(&payload);
     if (items.isEmpty()) {
         DragLeft();  // not items: the bookmarks' drags
@@ -316,10 +361,15 @@ void FolderTreeView::Reveal(const VfsPath& location)
     looked_up_.reset();
     if (reveal_.isEmpty()) {
         clearSelection();  // under none of the roots
+        hold_next_reveal_ = false;
         ReleasePaint();
         return;
     }
     ContinueReveal();
+    if (hold_next_reveal_) {
+        hold_next_reveal_ = false;
+        HoldPaintWhileRevealing();
+    }
 }
 
 void FolderTreeView::keyPressEvent(QKeyEvent* event)
@@ -329,6 +379,16 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
     if (state() == QAbstractItemView::EditingState) {
         QTreeView::keyPressEvent(event);
         return;
+    }
+    // Held, nothing seen: the keys show the tree and do nothing else; at the
+    // location already, they are taken as ever.
+    if (paint_held_) {
+        const bool unseen = IsRevealing();
+        ReleasePaint();
+        if (unseen) {
+            event->accept();
+            return;
+        }
     }
     // Enter opens; the arrows only move and expand (設計重點 7.5).
     const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;

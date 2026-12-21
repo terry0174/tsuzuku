@@ -44,6 +44,11 @@ public:
     // as the program starts, about half a second (M28.5-14: 0.3 s was not),
     // and for a slow disk; a drive that does not answer, drawn after it.
     void HoldPaintWhileRevealing();
+    // So for the next reveal, unless the tree is drawn before it: the panel
+    // shown with no location open yet (pinned and open at the start, the
+    // location opened next), and not with its drives seen meanwhile (code
+    // review: they went blank as a location was opened later).
+    void HoldPaintAtNextReveal();
     bool IsPaintHeld() const { return paint_held_; }
     static constexpr int kHoldPaintMs = 2000;
     // Whether items can be moved into its folders now: not while another
@@ -79,6 +84,11 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    // Held, nothing seen: a click, the wheel or the menu shows the tree and
+    // does nothing else; so do the keys (keyPressEvent()) and a drag
+    // (DragOver()) (code review). At the location already (drawn once it is
+    // scrolled sideways), they show it and are taken as ever.
+    bool viewportEvent(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     // The folder a drag would go into, framed.
@@ -108,6 +118,7 @@ private:
     QTimer expand_timer_;
     QTimer scroll_timer_;
     bool paint_held_ = false;
+    bool hold_next_reveal_ = false;
     QTimer hold_paint_timer_;
 };
 

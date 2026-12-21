@@ -450,6 +450,7 @@ private slots:
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
     void folderTree_opened_drawnOnceAtTheLocation();
     void folderTree_pinnedOpenAtStart_drawnOnceAtTheLocation();
+    void folderTree_shownBeforeALocation_followsItInSight();
     void folderPanel_title_theLocationsNameItsPathInTheTooltip();
     void folderTree_locationInAHiddenFolder_listedThroughItWhileThere();
     void folderTree_doubleClick_thumbnailModeOpensAsAThumbnailsFolder();
@@ -7319,13 +7320,36 @@ void TestMainWindow::folderTree_pinnedOpenAtStart_drawnOnceAtTheLocation()
     MainWindow window(*settings_, paths_);
     window.resize(900, 600);
     window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
-    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    auto* tree = window.findChild<FolderTreeView*>(QStringLiteral("folderTree"));
     QVERIFY(PanelOf(window)->isVisibleTo(&window));
-    ShowWithFocusInList(window);
+    // As main.cpp: the location opened, then the window shown.
     window.OpenPaths({series + QStringLiteral("/第1卷")});
-    QVERIFY(!IsDrawn(tree));
+    QVERIFY(tree->IsPaintHeld());
+    ShowWithFocusInList(window);
     QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QTRY_VERIFY(!tree->IsPaintHeld());
+    QVERIFY(IsDrawn(tree));
+}
+
+void TestMainWindow::folderTree_shownBeforeALocation_followsItInSight()
+{
+    // M28.5-14 (設計重點 5.7; code review): the panel shown with no location
+    // open, its drives drawn (pinned and open at the start, none opened then):
+    // a location opened later, the tree goes there in sight, as while it
+    // shows; not blank meanwhile.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    settings_->SetLeftPanelPinned(true);
+    settings_->SetOpenLeftPanel(LeftPanel::FolderTree);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    auto* tree = window.findChild<FolderTreeView*>(QStringLiteral("folderTree"));
+    ShowWithFocusInList(window);
     QTRY_VERIFY(IsDrawn(tree));
+    window.OpenPaths({series + QStringLiteral("/第1卷")});
+    QVERIFY(!tree->IsPaintHeld());
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
 }
 
 void TestMainWindow::folderPanel_title_theLocationsNameItsPathInTheTooltip()
