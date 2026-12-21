@@ -1,16 +1,84 @@
 #include "ui/FolderTreeView.h"
 
+#include <algorithm>
+
+#include <QApplication>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
 #include <QScrollBar>
+#include <QStyledItemDelegate>
+#include <QToolTip>
 
 #include "ui/FolderTreeModel.h"
 #include "ui/ThumbnailModel.h"
 
 namespace tsuzuku {
+
+namespace {
+
+// The names in the column (docs/milestones/M28.5-left-bar.md, 設計重點 4.5,
+// M28.5-10): each as wide as kMostNameChars CJK characters at most, longer
+// ones shortened in the middle (the view's elide mode) where their item has
+// not the room, whole in their tooltip, before the model's (why it shows no
+// items). A size the model gives is its own (the tests' items).
+class NameDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        const QSize size = QStyledItemDelegate::sizeHint(option, index);
+        if (index.data(Qt::SizeHintRole).isValid()) {
+            return size;
+        }
+        QStyleOptionViewItem most = option;
+        initStyleOption(&most, index);
+        most.text = QString(FolderTreeView::kMostNameChars, QChar(0x4E00));
+        const QSize widest = StyleOf(option)->sizeFromContents(QStyle::CT_ItemViewItem, &most,
+                                                               QSize(), option.widget);
+        return {std::min(size.width(), widest.width()), size.height()};
+    }
+
+    bool helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option,
+                   const QModelIndex& index) override
+    {
+        if (event == nullptr || view == nullptr || event->type() != QEvent::ToolTip ||
+            !index.isValid()) {
+            return QStyledItemDelegate::helpEvent(event, view, option, index);
+        }
+        QStyleOptionViewItem item = option;
+        initStyleOption(&item, index);
+        // Its text as the style draws it: in its rectangle less a margin on
+        // either side, shortened as the view says.
+        const QStyle* style = StyleOf(option);
+        const int margin =
+            style->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, option.widget) + 1;
+        const QRect text = style->subElementRect(QStyle::SE_ItemViewItemText, &item, option.widget)
+                               .adjusted(margin, 0, -margin, 0);
+        if (item.fontMetrics.elidedText(item.text, item.textElideMode, text.width()) == item.text) {
+            return QStyledItemDelegate::helpEvent(event, view, option, index);
+        }
+        QString tip = item.text;
+        const QString why = index.data(Qt::ToolTipRole).toString();
+        if (!why.isEmpty()) {
+            tip += u'\n' + why;
+        }
+        QToolTip::showText(event->globalPos(), tip, view->viewport(), option.rect);
+        return true;
+    }
+
+private:
+    static const QStyle* StyleOf(const QStyleOptionViewItem& option)
+    {
+        return option.widget != nullptr ? option.widget->style() : QApplication::style();
+    }
+};
+
+}  // namespace
 
 FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
 {
@@ -27,6 +95,10 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     // no room for its name.
     header()->setStretchLastSection(false);
     header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    // Long names as wide as so many characters at most, shortened in the
+    // middle (設計重點 4.5, M28.5-10): their ends (the volumes) seen.
+    setItemDelegate(new NameDelegate(this));
+    setTextElideMode(Qt::ElideMiddle);
     // A double click on an item (not on its arrow, which QTreeView takes)
     // opens it, the left button's; a click only selects it, as ↑↓ do
     // (設計重點 7.4, M28.5-04). Neither expanded nor collapsed by it (the

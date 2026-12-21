@@ -54,6 +54,9 @@ public:
     void Drop(const QMimeData& payload, const QPoint& global) override;
     // How long a folder is under a drag before it is expanded.
     static constexpr int kExpandDelayMs = 1000;
+    // The most a name counts in the column's width: as many CJK characters
+    // (docs/milestones/M28.5-left-bar.md, 設計重點 4.5).
+    static constexpr int kMostNameChars = 30;
 
 signals:
     // An item double-clicked (by_mouse) or Enter pressed on it: to be

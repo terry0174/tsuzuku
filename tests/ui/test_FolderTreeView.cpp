@@ -1,7 +1,9 @@
+#include <QHelpEvent>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStandardItemModel>
 #include <QTest>
+#include <QToolTip>
 
 #include <memory>
 
@@ -25,6 +27,8 @@ private slots:
     void click_selectsTheItemOnly();
     void doubleClick_leftButton_opensNeitherExpandedNorCollapsed();
     void doubleClick_otherButtonOrTheArrow_opensNothing();
+    void longName_countsAsWideAsTheMostCharactersAtMost();
+    void longName_shortenedInItsItem_wholeInItsTooltip();
 
 private:
     // A double click there: a click, the double click (all that
@@ -193,6 +197,55 @@ void TestFolderTreeView::doubleClick_otherButtonOrTheArrow_opensNothing()
     const QRect rect = tree_->visualRect(deepest_);
     DoubleClick(Qt::LeftButton, QPoint(rect.left() - tree_->indentation() / 2, rect.center().y()));
     QCOMPARE(open.count(), 0);
+}
+
+void TestFolderTreeView::longName_countsAsWideAsTheMostCharactersAtMost()
+{
+    // M28.5-10 (docs/milestones/M28.5-left-bar.md, 設計重點 4.5): the column
+    // as wide as its names, each counted as wide as kMostNameChars CJK
+    // characters at most (the widths by the same fonts, whatever they are).
+    const auto width_with = [](const QString& name) {
+        QStandardItemModel model;
+        model.appendRow(new QStandardItem(name));
+        FolderTreeView tree;
+        tree.setModel(&model);
+        tree.resizeColumnToContents(0);
+        return tree.columnWidth(0);
+    };
+    const int most = width_with(QString(FolderTreeView::kMostNameChars, QChar(0x4E00)));
+    QVERIFY(width_with(QString(FolderTreeView::kMostNameChars / 3, QChar(0x4E00))) < most);
+    QCOMPARE(width_with(QString(3 * FolderTreeView::kMostNameChars, QChar(0x4E00))), most);
+}
+
+void TestFolderTreeView::longName_shortenedInItsItem_wholeInItsTooltip()
+{
+    // M28.5-10: a name longer than its item has room for, shortened, is
+    // whole in its tooltip, why it shows no items after it (the model's);
+    // a name whole in sight has the model's tooltip only.
+    const QString long_name =
+        QString(2 * FolderTreeView::kMostNameChars, QChar(0x4E00)) + QStringLiteral("01");
+    QStandardItemModel model;
+    auto* longer = new QStandardItem(long_name);
+    longer->setToolTip(QStringLiteral("Access denied"));
+    model.appendRow(longer);
+    auto* shorter = new QStandardItem(QStringLiteral("vol1"));
+    shorter->setToolTip(QStringLiteral("Not found"));
+    model.appendRow(shorter);
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(600, 200);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    const auto tooltip_at = [&tree](const QModelIndex& index) {
+        const QPoint pos = tree.visualRect(index).center();
+        QHelpEvent event(QEvent::ToolTip, pos, tree.viewport()->mapToGlobal(pos));
+        QCoreApplication::sendEvent(tree.viewport(), &event);
+        const QString text = QToolTip::isVisible() ? QToolTip::text() : QString();
+        QToolTip::hideText();
+        return text;
+    };
+    QCOMPARE(tooltip_at(model.index(0, 0)), long_name + QStringLiteral("\nAccess denied"));
+    QCOMPARE(tooltip_at(model.index(1, 0)), QStringLiteral("Not found"));
 }
 
 }  // namespace tsuzuku
