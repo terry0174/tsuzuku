@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include <QElapsedTimer>
 #include <QList>
 #include <QTimer>
 #include <QTreeView>
@@ -36,9 +37,11 @@ public:
     void Reveal(const VfsPath& location);
     // Whether Reveal() waits for a level to be listed.
     bool IsRevealing() const { return !reveal_.isEmpty(); }
-    // Its items not drawn, its background only, until the reveal going on is
-    // done or kHoldPaintMs have passed: the tree opened, it shows at the
-    // location at once, not the levels on the way to it first
+    // Its items not drawn but the loading look (an arc turning beside
+    // "Loading…", in its middle), its scroll bars hidden, until the reveal
+    // going on is done, kLeastLoadingMs at least, or kHoldPaintMs have
+    // passed: the tree opened, it shows at the location at once with its
+    // scroll bars, not the levels on the way to it first
     // (docs/milestones/M28.5-left-bar.md, 設計重點 5.7). None going on, it
     // draws as ever. Long enough for a deep location through a hidden folder
     // as the program starts, about half a second (M28.5-14: 0.3 s was not),
@@ -51,6 +54,9 @@ public:
     void HoldPaintAtNextReveal();
     bool IsPaintHeld() const { return paint_held_; }
     static constexpr int kHoldPaintMs = 2000;
+    // The least the loading look shows (M28.5-15): there sooner, the tree
+    // waits for it, not flashed; input shows it at once.
+    static constexpr int kLeastLoadingMs = 400;
     // Whether items can be moved into its folders now: not while another
     // file operation runs (one at a time).
     void SetMoveEnabled(bool enabled);
@@ -84,10 +90,10 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
-    // Held, nothing seen: a click, the wheel or the menu shows the tree and
-    // does nothing else; so do the keys (keyPressEvent()) and a drag
-    // (DragOver()) (code review). At the location already (drawn once it is
-    // scrolled sideways), they show it and are taken as ever.
+    // Held, nothing seen (the loading look; at the location already too,
+    // M28.5-15): a click, the wheel or the menu shows the tree and does
+    // nothing else; so do the keys (keyPressEvent()) and a drag (DragOver())
+    // (code review).
     bool viewportEvent(QEvent* event) override;
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -98,11 +104,15 @@ protected:
 
 private:
     void ContinueReveal();
-    // Drawn again (HoldPaintWhileRevealing()).
+    // Drawn again with its scroll bars (HoldPaintWhileRevealing()).
     void ReleasePaint();
-    // Input while held: the tree drawn; whether nothing of it was seen (still
-    // going down to the location), the input to do nothing else.
+    // So once the loading look has shown kLeastLoadingMs.
+    void ReleasePaintSoon();
+    // Input while held: the tree drawn; whether nothing of it was seen, the
+    // input to do nothing else.
     bool TakeUnseenInput();
+    // The loading look, in place of the items.
+    void PaintLoading();
     // The folder at pos items can go into; none where they cannot.
     QModelIndex DropIndexAt(const QList<VfsPath>& items, const QPoint& pos) const;
     void SetDropTarget(const QModelIndex& index);
@@ -129,6 +139,13 @@ private:
     bool unseen_input_ = false;
     bool swallowed_press_ = false;  // its moves and release do nothing either
     QTimer hold_paint_timer_;
+    QElapsedTimer held_for_;  // since the loading look showed
+    QTimer least_timer_;      // the rest of kLeastLoadingMs, at the location
+    QTimer loading_timer_;    // the loading look's arc turning
+    int loading_angle_ = 0;
+    // The reveal done while held, at the location: still in sight once the
+    // scroll bars show.
+    bool at_location_ = false;
 };
 
 }  // namespace tsuzuku

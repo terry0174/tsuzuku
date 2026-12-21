@@ -807,19 +807,40 @@ private:
     {
         return window.findChild<QWidget*>(QStringLiteral("iconBar"));
     }
-    // Something drawn in the tree: its items (M28.5-11), more than its
-    // background alone.
-    static bool IsDrawn(QTreeView* tree)
+    // Something besides the background drawn in area of the tree's viewport.
+    static bool IsDrawnIn(QTreeView* tree, const QRect& area)
     {
-        const QImage image = tree->viewport()->grab().toImage();
-        for (int y = 0; y < image.height(); ++y) {
-            for (int x = 0; x < image.width(); ++x) {
-                if (image.pixel(x, y) != image.pixel(0, 0)) {
+        QWidget* viewport = tree->viewport();
+        const QRgb background = viewport->palette().color(viewport->backgroundRole()).rgb();
+        const QImage image = viewport->grab().toImage();
+        const QRect within = area.intersected(image.rect());
+        for (int y = within.top(); y <= within.bottom(); ++y) {
+            for (int x = within.left(); x <= within.right(); ++x) {
+                if (image.pixel(x, y) != background) {
                     return true;
                 }
             }
         }
         return false;
+    }
+    // The tree's items drawn (M28.5-11): its first rows, in its top quarter.
+    static bool IsDrawn(QTreeView* tree)
+    {
+        const QRect rect = tree->viewport()->rect();
+        return IsDrawnIn(tree, QRect(0, 0, rect.width(), rect.height() / 4));
+    }
+    // The folder tree drawn, not the loading look (M28.5-15: at least
+    // FolderTreeView::kLeastLoadingMs once opened): input there goes to its
+    // items, as a user's once they see them.
+    static bool IsTreeDrawn(MainWindow& window)
+    {
+        return !window.findChild<FolderTreeView*>(QStringLiteral("folderTree"))->IsPaintHeld();
+    }
+    // The loading look drawn in its place (M28.5-15): in the tree's middle.
+    static bool IsLoadingDrawn(QTreeView* tree)
+    {
+        const QRect rect = tree->viewport()->rect();
+        return IsDrawnIn(tree, QRect(0, rect.height() * 3 / 8, rect.width(), rect.height() / 4));
     }
     static QWidget* PanelOf(MainWindow& window)
     {
@@ -7278,8 +7299,9 @@ void TestMainWindow::folderTree_opened_drawnOnceAtTheLocation()
 {
     // M28.5-11 (docs/milestones/M28.5-left-bar.md, 設計重點 5.7): opened, the
     // tree draws its items once it is down at the location, not the roots
-    // first (it lists nothing while closed); opened again after the location
-    // changed meanwhile, not where it was either.
+    // first (it lists nothing while closed), the loading look meanwhile
+    // (M28.5-15); opened again after the location changed meanwhile, not
+    // where it was either.
     const QString series = Data(QStringLiteral("系列"));
     CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
     CreateImages(Data(QStringLiteral("畫冊/風景")), {QStringLiteral("001.png")});
@@ -7294,14 +7316,17 @@ void TestMainWindow::folderTree_opened_drawnOnceAtTheLocation()
     ShowWithFocusInList(window);
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QVERIFY(!drawn());
+    QVERIFY(IsLoadingDrawn(tree));
     QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
     QTRY_VERIFY(drawn());
+    QVERIFY(!IsLoadingDrawn(tree));
 
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);  // closed
     QVERIFY(!PanelOf(window)->isVisible());
     NavigateAndWait(window, Data(QStringLiteral("畫冊/風景")));
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QVERIFY(!drawn());
+    QVERIFY(IsLoadingDrawn(tree));
     QTRY_COMPARE(TreeCurrent(window), Data(QStringLiteral("畫冊/風景")));
     QTRY_VERIFY(drawn());
 }
@@ -7552,6 +7577,7 @@ void TestMainWindow::folderTree_click_selectsOnlyTheKeysInTheTree()
     EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 1);
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/第2卷"), QString()}).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
     const QModelIndex volume = model.IndexOf(VfsPath{series + QStringLiteral("/第2卷"), QString()});
     tree->scrollTo(volume);
     QSignalSpy changed(&window.GetNavigator(), &ContentNavigator::LocationChanged);
@@ -7589,6 +7615,7 @@ void TestMainWindow::folderTree_keys_moveWithoutOpeningEnterOpens()
     Action(window, "action_global_toggle_folder_tree")->trigger();  // as the menu does
     QVERIFY(tree->hasFocus());
     QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QTRY_VERIFY(IsTreeDrawn(window));
     // Down: the next volume (the first has no folders), not opened.
     QTest::keyClick(tree, Qt::Key_Down);
     QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第2卷"));
@@ -7890,6 +7917,7 @@ void TestMainWindow::folderTree_f2AndDelete_theTreesItemNotTheThumbnails()
     MakeCurrent(window, QStringLiteral("cover.png"));
     Action(window, "action_global_toggle_folder_tree")->trigger();  // the keys to the tree
     QTRY_COMPARE(TreeCurrent(window), series);
+    QTRY_VERIFY(IsTreeDrawn(window));
     QTest::keyClick(tree, Qt::Key_Down);
     QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
     const std::shared_ptr<QString> asked = AnswerNextMessageBox(false);
@@ -7928,6 +7956,7 @@ void TestMainWindow::folderTree_dragOver_takesAFolderRefusesWhatCannotTakeThem()
     ShowWithFocusInList(window);
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/第2卷"), QString()}).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
     const auto over = [tree, &model](const QString& host) {
         const QModelIndex index = model.IndexOf(VfsPath{host, QString()});
         tree->expand(index.parent());
@@ -7978,6 +8007,7 @@ void TestMainWindow::folderTree_drop_movesTheItemsThereTheTreeFollows()
     const VfsPath volume{series + QStringLiteral("/第2卷"), QString()};
     QTRY_VERIFY(model.IndexOf(extra).isValid());
     QTRY_VERIFY(model.IndexOf(volume).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
     // Where they go listed already (expanded): listed again after.
     model.fetchMore(model.IndexOf(volume));
     QTRY_VERIFY(model.IsListed(model.IndexOf(volume)));
@@ -8019,6 +8049,7 @@ void TestMainWindow::folderTree_dropOnADriveNameTaken_askedAsMoving()
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     const VfsPath root{data_->path(), QString()};
     QTRY_VERIFY(model.IndexOf(VfsPath{series, QString()}).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
     tree->scrollTo(model.IndexOf(root));
     const QPoint at = tree->viewport()->mapToGlobal(tree->visualRect(model.IndexOf(root)).center());
     const std::unique_ptr<QMimeData> data(
@@ -8064,6 +8095,7 @@ void TestMainWindow::folderTree_dragOverACollapsedFolder_expandedAfterAMoment()
     ShowWithFocusInList(window);
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/第1卷"), QString()}).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
     const QModelIndex volume = model.IndexOf(VfsPath{series + QStringLiteral("/第1卷"), QString()});
     QVERIFY(!tree->isExpanded(volume));
     const std::unique_ptr<QMimeData> data(

@@ -13,12 +13,19 @@
 #include <QStyledItemDelegate>
 #include <QToolTip>
 
+#include "ui/Appearance.h"
 #include "ui/FolderTreeModel.h"
+#include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
 
 namespace tsuzuku {
 
 namespace {
+
+// The loading look's arc turning, as the loading indicator's
+// (LoadingIndicator.cpp).
+constexpr int kLoadingStepMs = 50;
+constexpr int kLoadingStepDegrees = 30;
 
 // The names in the column (docs/milestones/M28.5-left-bar.md, 設計重點 4.5,
 // M28.5-10): each as wide as kMostNameChars CJK characters at most, longer
@@ -127,20 +134,46 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     hold_paint_timer_.setSingleShot(true);
     hold_paint_timer_.setInterval(kHoldPaintMs);
     connect(&hold_paint_timer_, &QTimer::timeout, this, &FolderTreeView::ReleasePaint);
+    // At the location before the loading look has shown its least: drawn
+    // then, unless another reveal goes on.
+    least_timer_.setSingleShot(true);
+    connect(&least_timer_, &QTimer::timeout, this, [this] {
+        if (!IsRevealing()) {
+            ReleasePaintSoon();
+        }
+    });
+    loading_timer_.setInterval(kLoadingStepMs);
+    connect(&loading_timer_, &QTimer::timeout, this, [this] {
+        loading_angle_ = (loading_angle_ + kLoadingStepDegrees) % 360;
+        viewport()->update();
+    });
 }
 
 void FolderTreeView::HoldPaintWhileRevealing()
 {
-    if (IsRevealing()) {
-        paint_held_ = true;
-        unseen_input_ = false;
-        hold_paint_timer_.start();
+    if (!IsRevealing()) {
+        return;
     }
+    if (!paint_held_) {
+        // The loading look at once, no scroll bars: they show with the tree
+        // (M28.5-15), not growing with the levels listed.
+        paint_held_ = true;
+        held_for_.start();
+        loading_angle_ = 0;
+        loading_timer_.start();
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        viewport()->update();
+    }
+    unseen_input_ = false;
+    hold_paint_timer_.start();
 }
 
 bool FolderTreeView::TakeUnseenInput()
 {
-    const bool unseen = IsRevealing();
+    // Held, the loading look shows: nothing of the tree seen, at the location
+    // already too (M28.5-15).
+    const bool unseen = paint_held_;
     ReleasePaint();
     unseen_input_ = unseen_input_ || unseen;
     return unseen;
@@ -154,16 +187,74 @@ void FolderTreeView::HoldPaintAtNextReveal()
 void FolderTreeView::ReleasePaint()
 {
     hold_paint_timer_.stop();
-    if (paint_held_) {
-        paint_held_ = false;
-        viewport()->update();
+    least_timer_.stop();
+    if (!paint_held_) {
+        return;
     }
+    paint_held_ = false;
+    loading_timer_.stop();
+    setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // Gone to without the scroll bars: the location still in sight with them
+    // (one at the bottom edge under the sideways one otherwise).
+    if (at_location_ && currentIndex().isValid()) {
+        scrollTo(currentIndex());
+    }
+    at_location_ = false;
+    viewport()->update();
+}
+
+void FolderTreeView::ReleasePaintSoon()
+{
+    if (!paint_held_) {
+        return;
+    }
+    // Measured, not only timed: a timer may go off a little early.
+    const qint64 left = kLeastLoadingMs - held_for_.elapsed();
+    if (left > 0) {
+        least_timer_.start(static_cast<int>(left));
+    } else {
+        ReleasePaint();
+    }
+}
+
+void FolderTreeView::PaintLoading()
+{
+    // An arc turning as the loading indicator's (LoadingIndicator), quieter
+    // in the secondary text colour, beside its words; the two in the middle,
+    // as large as the text.
+    const ThemeColors& colors = CurrentTheme();
+    QPainter painter(viewport());
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QFontMetrics metrics = viewport()->fontMetrics();
+    const QString text = tr("Loading…");
+    const int side = metrics.height() + 2;
+    const int gap = side / 2;
+    const int text_width = metrics.horizontalAdvance(text);
+    QRect group(0, 0, side + gap + text_width, side);
+    group.moveCenter(viewport()->rect().center());
+    const qreal pen_width = std::max(2.0, side / 7.0);
+    QPen arc(colors.text_secondary, pen_width);
+    arc.setCapStyle(Qt::RoundCap);
+    painter.setPen(arc);
+    painter.setBrush(Qt::NoBrush);
+    const qreal inset = pen_width;
+    // Three quarters of a circle, turning clockwise (Qt counts anticlockwise,
+    // in sixteenths of a degree).
+    painter.drawArc(
+        QRectF(group.left(), group.top(), side, side).adjusted(inset, inset, -inset, -inset),
+        -loading_angle_ * 16, 270 * 16);
+    painter.setPen(colors.text_secondary);
+    painter.drawText(QRect(group.left() + side + gap, group.top(), text_width, side),
+                     Qt::AlignLeft | Qt::AlignVCenter, text);
 }
 
 void FolderTreeView::paintEvent(QPaintEvent* event)
 {
-    // Held: the background only, which the viewport fills.
+    // Held: the loading look only, on the background the viewport fills
+    // (設計重點 5.7, M28.5-15).
     if (paint_held_) {
+        PaintLoading();
         return;
     }
     // Seen as it is: the next reveal goes on in sight.
@@ -192,8 +283,8 @@ bool FolderTreeView::event(QEvent* event)
 bool FolderTreeView::viewportEvent(QEvent* event)
 {
     // The input only: a paint before the tree is scrolled sideways at the
-    // location (queued) draws nothing yet (code review). At the location
-    // already, the input shows it and is taken as ever.
+    // location (queued) draws the loading look still (code review); input
+    // then shows the tree, doing nothing else (M28.5-15).
     if (event->type() == QEvent::ContextMenu && unseen_input_) {
         event->accept();  // after a click that showed the tree
         return true;
@@ -216,7 +307,6 @@ bool FolderTreeView::viewportEvent(QEvent* event)
         unseen_input_ = false;
     }
     if (paint_held_) {
-        const bool unseen = IsRevealing();
         switch (event->type()) {
             case QEvent::MouseButtonPress:
             case QEvent::MouseButtonDblClick:
@@ -236,11 +326,8 @@ bool FolderTreeView::viewportEvent(QEvent* event)
             case QEvent::MouseButtonRelease:
             case QEvent::MouseMove:
             case QEvent::ToolTip:
-                if (unseen) {
-                    event->accept();
-                    return true;
-                }
-                break;
+                event->accept();  // nothing seen to take them
+                return true;
             default:
                 break;
         }
@@ -413,10 +500,11 @@ void FolderTreeView::Reveal(const VfsPath& location)
 {
     reveal_ = tree_model_ != nullptr ? tree_model_->ChainTo(location) : QList<VfsPath>();
     looked_up_.reset();
+    at_location_ = false;
     if (reveal_.isEmpty()) {
         clearSelection();  // under none of the roots
         hold_next_reveal_ = false;
-        ReleasePaint();
+        ReleasePaintSoon();
         return;
     }
     ContinueReveal();
@@ -434,12 +522,13 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
         QTreeView::keyPressEvent(event);
         return;
     }
-    // Held, nothing seen: a key shows the tree and does nothing else, any of
-    // them (moving, selecting, expanding, opening, its menu, a name typed,
-    // with Ctrl too: code review); but Esc goes on to the window as ever
-    // (out of full screen), so do keys with Alt the tree does not take (the
-    // system's, Alt+F4). At the location already, all are taken as ever. A
-    // modifier pressed alone (before the key with it) does neither.
+    // Held, nothing seen (the loading look, at the location already too:
+    // M28.5-15): a key shows the tree and does nothing else, any of them
+    // (moving, selecting, expanding, opening, its menu, a name typed, with
+    // Ctrl too: code review); but Esc goes on to the window as ever (out of
+    // full screen), so do keys with Alt the tree does not take (the
+    // system's, Alt+F4). A modifier pressed alone (before the key with it)
+    // does neither.
     const int code = event->key();
     const bool modifier = code == Qt::Key_Shift || code == Qt::Key_Control || code == Qt::Key_Alt ||
                           code == Qt::Key_Meta || code == Qt::Key_AltGr;
@@ -525,7 +614,7 @@ void FolderTreeView::ContinueReveal()
             // far as it goes.
             reveal_.clear();
             clearSelection();
-            ReleasePaint();
+            ReleasePaintSoon();
             return;
         }
         if (reveal_.size() == 1) {
@@ -544,13 +633,15 @@ void FolderTreeView::ContinueReveal()
                 scrollTo(index, QAbstractItemView::PositionAtCenter);
             }
             ScrollSidewaysTo(index);
-            // Drawn there once it is scrolled sideways too (queued before),
-            // unless another reveal goes on by then.
+            at_location_ = true;
+            // Drawn there once it is scrolled sideways too (queued before)
+            // and the loading look has shown its least, unless another
+            // reveal goes on by then.
             QMetaObject::invokeMethod(
                 this,
                 [this] {
                     if (!IsRevealing()) {
-                        ReleasePaint();
+                        ReleasePaintSoon();
                     }
                 },
                 Qt::QueuedConnection);

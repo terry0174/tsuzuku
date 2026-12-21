@@ -1,4 +1,5 @@
 #include <QContextMenuEvent>
+#include <QElapsedTimer>
 #include <QHelpEvent>
 #include <QImage>
 #include <QInputMethodEvent>
@@ -47,6 +48,8 @@ private slots:
     void holdPaint_keyTheTreeDoesNotTake_goesOnToTheWindow();
     void holdPaint_modifiedKeyOrMenuKey_doNothingElse();
     void holdPaint_pressDraggedOrAltKey_selectNothingWindowKeysGoOn();
+    void holdPaint_loadingAtOnceTheLeastTime_thenTheTreeAndItsScrollBars();
+    void holdPaint_atTheLocationNotDrawnYet_inputShowsTheTreeOnly();
 
 private:
     // A double click there: a click, the double click (all that
@@ -56,6 +59,36 @@ private:
         QTest::mouseClick(tree_->viewport(), button, Qt::NoModifier, pos);
         QTest::mouseDClick(tree_->viewport(), button, Qt::NoModifier, pos);
         QTest::mouseRelease(tree_->viewport(), button, Qt::NoModifier, pos);
+    }
+    // Something besides the background drawn in area of the tree's viewport
+    // (the offscreen platform has no fonts: the items' arrows and icons, the
+    // loading look's arc).
+    static bool DrawnIn(FolderTreeView& tree, const QRect& area)
+    {
+        QWidget* viewport = tree.viewport();
+        const QRgb background = viewport->palette().color(viewport->backgroundRole()).rgb();
+        const QImage image = viewport->grab().toImage();
+        const QRect within = area.intersected(image.rect());
+        for (int y = within.top(); y <= within.bottom(); ++y) {
+            for (int x = within.left(); x <= within.right(); ++x) {
+                if (image.pixel(x, y) != background) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    // Its items drawn (M28.5-11): its first rows, in its top quarter.
+    static bool ItemsDrawn(FolderTreeView& tree)
+    {
+        const QRect rect = tree.viewport()->rect();
+        return DrawnIn(tree, QRect(0, 0, rect.width(), rect.height() / 4));
+    }
+    // The loading look drawn (M28.5-15): in its middle.
+    static bool LoadingDrawn(FolderTreeView& tree)
+    {
+        const QRect rect = tree.viewport()->rect();
+        return DrawnIn(tree, QRect(0, rect.height() * 3 / 8, rect.width(), rect.height() / 4));
     }
     // Its start (after its arrow) in the tree, seen.
     bool IsStartInSight(const QModelIndex& index) const
@@ -268,10 +301,11 @@ void TestFolderTreeView::longName_shortenedInItsItem_wholeInItsTooltip()
 
 void TestFolderTreeView::holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile()
 {
-    // M28.5-11 (設計重點 5.7): held while a reveal goes on, its background
-    // only drawn; drawn once it is at the location; a level that does not
-    // list (a slow drive), drawn after kHoldPaintMs anyway. None going on,
-    // nothing held.
+    // M28.5-11 (設計重點 5.7): held while a reveal goes on, its items not
+    // drawn but the loading look in their place (M28.5-15; its background
+    // only before then); drawn once it is at the location; a level that does
+    // not list (a slow drive), drawn after kHoldPaintMs anyway. None going
+    // on, nothing held.
     using Entry = FakeBackend::Entry;
     FakeBackend backend;
     backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Comics"), NodeKind::Folder},
@@ -288,18 +322,7 @@ void TestFolderTreeView::holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile()
     tree.resize(300, 300);
     tree.show();
     QVERIFY(QTest::qWaitForWindowExposed(&tree));
-    const auto drawn = [&tree] {
-        const QImage image = tree.viewport()->grab().toImage();
-        for (int y = 0; y < image.height(); ++y) {
-            for (int x = 0; x < image.width(); ++x) {
-                if (image.pixel(x, y) != image.pixel(0, 0)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-    QVERIFY(drawn());  // the root
+    QVERIFY(ItemsDrawn(tree));  // the root
     tree.HoldPaintWhileRevealing();
     QVERIFY(!tree.IsPaintHeld());
 
@@ -308,10 +331,12 @@ void TestFolderTreeView::holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile()
     QVERIFY(tree.IsRevealing());
     tree.HoldPaintWhileRevealing();
     QVERIFY(tree.IsPaintHeld());
-    QVERIFY(!drawn());
+    QVERIFY(!ItemsDrawn(tree));
+    QVERIFY(LoadingDrawn(tree));
     QTRY_VERIFY(!tree.IsPaintHeld());
     QCOMPARE(tree.currentIndex(), model.IndexOf(series));
-    QVERIFY(drawn());
+    QVERIFY(ItemsDrawn(tree));
+    QVERIFY(!LoadingDrawn(tree));  // a few rows, its middle empty
 
     backend.Block(QStringLiteral("D:/Slow"));
     const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
@@ -321,7 +346,7 @@ void TestFolderTreeView::holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile()
     QVERIFY(tree.IsPaintHeld());
     QTRY_VERIFY(!tree.IsPaintHeld());
     QVERIFY(tree.IsRevealing());
-    QVERIFY(drawn());
+    QVERIFY(ItemsDrawn(tree));
 }
 
 void TestFolderTreeView::holdPaint_inputMeanwhile_showsTheTreeDoingNothingElse()
@@ -603,6 +628,121 @@ void TestFolderTreeView::holdPaint_pressDraggedOrAltKey_selectNothingWindowKeysG
     QCoreApplication::sendEvent(&tree, &close);
     QVERIFY(!close.isAccepted());
     QVERIFY(!tree.IsPaintHeld());
+}
+
+void TestFolderTreeView::holdPaint_loadingAtOnceTheLeastTime_thenTheTreeAndItsScrollBars()
+{
+    // M28.5-15 (設計重點 5.7): held, the loading look at once, no scroll bars
+    // (not for the items listed meanwhile either); then the tree and its
+    // scroll bars together. At the location sooner than kLeastLoadingMs
+    // after the look showed, still held until then.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    QList<Entry> folders{Entry{QStringLiteral("Comics"), NodeKind::Folder},
+                         Entry{QStringLiteral("Quick"), NodeKind::Folder}};
+    for (int i = 0; i < 60; ++i) {
+        folders << Entry{QStringLiteral("Other %1").arg(i, 2, 10, QLatin1Char('0')),
+                         NodeKind::Folder};
+    }
+    backend.AddFolder(QStringLiteral("D:/"), folders);
+    backend.AddFolder(QStringLiteral("D:/Comics"),
+                      {Entry{QStringLiteral("series"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Comics/series"), {});
+    backend.AddFolder(QStringLiteral("D:/Quick"),
+                      {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Quick/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    QVERIFY(!tree.verticalScrollBar()->isVisible());  // the drive only
+    backend.Block(QStringLiteral("D:/Comics"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Comics")); });
+    const VfsPath series{QStringLiteral("D:/Comics/series"), QString()};
+    tree.Reveal(series);
+    QVERIFY(tree.IsRevealing());
+    tree.HoldPaintWhileRevealing();
+    QVERIFY(tree.IsPaintHeld());
+    QVERIFY(LoadingDrawn(tree));
+    QVERIFY(!ItemsDrawn(tree));
+    // The drive listed, more folders than the tree shows: no scroll bars yet
+    // (shown or hidden after their range changes, queued).
+    QTRY_VERIFY(model.IndexOf(VfsPath{QStringLiteral("D:/Other 59"), QString()}).isValid());
+    QTRY_VERIFY(tree.verticalScrollBar()->maximum() > 0);  // laid out
+    QCoreApplication::sendPostedEvents();
+    QVERIFY(tree.IsPaintHeld());
+    QVERIFY(!tree.verticalScrollBar()->isVisible());
+    QVERIFY(!tree.horizontalScrollBar()->isVisible());
+
+    backend.Unblock(QStringLiteral("D:/Comics"));
+    QTRY_VERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), model.IndexOf(series));
+    QVERIFY(tree.verticalScrollBar()->isVisible());
+    QVERIFY(ItemsDrawn(tree));
+
+    // A level listed at once: still held until the look has shown its least.
+    QElapsedTimer shown;
+    shown.start();
+    const VfsPath deep{QStringLiteral("D:/Quick/deep"), QString()};
+    tree.Reveal(deep);
+    QVERIFY(tree.IsRevealing());  // D:/Quick to be listed
+    tree.HoldPaintWhileRevealing();
+    QTRY_VERIFY(!tree.IsPaintHeld());
+    QVERIFY(shown.elapsed() >= FolderTreeView::kLeastLoadingMs);
+    QCOMPARE(tree.currentIndex(), model.IndexOf(deep));
+}
+
+void TestFolderTreeView::holdPaint_atTheLocationNotDrawnYet_inputShowsTheTreeOnly()
+{
+    // M28.5-15 (設計重點 5.7): at the location already, the loading look still
+    // shown (kLeastLoadingMs; before, only until it was scrolled sideways): a
+    // click or a key there shows the tree and does nothing else, as while it
+    // goes down to it (nothing selected out of sight).
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    backend.AddFolder(QStringLiteral("D:/"), {Entry{QStringLiteral("Comics"), NodeKind::Folder},
+                                              Entry{QStringLiteral("Slow"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Comics"), {});
+    backend.AddFolder(QStringLiteral("D:/Slow"), {Entry{QStringLiteral("deep"), NodeKind::Folder}});
+    backend.AddFolder(QStringLiteral("D:/Slow/deep"), {});
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(300, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    backend.Block(QStringLiteral("D:/Slow"));
+    const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Slow")); });
+    const VfsPath deep{QStringLiteral("D:/Slow/deep"), QString()};
+    const VfsPath drive{QStringLiteral("D:/"), QString()};
+    tree.Reveal(deep);
+    QTRY_VERIFY(model.IndexOf(VfsPath{QStringLiteral("D:/Comics"), QString()}).isValid());
+    const QModelIndex comics = model.IndexOf(VfsPath{QStringLiteral("D:/Comics"), QString()});
+    const QModelIndex root = model.IndexOf(drive);
+    QSignalSpy clicked(&tree, &QAbstractItemView::clicked);
+
+    tree.HoldPaintWhileRevealing();
+    tree.Reveal(drive);  // there at once
+    QVERIFY(!tree.IsRevealing());
+    QVERIFY(tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), root);
+    QTest::mouseClick(tree.viewport(), Qt::LeftButton, {}, tree.visualRect(comics).center());
+    QVERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), root);
+    QCOMPARE(clicked.count(), 0);
+
+    tree.Reveal(deep);
+    QVERIFY(tree.IsRevealing());
+    tree.HoldPaintWhileRevealing();
+    tree.Reveal(drive);
+    QVERIFY(tree.IsPaintHeld());
+    QTest::keyClick(&tree, Qt::Key_Down);
+    QVERIFY(!tree.IsPaintHeld());
+    QCOMPARE(tree.currentIndex(), root);
 }
 
 }  // namespace tsuzuku
