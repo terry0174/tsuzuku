@@ -51,6 +51,8 @@ private slots:
     void holdPaint_loadingAtOnceTheLeastTime_thenTheTreeAndItsScrollBars();
     void holdPaint_atTheLocationNotDrawnYet_inputShowsTheTreeOnly();
     void holdPaint_atADeepLocation_drawnWithItsStartInSight();
+    void drag_pressedAndMovedFarEnough_requestedOnceNothingSelectedOnTheWay();
+    void drag_emptySpaceOtherButtonOrModifier_notRequested();
 
 private:
     // A double click there: a click, the double click (all that
@@ -804,6 +806,81 @@ void TestFolderTreeView::holdPaint_atADeepLocation_drawnWithItsStartInSight()
     QVERIFY(!tree.IsPaintHeld());
     QCOMPARE(tree.currentIndex(), model.IndexOf(deepest));
     QVERIFY(start_in_sight());
+}
+
+void TestFolderTreeView::drag_pressedAndMovedFarEnough_requestedOnceNothingSelectedOnTheWay()
+{
+    // docs/milestones/M28.5-left-bar.md, M28.5-19: an item pressed with the
+    // left button and moved far enough, its drag asked for once (its row's
+    // image, the mouse where it is); moved less, nothing. The moves do not
+    // select the items they go over (QTreeView's did); let go, another press
+    // asks again.
+    QSignalSpy asked(tree_.get(), &FolderTreeView::DragRequested);
+    const QModelIndex volume = model_->index(2, 0, deepest_);
+    const QModelIndex next = model_->index(3, 0, deepest_);
+    tree_->scrollTo(volume);
+    QWidget* viewport = tree_->viewport();
+    const QPoint at = tree_->visualRect(volume).center();
+    const int distance = QApplication::startDragDistance();
+    QTest::mousePress(viewport, Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(tree_->currentIndex(), volume);
+    QTest::mouseMove(viewport, at + QPoint(distance - 1, 0));
+    QCOMPARE(asked.count(), 0);
+    const QPoint below = tree_->visualRect(next).center();
+    QVERIFY((below - at).manhattanLength() >= distance);
+    QTest::mouseMove(viewport, below);
+    QCOMPARE(asked.count(), 1);
+    QCOMPARE(asked.at(0).at(0).value<QModelIndex>(), volume);
+    QVERIFY(!asked.at(0).at(1).value<QPixmap>().isNull());
+    QCOMPARE(asked.at(0).at(2).toPoint(), viewport->mapToGlobal(below));
+    QCOMPARE(tree_->currentIndex(), volume);  // not the one under the mouse
+    QTest::mouseMove(viewport, below + QPoint(0, 20));
+    QCOMPARE(asked.count(), 1);
+    QTest::mouseRelease(viewport, Qt::LeftButton, Qt::NoModifier, below + QPoint(0, 20));
+    QCOMPARE(tree_->currentIndex(), volume);
+    QVERIFY(tree_->selectionModel()->isSelected(volume));
+
+    QTest::mousePress(viewport, Qt::LeftButton, Qt::NoModifier, below);
+    QTest::mouseMove(viewport, below + QPoint(distance + 2, 0));
+    QCOMPARE(asked.count(), 2);
+    QCOMPARE(asked.at(1).at(0).value<QModelIndex>(), next);
+    QTest::mouseRelease(viewport, Qt::LeftButton, Qt::NoModifier, below + QPoint(distance + 2, 0));
+
+    // Pressed at the bottom of its row, moved less than the distance into
+    // the next one: that one not selected either.
+    const QPoint edge(tree_->visualRect(volume).center().x(), tree_->visualRect(volume).bottom());
+    QVERIFY(distance > 2);
+    QTest::mousePress(viewport, Qt::LeftButton, Qt::NoModifier, edge);
+    QCOMPARE(tree_->currentIndex(), volume);
+    QCOMPARE(tree_->indexAt(edge + QPoint(0, 2)), next);
+    QTest::mouseMove(viewport, edge + QPoint(0, 2));
+    QCOMPARE(tree_->currentIndex(), volume);
+    QCOMPARE(asked.count(), 2);
+    QTest::mouseRelease(viewport, Qt::LeftButton, Qt::NoModifier, edge + QPoint(0, 2));
+}
+
+void TestFolderTreeView::drag_emptySpaceOtherButtonOrModifier_notRequested()
+{
+    // M28.5-19: an item pressed with the left button alone only.
+    QSignalSpy asked(tree_.get(), &FolderTreeView::DragRequested);
+    QWidget* viewport = tree_->viewport();
+    const QModelIndex volume = model_->index(2, 0, deepest_);
+    tree_->scrollTo(volume);
+    const QPoint at = tree_->visualRect(volume).center();
+    const QPoint far(QApplication::startDragDistance() + 2, 0);
+    QTest::mousePress(viewport, Qt::LeftButton, Qt::ControlModifier, at);
+    QTest::mouseMove(viewport, at + far);
+    QTest::mouseRelease(viewport, Qt::LeftButton, Qt::ControlModifier, at + far);
+    QTest::mousePress(viewport, Qt::MiddleButton, Qt::NoModifier, at);
+    QTest::mouseMove(viewport, at + far);
+    QTest::mouseRelease(viewport, Qt::MiddleButton, Qt::NoModifier, at + far);
+    tree_->collapseAll();
+    const QPoint empty(5, viewport->height() - 5);
+    QVERIFY(!tree_->indexAt(empty).isValid());
+    QTest::mousePress(viewport, Qt::LeftButton, Qt::NoModifier, empty);
+    QTest::mouseMove(viewport, empty - far);
+    QTest::mouseRelease(viewport, Qt::LeftButton, Qt::NoModifier, empty - far);
+    QCOMPARE(asked.count(), 0);
 }
 
 }  // namespace tsuzuku

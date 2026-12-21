@@ -140,11 +140,18 @@ public:
     {
         dropped = payload.data(QString::fromLatin1(kSinkFormat));
     }
+    void DropRefused(const QMimeData& payload, const QPoint& /*global*/) override
+    {
+        refused = payload.data(QString::fromLatin1(kSinkFormat));
+        left_before_refused = left;
+    }
 
     DropAnswer answer = DropAnswer::Take;
     int over = 0;
     int left = 0;
     QByteArray dropped;
+    QByteArray refused;
+    int left_before_refused = -1;
 };
 
 class MouseMoves : public QObject {
@@ -244,6 +251,7 @@ private slots:
     void addDrag_overADropTarget_itTakesItThere();
     void addDrag_windowBlockedByADialog_nothingGivenToTheTarget();
     void addDrag_leavingADropTarget_itIsTold();
+    void addDrag_letGoWhereRefused_theTargetIsToldAfterItWasLeft();
     void drag_image_theMouseInItsMiddleALittleLow();
     void addDrag_image_theMouseInItsMiddleALittleLow();
     void drag_overItselfOrNothing_theArrowNotForbidden();
@@ -2334,6 +2342,41 @@ void TestBookmarkBar::addDrag_leavingADropTarget_itIsTold()
     QCOMPARE(target.left, 1);
     QCOMPARE(StoreNames(BookmarkStore::kBar),
              (QStringList{QStringLiteral("A"), QStringLiteral("X")}));
+}
+
+void TestBookmarkBar::addDrag_letGoWhereRefused_theTargetIsToldAfterItWasLeft()
+{
+    // docs/milestones/M28.5-left-bar.md, M28.5-19: let go where the place
+    // refused it, the place is told (the folder tree tells why), once the
+    // drag is over and it was left; not given it.
+    ShowBar(800);
+    FakeTarget target;
+    target.answer = DropAnswer::Refuse;
+    target.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    target.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&target));
+    bar_->AddDropTarget(&target);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    const QPoint on = target.rect().center();
+    QCursor::setPos(target.mapToGlobal(on));
+    QTest::mouseMove(&target, on);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::ForbiddenCursor);
+    QTest::mouseRelease(&target, Qt::LeftButton, {}, on);
+    QVERIFY(!Dragging());
+    QVERIFY(target.dropped.isEmpty());
+    QCOMPARE(target.refused, QByteArrayLiteral("items"));
+    QCOMPARE(target.left_before_refused, 1);
+    QVERIFY(store_->GetBar().children.isEmpty());
+
+    // Taken there: given it, not told of a refusal.
+    target.answer = DropAnswer::Take;
+    target.refused.clear();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    QTest::mouseMove(&target, on);
+    QTest::mouseRelease(&target, Qt::LeftButton, {}, on);
+    QCOMPARE(target.dropped, QByteArrayLiteral("items"));
+    QVERIFY(target.refused.isEmpty());
 }
 
 void TestBookmarkBar::drag_image_theMouseInItsMiddleALittleLow()

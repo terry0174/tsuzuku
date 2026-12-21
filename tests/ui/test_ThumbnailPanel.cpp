@@ -158,6 +158,7 @@ private slots:
     void dragOver_nothingToMoveNearTheEdge_doesNotScroll();
     void drag_endedElsewhere_theMouseIsTheListsAgain();
     void dragOver_theDraggedItemsThemselves_nothingThere();
+    void dragOver_itemsFromElsewhere_notWhereTheyAreOrNotMovable();
 
 private:
     // The row of the item called name; -1 when none.
@@ -1942,6 +1943,40 @@ void TestThumbnailPanel::dragOver_itemsInAnArchiveOrMovingOff_takesNothing()
     panel_->SetMoveEnabled(true);
     QCOMPARE(panel_->DragOver(*data, on_folder), DropAnswer::Take);
     panel_->DragLeft();
+}
+
+void TestThumbnailPanel::dragOver_itemsFromElsewhere_notWhereTheyAreOrNotMovable()
+{
+    // docs/milestones/M28.5-left-bar.md, M28.5-19 (the folder tree's items):
+    // one from elsewhere goes into a folder here; not into the folder it is
+    // in, nor into one inside it (the location dragged: every folder here
+    // is); marked not movable, refused there. Let go where refused, told.
+    NavigateAndWait(work_);
+    const QPoint on_folder = GlobalOf(RowOf(QStringLiteral("第1卷")));
+    const VfsPath elsewhere{QDir::tempPath() + QStringLiteral("/elsewhere/特典"), QString()};
+    QCOMPARE(panel_->DragOver(*ItemsData({elsewhere}), on_folder), DropAnswer::Take);
+    QCOMPARE(
+        panel_->DragOver(*ItemsData({VfsPath{work_ + QStringLiteral("/第1卷/特典"), QString()}}),
+                         on_folder),
+        DropAnswer::Refuse);
+    QCOMPARE(panel_->DragOver(*ItemsData({VfsPath{work_, QString()}}), on_folder),
+             DropAnswer::Refuse);
+    const auto fixed = ItemsData({elsewhere});
+    ThumbnailModel::MarkNotMovable(fixed.get());
+    QVERIFY(!ThumbnailModel::IsMovable(fixed.get()));
+    QCOMPARE(ThumbnailModel::PathsOf(fixed.get()), QList<VfsPath>{elsewhere});
+    QCOMPARE(panel_->DragOver(*fixed, on_folder), DropAnswer::Refuse);
+    QVERIFY(!Model()
+                 ->index(RowOf(QStringLiteral("第1卷")))
+                 .data(ThumbnailModel::DropTargetRole)
+                 .toBool());
+    QSignalSpy move(panel_.get(), &ThumbnailPanel::MoveRequested);
+    QSignalSpy refused(panel_.get(), &ThumbnailPanel::MoveRefused);
+    panel_->DragLeft();
+    panel_->DropRefused(*fixed, on_folder);
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.at(0).at(0).value<QList<VfsPath>>(), QList<VfsPath>{elsewhere});
+    QCOMPARE(move.count(), 0);
 }
 
 void TestThumbnailPanel::drop_onAFolder_asksToMoveTheItemsThere()

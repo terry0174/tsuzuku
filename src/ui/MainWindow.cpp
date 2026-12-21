@@ -463,6 +463,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::DragRequested, this, &MainWindow::StartItemDrag);
     connect(thumbnails_, &ThumbnailPanel::MoveRequested, file_actions_.get(),
             &FileActions::MoveInto);
+    connect(thumbnails_, &ThumbnailPanel::MoveRefused, this, &MainWindow::OnMoveRefused);
     bookmarks_toolbar_->setVisible(show_bookmarks_bar_->isChecked());
     UpdateBookmarkStar();  // nothing opened yet
     CreateStatusBar();
@@ -2617,6 +2618,8 @@ void MainWindow::CreateLeftBar()
     bookmark_bar_->AddDropTarget(folder_tree_);
     connect(folder_tree_, &FolderTreeView::MoveRequested, file_actions_.get(),
             &FileActions::MoveInto);
+    connect(folder_tree_, &FolderTreeView::MoveRefused, this, &MainWindow::OnMoveRefused);
+    connect(folder_tree_, &FolderTreeView::DragRequested, this, &MainWindow::StartTreeDrag);
     connect(file_actions_.get(), &FileActions::BusyChanged, folder_tree_,
             [this](bool busy) { folder_tree_->SetMoveEnabled(!busy); });
     connect(folder_tree_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
@@ -3936,6 +3939,31 @@ void MainWindow::StartItemDrag(const QList<VfsNode>& nodes, const QPixmap& image
     }
     bookmark_bar_->StartAddDrag(adds, std::unique_ptr<QMimeData>(ThumbnailModel::MimeOf(paths)),
                                 image, global);
+}
+
+void MainWindow::StartTreeDrag(const QModelIndex& index, const QPixmap& image, const QPoint& global)
+{
+    const std::optional<VfsNode> item = folder_model_->ItemOf(index);
+    if (!item) {
+        return;
+    }
+    std::unique_ptr<QMimeData> payload(ThumbnailModel::MimeOf({item->path}));
+    if (folder_model_->IsRoot(index) || HoldsLocation(item->path)) {
+        ThumbnailModel::MarkNotMovable(payload.get());
+    }
+    // As its menu bookmarks it (CreateFolderTreeMenu()).
+    bookmark_bar_->StartAddDrag(
+        QList<BookmarkBar::NewBookmark>{{item->name, item->path, std::nullopt}}, std::move(payload),
+        image, global);
+}
+
+void MainWindow::OnMoveRefused(const QList<VfsPath>& items)
+{
+    // The other refusals are as the cursor showed them (M18.3-02).
+    if (std::any_of(items.cbegin(), items.cend(),
+                    [this](const VfsPath& item) { return HoldsLocation(item); })) {
+        ShowToast(tr("Cannot move: this is the current location or a folder holding it"));
+    }
 }
 
 void MainWindow::UpdateBookmarkStar()

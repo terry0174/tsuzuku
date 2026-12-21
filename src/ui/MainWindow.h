@@ -356,6 +356,14 @@ private:
     // and folders in them; an image, its page, in the mode images open in)
     // and their paths for the thumbnails' folders.
     void StartItemDrag(const QList<VfsNode>& nodes, const QPixmap& image, const QPoint& global);
+    // The folder tree's item at index dragged (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 9.9, M28.5-19): as the thumbnails', a
+    // bookmark of it on the bookmarks bar, moved onto a folder; a drive, the
+    // location and the folders holding it only bookmarked.
+    void StartTreeDrag(const QModelIndex& index, const QPixmap& image, const QPoint& global);
+    // Items let go where a folder refused them: why, when one is the
+    // location or a folder holding it (M28.5-19).
+    void OnMoveRefused(const QList<VfsPath>& items);
     // The star at the end of the location field: filled when the location
     // is bookmarked; disabled, with Ctrl+D, without a location.
     void UpdateBookmarkStar();

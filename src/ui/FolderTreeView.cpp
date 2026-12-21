@@ -332,7 +332,68 @@ bool FolderTreeView::viewportEvent(QEvent* event)
                 break;
         }
     }
+    // An item dragged (M28.5-19), as the thumbnails' are (M18.3): pressed,
+    // then moved far enough with the left button; before that, the moves do
+    // not select the items they go over. Once started, the moves and the
+    // release are the drag's; let go where the tree did not see it, the
+    // next move tells.
+    switch (event->type()) {
+        case QEvent::MouseButtonPress: {
+            const auto* mouse = static_cast<QMouseEvent*>(event);
+            press_index_ = QPersistentModelIndex();
+            drag_requested_ = false;
+            const QModelIndex index = indexAt(mouse->position().toPoint());
+            if (mouse->button() == Qt::LeftButton && mouse->modifiers() == Qt::NoModifier &&
+                index.isValid() && (tree_model_ == nullptr || tree_model_->ItemOf(index))) {
+                press_index_ = index;
+                press_pos_ = mouse->position().toPoint();
+            }
+            break;
+        }
+        case QEvent::MouseMove: {
+            const auto* mouse = static_cast<QMouseEvent*>(event);
+            const bool held = mouse->buttons().testFlag(Qt::LeftButton);
+            if (drag_requested_) {
+                if (held) {
+                    event->accept();
+                    return true;
+                }
+                drag_requested_ = false;
+                break;
+            }
+            if (!press_index_.isValid() || !held) {
+                break;
+            }
+            if ((mouse->position().toPoint() - press_pos_).manhattanLength() <
+                QApplication::startDragDistance()) {
+                event->accept();
+                return true;
+            }
+            const QModelIndex pressed = press_index_;
+            press_index_ = QPersistentModelIndex();
+            drag_requested_ = true;
+            emit DragRequested(pressed, DragImageOf(pressed), mouse->globalPosition().toPoint());
+            event->accept();
+            return true;
+        }
+        case QEvent::MouseButtonRelease:
+            press_index_ = QPersistentModelIndex();
+            if (drag_requested_) {
+                drag_requested_ = false;
+                event->accept();
+                return true;
+            }
+            break;
+        default:
+            break;
+    }
     return QTreeView::viewportEvent(event);
+}
+
+QPixmap FolderTreeView::DragImageOf(const QModelIndex& index) const
+{
+    // Its row as seen, the part in sight.
+    return viewport()->grab(visualRect(index).intersected(viewport()->rect()));
 }
 
 void FolderTreeView::SetMoveEnabled(bool enabled)
@@ -387,7 +448,7 @@ DropAnswer FolderTreeView::DragOver(const QMimeData& payload, const QPoint& glob
             expand_timer_.start();
         }
     }
-    const QModelIndex target = DropIndexAt(items, drag_pos_);
+    const QModelIndex target = DropIndexAt(items, ThumbnailModel::IsMovable(&payload), drag_pos_);
     SetDropTarget(target);
     if (target.isValid()) {
         return DropAnswer::Take;
@@ -407,7 +468,8 @@ void FolderTreeView::DragLeft()
 void FolderTreeView::Drop(const QMimeData& payload, const QPoint& global)
 {
     const QList<VfsPath> items = ThumbnailModel::PathsOf(&payload);
-    const QModelIndex target = DropIndexAt(items, viewport()->mapFromGlobal(global));
+    const QModelIndex target =
+        DropIndexAt(items, ThumbnailModel::IsMovable(&payload), viewport()->mapFromGlobal(global));
     const std::optional<VfsPath> folder =
         tree_model_ != nullptr ? tree_model_->PathOf(target) : std::nullopt;
     DragLeft();
@@ -416,11 +478,17 @@ void FolderTreeView::Drop(const QMimeData& payload, const QPoint& global)
     }
 }
 
-QModelIndex FolderTreeView::DropIndexAt(const QList<VfsPath>& items, const QPoint& pos) const
+void FolderTreeView::DropRefused(const QMimeData& payload, const QPoint& /*global*/)
+{
+    emit MoveRefused(ThumbnailModel::PathsOf(&payload));
+}
+
+QModelIndex FolderTreeView::DropIndexAt(const QList<VfsPath>& items, bool movable,
+                                        const QPoint& pos) const
 {
     // Items of the file system, one operation at a time (as the thumbnails'
-    // folders take them, M18.3).
-    if (!move_enabled_ || tree_model_ == nullptr || items.isEmpty() ||
+    // folders take them, M18.3); not those only bookmarked (M28.5-19).
+    if (!movable || !move_enabled_ || tree_model_ == nullptr || items.isEmpty() ||
         std::any_of(items.cbegin(), items.cend(),
                     [](const VfsPath& item) { return !item.inner.isEmpty(); })) {
         return {};

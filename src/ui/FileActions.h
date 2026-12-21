@@ -210,8 +210,11 @@ public:
     // milestones/M18.3-thumbnail-drag.md), as pasting what was cut: names
     // taken asked (AskMoveConflict()), in the background, undone by Undo().
     // Then, the folder shown still, it is listed again with folder selected,
-    // whose cover is made again. Nothing while another operation runs, nor
-    // for items in an archive or into a folder in one.
+    // whose cover is made again; into the folder shown, with them selected;
+    // neither from nor into it (the folder tree's items, M28.5-19), not
+    // listed again. Nothing while another operation runs, nor for items in
+    // an archive or into a folder in one. In the modes of pages too: the
+    // folder tree's items, which are never their pages.
     void MoveInto(const QList<VfsPath>& items, const VfsPath& folder);
     // Undoes the last operation that can be (docs/milestones/
     // M6.5-file-management.md, 復原). Not what would change the location or

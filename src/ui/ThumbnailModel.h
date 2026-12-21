@@ -60,6 +60,13 @@ public:
     static constexpr char kMimeType[] = "application/x-tsuzuku-items";
     static QMimeData* MimeOf(const QList<VfsPath>& paths);
     static QList<VfsPath> PathsOf(const QMimeData* data);
+    // Items that are only bookmarked, not moved (the folder tree's drives,
+    // the location and the folders holding it, docs/milestones/
+    // M28.5-left-bar.md, M28.5-19): so marked, as a format of its own beside
+    // their paths; every folder refuses them.
+    static constexpr char kNotMovableMimeType[] = "application/x-tsuzuku-not-movable";
+    static void MarkNotMovable(QMimeData* data);
+    static bool IsMovable(const QMimeData* data);
 
     enum class ThumbnailState {
         None,        // no thumbnail: other files, or no service

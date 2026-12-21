@@ -1151,6 +1151,7 @@ void BookmarkBar::DropDrag(const QPoint& global)
     IDropTarget* given = nullptr;  // or the place of AddDropTarget() given it
     QPointer<QWidget> given_area;
     std::unique_ptr<QMimeData> given_data;
+    IDropTarget* refused = nullptr;  // or the one that refused it there
     const QPoint pos = mapFromGlobal(global);
     if (QMenu* menu = drag_->menu) {
         const std::optional<MenuDropTarget> target =
@@ -1170,6 +1171,11 @@ void BookmarkBar::DropDrag(const QPoint& global)
         given_area = drag_->target_area;
         given_data = std::move(drag_->data);
         drag_->target = nullptr;  // given it, not left
+    } else if (drag_->target != nullptr && drag_->target_answer == DropAnswer::Refuse) {
+        // Told once the drag is over, left first (M28.5-19).
+        refused = drag_->target;
+        given_area = drag_->target_area;
+        given_data = std::move(drag_->data);
     } else if (drag_->other != nullptr && drag_->other_takes) {
         // The other widget does it itself (the bookmark manager moves them).
         QWidget* other = drag_->other;
@@ -1181,6 +1187,9 @@ void BookmarkBar::DropDrag(const QPoint& global)
     EndDrag();
     if (given != nullptr && given_area != nullptr) {
         given->Drop(*given_data, global);
+    }
+    if (refused != nullptr && given_area != nullptr) {
+        refused->DropRefused(*given_data, global);
     }
     if (into && !ids.isEmpty()) {
         store_.MoveBefore(ids, into->first, into->second);  // the buttons made again

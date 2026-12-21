@@ -974,7 +974,7 @@ void FileActions::StartJob(FileJob::Work work, const QString& title, const QStri
 
 void FileActions::MoveInto(const QList<VfsPath>& items, const VfsPath& folder)
 {
-    if (preview_ || IsBusy() || items.isEmpty() || !folder.inner.isEmpty()) {
+    if (IsBusy() || items.isEmpty() || !folder.inner.isEmpty()) {
         return;
     }
     QStringList sources;
@@ -1075,12 +1075,28 @@ void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& fo
             return;
         }
     }
+    // Into the folder shown (the folder tree's items, M28.5-19): listed
+    // again, them selected.
+    if (IsSameLocation(folder, shown)) {
+        QStringList here;
+        for (const TransferredItem& item : result.done) {
+            here << item.target;
+        }
+        RefreshSelecting(here);
+        return;
+    }
     // Into a folder not shown (the folder tree's, docs/milestones/
     // M28.5-left-bar.md, 設計重點 9.4): gone from here, as when deleted;
-    // the item after them selected.
+    // the item after them selected. None was here (the folder tree's items,
+    // from elsewhere): nothing here changed.
     QStringList moved;
     for (const TransferredItem& item : result.done) {
-        moved << item.source;
+        if (IsIn(item.source, shown.host)) {
+            moved << item.source;
+        }
+    }
+    if (moved.isEmpty() && !result.done.isEmpty()) {
+        return;
     }
     std::optional<VfsPath> select = ItemAfter(moved);
     if (moved.isEmpty()) {

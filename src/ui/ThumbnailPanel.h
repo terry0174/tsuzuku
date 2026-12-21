@@ -190,14 +190,17 @@ public:
     // A place of the program's drags (IDropTarget, M18.3): the items dragged
     // (ThumbnailModel::kMimeType) go into a folder of the file system shown
     // here (MoveRequested() when let go), framed while the drag is over it;
-    // not into one of them, an archive or a folder in one, and items in an
-    // archive go nowhere. Over one of them, or the empty space, there is
-    // nothing for them; the other items refuse them (M18.3-02). Near the top
-    // and bottom edges the view scrolls.
+    // not into one of them or a folder in one, the folder they are in (the
+    // folder tree's items, M28.5-19), an archive or a folder in one, and
+    // items in an archive, or not movable, go nowhere. Over one of them, or
+    // the empty space, there is nothing for them; the other items refuse
+    // them (M18.3-02), and let go there, MoveRefused(). Near the top and
+    // bottom edges the view scrolls.
     QWidget* GetDropArea() const override;
     DropAnswer DragOver(const QMimeData& payload, const QPoint& global) override;
     void DragLeft() override;
     void Drop(const QMimeData& payload, const QPoint& global) override;
+    void DropRefused(const QMimeData& payload, const QPoint& global) override;
     // Whether a drag near the top or bottom edge scrolls the view now (for
     // the tests).
     bool IsDragScrolling() const { return drag_scroll_timer_.isActive(); }
@@ -237,6 +240,8 @@ signals:
     // Items dragged were let go on folder, a folder of the file system shown
     // here: to move them there.
     void MoveRequested(const QList<tsuzuku::VfsPath>& items, const tsuzuku::VfsPath& folder);
+    // Items dragged were let go where they were refused (DropRefused()).
+    void MoveRefused(const QList<tsuzuku::VfsPath>& items);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -302,8 +307,8 @@ private:
     // shown, none in an archive.
     bool CanMove(const QList<VfsPath>& items) const;
     // The row of the folder at pos (in the viewport) that items would go
-    // into; -1 when none.
-    int DropRowAt(const QList<VfsPath>& items, const QPoint& pos) const;
+    // into; -1 when none, and when they are not movable.
+    int DropRowAt(const QList<VfsPath>& items, bool movable, const QPoint& pos) const;
     // A drag near the top or bottom edge: a step scrolled, the folder under
     // it again.
     void ScrollForDrag();

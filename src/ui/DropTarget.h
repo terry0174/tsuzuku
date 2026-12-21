@@ -36,6 +36,11 @@ public:
     // Let go at global, where DragOver() took it (DropAnswer::Take): done
     // there, once the drag is over (what it showed hidden too).
     virtual void Drop(const QMimeData& data, const QPoint& global) = 0;
+    // Let go at global, where DragOver() refused it (DropAnswer::Refuse),
+    // once the drag is over (DragLeft() told): why, when there is something
+    // to tell (the folder tree's items, docs/milestones/M28.5-left-bar.md,
+    // M28.5-19). Nothing by default.
+    virtual void DropRefused(const QMimeData& /*data*/, const QPoint& /*global*/) {}
 };
 
 }  // namespace tsuzuku

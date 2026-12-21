@@ -645,8 +645,9 @@ DropAnswer ThumbnailPanel::DragOver(const QMimeData& payload, const QPoint& glob
     }
     drag_pos_ = list_->viewport()->mapFromGlobal(global);
     const int margin = list_->autoScrollMargin();
+    const bool movable = ThumbnailModel::IsMovable(&payload);
     // Scrolled to the folders further down, when one could take them.
-    if (CanMove(drag_items_) &&
+    if (movable && CanMove(drag_items_) &&
         (drag_pos_.y() < margin || drag_pos_.y() >= list_->viewport()->height() - margin)) {
         if (!drag_scroll_timer_.isActive()) {
             drag_scroll_timer_.start();
@@ -654,7 +655,7 @@ DropAnswer ThumbnailPanel::DragOver(const QMimeData& payload, const QPoint& glob
     } else {
         drag_scroll_timer_.stop();
     }
-    const int row = DropRowAt(drag_items_, drag_pos_);
+    const int row = DropRowAt(drag_items_, movable, drag_pos_);
     model_->SetDropTargetRow(row);
     if (row >= 0) {
         return DropAnswer::Take;
@@ -679,7 +680,8 @@ void ThumbnailPanel::DragLeft()
 void ThumbnailPanel::Drop(const QMimeData& payload, const QPoint& global)
 {
     const QList<VfsPath> items = ThumbnailModel::PathsOf(&payload);
-    const int row = DropRowAt(items, list_->viewport()->mapFromGlobal(global));
+    const int row = DropRowAt(items, ThumbnailModel::IsMovable(&payload),
+                              list_->viewport()->mapFromGlobal(global));
     const VfsNode* folder = model_->GetNode(row);
     const std::optional<VfsPath> into =
         folder != nullptr ? std::optional<VfsPath>(folder->path) : std::nullopt;
@@ -687,6 +689,11 @@ void ThumbnailPanel::Drop(const QMimeData& payload, const QPoint& global)
     if (into) {
         emit MoveRequested(items, *into);
     }
+}
+
+void ThumbnailPanel::DropRefused(const QMimeData& payload, const QPoint& /*global*/)
+{
+    emit MoveRefused(ThumbnailModel::PathsOf(&payload));
 }
 
 bool ThumbnailPanel::CanMove(const QList<VfsPath>& items) const
@@ -699,9 +706,9 @@ bool ThumbnailPanel::CanMove(const QList<VfsPath>& items) const
                         [](const VfsPath& item) { return !item.inner.isEmpty(); });
 }
 
-int ThumbnailPanel::DropRowAt(const QList<VfsPath>& items, const QPoint& pos) const
+int ThumbnailPanel::DropRowAt(const QList<VfsPath>& items, bool movable, const QPoint& pos) const
 {
-    if (!CanMove(items)) {
+    if (!movable || !CanMove(items)) {
         return -1;
     }
     const QModelIndex index = list_->indexAt(pos);
@@ -711,8 +718,15 @@ int ThumbnailPanel::DropRowAt(const QList<VfsPath>& items, const QPoint& pos) co
     if (node == nullptr || node->kind != NodeKind::Folder || !node->path.inner.isEmpty()) {
         return -1;
     }
-    // Not into one of them.
-    if (IsOneOf(items, node->path)) {
+    // Not into one of them or a folder in one, nor where they are (the
+    // folder tree's items, from elsewhere, M28.5-19).
+    if (IsOneOf(items, node->path) ||
+        std::any_of(items.cbegin(), items.cend(),
+                    [node](const VfsPath& item) { return IsAtOrIn(node->path, item.host); })) {
+        return -1;
+    }
+    if (const std::optional<VfsPath> from = items.first().GetParent();
+        from && IsSameLocation(*from, node->path)) {
         return -1;
     }
     return index.row();
@@ -736,8 +750,9 @@ void ThumbnailPanel::ScrollForDrag()
         drag_scroll_timer_.stop();  // away from the edges, or at the end
         return;
     }
-    // Another item under the mouse.
-    model_->SetDropTargetRow(DropRowAt(drag_items_, drag_pos_));
+    // Another item under the mouse (scrolling only for items movable,
+    // DragOver()).
+    model_->SetDropTargetRow(DropRowAt(drag_items_, true, drag_pos_));
 }
 
 bool ThumbnailPanel::OnViewportMouse(QMouseEvent* event)

@@ -91,6 +91,16 @@ QMimeData* ThumbnailModel::MimeOf(const QList<VfsPath>& paths)
     return data;
 }
 
+void ThumbnailModel::MarkNotMovable(QMimeData* data)
+{
+    data->setData(QString::fromLatin1(kNotMovableMimeType), QByteArrayLiteral("1"));
+}
+
+bool ThumbnailModel::IsMovable(const QMimeData* data)
+{
+    return data != nullptr && !data->hasFormat(QString::fromLatin1(kNotMovableMimeType));
+}
+
 QList<VfsPath> ThumbnailModel::PathsOf(const QMimeData* data)
 {
     if (data == nullptr || !data->hasFormat(QString::fromLatin1(kMimeType))) {

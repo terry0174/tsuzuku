@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QPixmap>
 #include <QTimer>
 #include <QTreeView>
 
@@ -20,7 +21,8 @@ class FolderTreeModel;
 // revealed, each level down to it listed in turn, then selected and
 // scrolled to. The thumbnails' items dragged onto its folders are moved
 // there (設計重點 9.4～9.6): the program's own drag (M18.3), as onto the
-// thumbnails' folders.
+// thumbnails' folders. Its own items are dragged so too (設計重點 9.9,
+// M28.5-19): the window starts the drag.
 class FolderTreeView : public QTreeView, public IDropTarget {
     Q_OBJECT
 
@@ -64,15 +66,19 @@ public:
     // of sight (docs/milestones/M28.5-left-bar.md, 設計重點 7.6).
     void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) override;
 
-    // A drag of the thumbnails' items over a folder or a drive: framed, it
-    // takes them; an archive, their own folder, one of them or a folder in
-    // one: the forbidden cursor (M18.3-02); the empty space, the arrow. A
-    // folder with items under the drag a moment is expanded, as File
-    // Explorer's; near the top and the bottom, the tree scrolls.
+    // A drag of items (the thumbnails', or its own, M28.5-19) over a folder
+    // or a drive: framed, it takes them; an archive, their own folder, one
+    // of them or a folder in one, and items not movable (the drives, the
+    // location and the folders holding it): the forbidden cursor (M18.3-02);
+    // the empty space, the arrow. A folder with items under the drag a
+    // moment is expanded, as File Explorer's; near the top and the bottom,
+    // the tree scrolls.
     QWidget* GetDropArea() const override { return viewport(); }
     DropAnswer DragOver(const QMimeData& payload, const QPoint& global) override;
     void DragLeft() override;
     void Drop(const QMimeData& payload, const QPoint& global) override;
+    // Let go where refused: MoveRefused().
+    void DropRefused(const QMimeData& payload, const QPoint& global) override;
     // How long a folder is under a drag before it is expanded.
     static constexpr int kExpandDelayMs = 1000;
     // The most a name counts in the column's width: as many CJK characters
@@ -90,6 +96,14 @@ signals:
     void RenameRequested(const QModelIndex& index);
     // The thumbnails' items let go over a folder: to be moved into it.
     void MoveRequested(const QList<tsuzuku::VfsPath>& items, const tsuzuku::VfsPath& folder);
+    // Items let go over it where they were refused (the window tells why
+    // when it is the location, M28.5-19).
+    void MoveRefused(const QList<tsuzuku::VfsPath>& items);
+    // An item pressed with the left button and moved far enough (M28.5-19):
+    // a drag of it to start, its row as seen the image, the mouse at global.
+    // Until the button is let go, the mouse is the drag's; moved less, the
+    // items it goes over are not selected.
+    void DragRequested(const QModelIndex& index, const QPixmap& image, const QPoint& global);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -116,10 +130,13 @@ private:
     bool TakeUnseenInput();
     // The loading look, in place of the items.
     void PaintLoading();
-    // The folder at pos items can go into; none where they cannot.
-    QModelIndex DropIndexAt(const QList<VfsPath>& items, const QPoint& pos) const;
+    // The folder at pos items can go into; none where they cannot, and when
+    // they are not movable (ThumbnailModel::IsMovable()).
+    QModelIndex DropIndexAt(const QList<VfsPath>& items, bool movable, const QPoint& pos) const;
     void SetDropTarget(const QModelIndex& index);
     void ScrollForDrag();
+    // The image of a drag of index: its row as seen.
+    QPixmap DragImageOf(const QModelIndex& index) const;
     // The tree scrolled sideways so that the item's start is in sight.
     void ScrollSidewaysTo(const QModelIndex& index);
 
@@ -141,6 +158,11 @@ private:
     // drawn meanwhile) is not shown, until a key or click on the tree drawn.
     bool unseen_input_ = false;
     bool swallowed_press_ = false;  // its moves and release do nothing either
+    // An item pressed with the left button (DragRequested() once moved far
+    // enough), where.
+    QPersistentModelIndex press_index_;
+    QPoint press_pos_;
+    bool drag_requested_ = false;  // DragRequested() until the button is let go
     QTimer hold_paint_timer_;
     QElapsedTimer held_for_;  // since the loading look showed
     QTimer least_timer_;      // the rest of kLeastLoadingMs, at the location

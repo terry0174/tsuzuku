@@ -145,6 +145,7 @@ The folder icon of the left bar opens the folder tree (View → Folder Tree, in 
 - Not pinned, the panel shows over the pages or the thumbnails, and closes when you click outside it or press Esc. Pinned, it stays open; when the left bar always shows (in the thumbnail mode, say), it takes its room beside the pages or thumbnails. Drag its right edge to make it wider or narrower
 - Right-click an item: open, show in Explorer, delete, rename, new folder, bookmark, refresh, and last reveal where you are and collapse all (only these two on the empty space). While the tree has the keys, F2 renames and Delete deletes the item selected in it. Where you are and the folders holding it cannot be renamed or deleted (F2 and Delete there tell you so), and Ctrl+Z does not undo what would change them until you are elsewhere
 - Drag thumbnails onto a folder or a drive of the tree to move them there; pin the panel first. A folder you stay over for a moment expands
+- Drag a folder or an archive of the tree onto another folder, of the tree or among the thumbnails, to move it there, or onto the bookmarks bar to bookmark it. Drives, where you are and the folders holding it are only bookmarked
 - What you change in Tsuzuku shows in the tree at once; for changes made elsewhere, press F5
 
 ## Bookmarks and reading history

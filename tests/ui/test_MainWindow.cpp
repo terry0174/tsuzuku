@@ -531,6 +531,10 @@ private slots:
     void itemDrag_fileOperationRunning_theFoldersTakeNone();
     void itemDrag_overItselfOrElsewhere_forbiddenOnlyWhereItCannotGo();
     void itemDrag_image_inTheWindowOverTheThumbnailsNotOverTheBookmarksBar();
+    void folderTreeDrag_ontoAFolderOfTheTree_movedAndUndone();
+    void folderTreeDrag_ontoAThumbnailsFolderFromAFloatingPanel_moved();
+    void folderTreeDrag_theLocationOrAFolderHoldingIt_onlyBookmarked();
+    void folderTreeDrag_previewMode_movedThere();
     void emptyFolder_pathTypedOrMiddleClicked_backspaceGoesUp();
     void bookmarksBar_tabInTheThumbnails_keysStayOffTheBar();
     void bookmarkManager_openABookmark_closesAndGoesThere();
@@ -7950,6 +7954,9 @@ void TestMainWindow::folderTree_dragOver_takesAFolderRefusesWhatCannotTakeThem()
     QCOMPARE(tree->DragOver(*data, over(series + QStringLiteral("/第2卷"))), DropAnswer::Refuse);
     emit window.GetFileActions().BusyChanged(false);
     QCOMPARE(tree->DragOver(*data, over(series + QStringLiteral("/第2卷"))), DropAnswer::Take);
+    // Only bookmarked (the tree's drives, the location, M28.5-19): refused.
+    ThumbnailModel::MarkNotMovable(data.get());
+    QCOMPARE(tree->DragOver(*data, over(series + QStringLiteral("/第2卷"))), DropAnswer::Refuse);
     tree->DragLeft();
 }
 
@@ -9435,6 +9442,179 @@ void TestMainWindow::itemDrag_ontoTheBookmarksBar_addsThemThere()
                             QStringLiteral("001.jpg"), 0, BookmarkStore::Mode::Reading})));
     // Nothing moved.
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("作品A/001.jpg"))));
+}
+
+// The folder tree's item at path pressed and moved far enough: its drag
+// started (docs/milestones/M28.5-left-bar.md, M28.5-19); then the mouse to
+// onto (in the window), let go there.
+static void DragTreeItem(FolderTreeView* tree, const QModelIndex& index, QWidget* over,
+                         const QPoint& onto)
+{
+    QWidget* viewport = tree->viewport();
+    const QPoint from = tree->visualRect(index).center();
+    QTest::mousePress(viewport, Qt::LeftButton, {}, from);
+    QTest::mouseMove(viewport, from + QPoint(QApplication::startDragDistance() + 2, 0));
+    QCursor::setPos(over->mapToGlobal(onto));  // offscreen: the widget under the mouse
+    QTest::mouseMove(over, onto);
+}
+
+void TestMainWindow::folderTreeDrag_ontoAFolderOfTheTree_movedAndUndone()
+{
+    // docs/milestones/M28.5-left-bar.md, 設計重點 9.9 (M28.5-19): a folder of
+    // the tree dragged onto another (the move cursor there) is moved into it,
+    // as the thumbnails' items are; the tree follows; undone, back.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/第2卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/特典"), {QStringLiteral("001.png")});
+    settings_->SetLeftPanelPinned(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<FolderTreeView*>();
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    const VfsPath extra{series + QStringLiteral("/特典"), QString()};
+    const VfsPath volume{series + QStringLiteral("/第2卷"), QString()};
+    QTRY_VERIFY(model.IndexOf(extra).isValid() && model.IndexOf(volume).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    const QPoint onto = tree->visualRect(model.IndexOf(volume)).center();
+    DragTreeItem(tree, model.IndexOf(extra), tree->viewport(), onto);
+    QVERIFY(QGuiApplication::overrideCursor() != nullptr);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, onto);
+    QVERIFY(QGuiApplication::overrideCursor() == nullptr);
+    QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/第2卷/特典/001.png")));
+    QVERIFY(!QFileInfo::exists(extra.host));
+    QTRY_VERIFY(!model.IndexOf(extra).isValid());
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第1卷"));
+    Action(window, "action_global_undo")->trigger();
+    QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/特典/001.png")));
+    QTRY_VERIFY(model.IndexOf(extra).isValid());
+}
+
+void TestMainWindow::folderTreeDrag_ontoAThumbnailsFolderFromAFloatingPanel_moved()
+{
+    // M28.5-19: from the panel not pinned (floating over the thumbnails)
+    // onto a folder of the thumbnails: moved there; the panel stays open.
+    const QString series = Data(QStringLiteral("系列"));
+    for (int volume = 1; volume <= 6; ++volume) {
+        CreateImages(series + QStringLiteral("/第%1卷").arg(volume), {QStringLiteral("001.png")});
+    }
+    const QString other = Data(QStringLiteral("其他"));
+    CreateImages(other, {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);  // the offscreen screen's size: all of it under the mouse
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<FolderTreeView*>();
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(PanelOf(window)->isVisible());
+    QTRY_VERIFY(model.IndexOf(VfsPath{other, QString()}).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    auto* list =
+        window.findChild<ThumbnailPanel*>()->findChild<QListView*>(QStringLiteral("thumbnailList"));
+    // The folder furthest right: beside the panel, not under it.
+    QString volume;
+    QPoint onto;
+    for (int each = 1; each <= 6; ++each) {
+        const QString name = QStringLiteral("第%1卷").arg(each);
+        const QPoint at = ThumbnailCenter(list, name);
+        if (!at.isNull() && (onto.isNull() || at.x() > onto.x())) {
+            volume = name;
+            onto = at;
+        }
+    }
+    QVERIFY(!onto.isNull());
+    QWidget* panel = PanelOf(window);
+    QVERIFY(list->viewport()->mapTo(&window, onto).x() >
+            panel->mapTo(&window, QPoint(panel->width(), 0)).x());  // not under the panel
+    DragTreeItem(tree, model.IndexOf(VfsPath{other, QString()}), list->viewport(), onto);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    QTest::mouseRelease(list->viewport(), Qt::LeftButton, {}, onto);
+    QTRY_VERIFY(QFileInfo::exists(series + u'/' + volume + QStringLiteral("/其他/001.png")));
+    QVERIFY(!QFileInfo::exists(other));
+    QVERIFY(PanelOf(window)->isVisible());
+}
+
+void TestMainWindow::folderTreeDrag_theLocationOrAFolderHoldingIt_onlyBookmarked()
+{
+    // M28.5-19 (M28.5-18): the location and the folders holding it are not
+    // moved: over a folder the forbidden cursor, let go there why; onto the
+    // bookmarks bar, bookmarked as its menu does.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
+    const QString other = Data(QStringLiteral("其他"));
+    CreateImages(other, {QStringLiteral("001.png")});
+    settings_->SetLeftPanelPinned(true);
+    settings_->SetShowBookmarksBar(true);  // hidden at first (M18-08)
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<FolderTreeView*>();
+    NavigateAndWait(window, series + QStringLiteral("/第1卷"));
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QTRY_VERIFY(model.IndexOf(VfsPath{other, QString()}).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    const QPoint onto = tree->visualRect(model.IndexOf(VfsPath{other, QString()})).center();
+    DragTreeItem(tree, model.IndexOf(VfsPath{series, QString()}), tree->viewport(), onto);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::ForbiddenCursor);
+    QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, onto);
+    QVERIFY(Toasts(window).contains(
+        QStringLiteral("Cannot move: this is the current location or a folder holding it")));
+    QVERIFY(QFileInfo::exists(series + QStringLiteral("/第1卷/001.png")));
+    QVERIFY(!QFileInfo::exists(other + QStringLiteral("/系列")));
+
+    auto* bar = window.findChild<BookmarkBar*>();
+    QVERIFY(bar->isVisible());
+    const QPoint on_bar(bar->width() / 2, bar->height() / 2);
+    DragTreeItem(tree, model.IndexOf(VfsPath{series + QStringLiteral("/第1卷"), QString()}), bar,
+                 on_bar);
+    QTest::mouseRelease(bar, Qt::LeftButton, {}, on_bar);
+    const BookmarkStore& bookmarks = window.GetBookmarks();
+    QCOMPARE(bookmarks.GetBar().children.size(), qsizetype(1));
+    QCOMPARE(bookmarks.GetBar().children.at(0).name, QStringLiteral("第1卷"));
+    QCOMPARE(bookmarks.GetBar().children.at(0).location,
+             (VfsPath{series + QStringLiteral("/第1卷"), QString()}));
+    QVERIFY(QFileInfo::exists(series + QStringLiteral("/第1卷/001.png")));
+}
+
+void TestMainWindow::folderTreeDrag_previewMode_movedThere()
+{
+    // M28.5-19: in the modes of pages too, onto a folder of the tree; the
+    // page as it was.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/第1卷"),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(series + QStringLiteral("/第2卷"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/特典"), {QStringLiteral("001.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<FolderTreeView*>();
+    EnterPreviewIn(window, series + QStringLiteral("/第1卷"), 1);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    const VfsPath extra{series + QStringLiteral("/特典"), QString()};
+    const VfsPath volume{series + QStringLiteral("/第2卷"), QString()};
+    QTRY_VERIFY(model.IndexOf(extra).isValid() && model.IndexOf(volume).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    const QPoint onto = tree->visualRect(model.IndexOf(volume)).center();
+    DragTreeItem(tree, model.IndexOf(extra), tree->viewport(), onto);
+    QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::DragMoveCursor);
+    QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, onto);
+    QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/第2卷/特典/001.png")));
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPageIndex(), 1);
 }
 
 void TestMainWindow::itemDrag_fileOperationRunning_theFoldersTakeNone()

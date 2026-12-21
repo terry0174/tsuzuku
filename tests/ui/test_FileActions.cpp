@@ -271,6 +271,8 @@ private slots:
     void moveInto_aFolderNotShown_theItemAfterSelectedTheFoldersTold();
     void moveInto_nameTaken_asksAsMovingAndFollowsTheAnswer();
     void moveInto_undo_movesThemBack();
+    void moveInto_fromElsewhere_theFolderShownListedOnlyWhenItChanged();
+    void moveInto_previewMode_theTreesItemsMoved();
     void moveInto_itemsInAnArchive_movesNothing();
     void moveInto_whileAnotherRuns_movesNothing();
     void moveInto_itemsCutBefore_theClipboardIsEmptied();
@@ -1218,6 +1220,49 @@ void TestFileActions::undo_done_toldWhatWasUndone()
     QTRY_VERIFY(navigator_->GetItems().size() > 0 && !NodeNamed(made->GetName()).name.isEmpty());
     QVERIFY(undone().startsWith(
         QStringLiteral("New folder undone: \"%1\" is in ").arg(made->GetName())));
+}
+
+void TestFileActions::moveInto_fromElsewhere_theFolderShownListedOnlyWhenItChanged()
+{
+    // docs/milestones/M28.5-left-bar.md, M28.5-19 (the folder tree's items
+    // dragged): moved between other folders, the folder shown is not listed
+    // again, its selection kept; into it, listed again with it selected.
+    NavigateAndWait();
+    Select({2});  // 02.png
+    QVERIFY(QDir().mkpath(Other(QStringLiteral("Shelf"))));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    actions_->MoveInto({VfsPath{Other(QStringLiteral("a.png")), QString()}},
+                       VfsPath{Other(QStringLiteral("Shelf")), QString()});
+    QTRY_VERIFY(QFileInfo::exists(Other(QStringLiteral("Shelf/a.png"))));
+    QTRY_VERIFY(!actions_->IsBusy());  // a listing again would have started by then
+    QTRY_VERIFY(!navigator_->IsListing());
+    QCOMPARE(ready.count(), 0);
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("02.png")});
+    actions_->MoveInto({VfsPath{Other(QStringLiteral("第1卷")), QString()}},
+                       VfsPath{data_->path(), QString()});
+    QVERIFY(ready.wait());
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("第1卷/001.png"))));
+    QTRY_COMPARE(SelectedNames(), QStringList{QStringLiteral("第1卷")});
+}
+
+void TestFileActions::moveInto_previewMode_theTreesItemsMoved()
+{
+    // M28.5-19: in the modes of pages too (the folder tree's items, which
+    // are never their pages); undone there as well (M28.5-18).
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("05.png")));
+    actions_->MoveInto({VfsPath{Other(QStringLiteral("第1卷")), QString()}},
+                       VfsPath{Data(QStringLiteral("Vol 1")), QString()});
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/第1卷/001.png"))));
+    QTRY_VERIFY(!actions_->IsBusy());
+    QVERIFY(!QFileInfo::exists(Other(QStringLiteral("第1卷"))));
+    QAction* undo = Action("action_global_undo");
+    QVERIFY(undo->isEnabled());
+    undo->trigger();
+    QTRY_VERIFY(QFileInfo::exists(Other(QStringLiteral("第1卷/001.png"))));
+    QTRY_VERIFY(!actions_->IsBusy());
 }
 
 void TestFileActions::undo_rename_pathMovedBack()
