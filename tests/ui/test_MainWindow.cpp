@@ -440,9 +440,6 @@ private slots:
     void leftPanel_autoHiddenBar_goesWithItOrPinnedComesBackWithIt();
     void leftPanel_width_draggedWithinItsLimitsAndRemembered();
     void leftPanel_pinnedAndOpen_openAgainAtTheStart();
-    void leftPanel_titleBarFolders_noFolderOpen_disabled();
-    void leftPanel_titleBarFolders_eachMode_goToTheFoldersBeside();
-    void leftPanel_titleBarFolderTooltips_theKeysAsSet();
     void folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt();
     void immersiveMode_entered_fullScreenEveryBarAutoHidden();
     void immersiveMode_left_eachWayBackToTheWindowBefore();
@@ -6638,10 +6635,9 @@ void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()
     // docs/milestones/M28.5-left-bar.md, 設計重點 3.1, 3.3, 3.6, 8 (圖 2):
     // its button opens the panel beside the icon bar, over the thumbnails,
     // which stay where they are, a shadow at its right edge; clicked again,
-    // closed. Its title bar, two rows (M28.5-12): the title (the location's
-    // name) and the pin at the right end; under them the folders beside at
-    // the left, the tree's buttons at the right. Clicked, the keys stay with
-    // the thumbnails (設計重點 3.10).
+    // closed. Its title bar, one row (M28.5-16; two in M28.5-12): the title
+    // (the location's name) and the pin at the right end, no other buttons.
+    // Clicked, the keys stay with the thumbnails (設計重點 3.10).
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -6665,44 +6661,23 @@ void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()
 
     QCOMPARE(panel->findChild<ElidedLabel*>(QStringLiteral("leftPanelTitle"))->GetFullText(),
              QStringLiteral("畫冊"));
-    // Side by side, at the ends of their rows (whatever the fonts' widths:
-    // offscreen has none).
+    // Side by side, the pin at the right end (whatever the fonts' widths:
+    // offscreen has none); no other buttons.
     const auto* title_bar = panel->findChild<QWidget*>(QStringLiteral("leftPanelTitleBar"));
-    QCOMPARE(title_bar->findChildren<QToolButton*>().size(), 5);
-    const auto button = [title_bar](const char* name) {
-        return title_bar->findChild<QToolButton*>(QLatin1String(name));
-    };
-    const QToolButton* previous = button("actionPanelPreviousFolderButton");
-    const QToolButton* next = button("actionPanelNextFolderButton");
-    const QToolButton* locate = button("actionLocateButton");
-    const QToolButton* collapse = button("actionCollapseAllButton");
-    const QToolButton* pin = button("actionPinPanelButton");
-    for (const QToolButton* each : {previous, next, locate, collapse, pin}) {
-        QVERIFY(each != nullptr && each->isVisible());
-    }
-    // Where each is in the title bar (the rows are widgets of their own).
+    QCOMPARE(title_bar->findChildren<QToolButton*>().size(), 1);
+    const auto* pin = title_bar->findChild<QToolButton*>(QStringLiteral("actionPinPanelButton"));
+    QVERIFY(pin != nullptr && pin->isVisible());
     const auto at = [title_bar](const QWidget* widget) {
         return QRect(widget->mapTo(title_bar, QPoint(0, 0)), widget->size());
     };
     const QRect title = at(title_bar->findChild<QWidget*>(QStringLiteral("leftPanelTitle")));
     QVERIFY(at(pin).left() > title.right());
     QVERIFY(title_bar->width() - 1 - at(pin).right() <= 4);
-    for (const QToolButton* each : {previous, next, locate, collapse}) {
-        QVERIFY(at(each).top() > at(pin).bottom());
-        QVERIFY(at(each).top() > title.bottom());
-        QCOMPARE(at(each).top(), at(previous).top());
-    }
-    QVERIFY(at(previous).left() <= title.left());
-    QCOMPARE(at(next).left(), at(previous).right() + 1);
-    QVERIFY(at(locate).left() > at(next).right());
-    QCOMPARE(at(collapse).left(), at(locate).right() + 1);
-    QVERIFY(title_bar->width() - 1 - at(collapse).right() <= 4);
+    QVERIFY(title.top() <= at(pin).center().y() && at(pin).center().y() <= title.bottom());
     QCOMPARE(Action(window, "actionPinPanel")->toolTip(),
              QStringLiteral("Pin: the panel stays open"));
     QVERIFY(Action(window, "actionPinPanel")->isCheckable());
     QVERIFY(!Action(window, "actionPinPanel")->isChecked());
-    QCOMPARE(Action(window, "actionLocate")->toolTip(), QStringLiteral("Reveal Current Location"));
-    QCOMPARE(Action(window, "actionCollapseAll")->toolTip(), QStringLiteral("Collapse All"));
 
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QVERIFY(!panel->isVisible());
@@ -6950,114 +6925,6 @@ void TestMainWindow::leftPanel_pinnedAndOpen_openAgainAtTheStart()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QVERIFY(!PanelOf(window)->isVisible());
     QVERIFY(!FolderTreeButton(window)->isChecked());
-}
-
-void TestMainWindow::leftPanel_titleBarFolders_noFolderOpen_disabled()
-{
-    // 設計重點 8.2: no folders beside before one is open, as the Go menu's
-    // items.
-    MainWindow window(*settings_, paths_);
-    QVERIFY(!Action(window, "actionPanelPreviousFolder")->isEnabled());
-    QVERIFY(!Action(window, "actionPanelNextFolder")->isEnabled());
-    NavigateAndWait(window, Data(QStringLiteral("作品A")));
-    QVERIFY(Action(window, "actionPanelPreviousFolder")->isEnabled());
-    QVERIFY(Action(window, "actionPanelNextFolder")->isEnabled());
-    QCOMPARE(Action(window, "actionPanelPreviousFolder")->icon().name(),
-             QStringLiteral("folder-previous"));
-    QCOMPARE(Action(window, "actionPanelNextFolder")->icon().name(), QStringLiteral("folder-next"));
-}
-
-void TestMainWindow::leftPanel_titleBarFolders_eachMode_goToTheFoldersBeside()
-{
-    // 設計重點 8.2: what the Go menu's items of the mode shown do (Alt+↓ and
-    // Alt+↑), the mode staying, the panel open; at the last folder, the
-    // toast says why.
-    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
-    const QString series = Data(QStringLiteral("系列"));
-    const QString first = series + QStringLiteral("/第1卷");
-    const QString second = series + QStringLiteral("/第2卷");
-    CreateImages(first, {QStringLiteral("001.png"), QStringLiteral("002.png")});
-    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
-    MainWindow window(*settings_, paths_);
-    window.resize(800, 600);
-    const auto click = [&window](const char* name) {
-        QTest::mouseClick(window.findChild<QToolButton*>(QLatin1String(name)), Qt::LeftButton);
-    };
-    // The buttons clicked in the mode whose actions are named with mode.
-    const auto check = [&window, &click, &first, &second](const QByteArray& mode) {
-        if (!FolderTreeButton(window)->isChecked()) {
-            QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
-        }
-        QVERIFY(PanelOf(window)->isVisible());
-        QSignalSpy next(Action(window, ("action_" + mode + "_next_folder").constData()),
-                        &QAction::triggered);
-        QSignalSpy previous(Action(window, ("action_" + mode + "_previous_folder").constData()),
-                            &QAction::triggered);
-        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
-        click("actionPanelNextFolderButton");
-        QCOMPARE(next.count(), 1);
-        QVERIFY(ready.wait());
-        QCOMPARE(window.GetNavigator().GetLocation().host, second);
-        window.findChild<ToastStack*>()->ClearHints();
-        click("actionPanelNextFolderButton");
-        QTRY_VERIFY2(Toasts(window).contains(QStringLiteral("This is the last folder")),
-                     qPrintable(Toasts(window).join(u'|')));
-        QCOMPARE(window.GetNavigator().GetLocation().host, second);
-        click("actionPanelPreviousFolderButton");
-        QCOMPARE(previous.count(), 1);
-        QVERIFY(ready.wait());
-        QCOMPARE(window.GetNavigator().GetLocation().host, first);
-        QVERIFY(PanelOf(window)->isVisible());
-    };
-
-    NavigateAndWait(window, first);
-    ShowWithFocusInList(window);
-    check("thumbnail_mode");
-    if (QTest::currentTestFailed()) {
-        return;
-    }
-    QVERIFY(!window.IsPreviewMode() && !window.IsReadingMode());
-    EnterPreviewIn(window, first, 0);
-    check("preview_mode");
-    if (QTest::currentTestFailed()) {
-        return;
-    }
-    QVERIFY(window.IsPreviewMode());
-    Action(window, "action_global_toggle_reading_mode")->trigger();
-    QTRY_VERIFY(window.IsReadingMode());
-    check("reading_mode");
-    if (QTest::currentTestFailed()) {
-        return;
-    }
-    QVERIFY(window.IsReadingMode());
-}
-
-void TestMainWindow::leftPanel_titleBarFolderTooltips_theKeysAsSet()
-{
-    // 設計重點 8.3: the names with their first keys, as the toolbar's
-    // buttons'; a key changed, the tooltip follows, in each mode.
-    const QString album = Data(QStringLiteral("條漫"));
-    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
-    MainWindow window(*settings_, paths_);
-    window.resize(800, 600);
-    const QAction* previous = Action(window, "actionPanelPreviousFolder");
-    const QAction* next = Action(window, "actionPanelNextFolder");
-    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
-    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Alt+Down"));
-    KeyboardShortcutManager& shortcuts = window.GetShortcuts();
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::NextFolder,
-                                   {QKeySequence(QStringLiteral("Ctrl+Shift+F8"))}));
-    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Ctrl+Shift+F8"));
-    EnterPreviewIn(window, album, 0);
-    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
-    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Ctrl+Shift+F8"));
-    Action(window, "action_global_toggle_reading_mode")->trigger();
-    QTRY_VERIFY(window.IsReadingMode());
-    QVERIFY(shortcuts.SetShortcuts(KeyContext::Global, KeyAction::PreviousFolder, {}));
-    QCOMPARE(previous->toolTip(), QStringLiteral("Previous Folder"));  // without keys, the name
-    shortcuts.ResetToDefaults();
-    QCOMPARE(previous->toolTip(), NameAndKey(QStringLiteral("Previous Folder"), "Alt+Up"));
-    QCOMPARE(next->toolTip(), NameAndKey(QStringLiteral("Next Folder"), "Alt+Down"));
 }
 
 void TestMainWindow::folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt()
@@ -7380,8 +7247,9 @@ void TestMainWindow::folderTree_shownBeforeALocation_followsItInSight()
 void TestMainWindow::folderPanel_title_theLocationsNameItsPathInTheTooltip()
 {
     // M28.5-12 (docs/milestones/M28.5-left-bar.md, 設計重點 8.1, 3.5): the
-    // panel's title is the location's name, its whole path in the tooltip;
-    // in an archive, the archive's name; none open, the panel's own. The
+    // panel's title is the location's name, its whole path in the tooltip,
+    // then what clicking it does (M28.5-16); in an archive, the archive's
+    // name; none open, the panel's own. The
     // panel as wide by default whatever the name, also a short one after a
     // long one shown (code review: the title's row, a layout in another, kept
     // the long one's width while the panel was closed).
@@ -7401,7 +7269,8 @@ void TestMainWindow::folderPanel_title_theLocationsNameItsPathInTheTooltip()
 
     NavigateAndWait(window, Data(name));
     QCOMPARE(title->GetFullText(), name);
-    QCOMPARE(title->toolTip(), QDir::toNativeSeparators(Data(name)));
+    QCOMPARE(title->toolTip(), QDir::toNativeSeparators(Data(name)) +
+                                   QStringLiteral("\nClick to reveal it in the tree"));
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QVERIFY(PanelOf(window)->isVisible());
     QCOMPARE(PanelOf(window)->width(), width);
@@ -7409,7 +7278,8 @@ void TestMainWindow::folderPanel_title_theLocationsNameItsPathInTheTooltip()
 
     NavigateAndWait(window, zip);
     QCOMPARE(title->GetFullText(), QStringLiteral("第1卷.zip"));
-    QCOMPARE(title->toolTip(), QDir::toNativeSeparators(zip));
+    QCOMPARE(title->toolTip(),
+             QDir::toNativeSeparators(zip) + QStringLiteral("\nClick to reveal it in the tree"));
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QVERIFY(PanelOf(window)->isVisible());
     QCOMPARE(PanelOf(window)->width(), width);
@@ -7647,31 +7517,47 @@ void TestMainWindow::folderTree_keys_moveWithoutOpeningEnterOpens()
 
 void TestMainWindow::folderTree_collapseAllThenLocate_backDownToTheLocation()
 {
-    // 設計重點 8.4, 8.5: collapsed, only the roots shown; revealed again
-    // with the button, down to the location, selected. Without a location,
-    // nothing to reveal.
+    // 設計重點 8.4, 8.5 (M28.5-16: the title clicked, the tree's menu):
+    // collapsed, only the roots shown; revealed again, down to the location,
+    // selected, by clicking the title or from the menu. Without a location,
+    // nothing to reveal: the title not to be clicked.
     const QString series = Data(QStringLiteral("系列"));
     CreateImages(series + QStringLiteral("/第1卷"), {QStringLiteral("001.png")});
     MainWindow window(*settings_, paths_);
     window.resize(900, 600);
     window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    auto* panel = window.findChild<SidePanel*>(QStringLiteral("leftPanel"));
     QVERIFY(!Action(window, "actionLocate")->isEnabled());
     QVERIFY(Action(window, "actionCollapseAll")->isEnabled());
+    QVERIFY(!panel->IsTitleClickable());
     FolderTreeModel& model = window.GetFolderTreeModel();
     auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
     NavigateAndWait(window, series + QStringLiteral("/第1卷"));
     QVERIFY(Action(window, "actionLocate")->isEnabled());
+    QVERIFY(panel->IsTitleClickable());
     ShowWithFocusInList(window);
     QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
     QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QTRY_VERIFY(IsTreeDrawn(window));
     const QModelIndex root = model.index(0, 0);
+    const QModelIndex holding = model.IndexOf(VfsPath{series, QString()});
     QVERIFY(tree->isExpanded(root));
     Action(window, "actionCollapseAll")->trigger();
     QVERIFY(!tree->isExpanded(root));
-    QVERIFY(!tree->isExpanded(model.IndexOf(VfsPath{series, QString()})));
+    QVERIFY(!tree->isExpanded(holding));
+    QSignalSpy clicked(panel, &SidePanel::TitleClicked);
+    QTest::mouseClick(window.findChild<QWidget*>(QStringLiteral("leftPanelTitle")), Qt::LeftButton);
+    QCOMPARE(clicked.count(), 1);
+    QVERIFY(tree->isExpanded(root));
+    QVERIFY(tree->isExpanded(holding));
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
+    QVERIFY(PanelOf(window)->isVisible());  // clicked in it
+
+    Action(window, "actionCollapseAll")->trigger();
+    QVERIFY(!tree->isExpanded(root));
     Action(window, "actionLocate")->trigger();
     QVERIFY(tree->isExpanded(root));
-    QVERIFY(tree->isExpanded(model.IndexOf(VfsPath{series, QString()})));
+    QVERIFY(tree->isExpanded(holding));
     QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
 }
 
@@ -7713,7 +7599,8 @@ void TestMainWindow::folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan()
 {
     // docs/milestones/M28.5-left-bar.md, 設計重點 9.1, 9.3 (圖 7): open, show
     // in the file manager; delete, rename; new folder; bookmark, refresh;
-    // named as the thumbnails' menu names them (the deletion as set). A
+    // named as the thumbnails' menu names them (the deletion as set); the
+    // tree's own, also alone on its empty space (M28.5-16). A
     // drive is not renamed or deleted, nothing is made in an archive; the
     // location and the folders holding it are renamed and deleted too
     // (待確認問題 11 的 B).
@@ -7740,14 +7627,17 @@ void TestMainWindow::folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan()
         items << (action->isSeparator() ? QStringLiteral("|") : action->objectName());
         QVERIFY2(action->isSeparator() || action->isEnabled(), qPrintable(action->objectName()));
     }
-    QCOMPARE(items, (QStringList{"actionTreeOpen", "actionTreeShowInExplorer", "|",
-                                 "actionTreeDelete", "actionTreeRename", "|", "actionTreeNewFolder",
-                                 "|", "actionTreeBookmark", "actionTreeRefresh"}));
+    QCOMPARE(items,
+             (QStringList{"actionTreeOpen", "actionTreeShowInExplorer", "|", "actionTreeDelete",
+                          "actionTreeRename", "|", "actionTreeNewFolder", "|", "actionTreeBookmark",
+                          "actionTreeRefresh", "|", "actionLocate", "actionCollapseAll"}));
     QCOMPARE(Action(window, "actionTreeDelete")->text(),
              Action(window, "action_global_move_to_trash")->text());
     QCOMPARE(Action(window, "actionTreeRename")->text(),
              Action(window, "action_global_rename")->text());
     QCOMPARE(Action(window, "actionTreeBookmark")->text(), QStringLiteral("&Add Bookmark…"));
+    QCOMPARE(Action(window, "actionLocate")->text(), QStringLiteral("Reveal Current &Location"));
+    QCOMPARE(Action(window, "actionCollapseAll")->text(), QStringLiteral("&Collapse All"));
 
     const std::unique_ptr<QMenu> root = menu_of(data_->path());
     QVERIFY(!root->findChild<QAction*>(QStringLiteral("actionTreeDelete"))->isEnabled());
@@ -7759,7 +7649,13 @@ void TestMainWindow::folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan()
     const std::unique_ptr<QMenu> holding = menu_of(series);  // holds the location
     QVERIFY(holding->findChild<QAction*>(QStringLiteral("actionTreeDelete"))->isEnabled());
     QVERIFY(holding->findChild<QAction*>(QStringLiteral("actionTreeRename"))->isEnabled());
-    QVERIFY(window.CreateFolderTreeMenu(QModelIndex()) == nullptr);
+    const std::unique_ptr<QMenu> empty(window.CreateFolderTreeMenu(QModelIndex()));
+    QVERIFY(empty != nullptr);
+    QStringList its;
+    for (const QAction* action : empty->actions()) {
+        its << action->objectName();
+    }
+    QCOMPARE(its, (QStringList{"actionLocate", "actionCollapseAll"}));
 }
 
 void TestMainWindow::folderTree_renameLocation_sameModeAndPageByItsNewName()

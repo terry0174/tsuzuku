@@ -1802,12 +1802,6 @@ void MainWindow::UpdateToolBarTips()
     };
     zoom_out_->setToolTip(zoom_tip(KeyAction::ZoomOut));
     zoom_in_->setToolTip(zoom_tip(KeyAction::ZoomIn));
-    // The panel's folders beside (docs/milestones/M28.5-left-bar.md, 設計重點
-    // 8.3), as the toolbar's in M27.
-    if (panel_previous_folder_ != nullptr) {
-        panel_previous_folder_->setToolTip(shown_tip(KeyAction::PreviousFolder));
-        panel_next_folder_->setToolTip(shown_tip(KeyAction::NextFolder));
-    }
 }
 
 QAction* MainWindow::GetShownAction(KeyAction action) const
@@ -2631,36 +2625,19 @@ void MainWindow::CreateLeftBar()
             menu->exec(folder_tree_->viewport()->mapToGlobal(pos));
         }
     });
-    // What the Go menu's items of the mode shown do (設計重點 8.2), as the
-    // toolbar's buttons did in M27.
-    const auto folder_button = [this](const char* name, const char* icon, KeyAction key_action) {
-        auto* action =
-            new QAction(ThemedIcon(QLatin1String(icon)),
-                        WithoutMnemonic(thumbnails_->GetAction(key_action)->text()), this);
-        action->setObjectName(QLatin1String(name));
-        connect(action, &QAction::triggered, this,
-                [this, key_action] { GetShownAction(key_action)->trigger(); });
-        folder_panel_->AddTitleButton(action, SidePanel::Side::AfterTitle);
-        return action;
-    };
-    panel_previous_folder_ =
-        folder_button("actionPanelPreviousFolder", "folder-previous", KeyAction::PreviousFolder);
-    panel_next_folder_ =
-        folder_button("actionPanelNextFolder", "folder-next", KeyAction::NextFolder);
     // The tree's (設計重點 8.4, 8.5): down to the location again, after
     // scrolling, collapsing or moving elsewhere with the keys; only the roots
-    // left, until the location changes or is revealed again.
-    locate_ =
-        new QAction(ThemedIcon(QStringLiteral("locate")), tr("Reveal Current Location"), this);
+    // left, until the location changes or is revealed again. In its menu
+    // (M28.5-16; on the title bar before), the first also by clicking the
+    // title (the location's name).
+    locate_ = new QAction(tr("Reveal Current &Location"), this);
     locate_->setObjectName(QStringLiteral("actionLocate"));
     locate_->setEnabled(false);  // a location opened (UpdateNavigationActions())
     connect(locate_, &QAction::triggered, this, &MainWindow::RevealLocationInTree);
-    folder_panel_->AddTitleButton(locate_, SidePanel::Side::Right);
-    collapse_all_ =
-        new QAction(ThemedIcon(QStringLiteral("collapse-all")), tr("Collapse All"), this);
+    connect(folder_panel_, &SidePanel::TitleClicked, this, &MainWindow::RevealLocationInTree);
+    collapse_all_ = new QAction(tr("&Collapse All"), this);
     collapse_all_->setObjectName(QStringLiteral("actionCollapseAll"));
     connect(collapse_all_, &QAction::triggered, folder_tree_, &QTreeView::collapseAll);
-    folder_panel_->AddTitleButton(collapse_all_, SidePanel::Side::Right);
     // Pinned, remembered with the panel open (設計重點 3.2, 3.9).
     QAction* pin = folder_panel_->GetPinAction();
     pin->setChecked(settings_.GetLeftPanelPinned());
@@ -2814,9 +2791,12 @@ void MainWindow::UpdateFolderTree()
     }
     folder_model_->SetNetworkRoot(share);
     // Its name the title, the whole path in the tooltip (設計重點 8.1,
-    // M28.5-12); none open, the panel's own.
+    // M28.5-12), then what a click on it does (M28.5-16); none open, the
+    // panel's own.
     folder_panel_->SetTitle(FolderTreeModel::TitleOf(location),
-                            location.host.isEmpty() ? QString() : location.ToDisplayString());
+                            location.host.isEmpty() ? QString()
+                                                    : location.ToDisplayString() + u'\n' +
+                                                          tr("Click to reveal it in the tree"));
     if (folder_panel_->isVisibleTo(this)) {
         RevealLocationInTree();
     }
@@ -2833,8 +2813,13 @@ void MainWindow::RevealLocationInTree()
 QMenu* MainWindow::CreateFolderTreeMenu(const QModelIndex& index)
 {
     const std::optional<VfsNode> item = folder_model_->ItemOf(index);
+    // Its empty space (or a level still loading): the tree's own only
+    // (M28.5-16).
     if (!item) {
-        return nullptr;
+        auto* menu = new QMenu(this);
+        menu->setObjectName(QStringLiteral("menuFolderTree"));
+        menu->addActions({locate_, collapse_all_});
+        return menu;
     }
     // 圖 7: as the thumbnails' menu has them, by their names (the deletion
     // as set); a drive not renamed or deleted, nothing made in an archive,
@@ -2884,6 +2869,9 @@ QMenu* MainWindow::CreateFolderTreeMenu(const QModelIndex& index)
             folder_model_->RefreshItem(path);
         }
     });
+    // The tree's own last (M28.5-16).
+    menu->addSeparator();
+    menu->addActions({locate_, collapse_all_});
     return menu;
 }
 
@@ -4459,12 +4447,11 @@ void MainWindow::UpdateNavigationActions()
     for (const KeyAction action : {KeyAction::NextFolder, KeyAction::PreviousFolder}) {
         thumbnails_->GetAction(action)->setEnabled(open);
     }
-    // The panel's title bar's too (docs/milestones/M28.5-left-bar.md,
-    // 設計重點 8.2): the modes of pages have one open.
-    if (panel_previous_folder_ != nullptr) {
-        panel_previous_folder_->setEnabled(open);
-        panel_next_folder_->setEnabled(open);
+    // Nothing to reveal in the tree either (docs/milestones/M28.5-left-bar.md,
+    // 設計重點 8.4): its menu's item, the panel's title not to be clicked.
+    if (locate_ != nullptr) {
         locate_->setEnabled(open);
+        folder_panel_->SetTitleClickable(open);
     }
 }
 

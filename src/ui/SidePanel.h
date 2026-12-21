@@ -4,21 +4,18 @@
 #include <QWidget>
 
 class QAction;
-class QHBoxLayout;
 class QToolButton;
 class QVBoxLayout;
 
 namespace tsuzuku {
 
-class ElidedLabel;
-
 // A panel of the window's left bar (docs/milestones/M28.5-left-bar.md,
-// 設計重點 3, 8): a title bar over its content, two rows (M28.5-12): the
-// title, the pin at the right end; under them the buttons "after the title"
-// at the left (the folders beside), the others at the right (the tree's). In the toolbar's colours
-// with a divider on its right edge (the style sheet's QWidget#leftPanel, 設計重點 3.6), which drags
-// its width. The window places it: beside the content while it is pinned with the bar shown always,
-// over it otherwise.
+// 設計重點 3, 8): a title bar over its content, one row (M28.5-16; two in
+// M28.5-12): the title, which can be clicked (TitleClicked()), and the pin at
+// its right end. In the toolbar's colours with a divider on its right edge
+// (the style sheet's QWidget#leftPanel, 設計重點 3.6), which drags its width.
+// The window places it: beside the content while it is pinned with the bar
+// shown always, over it otherwise.
 class SidePanel : public QWidget {
     Q_OBJECT
 
@@ -28,11 +25,6 @@ public:
     // Under the title bar, taking the rest of the panel.
     void SetContent(QWidget* content);
     QWidget* GetContent() const { return content_; }
-    // A button on the title bar for action: its icon, tooltip and enabled
-    // state are the action's. Under the title, at the left (after those
-    // before it) or at the right.
-    enum class Side { AfterTitle, Right };
-    QToolButton* AddTitleButton(QAction* action, Side side);
     // The pin (設計重點 3.2): checked while the panel is pinned.
     QAction* GetPinAction() const { return pin_; }
     // The title bar's icons as large as the toolbar's (ToolBarIconSide()).
@@ -42,8 +34,13 @@ public:
     // middle when long, the tooltip whatever the room; none, its own (as
     // made), the whole of it its tooltip if shortened.
     void SetTitle(const QString& title, const QString& tool_tip);
-    // The narrowest it can be: the title bar's buttons all there, the title
-    // short to "…" (設計重點 3.5).
+    // Whether the title can be clicked (TitleClicked()): lit under the mouse
+    // and pressed as the toolbar's buttons (設計重點 8.1, M28.5-16); not, its
+    // text only.
+    void SetTitleClickable(bool clickable);
+    bool IsTitleClickable() const;
+    // The narrowest it can be: the pin there, the title short to "…"
+    // (設計重點 3.5).
     int GetMinimumWidth() const;
     // The width the title bar wants with its own title in full, whatever it
     // shows now (設計重點 3.5).
@@ -54,25 +51,23 @@ signals:
     // it can be; let go (WidthDragFinished()) to be remembered.
     void WidthDragged(int width);
     void WidthDragFinished();
+    // The title clicked while it can be.
+    void TitleClicked();
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
     class Sash;
+    class Title;
 
     QString own_title_;
     QWidget* title_bar_ = nullptr;
-    QWidget* title_row_ = nullptr;           // the title and the pin
-    QWidget* buttons_row_ = nullptr;         // the other buttons, under them
-    QHBoxLayout* title_layout_ = nullptr;    // the title, the pin at the right end
-    QHBoxLayout* buttons_layout_ = nullptr;  // the other buttons, under it
-    ElidedLabel* title_ = nullptr;
-    int after_title_ = 0;  // the buttons after the title so far
+    Title* title_ = nullptr;
     QVBoxLayout* layout_ = nullptr;
     QWidget* content_ = nullptr;
     QAction* pin_ = nullptr;
-    QList<QToolButton*> buttons_;
+    QToolButton* pin_button_ = nullptr;
     Sash* sash_ = nullptr;
 };
 

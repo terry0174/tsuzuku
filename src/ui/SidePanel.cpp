@@ -1,8 +1,5 @@
 #include "ui/SidePanel.h"
 
-#include <algorithm>
-#include <utility>
-
 #include <QAction>
 #include <QHBoxLayout>
 #include <QLinearGradient>
@@ -11,22 +8,27 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "ui/Appearance.h"
 #include "ui/ElidedLabel.h"
 #include "ui/Icons.h"
+#include "ui/Theme.h"
 
 namespace tsuzuku {
 
 namespace {
 
-// The title bar's room around its content: the title from the panel's left
-// edge as far as the tree's first level, the pin near its right edge.
+// The title bar's room around its content: the title's text from the panel's
+// left edge as far as the tree's first level, the pin near its right edge.
 constexpr int kTitleLeft = 8;
 constexpr int kTitleRight = 2;
 constexpr int kTitleVertical = 2;
-constexpr int kTitleGap = 6;       // between the title and the pin
-constexpr int kButtonPadding = 4;  // around a title bar button's icon
-constexpr int kDivider = 1;        // the right edge's line
-constexpr int kSashWidth = 4;      // where the divider is dragged, inside the edge
+constexpr int kTitleGap = 6;  // between the title and the pin
+// Around the title's text, lit under the mouse as a button's background
+// (the style sheet's QToolButton: its padding, its corners).
+constexpr int kTitlePadding = 4;
+constexpr qreal kTitleCorner = 5;
+constexpr int kDivider = 1;    // the right edge's line
+constexpr int kSashWidth = 4;  // where the divider is dragged, inside the edge
 
 }  // namespace
 
@@ -73,6 +75,77 @@ private:
     int start_width_ = 0;
 };
 
+// The title (設計重點 8.1): shortened in the middle as an ElidedLabel; while
+// it can be clicked, lit under the mouse and pressed in the toolbar's
+// buttons' colours, a click its panel's TitleClicked() (M28.5-16).
+class SidePanel::Title : public ElidedLabel {
+public:
+    Title(SidePanel* panel, QWidget* parent) : ElidedLabel(parent), panel_(panel) {}
+
+    void SetClickable(bool clickable)
+    {
+        if (clickable_ != clickable) {
+            clickable_ = clickable;
+            pressed_ = false;
+            update();
+        }
+    }
+    bool IsClickable() const { return clickable_; }
+
+protected:
+    void enterEvent(QEnterEvent* event) override
+    {
+        ElidedLabel::enterEvent(event);
+        update();
+    }
+    void leaveEvent(QEvent* event) override
+    {
+        ElidedLabel::leaveEvent(event);
+        update();
+    }
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (clickable_ && event->button() == Qt::LeftButton) {
+            pressed_ = true;
+            update();
+            event->accept();
+            return;
+        }
+        ElidedLabel::mousePressEvent(event);
+    }
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        if (pressed_ && event->button() == Qt::LeftButton) {
+            pressed_ = false;
+            update();
+            event->accept();
+            // Let go on it, as a button's click.
+            if (clickable_ && rect().contains(event->position().toPoint())) {
+                emit panel_->TitleClicked();
+            }
+            return;
+        }
+        ElidedLabel::mouseReleaseEvent(event);
+    }
+    void paintEvent(QPaintEvent* event) override
+    {
+        if (clickable_ && (pressed_ || underMouse())) {
+            const ThemeColors& colors = CurrentTheme();
+            QPainter painter(this);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(pressed_ ? colors.pressed : colors.hover);
+            painter.drawRoundedRect(QRectF(rect()), kTitleCorner, kTitleCorner);
+        }
+        ElidedLabel::paintEvent(event);
+    }
+
+private:
+    SidePanel* panel_;
+    bool clickable_ = false;
+    bool pressed_ = false;
+};
+
 SidePanel::SidePanel(const QString& title, QWidget* parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("leftPanel"));
@@ -84,44 +157,35 @@ SidePanel::SidePanel(const QString& title, QWidget* parent) : QWidget(parent)
 
     title_bar_ = new QWidget(this);
     title_bar_->setObjectName(QStringLiteral("leftPanelTitleBar"));
-    // Two rows (M28.5-12): the title has the room of the first, but the pin
-    // at its right end; the other buttons under them, at the left as far as
-    // the title (their icons under its text: a button has its padding) and
-    // at the right. Each row a widget of its own, whose layout is told at
-    // once when the title or a button asks for another size; a layout in
-    // another is not until it is shown (code review: the panel closed, the
-    // width of a long title shown before stayed).
-    auto* rows = new QVBoxLayout(title_bar_);
-    rows->setContentsMargins(0, 0, 0, 0);
-    rows->setSpacing(0);
-    title_row_ = new QWidget(title_bar_);
-    title_layout_ = new QHBoxLayout(title_row_);
-    title_layout_->setContentsMargins(kTitleLeft, kTitleVertical, kTitleRight, 0);
-    title_layout_->setSpacing(0);
-    rows->addWidget(title_row_);
-    buttons_row_ = new QWidget(title_bar_);
-    buttons_layout_ = new QHBoxLayout(buttons_row_);
-    buttons_layout_->setContentsMargins(kTitleLeft - kButtonPadding, 0, kTitleRight,
-                                        kTitleVertical);
-    buttons_layout_->setSpacing(0);
-    buttons_layout_->addStretch();
-    rows->addWidget(buttons_row_);
-    title_ = new ElidedLabel(title_row_);
+    // One row (M28.5-16): the title takes its room but for the pin at its
+    // right end; its text where the tree's first level is, its lit
+    // background a button's padding around it.
+    auto* row = new QHBoxLayout(title_bar_);
+    row->setContentsMargins(kTitleLeft - kTitlePadding, kTitleVertical, kTitleRight,
+                            kTitleVertical);
+    row->setSpacing(0);
+    title_ = new Title(this, title_bar_);
     title_->setObjectName(QStringLiteral("leftPanelTitle"));
     // Bold in the interface's font, whatever its size (as the bookmark
     // bubble's title).
-    title_->setStyleSheet(QStringLiteral("font-weight: bold;"));
+    title_->setStyleSheet(
+        QStringLiteral("font-weight: bold; padding: 0px %1px;").arg(kTitlePadding));
     own_title_ = title;
     title_->SetFullText(title);
-    title_layout_->addWidget(title_, 1);
-    title_layout_->addSpacing(kTitleGap);
+    row->addWidget(title_, 1);
+    row->addSpacing(kTitleGap);
     layout_->addWidget(title_bar_);
 
-    // The pin at the right end of the title's row (設計重點 8.1).
+    // The pin at the right end (設計重點 8.1).
     pin_ = new QAction(ThemedIcon(QStringLiteral("pin")), tr("Pin: the panel stays open"), this);
     pin_->setObjectName(QStringLiteral("actionPinPanel"));
     pin_->setCheckable(true);
-    AddTitleButton(pin_, Side::Right);
+    pin_button_ = new QToolButton(title_bar_);
+    pin_button_->setDefaultAction(pin_);
+    pin_button_->setAutoRaise(true);
+    pin_button_->setFocusPolicy(Qt::NoFocus);  // the keys stay where they are, as the toolbar's
+    pin_button_->setObjectName(QStringLiteral("actionPinPanelButton"));
+    row->addWidget(pin_button_);
 
     sash_ = new Sash(this);
 }
@@ -138,36 +202,9 @@ void SidePanel::SetContent(QWidget* content)
     sash_->raise();  // the edge over the content
 }
 
-QToolButton* SidePanel::AddTitleButton(QAction* action, Side side)
-{
-    const bool pin = side == Side::Right && (pin_ == nullptr || action == pin_);
-    auto* button = new QToolButton(pin ? title_row_ : buttons_row_);
-    button->setDefaultAction(action);
-    button->setAutoRaise(true);
-    button->setFocusPolicy(Qt::NoFocus);  // the keys stay where they are, as the toolbar's
-    button->setObjectName(action->objectName() + QStringLiteral("Button"));
-    if (!buttons_.isEmpty()) {
-        button->setIconSize(buttons_.first()->iconSize());
-    }
-    if (side == Side::AfterTitle) {
-        // Under the title, after the others there.
-        buttons_layout_->insertWidget(after_title_, button);
-        ++after_title_;
-    } else if (pin) {
-        title_layout_->addWidget(button);  // at the title's right end
-    } else {
-        // At the right under it, after the others there.
-        buttons_layout_->addWidget(button);
-    }
-    buttons_.append(button);
-    return button;
-}
-
 void SidePanel::SetIconSide(int side)
 {
-    for (QToolButton* button : std::as_const(buttons_)) {
-        button->setIconSize(QSize(side, side));
-    }
+    pin_button_->setIconSize(QSize(side, side));
 }
 
 int SidePanel::GetMinimumWidth() const
@@ -181,12 +218,21 @@ void SidePanel::SetTitle(const QString& title, const QString& tool_tip)
     title_->SetToolTipText(title.isEmpty() ? QString() : tool_tip);
 }
 
+void SidePanel::SetTitleClickable(bool clickable)
+{
+    title_->SetClickable(clickable);
+}
+
+bool SidePanel::IsTitleClickable() const
+{
+    return title_->IsClickable();
+}
+
 int SidePanel::GetTitleBarWidth() const
 {
-    // The wider of its rows, the first with its own title.
-    const int first = title_row_->sizeHint().width() - title_->sizeHint().width() +
-                      title_->SizeHintFor(own_title_).width();
-    return std::max(first, buttons_row_->sizeHint().width()) + kDivider;
+    // With its own title.
+    return title_bar_->sizeHint().width() - title_->sizeHint().width() +
+           title_->SizeHintFor(own_title_).width() + kDivider;
 }
 
 void SidePanel::resizeEvent(QResizeEvent* event)

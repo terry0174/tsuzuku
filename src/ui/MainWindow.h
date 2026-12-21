@@ -772,10 +772,8 @@ private:
     // The press that closed the panel did nothing else: nor does its
     // release (設計重點 3.7).
     bool swallow_release_ = false;
-    // Its title bar's buttons (設計重點 8): the folders beside, as the mode
-    // shown has them; the tree's (工作項目 5).
-    QAction* panel_previous_folder_ = nullptr;
-    QAction* panel_next_folder_ = nullptr;
+    // The tree's own (設計重點 8.4, 8.5): in its menu (M28.5-16; on the
+    // panel's title bar before), the title clicked as the first.
     QAction* locate_ = nullptr;
     QAction* collapse_all_ = nullptr;
     std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it
