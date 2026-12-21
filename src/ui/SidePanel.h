@@ -37,10 +37,16 @@ public:
     QAction* GetPinAction() const { return pin_; }
     // The title bar's icons as large as the toolbar's (ToolBarIconSide()).
     void SetIconSide(int side);
+    // The title: what the panel shows now (the folder tree's location,
+    // docs/milestones/M28.5-left-bar.md, 設計重點 8.1), shortened in the
+    // middle when long, the tooltip whatever the room; none, its own (as
+    // made), the whole of it its tooltip if shortened.
+    void SetTitle(const QString& title, const QString& tool_tip);
     // The narrowest it can be: the title bar's buttons all there, the title
     // short to "…" (設計重點 3.5).
     int GetMinimumWidth() const;
-    // The width the title bar wants: its title in full.
+    // The width the title bar wants with its own title in full, whatever it
+    // shows now (設計重點 3.5).
     int GetTitleBarWidth() const;
 
 signals:
@@ -55,6 +61,7 @@ protected:
 private:
     class Sash;
 
+    QString own_title_;
     QWidget* title_bar_ = nullptr;
     QHBoxLayout* title_layout_ = nullptr;
     ElidedLabel* title_ = nullptr;

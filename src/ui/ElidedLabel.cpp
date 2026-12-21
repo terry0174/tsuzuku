@@ -33,13 +33,24 @@ void ElidedLabel::SetFullText(const QString& text)
     Elide();
 }
 
+void ElidedLabel::SetToolTipText(const QString& text)
+{
+    tool_tip_text_ = text;
+    Elide();
+}
+
 QSize ElidedLabel::sizeHint() const
+{
+    return SizeHintFor(full_text_);
+}
+
+QSize ElidedLabel::SizeHintFor(const QString& text) const
 {
     // Rounded up: at this width the whole text fits, not a fraction short. As
     // high as a QLabel of one line.
     const QFontMetricsF metrics(font(), this);
     const QSize margins = GetMarginsSize();
-    return {margins.width() + static_cast<int>(std::ceil(metrics.horizontalAdvance(full_text_))),
+    return {margins.width() + static_cast<int>(std::ceil(metrics.horizontalAdvance(text))),
             margins.height() + fontMetrics().height()};
 }
 
@@ -76,7 +87,11 @@ void ElidedLabel::Elide()
     if (shown != text()) {
         QLabel::setText(shown);
     }
-    setToolTip(shown == full_text_ ? QString() : full_text_);
+    if (!tool_tip_text_.isEmpty()) {
+        setToolTip(tool_tip_text_);
+    } else {
+        setToolTip(shown == full_text_ ? QString() : full_text_);
+    }
 }
 
 QSize ElidedLabel::GetMarginsSize() const

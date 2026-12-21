@@ -90,6 +90,7 @@ SidePanel::SidePanel(const QString& title, QWidget* parent) : QWidget(parent)
     // Bold in the interface's font, whatever its size (as the bookmark
     // bubble's title).
     title_->setStyleSheet(QStringLiteral("font-weight: bold;"));
+    own_title_ = title;
     title_->SetFullText(title);
     title_layout_->addWidget(title_);
     title_layout_->addSpacing(kTitleGap);
@@ -153,9 +154,16 @@ int SidePanel::GetMinimumWidth() const
     return title_bar_->minimumSizeHint().width() + kDivider;
 }
 
+void SidePanel::SetTitle(const QString& title, const QString& tool_tip)
+{
+    title_->SetFullText(title.isEmpty() ? own_title_ : title);
+    title_->SetToolTipText(title.isEmpty() ? QString() : tool_tip);
+}
+
 int SidePanel::GetTitleBarWidth() const
 {
-    return title_bar_->sizeHint().width() + kDivider;
+    return title_bar_->sizeHint().width() - title_->sizeHint().width() +
+           title_->SizeHintFor(own_title_).width() + kDivider;
 }
 
 void SidePanel::resizeEvent(QResizeEvent* event)

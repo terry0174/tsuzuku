@@ -449,6 +449,7 @@ private slots:
     void immersiveMode_mouseActionSetToIt_entersIt();
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
     void folderTree_opened_drawnOnceAtTheLocation();
+    void folderPanel_title_theLocationsNameItsPathInTheTooltip();
     void folderTree_locationInAHiddenFolder_listedThroughItWhileThere();
     void folderTree_doubleClick_thumbnailModeOpensAsAThumbnailsFolder();
     void folderTree_doubleClick_modesOfPagesGoThereTheirWay();
@@ -6600,9 +6601,9 @@ void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()
     // docs/milestones/M28.5-left-bar.md, 設計重點 3.1, 3.3, 3.6, 8 (圖 2):
     // its button opens the panel beside the icon bar, over the thumbnails,
     // which stay where they are, a shadow at its right edge; clicked again,
-    // closed. Its title bar: the title, the folders beside after it, the
-    // tree's buttons and the pin at the right. Clicked, the keys stay with
-    // the thumbnails (設計重點 3.10).
+    // closed. Its title bar: the title (the location's name, M28.5-12), the
+    // folders beside after it, the tree's buttons and the pin at the right.
+    // Clicked, the keys stay with the thumbnails (設計重點 3.10).
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -6625,7 +6626,7 @@ void TestMainWindow::leftPanel_iconClicked_opensAndClosesAFloatingPanel()
     QVERIFY(List(window)->hasFocus());
 
     QCOMPARE(panel->findChild<ElidedLabel*>(QStringLiteral("leftPanelTitle"))->GetFullText(),
-             QStringLiteral("Folders"));
+             QStringLiteral("畫冊"));
     QList<QToolButton*> buttons = panel->findChild<QWidget*>(QStringLiteral("leftPanelTitleBar"))
                                       ->findChildren<QToolButton*>();
     std::sort(buttons.begin(), buttons.end(),
@@ -7284,6 +7285,38 @@ void TestMainWindow::folderTree_opened_drawnOnceAtTheLocation()
     QVERIFY(!drawn());
     QTRY_COMPARE(TreeCurrent(window), Data(QStringLiteral("畫冊/風景")));
     QTRY_VERIFY(drawn());
+}
+
+void TestMainWindow::folderPanel_title_theLocationsNameItsPathInTheTooltip()
+{
+    // M28.5-12 (docs/milestones/M28.5-left-bar.md, 設計重點 8.1, 3.5): the
+    // panel's title is the location's name, its whole path in the tooltip;
+    // in an archive, the archive's name; none open, the panel's own. The
+    // panel as wide by default whatever the name.
+    const QString name = QString(2 * FolderTreeView::kMostNameChars, QChar(0x4E00));
+    CreateImages(Data(name), {QStringLiteral("001.png")});
+    const QString zip = Data(QStringLiteral("第1卷.zip"));
+    CreateZip(zip, {test::ZipEntry{.name = "001.png", .data = "1"}});
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    auto* title = window.findChild<ElidedLabel*>(QStringLiteral("leftPanelTitle"));
+    QCOMPARE(title->GetFullText(), QStringLiteral("Folders"));
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(PanelOf(window)->isVisible());
+    const int width = PanelOf(window)->width();
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+
+    NavigateAndWait(window, Data(name));
+    QCOMPARE(title->GetFullText(), name);
+    QCOMPARE(title->toolTip(), QDir::toNativeSeparators(Data(name)));
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QVERIFY(PanelOf(window)->isVisible());
+    QCOMPARE(PanelOf(window)->width(), width);
+
+    NavigateAndWait(window, zip);
+    QCOMPARE(title->GetFullText(), QStringLiteral("第1卷.zip"));
+    QCOMPARE(title->toolTip(), QDir::toNativeSeparators(zip));
 }
 
 void TestMainWindow::folderTree_locationInAHiddenFolder_listedThroughItWhileThere()

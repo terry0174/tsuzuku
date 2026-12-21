@@ -57,6 +57,11 @@ public:
     // The label of the volume at a drive's root, as SystemRoots() roots are
     // named; asks the disk, so in the background.
     static QString ReadVolumeLabel(const QString& root);
+    // The folder panel's title for location (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 8.1; M28.5-12): a folder's name; an
+    // archive's, also in one of its folders; a root as it is shown, without
+    // a separator after its letter. None open, none.
+    static QString TitleOf(const VfsPath& location);
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& child) const override;

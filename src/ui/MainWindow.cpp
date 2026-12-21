@@ -2812,6 +2812,10 @@ void MainWindow::UpdateFolderTree()
         }
     }
     folder_model_->SetNetworkRoot(share);
+    // Its name the title, the whole path in the tooltip (設計重點 8.1,
+    // M28.5-12); none open, the panel's own.
+    folder_panel_->SetTitle(FolderTreeModel::TitleOf(location),
+                            location.host.isEmpty() ? QString() : location.ToDisplayString());
     if (folder_panel_->isVisibleTo(this)) {
         RevealLocationInTree();
     }

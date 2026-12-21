@@ -17,8 +17,13 @@ public:
 
     void SetFullText(const QString& text);
     QString GetFullText() const { return full_text_; }
+    // The tooltip whatever the room (the path of a name); none, the whole text
+    // while it is shortened.
+    void SetToolTipText(const QString& text);
 
     QSize sizeHint() const override;
+    // The size it would ask for with text.
+    QSize SizeHintFor(const QString& text) const;
     QSize minimumSizeHint() const override;
 
 protected:
@@ -32,6 +37,7 @@ private:
     QSize GetMarginsSize() const;
 
     QString full_text_;
+    QString tool_tip_text_;
 };
 
 }  // namespace tsuzuku

@@ -103,6 +103,21 @@ QList<FolderTreeModel::Root> FolderTreeModel::SystemRoots()
     return roots;
 }
 
+QString FolderTreeModel::TitleOf(const VfsPath& location)
+{
+    if (location.host.isEmpty()) {
+        return {};
+    }
+    if (IsRootPath(location.host)) {
+        QString root = QDir::toNativeSeparators(location.host);
+        if (root.size() > 1 && root.endsWith(QDir::separator())) {
+            root.chop(1);
+        }
+        return root;
+    }
+    return VfsPath{location.host, QString()}.GetName();
+}
+
 QString FolderTreeModel::ReadVolumeLabel(const QString& root)
 {
 #ifdef Q_OS_WIN

@@ -1,4 +1,5 @@
 #include <QAbstractItemModelTester>
+#include <QDir>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
@@ -46,6 +47,7 @@ private slots:
     void setItems_manyFolders_addedAndSortedAtOnce();
     void chainTo_andIndexOf_downToTheLocationListedOneByOne();
     void blockedRoot_theOthersListedMeanwhile();
+    void titleOf_folderArchiveOrRoot_itsNameTheArchivesOrTheRoot();
     void labels_readInTheBackground_namedLikeFileExplorer();
     void setNetworkRoot_lastWhileTheLocationIsInIt();
     void hiddenOnTheWay_listedFaintWhileTheLocationIsInIt();
@@ -702,6 +704,27 @@ void TestFolderTreeModel::everyChange_reportedAsTheTesterOfModelsChecks()
     Expand(Find(QStringLiteral("D:/Comics/Unlisted")));
     model_->SetLocation(VfsPath{QStringLiteral("D:/Photos"), QString()});
     QVERIFY(!Find(QStringLiteral("D:/Comics/Unlisted")).isValid());
+}
+
+void TestFolderTreeModel::titleOf_folderArchiveOrRoot_itsNameTheArchivesOrTheRoot()
+{
+    // M28.5-12 (設計重點 8.1): the panel's title for the location: a folder's
+    // name; an archive's, also in one of its folders; a root as it is shown,
+    // no separator after its letter; none open, none.
+    QCOMPARE(FolderTreeModel::TitleOf(VfsPath{QStringLiteral("D:/Comics/series"), QString()}),
+             QStringLiteral("series"));
+    QCOMPARE(FolderTreeModel::TitleOf(VfsPath{QStringLiteral("D:/Comics/vol3.zip"), QString()}),
+             QStringLiteral("vol3.zip"));
+    QCOMPARE(FolderTreeModel::TitleOf(
+                 VfsPath{QStringLiteral("D:/Comics/vol3.zip"), QStringLiteral("第1話/特典")}),
+             QStringLiteral("vol3.zip"));
+    QCOMPARE(FolderTreeModel::TitleOf(VfsPath{QStringLiteral("D:/"), QString()}),
+             QStringLiteral("D:"));
+    QCOMPARE(FolderTreeModel::TitleOf(VfsPath{QStringLiteral("/"), QString()}),
+             QDir::toNativeSeparators(QStringLiteral("/")));
+    QCOMPARE(FolderTreeModel::TitleOf(VfsPath{QStringLiteral("//server/share"), QString()}),
+             QDir::toNativeSeparators(QStringLiteral("//server/share")));
+    QCOMPARE(FolderTreeModel::TitleOf(VfsPath{}), QString());
 }
 
 }  // namespace tsuzuku

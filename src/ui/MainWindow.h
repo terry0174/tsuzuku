@@ -479,7 +479,7 @@ private:
                              FolderTreeModel::LabelReader read_label = {});
     // The location in the folder tree (設計重點 6): its network share as the
     // last root; revealed while the tree shows (not listing anything while
-    // it does not, 設計重點 5.6).
+    // it does not, 設計重點 5.6); its name the panel's title (設計重點 8.1).
     void UpdateFolderTree();
     void RevealLocationInTree();
     // An item of the folder tree double-clicked or opened from its menu

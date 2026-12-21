@@ -34,6 +34,8 @@ private slots:
     void resize_wider_showsMoreAgain();
     void sizeHint_withPadding_drawsTheWholeText();
     void minimumSizeHint_isTheEllipsis();
+    void setToolTipText_wholeOrShortened_isTheTooltip();
+    void sizeHintFor_anotherText_theSizeItWouldAskFor();
 };
 
 void TestElidedLabel::setFullText_room_showsItWhole()
@@ -101,6 +103,39 @@ void TestElidedLabel::minimumSizeHint_isTheEllipsis()
     QVERIFY(label.minimumSizeHint().width() <= 8 + ellipsis + 1);
     QVERIFY(label.minimumSizeHint().width() < label.sizeHint().width());
     QCOMPARE(label.minimumSizeHint().height(), label.sizeHint().height());
+}
+
+void TestElidedLabel::setToolTipText_wholeOrShortened_isTheTooltip()
+{
+    // The folder panel's title (docs/milestones/M28.5-left-bar.md, 設計重點
+    // 8.1): a path the tooltip of a name, whatever the room; none, the whole
+    // text while it is shortened, as before.
+    ElidedLabel label;
+    Show(label);
+    const QString name = QStringLiteral("a very long name of a folder");
+    const QString path = QStringLiteral("D:/Comics/a very long name of a folder");
+    label.SetFullText(name);
+    label.SetToolTipText(path);
+    label.resize(label.sizeHint());
+    QCOMPARE(label.text(), name);
+    QCOMPARE(label.toolTip(), path);
+    label.resize(label.sizeHint().width() / 2, label.sizeHint().height());
+    QVERIFY(label.text().contains(kEllipsis));
+    QCOMPARE(label.toolTip(), path);
+    label.SetToolTipText(QString());
+    QCOMPARE(label.toolTip(), name);
+}
+
+void TestElidedLabel::sizeHintFor_anotherText_theSizeItWouldAskFor()
+{
+    // The folder panel's width by its own title, whatever it shows (設計重點
+    // 3.5).
+    ElidedLabel label;
+    Show(label);
+    label.SetFullText(QStringLiteral("rgb.png"));
+    const QSize other = label.SizeHintFor(QStringLiteral("a longer name of an image.png"));
+    label.SetFullText(QStringLiteral("a longer name of an image.png"));
+    QCOMPARE(other, label.sizeHint());
 }
 
 }  // namespace tsuzuku
