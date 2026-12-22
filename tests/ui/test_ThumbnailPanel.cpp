@@ -106,12 +106,21 @@ private slots:
     void subfolderSearch_noText_showsTheLocationsItems();
     void subfolderSearch_toggleLitWithTheBarOpen_walksAndPutOutDropsIt();
     void subfolderSearch_barOpenedWithTheToggleOut_doesNotWalk();
-    void subfolderSearch_closedOrLocationChanged_stopsAndForgets();
+    void subfolderSearch_closedOrLeft_stopsOnlyWhenClosed();
     void subfolderSearch_whileWalking_saysSearchingThenNothingFound();
     void subfolderSearch_sortedAgain_resultsFollowWithoutWalking();
     void subfolderSearch_manyResults_shownOnceTypingPauses();
     void subfolderSearch_moreFoundWhileScrolled_keepsTheItemAtTheTop();
     void subfolderSearch_levels_goAsFarDownAsSet();
+    void subfolderSearch_back_shownAgainAsLeftWithoutWalking();
+    void subfolderSearch_backAndForward_shownAgainEachTime();
+    void subfolderSearch_backAfterAnotherSearch_walkedAgain();
+    void subfolderSearch_closedThenLeft_notShownAgain();
+    void subfolderSearch_sameFolderOpenedAgain_notShownAgain();
+    void subfolderSearch_leftWhileWalking_walkGoesOn();
+    void refreshSubfolderSearch_walksAgainKeepingTheView();
+    void refreshSubfolderSearch_parked_walkedAgainComingBack();
+    void setSearchLevels_changed_walksAgain();
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
@@ -1378,9 +1387,10 @@ void TestThumbnailPanel::subfolderSearch_barOpenedWithTheToggleOut_doesNotWalk()
     QVERIFY(!search_->IsStarted());
 }
 
-void TestThumbnailPanel::subfolderSearch_closedOrLocationChanged_stopsAndForgets()
+void TestThumbnailPanel::subfolderSearch_closedOrLeft_stopsOnlyWhenClosed()
 {
-    // 設計重點 2.3: Esc or closing the bar stops the walk.
+    // 設計重點 2.3: Esc or closing the bar stops the walk; going elsewhere
+    // keeps it, for coming back (設計重點 2.7).
     AddSeries();
     UseSubfolderSearch();
     NavigateAndWait(series_);
@@ -1394,12 +1404,14 @@ void TestThumbnailPanel::subfolderSearch_closedOrLocationChanged_stopsAndForgets
     QVERIFY(!search_->IsRunning());
     QVERIFY(!search_->IsStarted());
     QCOMPARE(Model()->rowCount(), 4);  // the location's items
-    // Another location: the same.
+    // Another location: not shown there, the walk going on.
     panel_->OpenSearch();
     QVERIFY(panel_->IsSearchingSubfolders());
     NavigateAndWait(work_);
     QVERIFY(!panel_->IsSearchingSubfolders());
-    QVERIFY(!search_->IsStarted());
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(search_->IsStarted());
+    QVERIFY(search_->IsRunning());
 }
 
 void TestThumbnailPanel::subfolderSearch_whileWalking_saysSearchingThenNothingFound()
@@ -1501,6 +1513,203 @@ void TestThumbnailPanel::subfolderSearch_levels_goAsFarDownAsSet()
     QCOMPARE(Names(Model()->GetNodes()),
              (QStringList{"extra", "extras.zip", "extra 01.jpg", "extra 03.jpg"}));
     QCOMPARE(search_->GetLevels(), 1);
+}
+
+void TestThumbnailPanel::subfolderSearch_back_shownAgainAsLeftWithoutWalking()
+{
+    // 設計重點 2.7, 2.8: a result opened, then back: the bar, the text, the
+    // results, the selection and the scroll as they were, not walked again.
+    QList<FakeBackend::Entry> pages;
+    for (int i = 1; i <= 120; ++i) {
+        pages.append({QStringLiteral("x%1.jpg").arg(i, 3, 10, QLatin1Char('0'))});
+    }
+    backend_->AddFolder(QStringLiteral("D:/c/two"), {{QStringLiteral("A"), NodeKind::Folder},
+                                                     {QStringLiteral("B"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/two/A"), pages);
+    backend_->AddFolder(QStringLiteral("D:/c/two/B"), {{QStringLiteral("x.jpg")}});
+    UseSubfolderSearch();
+    NavigateAndWait(QStringLiteral("D:/c/two"));
+    SearchSubfolders(QStringLiteral("x"));
+    QCOMPARE(Model()->rowCount(), 121);
+    List()->scrollTo(Model()->index(90), QAbstractItemView::PositionAtTop);
+    const int scroll = List()->verticalScrollBar()->value();
+    QVERIFY(scroll > 0);
+    const VfsPath opened = Model()->GetNode(91)->path;
+    List()->selectionModel()->setCurrentIndex(Model()->index(91),
+                                              QItemSelectionModel::ClearAndSelect);
+    const int listed = backend_->GetListCount();
+    NavigateAndWait(QStringLiteral("D:/c/two/A"), opened);  // as the image opened
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(!panel_->IsSearchingSubfolders());
+    QCOMPARE(Model()->rowCount(), 120);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(panel_->IsSearchOpen());
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("x"));
+    QCOMPARE(panel_->GetSearchField()->text(), QStringLiteral("x"));
+    QVERIFY(panel_->GetSearchOptions().subfolders);
+    QVERIFY(panel_->IsShowingSubfolderResults());
+    QCOMPARE(Model()->rowCount(), 121);
+    QCOMPARE(panel_->GetCurrentNode()->path, opened);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 1);
+    QCOMPARE(List()->verticalScrollBar()->value(), scroll);
+    QCOMPARE(backend_->GetListCount(), listed + 2);  // A, then the location: not walked
+    QVERIFY(!search_->IsRunning());
+}
+
+void TestThumbnailPanel::subfolderSearch_backAndForward_shownAgainEachTime()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    NavigateAndWait(series_ + QStringLiteral("/Vol 1/extra"));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    for (int i = 0; i < 2; ++i) {
+        QVERIFY(navigator_->GoBack());
+        QVERIFY(ready.wait());
+        QVERIFY(panel_->IsShowingSubfolderResults());
+        QCOMPARE(Model()->rowCount(), 5);
+        QVERIFY(navigator_->GoForward());
+        QVERIFY(ready.wait());
+        QVERIFY(!panel_->IsSearchOpen());
+        QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("extra 02.jpg")});
+    }
+}
+
+void TestThumbnailPanel::subfolderSearch_backAfterAnotherSearch_walkedAgain()
+{
+    // 設計重點 2.7: only the latest search's items are kept; an earlier one
+    // is walked again, its text and toggles as they were.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    NavigateAndWait(series_ + QStringLiteral("/Vol 1"));
+    SearchSubfolders(QStringLiteral("001"));
+    QCOMPARE(search_->GetRoot(), (VfsPath{series_ + QStringLiteral("/Vol 1"), QString()}));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("extra"));
+    QCOMPARE(search_->GetRoot(), (VfsPath{series_, QString()}));
+    QVERIFY(finished.count() == 1 || finished.wait());
+    QCOMPARE(Model()->rowCount(), 5);
+}
+
+void TestThumbnailPanel::subfolderSearch_closedThenLeft_notShownAgain()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    panel_->CloseSearch();
+    NavigateAndWait(series_ + QStringLiteral("/Vol 1"));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(!panel_->IsSearchingSubfolders());
+    QCOMPARE(Model()->rowCount(), 4);
+}
+
+void TestThumbnailPanel::subfolderSearch_sameFolderOpenedAgain_notShownAgain()
+{
+    // From a bookmark or the reading history: another visit, not back.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    NavigateAndWait(series_ + QStringLiteral("/Vol 1"));
+    NavigateAndWait(series_);
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(!panel_->IsShowingSubfolderResults());
+    QCOMPARE(Model()->rowCount(), 4);
+}
+
+void TestThumbnailPanel::subfolderSearch_leftWhileWalking_walkGoesOn()
+{
+    // A result opened before the walk ends: it goes on, for coming back.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    backend_->Block(series_ + QStringLiteral("/Vol 2"));
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("extra"));
+    NavigateAndWait(series_ + QStringLiteral("/Vol 1"));
+    QVERIFY(search_->IsRunning());
+    backend_->Unblock(series_ + QStringLiteral("/Vol 2"));
+    QVERIFY(finished.wait());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra", "001.jpg", "extra 01.jpg"}));  // Vol 1's, untouched
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    const int listed = backend_->GetListCount();
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(Model()->rowCount(), 5);
+    QCOMPARE(backend_->GetListCount(), listed + 1);  // the location only
+}
+
+void TestThumbnailPanel::refreshSubfolderSearch_walksAgainKeepingTheView()
+{
+    // F5 while showing the results (設計重點 2.7): what changed is found.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const VfsPath kept = Model()->GetNodes().at(2).path;
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),
+                                              QItemSelectionModel::ClearAndSelect);
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 2"), {{QStringLiteral("extra 03.jpg")},
+                                                             {QStringLiteral("extra 04.jpg")},
+                                                             {QStringLiteral("001.jpg")}});
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->RefreshSubfolderSearch();
+    QVERIFY(search_->IsRunning());
+    QVERIFY(finished.wait());
+    QCOMPARE(Model()->rowCount(), 6);
+    QCOMPARE(panel_->GetCurrentNode()->path, kept);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 1);
+}
+
+void TestThumbnailPanel::refreshSubfolderSearch_parked_walkedAgainComingBack()
+{
+    // Not showing them (the hidden items shown or not): what is kept for
+    // going back is walked again then.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    NavigateAndWait(series_ + QStringLiteral("/Vol 1"));
+    panel_->RefreshSubfolderSearch();
+    QVERIFY(!search_->IsStarted());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(panel_->IsShowingSubfolderResults());
+    QVERIFY(finished.count() == 1 || finished.wait());
+    QCOMPARE(Model()->rowCount(), 5);
+}
+
+void TestThumbnailPanel::setSearchLevels_changed_walksAgain()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    QCOMPARE(Model()->rowCount(), 5);
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchLevels(1);
+    QVERIFY(search_->IsRunning());
+    QVERIFY(finished.wait());
+    QCOMPARE(Model()->rowCount(), 4);  // not in Vol 1/extra
+    panel_->SetSearchLevels(1);        // the same: nothing
+    QVERIFY(!search_->IsRunning());
 }
 
 // The cells as many in a row as fit at their size, the width left shared

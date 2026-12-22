@@ -104,6 +104,14 @@ public:
     // LocationChanged(), and listed again as Refresh() lists it, what it
     // selects kept; its items renamed meanwhile.
     void RenamePaths(const QString& from, const QString& to);
+    // A number a view gives the current place in the history, to know it
+    // again going back or forward there: the thumbnails' search of the
+    // subfolders (docs/milestones/M29-search-covers-sort.md, 設計重點 2.7).
+    // 0: none, as a new place has; going to the location again (Refresh())
+    // keeps it.
+    void SetHistoryTag(quint64 tag);
+    quint64 GetHistoryTag() const;
+
     // The history of locations, like a web browser's.
     bool CanGoBack() const;
     bool CanGoForward() const;
@@ -152,6 +160,7 @@ private:
     struct HistoryEntry {
         VfsPath location;
         std::optional<VfsPath> selection;  // what to select when arriving here
+        quint64 tag = 0;                   // SetHistoryTag()
     };
 
     // Moves to history_[index] and starts listing it.

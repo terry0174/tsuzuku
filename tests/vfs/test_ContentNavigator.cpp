@@ -35,6 +35,7 @@ private slots:
     void goUp_fromSubfolder_selectsFolderLeft();
     void goUp_atRoot_returnsFalse();
     void goBackAndForward_threeLocations_followHistory();
+    void historyTag_backAndForward_keptWithItsPlace();
     void navigate_afterGoBack_dropsForwardHistory();
     void navigate_sameLocation_refreshesWithoutNewHistory();
     void refresh_sameLocation_listsAgainWithoutLocationChange();
@@ -237,6 +238,35 @@ void TestContentNavigator::goUp_atRoot_returnsFalse()
     QVERIFY(!navigator_->CanGoUp());
     QVERIFY(!navigator_->GoUp());
     QCOMPARE(location_changed.count(), 0);
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.7: the thumbnails
+// know a place of the history again.
+void TestContentNavigator::historyTag_backAndForward_keptWithItsPlace()
+{
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(0));
+    navigator_->SetHistoryTag(5);  // no place yet: nothing
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(0));
+    NavigateAndWait(Host(root_));
+    navigator_->SetHistoryTag(7);
+    NavigateAndWait(Host(manga_));
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(0));  // a new place
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(7));
+    QVERIFY(ready.wait());
+    QVERIFY(navigator_->GoForward());
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(0));
+    QVERIFY(ready.wait());
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    // The same location again: the same place.
+    NavigateAndWait(Host(root_));
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(7));
+    // Another visit of the location: another place.
+    NavigateAndWait(Host(manga_));
+    NavigateAndWait(Host(root_));
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(0));
 }
 
 void TestContentNavigator::goBackAndForward_threeLocations_followHistory()

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QList>
 #include <QPersistentModelIndex>
 #include <QPixmap>
@@ -192,8 +193,19 @@ public:
     // location, the walk is stopped and what it found forgotten.
     void SetSubfolderSearch(SubfolderSearch* search);
     // How many levels below the location a search of the subfolders goes
-    // (viewer.search.levels), for the walks started from now on.
-    void SetSearchLevels(int levels) { search_levels_ = levels; }
+    // (viewer.search.levels). What was found went as far as the levels
+    // before: walked again (RefreshSubfolderSearch()).
+    void SetSearchLevels(int levels);
+    // Going elsewhere keeps the search of the subfolders with its place in
+    // the history (設計重點 2.7, 2.8): going back or forward there shows it
+    // again, the bar, the text, the toggles, the selection and the scroll as
+    // they were; what was found shown again, not walked again, unless a
+    // search walked elsewhere since (the latest is kept), or the levels
+    // changed. The walk goes on meanwhile. Closed, it is not kept.
+    // F5 (設計重點 2.7): walks again, the view kept as it is once walked;
+    // not showing the results, what is kept for going back is walked again
+    // then (the hidden items shown or not, 設計重點 2.7).
+    void RefreshSubfolderSearch();
     // The walk of the subfolders is this search's (started for it).
     bool IsSearchingSubfolders() const { return searching_subfolders_; }
     // The items shown are what was found in the subfolders.
@@ -346,6 +358,21 @@ private:
     // The cells with a line more under the names, for the folders of the
     // results (ThumbnailDelegate::SetShowFolders()).
     void SetResultsLayout(bool results);
+    // A search of the subfolders, as left (and as shown again).
+    struct ParkedSearch {
+        VfsPath root;
+        QString text;
+        SearchOptions options;
+        QList<VfsPath> selected;
+        std::optional<VfsPath> current;
+        int scroll = 0;
+    };
+    // The search shown, as it is now.
+    ParkedSearch SearchAsItIs() const;
+    // Left for another location: kept with its place in the history.
+    void ParkSubfolderSearch();
+    // Back at the place of search tag, listed.
+    void RestoreSubfolderSearch(quint64 tag, const ParkedSearch& parked);
     // Shows Filter() of the navigator's items, keeping the selection.
     void ApplyFilter();
     // Forgets the search and closes its bar, without showing the items again;
@@ -429,6 +456,18 @@ private:
     bool results_keep_view_ = false;  // only batches found wait for results_timer_
     QElapsedTimer since_results_;     // since the results were last shown
     qint64 results_cost_ms_ = 0;      // how long that took
+    // The searches left, by the tags of their places in the history; the
+    // latest kMaxParked.
+    static constexpr int kMaxParked = 20;
+    QHash<quint64, ParkedSearch> parked_;
+    quint64 search_tag_ = 0;  // the place of the search shown
+    quint64 walk_tag_ = 0;    // the place whose walk the search object holds
+    quint64 last_tag_ = 0;    // the tags given so far
+    // Back at a place with a search parked: shown once listed.
+    std::optional<std::pair<quint64, ParkedSearch>> restoring_;
+    // The selection and the scroll to show the results with once walked
+    // (shown again, or walked again).
+    std::optional<ParkedSearch> results_view_;
     // From a new location until it is listed: what the navigator selects
     // then (the folder left, going up or back) was not asked for, and does
     // not end a search typed meanwhile.

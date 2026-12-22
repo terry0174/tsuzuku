@@ -220,6 +220,18 @@ bool ContentNavigator::CanGoForward() const
     return history_index_ >= 0 && history_index_ + 1 < history_.size();
 }
 
+void ContentNavigator::SetHistoryTag(quint64 tag)
+{
+    if (history_index_ >= 0) {
+        history_[history_index_].tag = tag;
+    }
+}
+
+quint64 ContentNavigator::GetHistoryTag() const
+{
+    return history_index_ >= 0 ? history_[history_index_].tag : 0;
+}
+
 bool ContentNavigator::GoBack()
 {
     if (!CanGoBack()) {

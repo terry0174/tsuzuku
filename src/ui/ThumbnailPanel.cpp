@@ -952,9 +952,21 @@ void ThumbnailPanel::OnLocationChanged()
     if (service_) {
         service_->Request({}, GetThumbnailBox());  // drops the previous location's
     }
-    // The search was in the location left (docs/milestones/
-    // M16.6-thumbnail-search.md, 換位置時).
+    // A search of the subfolders is kept with its place in the history, to
+    // be shown again coming back (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2.7); another search was in the location left (docs/
+    // milestones/M16.6-thumbnail-search.md, 換位置時).
+    if (searching_subfolders_) {
+        ParkSubfolderSearch();
+    }
     const bool dropped = DropSearch();
+    restoring_.reset();
+    if (const quint64 tag = navigator_.GetHistoryTag(); tag != 0) {
+        if (const auto parked = parked_.constFind(tag);
+            parked != parked_.cend() && IsSameLocation(parked->root, navigator_.GetLocation())) {
+            restoring_ = std::pair(tag, *parked);
+        }
+    }
     listing_new_location_ = !navigator_.GetLocation().host.isEmpty();
     if (navigator_.GetLocation().host.isEmpty()) {
         ShowWelcome();  // the navigator was cleared
@@ -974,6 +986,9 @@ void ThumbnailPanel::OnLocationChanged()
 void ThumbnailPanel::OnItemsReady()
 {
     const bool new_location = std::exchange(listing_new_location_, false);
+    // A search parked here: once listed (not when it failed or is empty).
+    const std::optional<std::pair<quint64, ParkedSearch>> restoring =
+        std::exchange(restoring_, std::nullopt);
     if (const std::optional<VfsError> error = navigator_.GetError()) {
         model_->SetNodes({});
         // The library's or system's message too, where the reason alone does
@@ -1017,6 +1032,10 @@ void ThumbnailPanel::OnItemsReady()
         if (first_screen_pending_) {
             FinishFirstScreen();
         }
+        return;
+    }
+    if (restoring && new_location) {
+        RestoreSubfolderSearch(restoring->first, restoring->second);
         return;
     }
     if (searching_subfolders_) {
@@ -1133,17 +1152,120 @@ void ThumbnailPanel::StartSubfolderSearch()
         search_bar_->isHidden() || navigator_.GetLocation().host.isEmpty()) {
         return;
     }
+    // Its place in the history, to show it again coming back (設計重點 2.7).
+    quint64 tag = navigator_.GetHistoryTag();
+    if (tag == 0) {
+        tag = ++last_tag_;
+        navigator_.SetHistoryTag(tag);
+    }
     searching_subfolders_ = true;
+    search_tag_ = tag;
+    walk_tag_ = tag;
     subfolder_search_->Start(navigator_.GetLocation(), search_levels_, navigator_.GetSortOptions());
+}
+
+void ThumbnailPanel::SetSearchLevels(int levels)
+{
+    if (levels == search_levels_) {
+        return;
+    }
+    search_levels_ = levels;
+    RefreshSubfolderSearch();
+}
+
+void ThumbnailPanel::RefreshSubfolderSearch()
+{
+    if (subfolder_search_ == nullptr) {
+        return;
+    }
+    if (!searching_subfolders_) {
+        // Kept for going back: walked again then.
+        if (walk_tag_ != 0) {
+            walk_tag_ = 0;
+            subfolder_search_->Clear();
+        }
+        return;
+    }
+    if (IsFiltered()) {
+        results_view_ = SearchAsItIs();
+    }
+    walk_tag_ = search_tag_;
+    subfolder_search_->Start(navigator_.GetLocation(), search_levels_, navigator_.GetSortOptions());
+    if (IsShowingSubfolderResults()) {
+        UpdateResults(ResultsUpdate::Now);
+    }
+    emit FilterChanged();  // walking
+}
+
+ThumbnailPanel::ParkedSearch ThumbnailPanel::SearchAsItIs() const
+{
+    ParkedSearch search{subfolder_search_->GetRoot(), filter_text_, search_options_};
+    for (const VfsNode& node : GetSelectedNodes()) {
+        search.selected.append(node.path);
+    }
+    if (const VfsNode* node = GetCurrentNode()) {
+        search.current = node->path;
+    }
+    search.scroll = list_->verticalScrollBar()->value();
+    return search;
+}
+
+void ThumbnailPanel::ParkSubfolderSearch()
+{
+    results_timer_.stop();
+    parked_.insert(search_tag_, results_view_.value_or(SearchAsItIs()));
+    results_view_.reset();
+    if (parked_.size() > kMaxParked) {
+        // The oldest: the smallest tag.
+        parked_.remove(*std::min_element(parked_.keyBegin(), parked_.keyEnd()));
+    }
+    // Its walk goes on, for coming back; nothing shown meanwhile.
+    searching_subfolders_ = false;
+}
+
+void ThumbnailPanel::RestoreSubfolderSearch(quint64 tag, const ParkedSearch& parked)
+{
+    parked_.remove(tag);  // parked again when left
+    // The bar as it was; the keys stay with the items, the one opened
+    // selected (設計重點 2.8).
+    search_options_ = parked.options;
+    search_bar_->SetOptions(parked.options);
+    search_bar_->SetText(parked.text);
+    search_bar_->show();
+    search_bar_->raise();
+    PlaceSearchBar();
+    filter_text_ = parked.text;
+    filter_ = NameFilter(parked.text);
+    searching_subfolders_ = true;
+    search_tag_ = tag;
+    if (!parked.text.isEmpty()) {
+        results_view_ = parked;
+    }
+    const VfsPath location = navigator_.GetLocation();
+    if (walk_tag_ == tag && subfolder_search_->IsStarted() &&
+        IsSameLocation(subfolder_search_->GetRoot(), location) &&
+        subfolder_search_->GetLevels() == search_levels_) {
+        // What was found, kept (設計重點 2.7): in the order there is now.
+        subfolder_search_->SetSort(navigator_.GetSortOptions());
+    } else {
+        walk_tag_ = tag;
+        subfolder_search_->Start(location, search_levels_, navigator_.GetSortOptions());
+    }
+    ApplyFilter();
+    emit FilterChanged();
 }
 
 bool ThumbnailPanel::DropSubfolderSearch()
 {
     results_timer_.stop();
+    results_view_.reset();
     if (!searching_subfolders_) {
         return false;
     }
+    // Not kept for coming back either.
     searching_subfolders_ = false;
+    parked_.remove(search_tag_);
+    walk_tag_ = 0;
     subfolder_search_->Clear();
     return true;
 }
@@ -1236,6 +1358,14 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view)
     if (const VfsNode* node = GetCurrentNode()) {
         current = node->path;
     }
+    // Shown again or walked again: the selection and the scroll kept for it,
+    // once walked.
+    std::optional<ParkedSearch> view;
+    if (results_view_ && !subfolder_search_->IsRunning()) {
+        view = std::exchange(results_view_, std::nullopt);
+        selected = QSet<VfsPath>(view->selected.cbegin(), view->selected.cend());
+        current = view->current;
+    }
     std::optional<std::pair<VfsPath, int>> top;  // the item, how far above the view's top
     if (keep_view && pages_->currentWidget() == list_ && list_->verticalScrollBar()->value() > 0) {
         if (const VfsNode* node = model_->GetNode(list_->indexAt(QPoint(0, 0)).row())) {
@@ -1274,6 +1404,9 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view)
         }
         emit SelectionChanged();
         ScheduleRequests();  // none in view: the jobs of those hidden are dropped
+        if (first_screen_pending_) {
+            FinishFirstScreen();  // nothing to wait for (shown again, coming back)
+        }
         since_results_.start();
         results_cost_ms_ = cost.elapsed();
         return;
@@ -1291,7 +1424,11 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view)
                                      QItemSelectionModel::NoUpdate);
     selection_model->select(selection, QItemSelectionModel::ClearAndSelect);
     const int top_row = top ? model_->FindRow(top->first) : -1;
-    if (top_row >= 0) {
+    if (view) {
+        // As left (laid out first, for the scroll bar's range).
+        list_->doItemsLayout();
+        list_->verticalScrollBar()->setValue(view->scroll);
+    } else if (top_row >= 0) {
         // Laid out (scrollTo() does it), then the item as high as it was.
         list_->scrollTo(model_->index(top_row), QAbstractItemView::PositionAtTop);
         list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + top->second);

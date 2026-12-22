@@ -535,7 +535,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         if (isFullScreen()) {
             ToggleFullScreen();
         } else {
-            LeaveViewer();
+            LeaveViewerBack();
         }
     });
     connect(preview_, &PreviewPanel::MouseActionRequested, this,
@@ -621,7 +621,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         if (isFullScreen()) {
             ToggleFullScreen();
         } else {
-            LeaveViewer();
+            LeaveViewerBack();
         }
     });
     connect(reading_, &ReadingPanel::MouseActionRequested, this,
@@ -1270,7 +1270,7 @@ void MainWindow::CreateActions()
     go_back_->setIcon(ThemedIcon(QStringLiteral("back")));
     connect(go_back_, &QAction::triggered, this, [this] {
         if (IsViewerMode()) {
-            LeaveViewer();
+            LeaveViewerBack();
         } else {
             navigator_.GoBack();
         }
@@ -1330,6 +1330,11 @@ void MainWindow::CreateActions()
             reading_->Reload();  // the pages kept too
         } else {
             preview_->ClearCache();
+            // The results of a search of the subfolders: walked again
+            // (docs/milestones/M29-search-covers-sort.md, 設計重點 2.7).
+            if (thumbnails_->IsSearchingSubfolders()) {
+                thumbnails_->RefreshSubfolderSearch();
+            }
             navigator_.Refresh(GetCurrentPath());
         }
     });
@@ -3220,6 +3225,11 @@ void MainWindow::OnLocationChanged()
     history_jump_.reset();
     UpdateErrorList();
     const VfsPath location = navigator_.GetLocation();
+    // Another folder from the image opened from the results (the next one):
+    // Esc goes to its thumbnails as usual.
+    if (results_viewer_folder_ && !IsSameLocation(*results_viewer_folder_, location)) {
+        results_viewer_folder_.reset();
+    }
     // The archive it is in, if any, is the one being read: only it keeps its
     // decompressors (docs/milestones/M18.5-memory.md, 工作項目 4).
     archives_.SetReading(location.host);
@@ -3324,10 +3334,35 @@ void MainWindow::OnItemActivated(const VfsNode& node)
             opening_folder_ = true;  // opened (M14-07), after OnLocationChanged()
             break;
         case NodeKind::Image:
+            if (const std::optional<VfsPath> folder = node.path.GetParent();
+                folder && thumbnails_->IsShowingSubfolderResults() &&
+                !IsSameLocation(*folder, navigator_.GetLocation())) {
+                // A result in a subfolder (docs/milestones/
+                // M29-search-covers-sort.md, 設計重點 2.8.2): the pages of
+                // its folder, as an image opened from outside; the search
+                // kept for coming back. Its path copied: node is the
+                // thumbnails', which another location replaces.
+                const VfsPath image = node.path;
+                navigator_.Navigate(*folder, image);
+                EnterImage(image);
+                results_viewer_folder_ = *folder;
+                break;
+            }
             EnterImage(node.path);
             break;
         case NodeKind::Other:
             break;
+    }
+}
+
+void MainWindow::LeaveViewerBack()
+{
+    const bool to_results = results_viewer_folder_ &&
+                            IsSameLocation(*results_viewer_folder_, navigator_.GetLocation()) &&
+                            navigator_.CanGoBack();
+    LeaveViewer();
+    if (to_results) {
+        navigator_.GoBack();  // the results shown again, the image selected
     }
 }
 
@@ -3462,6 +3497,7 @@ void MainWindow::LeaveViewer()
     }
     // In immersive mode still: full screen, the thumbnail mode's bars shown
     // (M28.5-17).
+    results_viewer_folder_.reset();
     const VfsPath page = ClearViewer();
     const bool opening = opening_viewer_;
     opening_viewer_ = false;
@@ -4169,6 +4205,7 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
         menu->addAction(thumbnails_->GetAction(KeyAction::OpenSelected));
         menu->addAction(file_actions_->GetAction(KeyAction::OpenExternally));
         menu->addAction(show_in_file_manager);
+        AddContainingFolderAction(menu);
         AddBookmarkItemAction(menu);
         menu->addSeparator();
         menu->addAction(file_actions_->GetAction(KeyAction::Cut));
@@ -4213,6 +4250,29 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     menu->addAction(refresh_);
     menu->addAction(show_in_file_manager);  // nothing selected: the folder itself
     return menu;
+}
+
+void MainWindow::AddContainingFolderAction(QMenu* menu)
+{
+    const VfsNode* node = thumbnails_->GetCurrentNode();
+    if (node == nullptr || !thumbnails_->IsShowingSubfolderResults()) {
+        return;
+    }
+    const std::optional<VfsPath> folder = node->path.GetParent();
+    if (!folder) {
+        return;
+    }
+    QAction* action = menu->addAction(tr("Open Containing &Folder"));
+    action->setObjectName(QStringLiteral("actionOpenContainingFolder"));
+    connect(action, &QAction::triggered, this, [this, folder = *folder, item = node->path] {
+        if (IsSameLocation(folder, navigator_.GetLocation())) {
+            // In the location itself: the search closed, the item there.
+            thumbnails_->CloseSearch();
+            thumbnails_->SelectItems(QList<VfsPath>{item});
+            return;
+        }
+        navigator_.Navigate(folder, item);  // the search kept for coming back
+    });
 }
 
 void MainWindow::AddBookmarkItemAction(QMenu* menu)
@@ -4719,6 +4779,7 @@ void MainWindow::ApplySettings()
         // page shown kept or the one in its place; the folder tree's folders.
         file_system_.SetShowHidden(settings_.GetShowHiddenItems());
         folder_model_->RefreshListed(navigator_.GetLocation());
+        thumbnails_->RefreshSubfolderSearch();  // what it found, walked again
         // A hidden item selected, or the page shown, not kept listed as one
         // to select is (ContentNavigator): the one in its place (M28.5 文件
         // 的設計重點 13.5); the pages find it by their own path.

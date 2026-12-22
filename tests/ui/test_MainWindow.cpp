@@ -488,6 +488,13 @@ private slots:
     void searchOptions_toggled_savedAndShownAgain();
     void subfolderSearch_statusBar_saysWhereTheyWereFound();
     void subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked();
+    void subfolderSearch_folderOpened_backShowsTheResults();
+    void subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResults();
+    void subfolderSearch_imageOpened_backAndUpInThePageModes();
+    void subfolderSearch_imageOpenedThenAnotherFolder_escToItsThumbnails();
+    void subfolderSearch_imageInTheLocation_shownWithoutLeaving();
+    void subfolderSearch_openContainingFolder_goesThereSelectingIt();
+    void subfolderSearch_refresh_walksAgain();
     void showHiddenItemsOff_hiddenImageOpened_isShown();
     void showHiddenItemsTurnedOff_onAHiddenPage_showsThePageInItsPlace();
     void shortcuts_changedInSettings_areApplied();
@@ -8581,6 +8588,211 @@ void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked()
     QCOMPARE(window.findChild<ToastStack*>()->GetRemainingMs(notice), -1);  // until clicked
     QCOMPARE(counts->text(), QStringLiteral("Search results: 1 image (too many items: only part "
                                             "of \"作品A\" was searched)"));
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.8: opening the
+// results of a search of the subfolders and coming back to them.
+void TestMainWindow::subfolderSearch_folderOpened_backShowsTheResults()
+{
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("第1"));
+    QVERIFY(finished.wait());
+    const VfsPath folder{Data(QStringLiteral("作品A/第1話")), QString()};
+    panel->SelectItems(QList<VfsPath>{folder});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), folder);
+    QVERIFY(!panel->IsSearchOpen());
+    Action(window, "action_global_go_back")->trigger();
+    QVERIFY(ready.wait());
+    QVERIFY(panel->IsShowingSubfolderResults());
+    QCOMPARE(panel->GetCurrentNode()->path, folder);
+}
+
+void TestMainWindow::subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResults()
+{
+    // 設計重點 2.8.2, 2.8.4: the pages are its folder's, all of them; Esc
+    // returns to the results, the image selected.
+    CreateImages(Data(QStringLiteral("作品A/第2話")),
+                 {QStringLiteral("特典.png"), QStringLiteral("002.png")});
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("特典"));
+    QVERIFY(finished.wait());
+    const VfsPath image{Data(QStringLiteral("作品A/第2話/特典.png")), QString()};
+    panel->SelectItems(QList<VfsPath>{image});
+    panel->ActivateCurrent();
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A/第2話")), QString()}));
+    QTRY_COMPARE(Preview(window)->GetPages().size(), 2);
+    QTRY_COMPARE(Preview(window)->GetPagePath(), image);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    Preview(window)->GetAction(KeyAction::LeaveMode)->trigger();  // Esc
+    QVERIFY(IsThumbnailMode(window));
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(panel->IsShowingSubfolderResults());
+    QCOMPARE(panel->GetCurrentNode()->path, image);
+}
+
+void TestMainWindow::subfolderSearch_imageOpened_backAndUpInThePageModes()
+{
+    // Back (Alt+←) as Esc; up (Backspace) to the thumbnails of its folder.
+    CreateImages(Data(QStringLiteral("作品A/第2話")), {QStringLiteral("特典.png")});
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("特典"));
+    QVERIFY(finished.wait());
+    const VfsPath image{Data(QStringLiteral("作品A/第2話/特典.png")), QString()};
+    const VfsPath folder{Data(QStringLiteral("作品A/第2話")), QString()};
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->SelectItems(QList<VfsPath>{image});
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    Action(window, "action_global_go_back")->trigger();
+    QVERIFY(IsThumbnailMode(window));
+    QVERIFY(ready.wait());
+    QVERIFY(panel->IsShowingSubfolderResults());
+    QCOMPARE(panel->GetCurrentNode()->path, image);
+    // Up: its folder's thumbnails, the image selected.
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    QVERIFY(window.IsPreviewMode());
+    Action(window, "action_global_go_up")->trigger();
+    QVERIFY(IsThumbnailMode(window));
+    QCOMPARE(window.GetNavigator().GetLocation(), folder);
+    QVERIFY(!panel->IsSearchOpen());
+    QCOMPARE(panel->GetCurrentNode()->path, image);
+}
+
+void TestMainWindow::subfolderSearch_imageOpenedThenAnotherFolder_escToItsThumbnails()
+{
+    // Another folder from there (the next one): Esc as usual.
+    CreateImages(Data(QStringLiteral("作品A/第2話")), {QStringLiteral("特典.png")});
+    CreateImages(Data(QStringLiteral("作品A/第3話")), {QStringLiteral("001.png")});
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("特典"));
+    QVERIFY(finished.wait());
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->SelectItems(
+        QList<VfsPath>{VfsPath{Data(QStringLiteral("作品A/第2話/特典.png")), QString()}});
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    const VfsPath next{Data(QStringLiteral("作品A/第3話")), QString()};
+    window.GetNavigator().Navigate(next);
+    QVERIFY(ready.wait());
+    Preview(window)->GetAction(KeyAction::LeaveMode)->trigger();  // Esc
+    QVERIFY(IsThumbnailMode(window));
+    QCOMPARE(window.GetNavigator().GetLocation(), next);
+    QVERIFY(!panel->IsSearchOpen());
+}
+
+void TestMainWindow::subfolderSearch_imageInTheLocation_shownWithoutLeaving()
+{
+    // An image in the location itself: shown there, as from its thumbnails;
+    // Esc back to the results still shown.
+    CreateImages(Data(QStringLiteral("作品A")), {QStringLiteral("特典.png")});
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("特典"));
+    QVERIFY(finished.wait());
+    const VfsPath image{Data(QStringLiteral("作品A/特典.png")), QString()};
+    panel->SelectItems(QList<VfsPath>{image});
+    panel->ActivateCurrent();
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    Preview(window)->GetAction(KeyAction::LeaveMode)->trigger();  // Esc
+    QVERIFY(IsThumbnailMode(window));
+    QVERIFY(panel->IsShowingSubfolderResults());
+    QCOMPARE(panel->GetCurrentNode()->path, image);
+}
+
+void TestMainWindow::subfolderSearch_openContainingFolder_goesThereSelectingIt()
+{
+    // 設計重點 2.8.5.
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("001"));
+    QVERIFY(finished.wait());
+    const VfsPath deep{Data(QStringLiteral("作品A/第1話/001.jpg")), QString()};
+    panel->SelectItems(QList<VfsPath>{deep});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
+        auto* open = menu->findChild<QAction*>(QStringLiteral("actionOpenContainingFolder"));
+        QVERIFY(open != nullptr);
+        QCOMPARE(open->text(), QStringLiteral("Open Containing &Folder"));
+        open->trigger();
+    }
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A/第1話")), QString()}));
+    QCOMPARE(panel->GetCurrentNode()->path, deep);
+    QVERIFY(!panel->IsSearchOpen());
+    // In the location itself: the search closed, the item there.
+    Action(window, "action_global_go_back")->trigger();
+    QVERIFY(ready.wait());
+    QVERIFY(panel->IsShowingSubfolderResults());
+    const VfsPath here{Data(QStringLiteral("作品A/001.jpg")), QString()};
+    panel->SelectItems(QList<VfsPath>{here});
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
+        menu->findChild<QAction*>(QStringLiteral("actionOpenContainingFolder"))->trigger();
+    }
+    QVERIFY(!panel->IsSearchOpen());
+    QCOMPARE(panel->GetCurrentNode()->path, here);
+    // Not in the results: no such item.
+    const std::unique_ptr<QMenu> menu(window.CreateContextMenu(true));
+    QVERIFY(menu->findChild<QAction*>(QStringLiteral("actionOpenContainingFolder")) == nullptr);
+}
+
+void TestMainWindow::subfolderSearch_refresh_walksAgain()
+{
+    // F5 (設計重點 2.7): what changed elsewhere is found.
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("001"));
+    QVERIFY(finished.wait());
+    QCOMPARE(panel->GetShownNodes().size(), 2);
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("作品A/第1話/新"))));
+    CreateFile(Data(QStringLiteral("作品A/第1話/新/001.jpg")));
+    Action(window, "action_global_refresh")->trigger();
+    QVERIFY(finished.wait());
+    QTRY_COMPARE(panel->GetShownNodes().size(), 3);
 }
 
 void TestMainWindow::searchOptions_toggled_savedAndShownAgain()

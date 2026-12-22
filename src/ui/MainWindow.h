@@ -238,6 +238,10 @@ private:
     void OnItemsReady();
     void OnSelectionChanged();
     void OnItemActivated(const VfsNode& node);
+    // Esc and back in the modes of pages: to the thumbnails; to the results
+    // of a search of the subfolders, for an image opened from them in its
+    // folder (docs/milestones/M29-search-covers-sort.md, 設計重點 2.8).
+    void LeaveViewerBack();
     // The preview mode (docs/milestones/M7-preview-mode.md, 進入與離開預覽模式):
     // shows the image at path of the current location; the reading mode
     // leaves.
@@ -641,6 +645,10 @@ private:
     // 6): bookmarked without being opened, the bubble where the menu was
     // opened; "actionBookmarkItem".
     void AddBookmarkItemAction(QMenu* menu);
+    // On a result of a search of the subfolders (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.8.5): its folder, the item
+    // selected there; "actionOpenContainingFolder".
+    void AddContainingFolderAction(QMenu* menu);
     // The submenu of the encodings of the names of the archive at host, as
     // far as they are known (ArchiveBackend::GetNameEncoding()).
     void AddNameEncodingMenu(QMenu* menu, const QString& host);
@@ -814,6 +822,10 @@ private:
     // thumbnails), not yet listed: then its first image in the mode set
     // (viewer.open_folder_mode, M14-07). The next location resets it.
     bool opening_folder_ = false;
+    // An image opened from the results of a search of the subfolders, shown
+    // in its folder: Esc and back return to the results while still there
+    // (LeaveViewerBack()).
+    std::optional<VfsPath> results_viewer_folder_;
     // The pages that failed at this location, reported from either mode.
     QSet<VfsPath> reported_pages_;
     // What ApplySettings() compares with, to apply only what changed.
