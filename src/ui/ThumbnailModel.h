@@ -55,6 +55,10 @@ public:
         // bool: a hidden item, shown (VfsNode::hidden; docs/milestones/
         // M29-search-covers-sort.md, 設計重點 6): drawn faint and marked.
         HiddenRole,
+        // QString: a result of a search of the subfolders, where it is (設計
+        // 重點 2.4: relative to the location searched, its name for those in
+        // it); empty otherwise. Its tooltip says the whole path.
+        FolderRole,
     };
 
     // The items dragged (M18.3): their paths, as this format, and back. With
@@ -98,7 +102,9 @@ public:
     QSize GetThumbnailBox() const { return box_; }
 
     // Replaces all the items: a new location, or a new order.
-    void SetNodes(QList<VfsNode> nodes);
+    // folders: FolderRole of each node, for the results of a search of the
+    // subfolders; none otherwise.
+    void SetNodes(QList<VfsNode> nodes, QStringList folders = {});
     const QList<VfsNode>& GetNodes() const { return nodes_; }
 
     // The item at row; nullptr when out of range.
@@ -146,10 +152,12 @@ private:
     // Whether node is the book read last (SetLastRead()).
     bool IsLastRead(const VfsNode& node) const;
     // The name, then why the thumbnail failed or what its warnings are.
-    QString ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const;
+    QString ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail,
+                      bool with_location = false) const;
     void OnThumbnailChanged(const VfsPath& path);
 
     QList<VfsNode> nodes_;
+    QStringList folders_;       // SetNodes(): FolderRole
     QHash<VfsPath, int> rows_;  // by path, for FindRow() and OnThumbnailChanged()
     std::unique_ptr<QAbstractFileIconProvider> icon_provider_;
     mutable QHash<QString, QIcon> icons_;  // by lowercase extension or path; "/" for folders

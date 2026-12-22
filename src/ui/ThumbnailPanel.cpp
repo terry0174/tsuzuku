@@ -31,6 +31,7 @@
 #include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
+#include "vfs/SubfolderSearch.h"
 
 namespace tsuzuku {
 
@@ -51,6 +52,30 @@ bool IsOneOf(const QList<VfsPath>& items, const VfsPath& path)
     return std::any_of(items.cbegin(), items.cend(),
                        [&path](const VfsPath& item) { return IsSameLocation(item, path); });
 }
+
+// Whether an item is of the kind the search bar's toggles ask for
+// (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1).
+bool IsOfKind(NodeKind kind, SearchKind wanted)
+{
+    switch (wanted) {
+        case SearchKind::Images:
+            return kind == NodeKind::Image;
+        case SearchKind::FoldersAndArchives:
+            return kind == NodeKind::Folder || kind == NodeKind::Archive;
+        case SearchKind::All:
+            break;
+    }
+    return true;
+}
+
+// More results than this are shown once typing pauses (設計重點 2.2): putting
+// them in the view takes long, about 0.1 s for 100,000.
+constexpr int kManyResults = 10'000;
+constexpr int kTypingPauseMs = 200;
+// While walking, the results are shown again at most this often; less often
+// when showing them takes long, so that they take a third of the time at most.
+constexpr int kResultsMs = 200;
+constexpr int kResultsCostShare = 3;
 
 }  // namespace
 
@@ -179,12 +204,14 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     connect(search_bar_, &SearchBar::Accepted, this, &ThumbnailPanel::OnSearchAccepted);
     connect(search_bar_, &SearchBar::CloseRequested, this, &ThumbnailPanel::CloseSearch);
     connect(search_bar_, &SearchBar::OptionsChanged, this, [this] {
-        search_options_ = search_bar_->GetOptions();
-        if (IsFiltered()) {
-            ApplyFilter();
-            emit FilterChanged();
-        }
+        SetSearchOptions(search_bar_->GetOptions());
         emit SearchOptionsChanged();
+    });
+    results_timer_.setSingleShot(true);
+    connect(&results_timer_, &QTimer::timeout, this, [this] {
+        if (IsShowingSubfolderResults()) {
+            ShowResults(MatchResults(), results_keep_view_);
+        }
     });
 
     request_timer_.setSingleShot(true);
@@ -992,6 +1019,14 @@ void ThumbnailPanel::OnItemsReady()
         }
         return;
     }
+    if (searching_subfolders_) {
+        // Sorted again: what was found too, in the background (設計重點 2.7).
+        subfolder_search_->SetSort(navigator_.GetSortOptions());
+        if (IsFiltered()) {
+            UpdateResults(ResultsUpdate::Now);
+            return;
+        }
+    }
     // Listed again or sorted: the same search. The item to select is seen,
     // the search dropped when it hides it (docs/milestones/
     // M16.6-thumbnail-search.md, 開啟與檔案操作); not for a new location's
@@ -1044,7 +1079,11 @@ void ThumbnailPanel::SetFilterText(const QString& text)
     }
     filter_text_ = text;
     filter_ = NameFilter(text);
-    ApplyFilter();
+    if (IsShowingSubfolderResults()) {
+        UpdateResults(ResultsUpdate::Typed);
+    } else {
+        ApplyFilter();
+    }
     emit FilterChanged();
 }
 
@@ -1054,11 +1093,229 @@ void ThumbnailPanel::SetSearchOptions(const SearchOptions& options)
     if (options == search_options_) {
         return;
     }
+    const bool subfolders = options.subfolders != search_options_.subfolders;
     search_options_ = options;
+    bool changed = IsFiltered();
+    if (subfolders) {
+        // The walk starts as the toggle is lit, with the bar open (設計重點
+        // 2.2); put out, what it found is forgotten.
+        if (options.subfolders) {
+            StartSubfolderSearch();
+            changed = changed || searching_subfolders_;
+        } else {
+            changed = DropSubfolderSearch() || changed;
+        }
+    }
     if (IsFiltered()) {
         ApplyFilter();
+    }
+    if (changed) {
         emit FilterChanged();
     }
+}
+
+void ThumbnailPanel::SetSubfolderSearch(SubfolderSearch* search)
+{
+    subfolder_search_ = search;
+    connect(search, &SubfolderSearch::Found, this, &ThumbnailPanel::OnSubfolderFound);
+    connect(search, &SubfolderSearch::Finished, this, &ThumbnailPanel::OnSubfolderFinished);
+    // Ordered again for another sort: shown at once, as the location's items.
+    connect(search, &SubfolderSearch::Ordered, this, [this] {
+        if (IsShowingSubfolderResults()) {
+            UpdateResults(ResultsUpdate::Now);
+        }
+    });
+}
+
+void ThumbnailPanel::StartSubfolderSearch()
+{
+    if (subfolder_search_ == nullptr || searching_subfolders_ || !search_options_.subfolders ||
+        search_bar_->isHidden() || navigator_.GetLocation().host.isEmpty()) {
+        return;
+    }
+    searching_subfolders_ = true;
+    subfolder_search_->Start(navigator_.GetLocation(), search_levels_, navigator_.GetSortOptions());
+}
+
+bool ThumbnailPanel::DropSubfolderSearch()
+{
+    results_timer_.stop();
+    if (!searching_subfolders_) {
+        return false;
+    }
+    searching_subfolders_ = false;
+    subfolder_search_->Clear();
+    return true;
+}
+
+void ThumbnailPanel::OnSubfolderFound()
+{
+    if (IsShowingSubfolderResults()) {
+        UpdateResults(ResultsUpdate::Found);
+        emit FilterChanged();  // the counts
+    }
+}
+
+void ThumbnailPanel::OnSubfolderFinished()
+{
+    if (!IsShowingSubfolderResults()) {
+        return;
+    }
+    // Searching… gives way to the message that nothing was found, and the
+    // last batch is shown at once.
+    UpdateResults(ResultsUpdate::Walked);
+    emit FilterChanged();  // the counts, no longer walking
+}
+
+void ThumbnailPanel::UpdateResults(ResultsUpdate why)
+{
+    switch (why) {
+        case ResultsUpdate::Now:
+            break;
+        case ResultsUpdate::Walked:
+            ShowResults(MatchResults(), true);
+            return;
+        case ResultsUpdate::Typed: {
+            // Matching is quick (3 ms for 100,000 names); showing many is not.
+            const QList<int> matches = MatchResults();
+            if (matches.size() > kManyResults) {
+                results_keep_view_ = false;
+                results_timer_.start(kTypingPauseMs);
+                return;
+            }
+            ShowResults(matches, false);
+            return;
+        }
+        case ResultsUpdate::Found: {
+            if (results_timer_.isActive()) {
+                return;  // shown with the next one
+            }
+            const qint64 wait = std::max<qint64>(kResultsMs, kResultsCostShare * results_cost_ms_);
+            if (since_results_.isValid() && since_results_.elapsed() < wait) {
+                results_keep_view_ = true;
+                results_timer_.start(int(wait - since_results_.elapsed()));
+                return;
+            }
+            ShowResults(MatchResults(), true);
+            return;
+        }
+    }
+    ShowResults(MatchResults(), false);
+}
+
+QList<int> ThumbnailPanel::MatchResults() const
+{
+    QList<int> matches;
+    const QList<SubfolderSearch::Item>& items = subfolder_search_->GetItems();
+    for (const int index : subfolder_search_->GetOrder()) {
+        const SubfolderSearch::Item& item = items.at(index);
+        if (IsOfKind(item.kind, search_options_.kind) &&
+            filter_.MatchesNormalized(item.normalized_name)) {
+            matches.append(index);
+        }
+    }
+    return matches;
+}
+
+void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view)
+{
+    results_timer_.stop();
+    if (navigator_.GetItems().isEmpty()) {
+        return;  // not listed yet, empty or failed: their own messages stay
+    }
+    QElapsedTimer cost;
+    cost.start();
+    // The model is replaced: the selection is kept by path, and the item at
+    // the top of the view when kept there (not at the top: the first found
+    // stay in view).
+    QSet<VfsPath> selected;
+    for (const VfsNode& node : GetSelectedNodes()) {
+        selected.insert(node.path);
+    }
+    std::optional<VfsPath> current;
+    if (const VfsNode* node = GetCurrentNode()) {
+        current = node->path;
+    }
+    std::optional<std::pair<VfsPath, int>> top;  // the item, how far above the view's top
+    if (keep_view && pages_->currentWidget() == list_ && list_->verticalScrollBar()->value() > 0) {
+        if (const VfsNode* node = model_->GetNode(list_->indexAt(QPoint(0, 0)).row())) {
+            top = std::pair(node->path, -list_->visualRect(list_->indexAt(QPoint(0, 0))).top());
+        }
+    }
+
+    const QList<SubfolderSearch::Item>& items = subfolder_search_->GetItems();
+    const QList<SubfolderSearch::Folder>& walked = subfolder_search_->GetFolders();
+    // Those in the location itself say its name (設計重點 2.4).
+    const QString location_name = subfolder_search_->GetRoot().GetName();
+    QList<VfsNode> nodes;
+    QStringList folders;
+    nodes.reserve(matches.size());
+    folders.reserve(matches.size());
+    for (const int index : matches) {
+        const SubfolderSearch::Item& item = items.at(index);
+        const SubfolderSearch::Folder& folder = walked.at(item.folder);
+        VfsNode node;
+        node.path = SubfolderSearch::PathOf(folder, item.name);
+        node.name = item.name;
+        node.kind = item.kind;
+        node.size = item.size;
+        node.modified = item.modified;
+        node.hidden = item.hidden;
+        nodes.append(std::move(node));
+        folders.append(folder.relative.isEmpty() ? location_name : folder.relative);
+    }
+    SetResultsLayout(true);
+    model_->SetNodes(std::move(nodes), std::move(folders));
+    if (model_->rowCount() == 0) {
+        if (subfolder_search_->IsRunning()) {
+            ShowMessage(tr("Searching…"));
+        } else {
+            ShowNoMatch();
+        }
+        emit SelectionChanged();
+        ScheduleRequests();  // none in view: the jobs of those hidden are dropped
+        since_results_.start();
+        results_cost_ms_ = cost.elapsed();
+        return;
+    }
+    ShowList();
+    QItemSelection selection;
+    for (int row = 0; row < model_->rowCount(); ++row) {
+        if (selected.contains(model_->GetNode(row)->path)) {
+            selection.select(model_->index(row), model_->index(row));
+        }
+    }
+    const int current_row = current ? model_->FindRow(*current) : -1;
+    QItemSelectionModel* selection_model = list_->selectionModel();
+    selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
+                                     QItemSelectionModel::NoUpdate);
+    selection_model->select(selection, QItemSelectionModel::ClearAndSelect);
+    const int top_row = top ? model_->FindRow(top->first) : -1;
+    if (top_row >= 0) {
+        // Laid out (scrollTo() does it), then the item as high as it was.
+        list_->scrollTo(model_->index(top_row), QAbstractItemView::PositionAtTop);
+        list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + top->second);
+    } else if (keep_view) {
+        list_->scrollToTop();
+    } else if (current_row >= 0) {
+        list_->scrollTo(list_->currentIndex());
+    } else {
+        list_->scrollToTop();
+    }
+    emit SelectionChanged();
+    ScheduleRequests();
+    since_results_.start();
+    results_cost_ms_ = cost.elapsed();
+}
+
+void ThumbnailPanel::SetResultsLayout(bool results)
+{
+    if (results == results_layout_) {
+        return;
+    }
+    results_layout_ = results;
+    delegate_->SetShowFolders(results);
+    UpdateCellSize();
 }
 
 const QList<VfsNode>& ThumbnailPanel::GetShownNodes() const
@@ -1083,20 +1340,10 @@ QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
         }
     }
     // The kind, as the search bar's toggles say (設計重點 2.1).
-    const auto is_kind = [kind = search_options_.kind](const VfsNode& node) {
-        switch (kind) {
-            case SearchKind::Images:
-                return node.kind == NodeKind::Image;
-            case SearchKind::FoldersAndArchives:
-                return node.IsContainer();
-            case SearchKind::All:
-                break;
-        }
-        return true;
-    };
     QList<VfsNode> shown;
     for (qsizetype i = 0; i < items.size(); ++i) {
-        if (is_kind(items.at(i)) && filter_.MatchesNormalized(normalized_names_.at(i))) {
+        if (IsOfKind(items.at(i).kind, search_options_.kind) &&
+            filter_.MatchesNormalized(normalized_names_.at(i))) {
             shown.append(items.at(i));
         }
     }
@@ -1105,6 +1352,12 @@ QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
 
 void ThumbnailPanel::ApplyFilter()
 {
+    if (IsShowingSubfolderResults()) {
+        UpdateResults(ResultsUpdate::Now);
+        return;
+    }
+    results_timer_.stop();
+    SetResultsLayout(false);
     const QList<VfsNode> items = navigator_.GetItems();
     if (items.isEmpty()) {
         return;  // not listed yet, empty or failed: their own messages stay
@@ -1158,8 +1411,10 @@ bool ThumbnailPanel::DropSearch()
     // review): made again when searched.
     normalized_of_.clear();
     normalized_names_.clear();
+    // The walk of the subfolders stops with it (設計重點 2.3).
+    const bool walked = DropSubfolderSearch();
     if (filter_text_.isEmpty()) {
-        return false;
+        return walked;
     }
     filter_text_.clear();
     filter_ = NameFilter();
@@ -1176,6 +1431,12 @@ void ThumbnailPanel::OpenSearch()
 {
     search_bar_->Open();
     PlaceSearchBar();
+    if (search_options_.subfolders && !searching_subfolders_) {
+        StartSubfolderSearch();
+        if (searching_subfolders_) {
+            emit FilterChanged();  // walking
+        }
+    }
 }
 
 void ThumbnailPanel::CloseSearch()
@@ -1282,8 +1543,9 @@ void ThumbnailPanel::ShowError(const QString& title, const VfsError& error, cons
 
 void ThumbnailPanel::UpdateCellSize()
 {
-    const ThumbnailDelegate::Layout layout = ThumbnailDelegate::ComputeLayout(
-        thumbnail_size_, QFontMetrics(delegate_->NameFont(font())), show_filenames_);
+    const ThumbnailDelegate::Layout layout =
+        ThumbnailDelegate::ComputeLayout(thumbnail_size_, QFontMetrics(delegate_->NameFont(font())),
+                                         show_filenames_, results_layout_);
     delegate_->SetThumbnailSize(thumbnail_size_);
     list_->setIconSize(layout.icon);
     cell_ = layout.cell;

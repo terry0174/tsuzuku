@@ -127,10 +127,11 @@ QList<VfsPath> ThumbnailModel::PathsOf(const QMimeData* data)
     return paths;
 }
 
-void ThumbnailModel::SetNodes(QList<VfsNode> nodes)
+void ThumbnailModel::SetNodes(QList<VfsNode> nodes, QStringList folders)
 {
     beginResetModel();
     nodes_ = std::move(nodes);
+    folders_ = std::move(folders);
     drop_target_row_ = -1;
     rows_.clear();
     rows_.reserve(nodes_.size());
@@ -236,11 +237,13 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
             return index.row() == drop_target_row_;
         case HiddenRole:
             return node->hidden;
+        case FolderRole:
+            return folders_.value(index.row());
         case CutRole:  // items in the file system only (not inside archives)
             return node->path.inner.isEmpty() && !cut_.isEmpty() &&
                    cut_.contains(CutKey(node->path.host));
         case Qt::ToolTipRole:  // the view shortens long names; and why a thumbnail failed
-            return ToolTipOf(*node, ThumbnailOf(*node));
+            return ToolTipOf(*node, ThumbnailOf(*node), !folders_.value(index.row()).isEmpty());
         case Qt::DecorationRole:
             return IconFor(*node);
         case PathRole:
@@ -348,9 +351,14 @@ ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(const VfsNode& node,
                : ThumbnailState::Failed;
 }
 
-QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const
+QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail,
+                                  bool with_location) const
 {
     QStringList lines{node.name};
+    if (const std::optional<VfsPath> folder = node.path.GetParent(); with_location && folder) {
+        // A result of a search of the subfolders: where it is, whole.
+        lines << tr("Location: %1").arg(folder->ToDisplayString());
+    }
     if (node.hidden) {
         lines << tr("Hidden item");  // what its mark says (設計重點 6)
     }

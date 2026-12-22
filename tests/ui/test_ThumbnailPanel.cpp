@@ -31,6 +31,7 @@
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
+#include "vfs/SubfolderSearch.h"
 #include "vfs/Vfs.h"
 
 namespace tsuzuku {
@@ -98,6 +99,19 @@ private slots:
     void setFont_larger_makesCellsTaller();
     void fitCellsToWidth_widthLeft_isSharedAmongTheCells();
     void searchKind_imagesOrFolders_filtersTheFolderSearched();
+    // The search of the subfolders (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2).
+    void subfolderSearch_typed_showsWhatWasFoundWithItsFolder();
+    void subfolderSearch_kind_filtersTheResults();
+    void subfolderSearch_noText_showsTheLocationsItems();
+    void subfolderSearch_toggleLitWithTheBarOpen_walksAndPutOutDropsIt();
+    void subfolderSearch_barOpenedWithTheToggleOut_doesNotWalk();
+    void subfolderSearch_closedOrLocationChanged_stopsAndForgets();
+    void subfolderSearch_whileWalking_saysSearchingThenNothingFound();
+    void subfolderSearch_sortedAgain_resultsFollowWithoutWalking();
+    void subfolderSearch_manyResults_shownOnceTypingPauses();
+    void subfolderSearch_moreFoundWhileScrolled_keepsTheItemAtTheTop();
+    void subfolderSearch_levels_goAsFarDownAsSet();
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
@@ -305,6 +319,25 @@ private:
     std::unique_ptr<ThumbnailService> service_;
     std::unique_ptr<KeyboardShortcutManager> shortcuts_;
     std::unique_ptr<ThumbnailPanel> panel_;
+    std::unique_ptr<SubfolderSearch> search_;
+
+    // The search of the subfolders, as the window gives it (UseSubfolderSearch()),
+    // over D:/c/series: two volumes, the first with a folder of extras.
+    const QString series_ = QStringLiteral("D:/c/series");
+    void AddSeries();
+    void UseSubfolderSearch();
+    // Opens the search bar with the subfolders toggle lit, types text and
+    // waits until the walk ends.
+    void SearchSubfolders(const QString& text);
+    // FolderRole of the items shown.
+    QStringList Folders() const
+    {
+        QStringList folders;
+        for (int row = 0; row < Model()->rowCount(); ++row) {
+            folders << Model()->index(row).data(ThumbnailModel::FolderRole).toString();
+        }
+        return folders;
+    }
 };
 
 void TestThumbnailPanel::init()
@@ -376,7 +409,9 @@ void TestThumbnailPanel::cleanup()
         backend_->Unblock(slow_ + QStringLiteral("/Vol %1").arg(i));
         backend_->Unblock(slow_and_many_ + QStringLiteral("/Vol %1").arg(i));
     }
+    backend_->Unblock(series_ + QStringLiteral("/Vol 2"));
     panel_.reset();
+    search_.reset();  // the window keeps it longer than the panel
     shortcuts_.reset();
     service_.reset();
     scheduler_.reset();  // waits for the tasks, which use the loader
@@ -392,6 +427,38 @@ void TestThumbnailPanel::NavigateAndWait(const QString& folder,
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     navigator_->Navigate(VfsPath{folder, QString()}, select);
     QVERIFY(ready.wait());
+}
+
+void TestThumbnailPanel::AddSeries()
+{
+    backend_->AddFolder(series_, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("extras.zip"), NodeKind::Archive},
+                                  {QStringLiteral("cover.jpg")}});
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 1"),
+                        {{QStringLiteral("extra"), NodeKind::Folder},
+                         {QStringLiteral("extra 01.jpg")},
+                         {QStringLiteral("001.jpg")}});
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 1/extra"),
+                        {{QStringLiteral("extra 02.jpg")}});
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 2"),
+                        {{QStringLiteral("extra 03.jpg")}, {QStringLiteral("001.jpg")}});
+}
+
+void TestThumbnailPanel::UseSubfolderSearch()
+{
+    search_ = std::make_unique<SubfolderSearch>(*vfs_);
+    panel_->SetSubfolderSearch(search_.get());
+}
+
+void TestThumbnailPanel::SearchSubfolders(const QString& text)
+{
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    QVERIFY(panel_->IsSearchingSubfolders());
+    panel_->SetFilterText(text);
+    QVERIFY(finished.wait());
 }
 
 void TestThumbnailPanel::UseThumbnails()
@@ -1205,6 +1272,235 @@ void TestThumbnailPanel::searchKind_imagesOrFolders_filtersTheFolderSearched()
     panel_->SetSearchOptions(SearchOptions{true, SearchKind::Images});
     QVERIFY(images->isChecked());
     QCOMPARE(changed.count(), 2);
+}
+
+void TestThumbnailPanel::subfolderSearch_typed_showsWhatWasFoundWithItsFolder()
+{
+    // 設計重點 2.4: in the order of the results, folders and archives first;
+    // under each name the folder it is in, the location's name for those in
+    // it; the cells a line taller for it.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    const int height = List()->gridSize().height();
+    SearchSubfolders(QStringLiteral("extra"));
+    QVERIFY(panel_->IsShowingSubfolderResults());
+    QVERIFY(IsShowingList());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra", "extras.zip", "extra 01.jpg", "extra 02.jpg", "extra 03.jpg"}));
+    QCOMPARE(Folders(), (QStringList{"Vol 1", "series", "Vol 1", "Vol 1/extra", "Vol 2"}));
+    QCOMPARE(Model()->GetNodes().at(3).path,
+             (VfsPath{series_ + QStringLiteral("/Vol 1/extra/extra 02.jpg"), QString()}));
+    QCOMPARE(Model()->GetNodes().at(1).kind, NodeKind::Archive);
+    QCOMPARE(
+        List()->gridSize().height(),
+        height + QFontMetrics(panel_->findChild<ThumbnailDelegate*>()->NameFont(panel_->font()))
+                     .lineSpacing());
+    QCOMPARE(panel_->GetShownNodes().size(), 5);
+}
+
+void TestThumbnailPanel::subfolderSearch_kind_filtersTheResults()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const int listed = backend_->GetListCount();
+    QTest::mouseClick(panel_->findChild<QToolButton*>(QStringLiteral("searchImagesButton")),
+                      Qt::LeftButton);
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra 01.jpg", "extra 02.jpg", "extra 03.jpg"}));
+    QTest::mouseClick(panel_->findChild<QToolButton*>(QStringLiteral("searchFoldersButton")),
+                      Qt::LeftButton);
+    QCOMPARE(Names(Model()->GetNodes()), (QStringList{"extra", "extras.zip"}));
+    QCOMPARE(backend_->GetListCount(), listed);  // not walked again
+}
+
+void TestThumbnailPanel::subfolderSearch_noText_showsTheLocationsItems()
+{
+    // 設計重點 2.2: no text, the location as it is; the walk kept for the
+    // next text.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    const int height = List()->gridSize().height();
+    SearchSubfolders(QStringLiteral("extra"));
+    const int listed = backend_->GetListCount();
+    panel_->SetFilterText(QString());
+    QVERIFY(!panel_->IsShowingSubfolderResults());
+    QVERIFY(panel_->IsSearchingSubfolders());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extras.zip", "Vol 1", "Vol 2", "cover.jpg"}));
+    QCOMPARE(Folders(), (QStringList{"", "", "", ""}));
+    QCOMPARE(List()->gridSize().height(), height);
+    panel_->SetFilterText(QStringLiteral("001"));
+    QCOMPARE(Names(Model()->GetNodes()), (QStringList{"001.jpg", "001.jpg"}));
+    QCOMPARE(Folders(), (QStringList{"Vol 1", "Vol 2"}));
+    QCOMPARE(backend_->GetListCount(), listed);  // typing does not walk again
+}
+
+void TestThumbnailPanel::subfolderSearch_toggleLitWithTheBarOpen_walksAndPutOutDropsIt()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("extra"));
+    QVERIFY(!panel_->IsSearchingSubfolders());
+    QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("extras.zip")});
+    auto* subfolders = panel_->findChild<QToolButton*>(QStringLiteral("searchSubfoldersButton"));
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    QSignalSpy filter_changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    QTest::mouseClick(subfolders, Qt::LeftButton);
+    QVERIFY(panel_->IsSearchingSubfolders());
+    QVERIFY(search_->IsRunning());
+    QVERIFY(filter_changed.count() >= 1);
+    QVERIFY(finished.wait());
+    QCOMPARE(Model()->rowCount(), 5);
+    // Put out: the location searched alone again, what was found forgotten.
+    QTest::mouseClick(subfolders, Qt::LeftButton);
+    QVERIFY(!panel_->IsSearchingSubfolders());
+    QVERIFY(!search_->IsStarted());
+    QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("extras.zip")});
+    QCOMPARE(Folders(), QStringList{QString()});
+}
+
+void TestThumbnailPanel::subfolderSearch_barOpenedWithTheToggleOut_doesNotWalk()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    QVERIFY(!panel_->IsSearchingSubfolders());  // the bar closed: not yet
+    panel_->SetSearchOptions(SearchOptions{false, SearchKind::All});
+    panel_->OpenSearch();
+    QVERIFY(!panel_->IsSearchingSubfolders());
+    QVERIFY(!search_->IsStarted());
+}
+
+void TestThumbnailPanel::subfolderSearch_closedOrLocationChanged_stopsAndForgets()
+{
+    // 設計重點 2.3: Esc or closing the bar stops the walk.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    backend_->Block(series_ + QStringLiteral("/Vol 2"));
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("extra"));
+    QVERIFY(search_->IsRunning());
+    panel_->CloseSearch();
+    QVERIFY(!panel_->IsSearchingSubfolders());
+    QVERIFY(!search_->IsRunning());
+    QVERIFY(!search_->IsStarted());
+    QCOMPARE(Model()->rowCount(), 4);  // the location's items
+    // Another location: the same.
+    panel_->OpenSearch();
+    QVERIFY(panel_->IsSearchingSubfolders());
+    NavigateAndWait(work_);
+    QVERIFY(!panel_->IsSearchingSubfolders());
+    QVERIFY(!search_->IsStarted());
+}
+
+void TestThumbnailPanel::subfolderSearch_whileWalking_saysSearchingThenNothingFound()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    backend_->Block(series_ + QStringLiteral("/Vol 2"));
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("xyz"));
+    QVERIFY(!IsShowingList());
+    QCOMPARE(Message()->text(), QStringLiteral("Searching…"));
+    backend_->Unblock(series_ + QStringLiteral("/Vol 2"));
+    QVERIFY(finished.wait());
+    QCOMPARE(Message()->text(), QStringLiteral("No names contain \"xyz\""));
+}
+
+void TestThumbnailPanel::subfolderSearch_sortedAgain_resultsFollowWithoutWalking()
+{
+    // 設計重點 2.7: another sort orders what was found.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const int listed = backend_->GetListCount();
+    QSignalSpy ordered(search_.get(), &SubfolderSearch::Ordered);
+    navigator_->SetSortOptions(SortOptions{SortKey::Name, true});
+    QVERIFY(ordered.count() == 1 || ordered.wait());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extras.zip", "extra", "extra 03.jpg", "extra 02.jpg", "extra 01.jpg"}));
+    QCOMPARE(backend_->GetListCount(), listed);  // sorted in memory, not walked again
+}
+
+void TestThumbnailPanel::subfolderSearch_manyResults_shownOnceTypingPauses()
+{
+    // 設計重點 2.2: more than 10,000 results are shown once typing pauses
+    // (0.2 s); fewer at once.
+    QList<FakeBackend::Entry> pages;
+    for (int i = 0; i <= 10'000; ++i) {
+        pages.append({QStringLiteral("p%1.jpg").arg(i)});
+    }
+    backend_->AddFolder(QStringLiteral("D:/c/huge"), {{QStringLiteral("all"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/huge/all"), pages);
+    UseSubfolderSearch();
+    NavigateAndWait(QStringLiteral("D:/c/huge"));
+    SearchSubfolders(QStringLiteral("p1"));
+    const int few = Model()->rowCount();
+    QCOMPARE(few, 1 + 10 + 100 + 1000 + 1);  // p1, p10-p19, p100-p199, p1000-p1999, p10000
+    panel_->SetFilterText(QStringLiteral("p"));
+    QCOMPARE(Model()->rowCount(), few);  // not yet
+    QTRY_COMPARE(Model()->rowCount(), 10'001);
+    panel_->SetFilterText(QStringLiteral("p2"));
+    QCOMPARE(Model()->rowCount(), 1 + 10 + 100 + 1000);  // at once
+}
+
+void TestThumbnailPanel::subfolderSearch_moreFoundWhileScrolled_keepsTheItemAtTheTop()
+{
+    // 設計重點 2.2: batches found while walking do not move the view.
+    QList<FakeBackend::Entry> pages;
+    for (int i = 1; i <= 120; ++i) {
+        pages.append({QStringLiteral("x%1.jpg").arg(i, 3, 10, QLatin1Char('0'))});
+    }
+    backend_->AddFolder(QStringLiteral("D:/c/two"), {{QStringLiteral("A"), NodeKind::Folder},
+                                                     {QStringLiteral("B"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/two/A"), pages);
+    backend_->AddFolder(QStringLiteral("D:/c/two/B"), {{QStringLiteral("a.jpg")}});
+    backend_->Block(QStringLiteral("D:/c/two/B"));
+    UseSubfolderSearch();
+    search_->SetBatchInterval(0);
+    NavigateAndWait(QStringLiteral("D:/c/two"));
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("jpg"));
+    QTRY_COMPARE(Model()->rowCount(), 120);  // A's
+    List()->scrollTo(Model()->index(60), QAbstractItemView::PositionAtTop);
+    List()->verticalScrollBar()->setValue(List()->verticalScrollBar()->value() + 7);
+    const QModelIndex top = List()->indexAt(QPoint(0, 0));
+    const VfsPath path = Model()->GetNode(top.row())->path;
+    const int offset = List()->visualRect(top).top();
+    QCOMPARE(offset, -7);
+    backend_->Unblock(QStringLiteral("D:/c/two/B"));
+    QVERIFY(finished.wait());
+    QTRY_COMPARE(Model()->rowCount(), 121);
+    QCOMPARE(Model()->GetNode(0)->name, QStringLiteral("a.jpg"));  // before them
+    // The item at the top stays there, in the row it moved to.
+    QCOMPARE(List()->visualRect(Model()->index(Model()->FindRow(path))).top(), offset);
+}
+
+void TestThumbnailPanel::subfolderSearch_levels_goAsFarDownAsSet()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchLevels(1);
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra", "extras.zip", "extra 01.jpg", "extra 03.jpg"}));
+    QCOMPARE(search_->GetLevels(), 1);
 }
 
 // The cells as many in a row as fit at their size, the width left shared

@@ -34,6 +34,7 @@ namespace tsuzuku {
 class KeyboardShortcutManager;
 class PageErrorView;
 class SearchBar;
+class SubfolderSearch;
 class ThumbnailDelegate;
 class ThumbnailListView;
 class ThumbnailModel;
@@ -181,6 +182,23 @@ public:
     // The items shown: the location's, or those the search lets through.
     const QList<VfsNode>& GetShownNodes() const;
 
+    // The search of the subfolders (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2): the walk, which the window keeps and which outlives the
+    // panel; set once. The search bar open with its subfolders toggle lit
+    // walks the location (the bar opened so, or the toggle lit there), and a
+    // text typed then shows what was found that it lets through, in the order
+    // of the results, each with the folder it is in under its name; no text,
+    // the location's items. The bar closed, the toggle put out or another
+    // location, the walk is stopped and what it found forgotten.
+    void SetSubfolderSearch(SubfolderSearch* search);
+    // How many levels below the location a search of the subfolders goes
+    // (viewer.search.levels), for the walks started from now on.
+    void SetSearchLevels(int levels) { search_levels_ = levels; }
+    // The walk of the subfolders is this search's (started for it).
+    bool IsSearchingSubfolders() const { return searching_subfolders_; }
+    // The items shown are what was found in the subfolders.
+    bool IsShowingSubfolderResults() const { return searching_subfolders_ && IsFiltered(); }
+
     // The search bar (docs/milestones/M16.6-thumbnail-search.md, 搜尋列):
     // shown over the thumbnails at their top right, the keys in it, its text
     // selected (Ctrl+F, Edit → Search). Its text is the search
@@ -300,6 +318,34 @@ private:
     // The items the search lets through, in their order: all of them without
     // one. The names are normalized once per listing.
     QList<VfsNode> Filter(const QList<VfsNode>& items);
+
+    // The search of the subfolders: walks the location, when the bar is open
+    // with the subfolders toggle lit and nothing walks for it yet.
+    void StartSubfolderSearch();
+    // Stops the walk and forgets what it found; false when there was none.
+    bool DropSubfolderSearch();
+    // More found, or ordered again: shown at most so often while walking
+    // (results_timer_).
+    void OnSubfolderFound();
+    // The walk ended.
+    void OnSubfolderFinished();
+    // Why the results are shown again.
+    enum class ResultsUpdate {
+        Now,     // at once: the search, or the location's listing, changed
+        Typed,   // the text: when there are many, once typing pauses
+        Found,   // more found while walking: keeping the view where it is
+        Walked,  // the walk ended: the last found at once, the view kept
+    };
+    void UpdateResults(ResultsUpdate why);
+    // The indexes of the items found that the search lets through, in the
+    // order of the results.
+    QList<int> MatchResults() const;
+    // Shows those matched, keeping the selection; keep_view keeps the item
+    // at the top of the view there, else the current one is scrolled to.
+    void ShowResults(const QList<int>& matches, bool keep_view);
+    // The cells with a line more under the names, for the folders of the
+    // results (ThumbnailDelegate::SetShowFolders()).
+    void SetResultsLayout(bool results);
     // Shows Filter() of the navigator's items, keeping the selection.
     void ApplyFilter();
     // Forgets the search and closes its bar, without showing the items again;
@@ -371,7 +417,18 @@ private:
     SearchBar* search_bar_ = nullptr;
     QString filter_text_;  // as typed
     NameFilter filter_;
-    SearchOptions search_options_;  // SetSearchOptions()
+    SearchOptions search_options_;                 // SetSearchOptions()
+    SubfolderSearch* subfolder_search_ = nullptr;  // SetSubfolderSearch()
+    int search_levels_ = 5;                        // SetSearchLevels()
+    bool searching_subfolders_ = false;            // IsSearchingSubfolders()
+    bool results_layout_ = false;                  // SetResultsLayout()
+    // The results shown again later: once typing pauses (kTypingPauseMs),
+    // or a batch found while walking, at most so often (kResultsMs, longer
+    // when showing them takes long).
+    QTimer results_timer_;
+    bool results_keep_view_ = false;  // only batches found wait for results_timer_
+    QElapsedTimer since_results_;     // since the results were last shown
+    qint64 results_cost_ms_ = 0;      // how long that took
     // From a new location until it is listed: what the navigator selects
     // then (the folder left, going up or back) was not asked for, and does
     // not end a search typed meanwhile.

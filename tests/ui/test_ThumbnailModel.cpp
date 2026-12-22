@@ -47,6 +47,7 @@ private slots:
     void toolTip_warnings_areListed();
     void toolTip_undecodableName_listsItsBytes();
     void data_hiddenItem_hasTheRoleAndALineInItsTooltip();
+    void setNodes_folders_folderRoleAndTheLocationInTheTooltip();
     void setThumbnailBox_otherBox_isLoadingAgainInEveryRow();
     void setCutPaths_marksThoseItems();
     void setLastRead_listedItem_hasItsPageAndALineInItsTooltip();
@@ -341,6 +342,29 @@ void TestThumbnailModel::data_hiddenItem_hasTheRoleAndALineInItsTooltip()
     QCOMPARE(model.data(model.index(0), Qt::ToolTipRole).toString(), QStringLiteral("第1卷"));
     QCOMPARE(model.data(model.index(1), Qt::ToolTipRole).toString(),
              QStringLiteral("草稿\nHidden item"));
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.4: the results of a
+// search of the subfolders say where each item is.
+void TestThumbnailModel::setNodes_folders_folderRoleAndTheLocationInTheTooltip()
+{
+    ThumbnailModel model;
+    VfsNode deep = Node(QStringLiteral("特典.jpg"), NodeKind::Image);
+    deep.path = VfsPath{QStringLiteral("D:/漫畫/系列/第3卷/附錄/特典.jpg"), QString()};
+    model.SetNodes({Node(QStringLiteral("特典集.cbz"), NodeKind::Archive), deep},
+                   {QStringLiteral("漫畫"), QStringLiteral("第3卷/附錄")});
+    QCOMPARE(model.data(model.index(0), ThumbnailModel::FolderRole).toString(),
+             QStringLiteral("漫畫"));
+    QCOMPARE(model.data(model.index(1), ThumbnailModel::FolderRole).toString(),
+             QStringLiteral("第3卷/附錄"));
+    QCOMPARE(
+        model.data(model.index(1), Qt::ToolTipRole).toString(),
+        QStringLiteral("特典.jpg\nLocation: %1")
+            .arg(VfsPath{QStringLiteral("D:/漫畫/系列/第3卷/附錄"), QString()}.ToDisplayString()));
+    // Not results: no folders, the name alone.
+    model.SetNodes({deep});
+    QCOMPARE(model.data(model.index(0), ThumbnailModel::FolderRole).toString(), QString());
+    QCOMPARE(model.data(model.index(0), Qt::ToolTipRole).toString(), QStringLiteral("特典.jpg"));
 }
 
 void TestThumbnailModel::getNode_outOfRange_returnsNull()

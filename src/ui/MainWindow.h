@@ -25,6 +25,7 @@
 #include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
+#include "vfs/SubfolderSearch.h"
 #include "vfs/Vfs.h"
 
 class QAction;
@@ -92,6 +93,7 @@ public:
     void ShowCrashNotice(const QString& dump_name);
 
     ContentNavigator& GetNavigator() { return navigator_; }
+    SubfolderSearch& GetSubfolderSearch() { return subfolder_search_; }
     FileActions& GetFileActions() { return *file_actions_; }
     // For tests: the folder tree's roots (the system's by default), so that
     // a test's folders are under one (docs/milestones/M28.5-left-bar.md).
@@ -669,6 +671,9 @@ private:
     ArchiveBackend archives_;
     Vfs vfs_{file_system_, archives_};
     ContentNavigator navigator_{vfs_};
+    // The latest search of the subfolders (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.7), the thumbnails'.
+    SubfolderSearch subfolder_search_{vfs_};
     // The scheduler waits for its tasks when destroyed: declared after what
     // they use (the loader and the file system, the file actions to which the
     // copied images go), so that it goes first.

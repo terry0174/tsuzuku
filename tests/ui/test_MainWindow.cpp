@@ -486,6 +486,8 @@ private slots:
     void sortMenu_numbersByValueOff_sortsCharacterByCharacter();
     void showHiddenItems_turnedOnAndOff_listsThemOrNot();
     void searchOptions_toggled_savedAndShownAgain();
+    void subfolderSearch_statusBar_saysWhereTheyWereFound();
+    void subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked();
     void showHiddenItemsOff_hiddenImageOpened_isShown();
     void showHiddenItemsTurnedOff_onAHiddenPage_showsThePageInItsPlace();
     void shortcuts_changedInSettings_areApplied();
@@ -8524,6 +8526,63 @@ void TestMainWindow::sortMenu_numbersByValueOff_sortsCharacterByCharacter()
 
 // viewer.search (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1):
 // the search bar's toggles saved as they change, and shown again.
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.4: the results of a
+// search of the subfolders counted, and where they were found.
+void TestMainWindow::subfolderSearch_statusBar_saysWhereTheyWereFound()
+{
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    QVERIFY(panel->IsSearchingSubfolders());
+    panel->SetFilterText(QStringLiteral("001"));
+    QCOMPARE(counts->text(), QStringLiteral("Search results: no items (searching…)"));
+    QVERIFY(finished.wait());
+    QCOMPARE(counts->text(),
+             QStringLiteral("Search results: 2 images (in \"作品A\" and its subfolders 5 levels "
+                            "down)"));
+    QCOMPARE(window.GetSubfolderSearch().GetLevels(), 5);
+    // Another number of levels: for the walks from then on.
+    panel->CloseSearch();
+    settings_->SetSearchLevels(1);
+    window.ApplySettings();
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("001"));
+    QVERIFY(finished.wait());
+    QCOMPARE(counts->text(),
+             QStringLiteral("Search results: 2 images (in \"作品A\" and its subfolders 1 level "
+                            "down)"));
+    // No text: the location's counts.
+    panel->SetFilterText(QString());
+    QVERIFY(!counts->text().startsWith(QStringLiteral("Search results")));
+}
+
+void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked()
+{
+    // 設計重點 2.3: the walk stops at a number of items (fewer here).
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    window.GetSubfolderSearch().SetMaxItems(3);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("0"));
+    QVERIFY(finished.wait());
+    QVERIFY(finished.first().first().toBool());
+    const QString notice = QStringLiteral(
+        "The search stopped at more than 100,000 items: the deeper folders were not all "
+        "searched. Search a folder further down instead.");
+    QVERIFY(Toasts(window).contains(notice));
+    QCOMPARE(window.findChild<ToastStack*>()->GetRemainingMs(notice), -1);  // until clicked
+    QCOMPARE(counts->text(), QStringLiteral("Search results: 1 image (too many items: only part "
+                                            "of \"作品A\" was searched)"));
+}
+
 void TestMainWindow::searchOptions_toggled_savedAndShownAgain()
 {
     {

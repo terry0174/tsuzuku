@@ -201,6 +201,7 @@ private slots:
     void paint_bookReadLastOnASmallCover_drawsTheLabelAlone();
     void paint_bookReadLast_labelGrowsWithTheThumbnailsAsTheMarkDoes();
     void sizeHint_nameFontSize_setsTheHeightOfTheNames();
+    void sizeHint_showFolders_aLineMoreUnderTheNames();
 
 private:
     // One cell drawn over the content colour.
@@ -227,6 +228,30 @@ void TestThumbnailDelegate::sizeHint_nameFontSize_setsTheHeightOfTheNames()
     QCOMPARE(larger.width(), interface_size.width());
     delegate.SetNameFontSize(0);  // the interface's again
     QCOMPARE(delegate.sizeHint(option, {}), interface_size);
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.4: the folder of a
+// result of a search of the subfolders under its name.
+void TestThumbnailDelegate::sizeHint_showFolders_aLineMoreUnderTheNames()
+{
+    ThumbnailDelegate delegate;
+    delegate.SetThumbnailSize(kThumbnailSize);
+    QStyleOptionViewItem option;
+    option.font = QApplication::font();
+    option.fontMetrics = QFontMetrics(option.font);
+    const QSize names = delegate.sizeHint(option, {});
+    delegate.SetShowFolders(true);
+    const QSize folders = delegate.sizeHint(option, {});
+    const QFontMetrics metrics(delegate.NameFont(option.font));
+    QCOMPARE(folders.height(), names.height() + metrics.lineSpacing());
+    QCOMPARE(folders.width(), names.width());
+    QCOMPARE(ThumbnailDelegate::ComputeLayout(kThumbnailSize, metrics, true, true).name_height,
+             3 * metrics.lineSpacing());
+    // Without names, no folders either: they are in the tooltips.
+    QCOMPARE(ThumbnailDelegate::ComputeLayout(kThumbnailSize, metrics, false, true).cell,
+             ThumbnailDelegate::ComputeLayout(kThumbnailSize, metrics, false).cell);
+    delegate.SetShowFolders(false);
+    QCOMPARE(delegate.sizeHint(option, {}), names);
 }
 
 QImage TestThumbnailDelegate::PaintCell(QStyle::State state) const

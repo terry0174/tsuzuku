@@ -62,8 +62,11 @@ public:
     // thumbnail size only, the height also on the font. Without the names
     // (viewer.thumbnail_mode.show_filenames), a cell is the square and its
     // padding only.
+    // With show_folders, a line more under the names, for the folder of a
+    // result of a search of the subfolders (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.4).
     static Layout ComputeLayout(int thumbnail_size, const QFontMetrics& metrics,
-                                bool show_names = true);
+                                bool show_names = true, bool show_folders = false);
 
     // How much the images of the system icons drawn for the cells may take
     // (SystemIconImage()): at the thumbnail size 200 (an icon area of 100 x
@@ -75,6 +78,9 @@ public:
 
     void SetThumbnailSize(int size) { thumbnail_size_ = size; }
     void SetShowNames(bool show) { show_names_ = show; }
+    // The folders of the results of a search of the subfolders under the
+    // names (ThumbnailModel::FolderRole), dim, cut in the middle when long.
+    void SetShowFolders(bool show) { show_folders_ = show; }
     // The width of a cell when the width of a row is shared among its cells
     // (ThumbnailPanel::FitCellsToWidth()): sizeHint() as wide, the thumbnail
     // and the name centred in it. 0, or less than ComputeLayout()'s: that.
@@ -116,7 +122,8 @@ private:
 
     int thumbnail_size_ = 200;
     bool show_names_ = true;
-    int cell_width_ = 0;  // SetCellWidth()
+    bool show_folders_ = false;  // SetShowFolders()
+    int cell_width_ = 0;         // SetCellWidth()
     int name_font_size_ = 0;
     mutable QCache<QString, QPixmap> icon_images_;  // costs in KiB
     QIcon loading_icon_;

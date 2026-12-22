@@ -16,46 +16,57 @@ namespace tsuzuku {
 
 namespace {
 
-// What a walk handed over, its batches put together.
-struct Collected {
-    QList<SubfolderSearch::Item> items;
-    QList<SubfolderSearch::Folder> folders;
-    QStringList Names() const
-    {
-        QStringList names;
-        for (const SubfolderSearch::Item& item : items) {
-            names << item.name;
-        }
-        return names;
-    }
-    QStringList Relatives() const
-    {
-        QStringList relatives;
-        for (const SubfolderSearch::Folder& folder : folders) {
-            relatives << folder.relative;
-        }
-        return relatives;
-    }
-    // The path of the item called name.
-    VfsPath PathOf(const QString& name) const
-    {
-        for (const SubfolderSearch::Item& item : items) {
-            if (item.name == name) {
-                return SubfolderSearch::PathOf(folders.at(item.folder), name);
-            }
-        }
-        return {};
-    }
-};
-
-void Collect(SubfolderSearch& search, Collected& collected)
+// The names of the items found, in the order found.
+QStringList Names(const SubfolderSearch& search)
 {
-    QObject::connect(&search, &SubfolderSearch::Found, &search,
-                     [&collected](const QList<SubfolderSearch::Item>& items,
-                                  const QList<SubfolderSearch::Folder>& folders) {
-                         collected.items << items;
-                         collected.folders << folders;
-                     });
+    QStringList names;
+    for (const SubfolderSearch::Item& item : search.GetItems()) {
+        names << item.name;
+    }
+    return names;
+}
+
+// The items in the order of the results: "name" for those in the root,
+// "name in folder" for the others.
+QStringList Ordered(const SubfolderSearch& search)
+{
+    QStringList names;
+    for (const int index : search.GetOrder()) {
+        const SubfolderSearch::Item& item = search.GetItems().at(index);
+        const QString& folder = search.GetFolders().at(item.folder).relative;
+        names << (folder.isEmpty() ? item.name : QStringLiteral("%1 in %2").arg(item.name, folder));
+    }
+    return names;
+}
+
+QStringList Relatives(const SubfolderSearch& search)
+{
+    QStringList relatives;
+    for (const SubfolderSearch::Folder& folder : search.GetFolders()) {
+        relatives << folder.relative;
+    }
+    return relatives;
+}
+
+// The folders in the order of their tree.
+QStringList FolderOrder(const SubfolderSearch& search)
+{
+    QStringList relatives;
+    for (const int index : search.GetFolderOrder()) {
+        relatives << search.GetFolders().at(index).relative;
+    }
+    return relatives;
+}
+
+// The path of the item called name (the first found).
+VfsPath PathOf(const SubfolderSearch& search, const QString& name)
+{
+    for (const SubfolderSearch::Item& item : search.GetItems()) {
+        if (item.name == name) {
+            return SubfolderSearch::PathOf(search.GetFolders().at(item.folder), name);
+        }
+    }
+    return {};
 }
 
 VfsPath Host(const QString& path)
@@ -83,8 +94,22 @@ private slots:
     void stop_whileWalking_nothingMoreArrives();
     void start_again_dropsTheWalkBefore();
     void start_folderLinkOnTheDisk_isNotFollowed();
+    void start_folders_knowTheirParentsAndItems();
+    void order_byName_foldersFirstThenNamesThenTheTreesOrder();
+    void order_descending_reversesTheNamesFoldersStayInTheTree();
+    void order_bySize_thenByNameThenFolder();
+    void order_numbersByValueOff_digitsAsText();
+    void setSort_afterTheWalk_ordersAgainInTheBackground();
+    void setSort_whileWalking_ordersOnceWalked();
+    void setSort_theSortThereIs_nothingToDo();
+    void setSort_backWhileOrdering_keepsTheOrder();
+    void clear_forgetsWhatWasFound();
+    void found_inBatches_orderedWithThoseBefore();
 
 private:
+    // Adds D:/s: the same name in several folders, in the tree's order root,
+    // A, A/A2, B (B listed before A, as found).
+    void AddSameNames();
     std::unique_ptr<FakeBackend> backend_;
     std::unique_ptr<FakeBackend> archives_;
     std::unique_ptr<Vfs> vfs_;
@@ -120,8 +145,6 @@ void TestSubfolderSearch::start_levels_shallowLevelsFirstDownToThem()
     // A level at a time, each folder in the sort order (folders and archives
     // first); the items of the levels down to the one given.
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(QStringLiteral("D:/lib")), 2, SortOptions{});
     QVERIFY(search.IsRunning());
@@ -129,59 +152,50 @@ void TestSubfolderSearch::start_levels_shallowLevelsFirstDownToThem()
     QVERIFY(!search.IsRunning());
     QCOMPARE(finished.count(), 1);
     QCOMPARE(finished.first().first().toBool(), false);  // every level walked
-    QCOMPARE(collected.Names(),
+    QCOMPARE(Names(search),
              (QStringList{"A", "B", "x.zip", "top.jpg", "A1", "a.jpg", "b.jpg", "deep.jpg"}));
 
-    Collected one_level;
     SubfolderSearch shallow(*vfs_);
-    Collect(shallow, one_level);
     QSignalSpy shallow_finished(&shallow, &SubfolderSearch::Finished);
     shallow.Start(Host(QStringLiteral("D:/lib")), 1, SortOptions{});
     QVERIFY(shallow_finished.wait());
-    QCOMPARE(one_level.Names(),
-             (QStringList{"A", "B", "x.zip", "top.jpg", "A1", "a.jpg", "b.jpg"}));
+    QCOMPARE(Names(shallow), (QStringList{"A", "B", "x.zip", "top.jpg", "A1", "a.jpg", "b.jpg"}));
 }
 
 void TestSubfolderSearch::start_levelsZero_theRootsItemsOnly()
 {
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(QStringLiteral("D:/lib")), 0, SortOptions{});
     QVERIFY(finished.wait());
-    QCOMPARE(collected.Names(), (QStringList{"A", "B", "x.zip", "top.jpg"}));
-    QCOMPARE(collected.Relatives(), QStringList{QString()});
+    QCOMPARE(Names(search), (QStringList{"A", "B", "x.zip", "top.jpg"}));
+    QCOMPARE(Relatives(search), QStringList{QString()});
 }
 
 void TestSubfolderSearch::start_folders_relativeToTheRootWithTheirPaths()
 {
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
     QVERIFY(finished.wait());
     // The folders listed, in the order they were found: the root first.
-    QCOMPARE(collected.Relatives(), (QStringList{"", "A", "B", "A/A1"}));
-    QCOMPARE(collected.folders.at(3).path, Host(QStringLiteral("D:/lib/A/A1")));
-    QCOMPARE(collected.PathOf(QStringLiteral("deep.jpg")),
+    QCOMPARE(Relatives(search), (QStringList{"", "A", "B", "A/A1"}));
+    QCOMPARE(search.GetFolders().at(3).path, Host(QStringLiteral("D:/lib/A/A1")));
+    QCOMPARE(PathOf(search, QStringLiteral("deep.jpg")),
              Host(QStringLiteral("D:/lib/A/A1/deep.jpg")));
-    QCOMPARE(collected.PathOf(QStringLiteral("top.jpg")), Host(QStringLiteral("D:/lib/top.jpg")));
-    QCOMPARE(collected.PathOf(QStringLiteral("x.zip")), Host(QStringLiteral("D:/lib/x.zip")));
+    QCOMPARE(PathOf(search, QStringLiteral("top.jpg")), Host(QStringLiteral("D:/lib/top.jpg")));
+    QCOMPARE(PathOf(search, QStringLiteral("x.zip")), Host(QStringLiteral("D:/lib/x.zip")));
 }
 
 void TestSubfolderSearch::start_archive_isAnItemNotEntered()
 {
     // 待確認問題 3: an archive is matched by its name only.
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
     QVERIFY(finished.wait());
-    QVERIFY(collected.Names().contains(QStringLiteral("x.zip")));
-    QVERIFY(!collected.Names().contains(QStringLiteral("inside.jpg")));
+    QVERIFY(Names(search).contains(QStringLiteral("x.zip")));
+    QVERIFY(!Names(search).contains(QStringLiteral("inside.jpg")));
     QCOMPARE(archives_->GetListCount(), 0);
 }
 
@@ -194,43 +208,38 @@ void TestSubfolderSearch::start_rootIsAnArchive_walksInsideIt()
         {{QStringLiteral("001.jpg")}, {QStringLiteral("ch1"), NodeKind::Folder}});
     archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("ch1")}, {{QStringLiteral("002.jpg")}});
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(VfsPath{zip, QString()}, 5, SortOptions{});
     QVERIFY(finished.wait());
-    QCOMPARE(collected.Names(), (QStringList{"ch1", "001.jpg", "002.jpg"}));
-    QCOMPARE(collected.Relatives(), (QStringList{"", "ch1"}));
-    QVERIFY(collected.folders.at(0).in_archive);
-    QCOMPARE(collected.PathOf(QStringLiteral("001.jpg")),
-             (VfsPath{zip, QStringLiteral("001.jpg")}));
-    QCOMPARE(collected.PathOf(QStringLiteral("002.jpg")),
+    QCOMPARE(Names(search), (QStringList{"ch1", "001.jpg", "002.jpg"}));
+    QCOMPARE(Relatives(search), (QStringList{"", "ch1"}));
+    QVERIFY(search.GetFolders().at(0).in_archive);
+    QCOMPARE(PathOf(search, QStringLiteral("001.jpg")), (VfsPath{zip, QStringLiteral("001.jpg")}));
+    QCOMPARE(PathOf(search, QStringLiteral("002.jpg")),
              (VfsPath{zip, QStringLiteral("ch1/002.jpg")}));
 }
 
 void TestSubfolderSearch::start_maxItems_stopsWithThatManyPartial()
 {
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
-    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{}, 5);
+    search.SetMaxItems(5);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
     QVERIFY(finished.wait());
     QCOMPARE(finished.first().first().toBool(), true);
-    QCOMPARE(collected.Names(), (QStringList{"A", "B", "x.zip", "top.jpg", "A1"}));
+    QVERIFY(search.IsPartial());
+    QCOMPARE(Names(search), (QStringList{"A", "B", "x.zip", "top.jpg", "A1"}));
 }
 
 void TestSubfolderSearch::start_subfolderCannotBeListed_isSkipped()
 {
     backend_->SetError(QStringLiteral("D:/lib/A"), VfsError::Kind::AccessDenied);
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
     QVERIFY(finished.wait());
     QCOMPARE(finished.first().first().toBool(), false);
-    QCOMPARE(collected.Names(), (QStringList{"A", "B", "x.zip", "top.jpg", "b.jpg"}));
+    QCOMPARE(Names(search), (QStringList{"A", "B", "x.zip", "top.jpg", "b.jpg"}));
 }
 
 void TestSubfolderSearch::start_items_haveTheirNamesNormalized()
@@ -238,34 +247,32 @@ void TestSubfolderSearch::start_items_haveTheirNamesNormalized()
     backend_->AddFolder(QStringLiteral("D:/wide"),
                         {{QStringLiteral("ＶＯＬ　２.jpg"), NodeKind::Image}});
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(QStringLiteral("D:/wide")), 5, SortOptions{});
     QVERIFY(finished.wait());
-    QCOMPARE(collected.items.size(), 1);
-    QCOMPARE(collected.items.first().normalized_name,
+    QCOMPARE(search.GetItems().size(), 1);
+    QCOMPARE(search.GetItems().first().normalized_name,
              NameFilter::Normalize(QStringLiteral("ＶＯＬ　２.jpg")));
     QVERIFY(NameFilter(QStringLiteral("vol 2"))
-                .MatchesNormalized(collected.items.first().normalized_name));
+                .MatchesNormalized(search.GetItems().first().normalized_name));
 }
 
 void TestSubfolderSearch::stop_whileWalking_nothingMoreArrives()
 {
     backend_->Block(QStringLiteral("D:/lib/A"));
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
     QTRY_VERIFY(backend_->GetListCount() >= 1);  // the root: then A, which waits
     search.Stop();
     QVERIFY(!search.IsRunning());
-    const qsizetype before = collected.items.size();
+    QVERIFY(search.IsStarted());  // what was found is kept
+    QCOMPARE(search.GetRoot(), Host(QStringLiteral("D:/lib")));
+    const qsizetype before = search.GetItems().size();
     backend_->Unblock(QStringLiteral("D:/lib/A"));
     search.WaitForBackground();
     QCoreApplication::processEvents();
-    QCOMPARE(collected.items.size(), before);
+    QCOMPARE(search.GetItems().size(), before);
     QCOMPARE(finished.count(), 0);
 }
 
@@ -273,8 +280,6 @@ void TestSubfolderSearch::start_again_dropsTheWalkBefore()
 {
     backend_->Block(QStringLiteral("D:/lib/A"));
     SubfolderSearch search(*vfs_);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
     QTRY_VERIFY(backend_->GetListCount() >= 1);  // the root: then A, which waits
@@ -284,7 +289,7 @@ void TestSubfolderSearch::start_again_dropsTheWalkBefore()
     search.WaitForBackground();
     QCoreApplication::processEvents();
     QCOMPARE(finished.count(), 1);
-    QCOMPARE(collected.Names(), QStringList{QStringLiteral("b.jpg")});
+    QCOMPARE(Names(search), QStringList{QStringLiteral("b.jpg")});
 }
 
 void TestSubfolderSearch::start_folderLinkOnTheDisk_isNotFollowed()
@@ -310,18 +315,229 @@ void TestSubfolderSearch::start_folderLinkOnTheDisk_isNotFollowed()
     FileSystemBackend file_system;
     Vfs vfs(file_system);
     SubfolderSearch search(vfs);
-    Collected collected;
-    Collect(search, collected);
     QSignalSpy finished(&search, &SubfolderSearch::Finished);
     search.Start(Host(dir.path()), 5, SortOptions{});
     QVERIFY(finished.wait());
-    QCOMPARE(collected.Relatives(), (QStringList{"", "real"}));
-    QCOMPARE(collected.Names().count(QStringLiteral("a.jpg")), 1);
+    QCOMPARE(Relatives(search), (QStringList{"", "real"}));
+    QCOMPARE(Names(search).count(QStringLiteral("a.jpg")), 1);
 #ifdef Q_OS_WIN
     QDir().rmdir(link);  // the junction itself, not what it points to
 #else
     QFile::remove(link);
 #endif
+}
+
+void TestSubfolderSearch::AddSameNames()
+{
+    backend_->AddFolder(QStringLiteral("D:/s"), {{QStringLiteral("x.jpg")},
+                                                 {QStringLiteral("B"), NodeKind::Folder},
+                                                 {QStringLiteral("A"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/s/A"),
+                        {{QStringLiteral("x.jpg")}, {QStringLiteral("A2"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/s/A/A2"), {{QStringLiteral("x.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/s/B"),
+                        {{QStringLiteral("y.jpg")}, {QStringLiteral("x.jpg")}});
+}
+
+void TestSubfolderSearch::start_folders_knowTheirParentsAndItems()
+{
+    // The tree of the folders: each one's parent among them and its own item.
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    QCOMPARE(Relatives(search), (QStringList{"", "A", "B", "A/A1"}));
+    const QList<SubfolderSearch::Folder>& folders = search.GetFolders();
+    QCOMPARE(folders.at(0).parent, -1);
+    QCOMPARE(folders.at(0).item, -1);
+    QCOMPARE(folders.at(1).parent, 0);
+    QCOMPARE(folders.at(2).parent, 0);
+    QCOMPARE(folders.at(3).parent, 1);
+    for (int folder = 1; folder < int(folders.size()); ++folder) {
+        const SubfolderSearch::Item& item = search.GetItems().at(folders.at(folder).item);
+        QCOMPARE(item.kind, NodeKind::Folder);
+        QCOMPARE(SubfolderSearch::PathOf(folders.at(item.folder), item.name),
+                 folders.at(folder).path);
+    }
+    QCOMPARE(FolderOrder(search), (QStringList{"", "A", "A/A1", "B"}));
+}
+
+void TestSubfolderSearch::order_byName_foldersFirstThenNamesThenTheTreesOrder()
+{
+    // 設計重點 2.4: folders and archives first; equal names by folder, in
+    // the tree's order (A/A2 before B, though B was found first).
+    AddSameNames();
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.Start(Host(QStringLiteral("D:/s")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    QCOMPARE(Ordered(search), (QStringList{"A", "A2 in A", "B", "x.jpg", "x.jpg in A",
+                                           "x.jpg in A/A2", "x.jpg in B", "y.jpg in B"}));
+    QCOMPARE(FolderOrder(search), (QStringList{"", "A", "A/A2", "B"}));
+    QCOMPARE(search.GetSort(), SortOptions{});
+}
+
+void TestSubfolderSearch::order_descending_reversesTheNamesFoldersStayInTheTree()
+{
+    // Descending: the names reversed, folders and archives still first; equal
+    // names in the tree's order, which the folders' listings reverse.
+    AddSameNames();
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.Start(Host(QStringLiteral("D:/s")), 5, SortOptions{SortKey::Name, true});
+    QVERIFY(finished.wait());
+    QCOMPARE(Ordered(search), (QStringList{"B", "A2 in A", "A", "y.jpg in B", "x.jpg", "x.jpg in B",
+                                           "x.jpg in A", "x.jpg in A/A2"}));
+    QCOMPARE(FolderOrder(search), (QStringList{"", "B", "A", "A/A2"}));
+}
+
+void TestSubfolderSearch::order_bySize_thenByNameThenFolder()
+{
+    backend_->AddFolder(QStringLiteral("D:/z"),
+                        {{QStringLiteral("big.jpg"), NodeKind::Image, 300},
+                         {QStringLiteral("small.jpg"), NodeKind::Image, 100},
+                         {QStringLiteral("F"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/z/F"),
+                        {{QStringLiteral("mid.jpg"), NodeKind::Image, 200},
+                         {QStringLiteral("small.jpg"), NodeKind::Image, 100},
+                         {QStringLiteral("a.jpg"), NodeKind::Image, 100}});
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.Start(Host(QStringLiteral("D:/z")), 5, SortOptions{SortKey::Size});
+    QVERIFY(finished.wait());
+    QCOMPARE(Ordered(search), (QStringList{"F", "a.jpg in F", "small.jpg", "small.jpg in F",
+                                           "mid.jpg in F", "big.jpg"}));
+}
+
+void TestSubfolderSearch::order_numbersByValueOff_digitsAsText()
+{
+    // viewer.sort.natural (設計重點 5) orders the results too.
+    backend_->AddFolder(QStringLiteral("D:/n"),
+                        {{QStringLiteral("10.jpg")}, {QStringLiteral("2.jpg")}});
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.Start(Host(QStringLiteral("D:/n")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    QCOMPARE(Ordered(search), (QStringList{"2.jpg", "10.jpg"}));
+    search.Start(Host(QStringLiteral("D:/n")), 5, SortOptions{SortKey::Name, false, false});
+    QVERIFY(finished.wait());
+    QCOMPARE(Ordered(search), (QStringList{"10.jpg", "2.jpg"}));
+}
+
+void TestSubfolderSearch::setSort_afterTheWalk_ordersAgainInTheBackground()
+{
+    // 設計重點 2.7: another sort orders what was found, not walked again.
+    AddSameNames();
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy ordered(&search, &SubfolderSearch::Ordered);
+    search.Start(Host(QStringLiteral("D:/s")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    const int listed = backend_->GetListCount();
+    const SortOptions descending{SortKey::Name, true};
+    search.SetSort(descending);
+    QCOMPARE(search.GetSort(), SortOptions{});  // until ordered
+    QVERIFY(ordered.wait());
+    QCOMPARE(search.GetSort(), descending);
+    QCOMPARE(Ordered(search), (QStringList{"B", "A2 in A", "A", "y.jpg in B", "x.jpg", "x.jpg in B",
+                                           "x.jpg in A", "x.jpg in A/A2"}));
+    QCOMPARE(FolderOrder(search), (QStringList{"", "B", "A", "A/A2"}));
+    QCOMPARE(backend_->GetListCount(), listed);
+    QCOMPARE(finished.count(), 1);
+}
+
+void TestSubfolderSearch::setSort_whileWalking_ordersOnceWalked()
+{
+    AddSameNames();
+    backend_->Block(QStringLiteral("D:/s/A"));
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy ordered(&search, &SubfolderSearch::Ordered);
+    search.Start(Host(QStringLiteral("D:/s")), 5, SortOptions{});
+    QTRY_VERIFY(backend_->GetListCount() >= 1);  // the root: then A, which waits
+    const SortOptions descending{SortKey::Name, true};
+    search.SetSort(descending);
+    backend_->Unblock(QStringLiteral("D:/s/A"));
+    QVERIFY(finished.wait());
+    QVERIFY(ordered.count() == 1 || ordered.wait());
+    QCOMPARE(search.GetSort(), descending);
+    QCOMPARE(Ordered(search), (QStringList{"B", "A2 in A", "A", "y.jpg in B", "x.jpg", "x.jpg in B",
+                                           "x.jpg in A", "x.jpg in A/A2"}));
+}
+
+void TestSubfolderSearch::setSort_theSortThereIs_nothingToDo()
+{
+    AddSameNames();
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy ordered(&search, &SubfolderSearch::Ordered);
+    search.Start(Host(QStringLiteral("D:/s")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    search.SetSort(SortOptions{});
+    search.WaitForBackground();
+    QCoreApplication::processEvents();
+    QCOMPARE(ordered.count(), 0);
+}
+
+void TestSubfolderSearch::setSort_backWhileOrdering_keepsTheOrder()
+{
+    // Set back before ordered: the order there is stays, nothing arrives.
+    AddSameNames();
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy ordered(&search, &SubfolderSearch::Ordered);
+    search.Start(Host(QStringLiteral("D:/s")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    const QList<int> order = search.GetOrder();
+    search.SetSort(SortOptions{SortKey::Name, true});
+    search.SetSort(SortOptions{});
+    search.WaitForBackground();
+    QCoreApplication::processEvents();
+    QCOMPARE(ordered.count(), 0);
+    QCOMPARE(search.GetSort(), SortOptions{});
+    QCOMPARE(search.GetOrder(), order);
+}
+
+void TestSubfolderSearch::clear_forgetsWhatWasFound()
+{
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.SetMaxItems(5);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    QVERIFY(search.IsStarted());
+    QVERIFY(search.IsPartial());
+    search.Clear();
+    QVERIFY(!search.IsStarted());
+    QVERIFY(!search.IsPartial());
+    QVERIFY(search.GetItems().isEmpty());
+    QVERIFY(search.GetFolders().isEmpty());
+    QVERIFY(search.GetOrder().isEmpty());
+    QVERIFY(search.GetFolderOrder().isEmpty());
+    QCOMPARE(search.GetRoot(), VfsPath());
+}
+
+void TestSubfolderSearch::found_inBatches_orderedWithThoseBefore()
+{
+    // A batch after every folder: each one's items ordered in among those
+    // handed over before, as one batch would order them.
+    AddSameNames();
+    SubfolderSearch search(*vfs_);
+    search.SetBatchInterval(0);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QList<QStringList> batches;
+    connect(&search, &SubfolderSearch::Found, this,
+            [&search, &batches] { batches << Ordered(search); });
+    search.Start(Host(QStringLiteral("D:/s")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    QCOMPARE(batches.size(), 4);  // the root, A, B, A/A2
+    QCOMPARE(batches.at(0), (QStringList{"A", "B", "x.jpg"}));
+    QCOMPARE(batches.at(1), (QStringList{"A", "A2 in A", "B", "x.jpg", "x.jpg in A"}));
+    QCOMPARE(batches.at(2),
+             (QStringList{"A", "A2 in A", "B", "x.jpg", "x.jpg in A", "x.jpg in B", "y.jpg in B"}));
+    QCOMPARE(batches.at(3), (QStringList{"A", "A2 in A", "B", "x.jpg", "x.jpg in A",
+                                         "x.jpg in A/A2", "x.jpg in B", "y.jpg in B"}));
+    QCOMPARE(FolderOrder(search), (QStringList{"", "A", "A/A2", "B"}));
 }
 
 }  // namespace tsuzuku

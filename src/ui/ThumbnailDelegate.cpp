@@ -226,8 +226,8 @@ void DrawHiddenMark(QPainter* painter, const QRectF& cover, int mark, const QIco
 
 // Draws name centred in rect in at most kNameLines lines, wrapping at word
 // boundaries (or anywhere, for long words and names without spaces) and
-// cutting the last line with "…" when the name is longer.
-void DrawName(QPainter* painter, const QRect& rect, const QString& name, const QFont& font)
+// cutting the last line with "…" when the name is longer. The lines drawn.
+int DrawName(QPainter* painter, const QRect& rect, const QString& name, const QFont& font)
 {
     const QFontMetrics metrics(font);
     QTextLayout text_layout(name, font);
@@ -264,6 +264,7 @@ void DrawName(QPainter* painter, const QRect& rect, const QString& name, const Q
         painter->drawText(line_rect, Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine,
                           text.trimmed());
     }
+    return static_cast<int>(lines.size());
 }
 
 }  // namespace
@@ -296,13 +297,14 @@ ThumbnailDelegate::CellColors ThumbnailDelegate::ColorsFor(QStyle::State state,
 
 ThumbnailDelegate::Layout ThumbnailDelegate::ComputeLayout(int thumbnail_size,
                                                            const QFontMetrics& metrics,
-                                                           bool show_names)
+                                                           bool show_names, bool show_folders)
 {
     Layout layout;
     layout.padding = kPadding;
     layout.thumbnail = thumbnail_size;
     layout.gap = show_names ? kGap : 0;
-    layout.name_height = show_names ? kNameLines * metrics.lineSpacing() : 0;
+    const int lines = kNameLines + (show_folders ? 1 : 0);
+    layout.name_height = show_names ? lines * metrics.lineSpacing() : 0;
     const int icon = std::clamp(thumbnail_size / 2, kSmallestIcon, kLargestIcon);
     layout.icon = QSize(icon, icon);
     layout.small_icon = std::clamp(thumbnail_size / 4, kSmallestSmallIcon, kLargestSmallIcon) /
@@ -433,7 +435,24 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     painter->save();
     painter->setFont(name_font);
     painter->setPen(colors.text);
-    DrawName(painter, name_rect, item.text, name_font);
+    const int lines = DrawName(painter, name_rect, item.text, name_font);
+    // A result's folder right under its name (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.4), dim; cut in the middle, which
+    // keeps where it starts and where it ends.
+    if (const QString folder = index.data(ThumbnailModel::FolderRole).toString();
+        show_folders_ && !folder.isEmpty()) {
+        QColor dim = theme.text_secondary;
+        if (item.state.testFlag(QStyle::State_Selected)) {
+            dim = colors.text;
+            dim.setAlphaF(0.7f);
+        }
+        const QFontMetrics metrics(name_font);
+        painter->setPen(dim);
+        painter->drawText(QRect(name_rect.left(), name_rect.top() + lines * metrics.lineSpacing(),
+                                name_rect.width(), metrics.lineSpacing()),
+                          Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine,
+                          metrics.elidedText(folder, Qt::ElideMiddle, name_rect.width()));
+    }
     painter->restore();
 }
 
@@ -539,8 +558,9 @@ void ThumbnailDelegate::updateEditorGeometry(QWidget* editor, const QStyleOption
 QSize ThumbnailDelegate::sizeHint(const QStyleOptionViewItem& option,
                                   const QModelIndex& /*index*/) const
 {
-    QSize cell =
-        ComputeLayout(thumbnail_size_, QFontMetrics(NameFont(option.font)), show_names_).cell;
+    QSize cell = ComputeLayout(thumbnail_size_, QFontMetrics(NameFont(option.font)), show_names_,
+                               show_folders_)
+                     .cell;
     cell.setWidth(std::max(cell.width(), cell_width_));
     return cell;
 }

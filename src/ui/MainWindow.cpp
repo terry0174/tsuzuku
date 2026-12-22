@@ -261,6 +261,16 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     thumbnails_->SetShortcuts(shortcuts_);
     thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
     thumbnails_->SetSearchOptions(settings_.GetSearchOptions());
+    thumbnails_->SetSubfolderSearch(&subfolder_search_);
+    thumbnails_->SetSearchLevels(settings_.GetSearchLevels());
+    // Stopped at the limit (設計重點 2.3): said until read.
+    connect(&subfolder_search_, &SubfolderSearch::Finished, this, [this](bool partial) {
+        if (partial && thumbnails_->IsSearchingSubfolders()) {
+            ShowToast(tr("The search stopped at more than 100,000 items: the deeper folders were "
+                         "not all searched. Search a folder further down instead."),
+                      true);
+        }
+    });
     UpdateLastRead();
     connect(&history_, &ReadingHistory::Changed, this, &MainWindow::UpdateLastRead);
     connect(&bookmarks_, &BookmarkStore::Changed, this, &MainWindow::UpdateBookmarkStar);
@@ -4479,7 +4489,24 @@ void MainWindow::UpdateItemCounts()
         parts << (others == 1 ? tr("%1 other file") : tr("%1 other files")).arg(others);
     }
     QString text = parts.join(tr(", ", "between the item counts in the status bar"));
-    if (searching) {
+    if (searching && thumbnails_->IsShowingSubfolderResults()) {
+        // Where they were found, as far down as the setting goes (docs/
+        // milestones/M29-search-covers-sort.md, 設計重點 2.4); while walking,
+        // that it goes on; stopped at the limit, that some were not searched.
+        const QString name = subfolder_search_.GetRoot().GetName();
+        const int levels = subfolder_search_.GetLevels();
+        QString where;
+        if (subfolder_search_.IsRunning()) {
+            where = tr("searching…");
+        } else if (subfolder_search_.IsPartial()) {
+            where = tr("too many items: only part of \"%1\" was searched").arg(name);
+        } else {
+            where = levels == 1 ? tr("in \"%1\" and its subfolders 1 level down").arg(name)
+                                : tr("in \"%1\" and its subfolders %2 levels down")
+                                      .arg(name, QString::number(levels));
+        }
+        text = tr("Search results: %1 (%2)").arg(text.isEmpty() ? tr("no items") : text, where);
+    } else if (searching) {
         const qsizetype total = navigator_.GetItems().size();
         const QString all = total == 1 ? tr("1 item in all") : tr("%1 items in all").arg(total);
         text = tr("Search results: %1 (%2)").arg(text.isEmpty() ? tr("no items") : text, all);
@@ -4650,6 +4677,7 @@ void MainWindow::ApplySettings()
     thumbnails_->SetThumbnailSize(settings_.GetThumbnailSize());        // nothing when the same
     show_filenames_->setChecked(settings_.GetShowFilenames());          // toggled only when not
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());  // at once (M6-02)
+    thumbnails_->SetSearchLevels(settings_.GetSearchLevels());          // the walks from now on
     debug_overlay_->setChecked(settings_.GetShowDebugOverlay());
     file_actions_->OnSettingsChanged();
     scheduler_->SetThreadCount(TaskScheduler::Lane::Read, settings_.GetReadThreadCount());
