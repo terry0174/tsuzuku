@@ -1,13 +1,18 @@
 #include "ui/SearchBar.h"
 
+#include <QBoxLayout>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QEvent>
 #include <QFontMetrics>
-#include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPen>
 #include <QToolButton>
+
+#include <algorithm>
 
 #include "ui/Appearance.h"
 #include "ui/Icons.h"
@@ -17,9 +22,10 @@ namespace tsuzuku {
 
 namespace {
 
-constexpr qreal kRadius = 6;     // of the corners, as the toasts'
-constexpr int kPadding = 4;      // around the field and the button, and between them
-constexpr int kFieldChars = 20;  // the width of the field, in average characters
+constexpr qreal kRadius = 6;        // of the corners, as the toasts'
+constexpr int kPadding = 4;         // around the field and the buttons, and between them
+constexpr int kFieldChars = 20;     // the width of the field, in average characters
+constexpr int kConditionsGap = 12;  // between the conditions on one line
 
 // The keys the bar takes from the window's shortcuts while the field has
 // them: going back to the items, closing, and Up and Down, which go through
@@ -53,26 +59,18 @@ SearchBar::SearchBar(QWidget* parent) : QWidget(parent)
     connect(field_, &QLineEdit::textChanged, this, &SearchBar::TextChanged);
     // Typed: the history from the newest again.
     connect(field_, &QLineEdit::textEdited, this, [this] { history_index_ = -1; });
-    subfolders_ = AddToggle("searchSubfoldersButton", QStringLiteral("folder-tree"),
-                            tr("Include Subfolders"));
-    images_ = AddToggle("searchImagesButton", QStringLiteral("image"), tr("Images Only"));
-    folders_ =
-        AddToggle("searchFoldersButton", QStringLiteral("folder"), tr("Folders and Archives Only"));
-    connect(subfolders_, &QToolButton::toggled, this, [this] {
-        UpdatePrompt();
-        emit OptionsChanged();
+    // Lit (checked) while the conditions hidden are not as they start: not a
+    // toggle of its own (UpdateConditions()).
+    conditions_button_ = new QToolButton(this);
+    conditions_button_->setObjectName(QStringLiteral("searchConditionsButton"));
+    conditions_button_->setAutoRaise(true);
+    conditions_button_->setCheckable(true);
+    conditions_button_->setFocusPolicy(Qt::NoFocus);  // the keys stay in the field
+    conditions_button_->setIcon(ThemedIcon(QStringLiteral("more")));
+    connect(conditions_button_, &QToolButton::clicked, this, [this] {
+        SetConditionsShown(!conditions_shown_);
+        emit ConditionsShownChanged(conditions_shown_);
     });
-    // At most one kind: the other one off first, without a change of its own.
-    for (QToolButton* kind : {images_, folders_}) {
-        QToolButton* other = kind == images_ ? folders_ : images_;
-        connect(kind, &QToolButton::toggled, this, [this, other](bool on) {
-            if (on && other->isChecked()) {
-                const QSignalBlocker blocker(other);
-                other->setChecked(false);
-            }
-            emit OptionsChanged();
-        });
-    }
     close_ = new QToolButton(this);
     close_->setObjectName(QStringLiteral("searchCloseButton"));
     close_->setAutoRaise(true);
@@ -80,29 +78,69 @@ SearchBar::SearchBar(QWidget* parent) : QWidget(parent)
     close_->setIcon(ThemedIcon(QStringLiteral("close")));
     close_->setToolTip(tr("Close (Esc)"));
     connect(close_, &QToolButton::clicked, this, &SearchBar::CloseRequested);
-    auto* layout = new QHBoxLayout(this);
+
+    // The conditions, the mouse's (the keys stay in the field); in the order
+    // of 圖 1 of M29-01: the kind, the subfolders, the folders without images.
+    conditions_ = new QWidget(this);
+    conditions_->setObjectName(QStringLiteral("searchConditions"));
+    kind_label_ = new QLabel(tr("Kind:"), conditions_);
+    kind_ = new QComboBox(conditions_);
+    kind_->setObjectName(QStringLiteral("searchKindCombo"));
+    kind_->setFocusPolicy(Qt::NoFocus);
+    // In the order of SearchKind.
+    kind_->addItem(tr("All"));
+    kind_->addItem(tr("Images"));
+    kind_->addItem(tr("Folders and Archives"));
+    kind_->installEventFilter(this);  // the wheel
+    subfolders_ = new QCheckBox(tr("Include Subfolders"), conditions_);
+    subfolders_->setObjectName(QStringLiteral("searchSubfoldersCheck"));
+    exclude_ = new QCheckBox(tr("Exclude Folders Without Images"), conditions_);
+    exclude_->setObjectName(QStringLiteral("searchExcludeCheck"));
+    for (QCheckBox* check : {subfolders_, exclude_}) {
+        check->setFocusPolicy(Qt::NoFocus);
+    }
+    connect(kind_, &QComboBox::currentIndexChanged, this, [this] {
+        UpdateConditions();
+        emit OptionsChanged();
+    });
+    connect(subfolders_, &QCheckBox::toggled, this, [this] {
+        UpdatePrompt();
+        UpdateConditions();
+        emit OptionsChanged();
+    });
+    connect(exclude_, &QCheckBox::toggled, this, [this] {
+        UpdateConditions();
+        emit OptionsChanged();
+    });
+    auto* kind = new QHBoxLayout;
+    kind->setContentsMargins(0, 0, 0, 0);
+    kind->setSpacing(kPadding);
+    kind->addWidget(kind_label_);
+    kind->addWidget(kind_);
+    conditions_layout_ = new QBoxLayout(QBoxLayout::LeftToRight, conditions_);
+    conditions_layout_->setContentsMargins(0, 0, 0, 0);
+    conditions_layout_->setSpacing(kConditionsGap);
+    conditions_layout_->addLayout(kind);
+    conditions_layout_->setAlignment(kind, Qt::AlignLeft);
+    conditions_layout_->addWidget(subfolders_, 0, Qt::AlignLeft);
+    conditions_layout_->addWidget(exclude_, 0, Qt::AlignLeft);
+    conditions_layout_->addStretch();
+    conditions_->hide();
+
+    auto* row = new QHBoxLayout;
+    row->setSpacing(kPadding);
+    row->addWidget(field_, 1);
+    row->addWidget(conditions_button_);
+    row->addWidget(close_);
+    auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(kPadding, kPadding, kPadding, kPadding);
     layout->setSpacing(kPadding);
-    layout->addWidget(field_, 1);
-    for (QToolButton* toggle : {subfolders_, images_, folders_}) {
-        layout->addWidget(toggle);
-    }
-    layout->addWidget(close_);
+    layout->addLayout(row);
+    layout->addWidget(conditions_);
     UpdateIconSize();
     UpdatePrompt();
+    UpdateConditions();
     hide();
-}
-
-QToolButton* SearchBar::AddToggle(const char* name, const QString& icon, const QString& tip)
-{
-    auto* toggle = new QToolButton(this);
-    toggle->setObjectName(QLatin1String(name));
-    toggle->setAutoRaise(true);
-    toggle->setCheckable(true);
-    toggle->setFocusPolicy(Qt::NoFocus);  // the keys stay in the field
-    toggle->setIcon(ThemedIcon(icon));
-    toggle->setToolTip(tip);
-    return toggle;
 }
 
 void SearchBar::UpdatePrompt()
@@ -116,23 +154,76 @@ SearchOptions SearchBar::GetOptions() const
 {
     SearchOptions options;
     options.subfolders = subfolders_->isChecked();
-    if (images_->isChecked()) {
-        options.kind = SearchKind::Images;
-    } else if (folders_->isChecked()) {
-        options.kind = SearchKind::FoldersAndArchives;
-    }
+    options.kind = static_cast<SearchKind>(std::clamp(kind_->currentIndex(), 0, 2));
+    options.exclude_folders_without_images = exclude_->isChecked();
     return options;
 }
 
 void SearchBar::SetOptions(const SearchOptions& options)
 {
-    for (QToolButton* toggle : {subfolders_, images_, folders_}) {
-        const QSignalBlocker blocker(toggle);
-        toggle->setChecked(toggle == subfolders_ ? options.subfolders
-                           : toggle == images_   ? options.kind == SearchKind::Images
-                                                 : options.kind == SearchKind::FoldersAndArchives);
+    {
+        const QSignalBlocker kind_blocker(kind_);
+        const QSignalBlocker subfolders_blocker(subfolders_);
+        const QSignalBlocker exclude_blocker(exclude_);
+        kind_->setCurrentIndex(int(options.kind));
+        subfolders_->setChecked(options.subfolders);
+        exclude_->setChecked(options.exclude_folders_without_images);
     }
     UpdatePrompt();
+    UpdateConditions();
+}
+
+void SearchBar::SetConditionsShown(bool shown)
+{
+    conditions_shown_ = shown;
+    conditions_->setVisible(shown);
+    UpdateConditions();
+}
+
+void SearchBar::UpdateConditions()
+{
+    // The images only find no folders to leave out: kept for the other kinds.
+    exclude_->setEnabled(kind_->currentIndex() != int(SearchKind::Images));
+    const SearchOptions options = GetOptions();
+    const bool lit = !conditions_shown_ && options != SearchOptions{};
+    {
+        const QSignalBlocker blocker(conditions_button_);
+        conditions_button_->setChecked(lit);
+    }
+    QStringList tip{tr("Search Conditions")};
+    if (lit) {
+        if (options.kind != SearchKind::All) {
+            tip << tr("Kind: %1").arg(kind_->currentText());
+        }
+        if (options.subfolders) {
+            tip << subfolders_->text();
+        }
+        if (options.exclude_folders_without_images && exclude_->isEnabled()) {
+            tip << exclude_->text();
+        }
+    }
+    conditions_button_->setToolTip(tip.join(QLatin1Char('\n')));
+}
+
+int SearchBar::GetConditionsLineWidth() const
+{
+    return kind_label_->sizeHint().width() + kPadding + kind_->sizeHint().width() + kConditionsGap +
+           subfolders_->sizeHint().width() + kConditionsGap + exclude_->sizeHint().width();
+}
+
+void SearchBar::FitWidth(int width)
+{
+    const bool stacked =
+        conditions_shown_ && width < kPadding + GetConditionsLineWidth() + kPadding;
+    const QBoxLayout::Direction direction =
+        stacked ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (direction == conditions_layout_->direction()) {
+        return;
+    }
+    conditions_layout_->setDirection(direction);
+    conditions_layout_->setSpacing(stacked ? kPadding : kConditionsGap);
+    // The bar's layout asks the row's size again: sizeHint() says it at once.
+    conditions_->updateGeometry();
 }
 
 void SearchBar::changeEvent(QEvent* event)
@@ -146,7 +237,7 @@ void SearchBar::changeEvent(QEvent* event)
 void SearchBar::UpdateIconSize()
 {
     const int side = ToolBarIconSide(font());
-    for (QToolButton* button : {subfolders_, images_, folders_, close_}) {
+    for (QToolButton* button : {conditions_button_, close_}) {
         button->setIconSize(QSize(side, side));
     }
 }
@@ -201,14 +292,23 @@ int SearchBar::GetPreferredWidth() const
     const int frame = field_->minimumSizeHint().width();
     const int text = QFontMetrics(field_->font()).averageCharWidth() * kFieldChars;
     int buttons = 0;
-    for (const QToolButton* button : {subfolders_, images_, folders_, close_}) {
+    for (const QToolButton* button : {conditions_button_, close_}) {
         buttons += button->sizeHint().width() + kPadding;
     }
-    return kPadding + frame + text + kPadding + buttons;
+    const int width = kPadding + frame + text + kPadding + buttons;
+    if (!conditions_shown_) {
+        return width;
+    }
+    return std::max(width, kPadding + GetConditionsLineWidth() + kPadding);
 }
 
 bool SearchBar::eventFilter(QObject* watched, QEvent* event)
 {
+    // A turn of the wheel over the bar, scrolling the thumbnails under it, is
+    // no choice of the kind.
+    if (watched == kind_ && event->type() == QEvent::Wheel) {
+        return true;
+    }
     if (watched == field_ &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
         const auto* key = static_cast<QKeyEvent*>(event);

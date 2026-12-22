@@ -183,20 +183,6 @@ SiblingResult Vfs::PreviousSibling(const VfsPath& location, const SortOptions& s
     return Sibling(location, sort, -1);
 }
 
-namespace {
-
-// The image is named name: before its extension, in any case (docs/
-// milestones/M29-search-covers-sort.md, 設計重點 3).
-bool IsNamed(const QString& image, QLatin1StringView name)
-{
-    const qsizetype dot = image.lastIndexOf(u'.');
-    return QStringView(image)
-               .left(dot >= 0 ? dot : image.size())
-               .compare(name, Qt::CaseInsensitive) == 0;
-}
-
-}  // namespace
-
 std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsError>* error,
                                       const IVfsBackend::StopRequested& stop,
                                       bool* only_in_the_cloud, bool numbers_by_value)
@@ -231,8 +217,8 @@ std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsEr
                                       (node.kind == NodeKind::Archive && archives_ != nullptr);
             const bool is_image = node.kind == NodeKind::Image;
             const VfsNode** first = !is_image ? (is_container ? &container : nullptr)
-                                    : IsNamed(node.name, QLatin1StringView("cover")) ? &cover
-                                    : IsNamed(node.name, QLatin1StringView("folder"))
+                                    : HasBaseName(node.name, QLatin1StringView("cover")) ? &cover
+                                    : HasBaseName(node.name, QLatin1StringView("folder"))
                                         ? &folder_image
                                         : &image;
             if (first != nullptr &&
@@ -260,6 +246,19 @@ std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsEr
         current = container->path;
     }
     return std::nullopt;
+}
+
+std::optional<bool> Vfs::HoldsImages(const VfsPath& folder, const IVfsBackend::StopRequested& stop)
+{
+    const VfsListing listing = ListUnsorted(folder, true, stop);
+    if (stop && stop()) {
+        return std::nullopt;  // no longer wanted; the listing may be incomplete
+    }
+    if (listing.error) {
+        qCDebug(lcVfs).noquote() << "No images looked for:" << listing.error->ToLogString();
+        return false;
+    }
+    return HasOwnImages(listing.nodes);
 }
 
 SiblingResult Vfs::Sibling(const VfsPath& location, const SortOptions& sort, int step)

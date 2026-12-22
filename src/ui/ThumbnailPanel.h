@@ -35,6 +35,7 @@ namespace tsuzuku {
 
 class KeyboardShortcutManager;
 class PageErrorView;
+class FolderImagesCheck;
 class SearchBar;
 class SubfolderSearch;
 class ThumbnailDelegate;
@@ -179,11 +180,17 @@ public:
     // by it (SelectItems(), the navigator's selection), so that it is seen.
     void SetFilterText(const QString& text);
     const QString& GetFilterText() const { return filter_text_; }
-    // The search bar's toggles (docs/milestones/M29-search-covers-sort.md,
-    // 設計重點 2.1): set from outside (the settings) without
-    // SearchOptionsChanged(). The kind filters the search, with a text only.
+    // The search bar's conditions (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2.1, M29-01): set from outside (the settings) without
+    // SearchOptionsChanged(). The kind filters the search, with a text only;
+    // so do the folders without images left out, a folder shown once known
+    // to hold images of its own (SetFolderImagesCheck()).
     void SetSearchOptions(const SearchOptions& options);
     SearchOptions GetSearchOptions() const { return search_options_; }
+    // The search bar's conditions shown under its field (M29-01): set from
+    // outside (the settings) without SearchConditionsShownChanged().
+    void SetShowSearchConditions(bool shown);
+    bool IsShowingSearchConditions() const;
     bool IsFiltered() const { return !filter_.IsEmpty(); }
     // The items shown: the location's, or those the search lets through.
     const QList<VfsNode>& GetShownNodes() const;
@@ -197,6 +204,17 @@ public:
     // the location's items. The bar closed, the toggle put out or another
     // location, the walk is stopped and what it found forgotten.
     void SetSubfolderSearch(SubfolderSearch* search);
+    // Looks into the folders a search with the folders without images left
+    // out lets through, whose items no walk has listed (docs/milestones/
+    // M29-search-covers-sort.md, M29-01): the location's own, and those of a
+    // search of the subfolders below its levels. The window keeps it; set
+    // once. What it found is kept until a search begins (the bar opened),
+    // also for a search shown again coming back; forgotten as F5 lists the
+    // location again, and a file operation's folders as their items change.
+    void SetFolderImagesCheck(FolderImagesCheck* check);
+    // Folders found are being looked into for the search (the folders
+    // without images left out): the search goes on.
+    bool IsLookingIntoFolders() const;
     // How many levels below the location a search of the subfolders goes
     // (viewer.search.levels). What was found went as far as the levels
     // before: walked again (RefreshSubfolderSearch()).
@@ -319,8 +337,10 @@ signals:
     // The text of the search changed, or the search was dropped; the items
     // shown follow it already.
     void FilterChanged();
-    // A toggle of the search bar was pressed: to be saved.
+    // A condition of the search bar was changed: to be saved.
     void SearchOptionsChanged();
+    // The search bar's conditions were shown or hidden: to be saved.
+    void SearchConditionsShownChanged();
     // The text searched for was used, to be kept in the history (設計重點
     // 2.6): Enter in the bar, or an item opened while it shows them.
     void SearchUsed(const QString& text);
@@ -392,10 +412,12 @@ private:
     void OnSubfolderFinished();
     // Why the results are shown again.
     enum class ResultsUpdate {
-        Now,     // at once: the search, or the location's listing, changed
-        Typed,   // the text: when there are many, once typing pauses
-        Found,   // more found while walking: keeping the view where it is
-        Walked,  // the walk ended: the last found at once, the view kept
+        Now,    // at once: the search, or the location's listing, changed
+        Typed,  // the text: when there are many, once typing pauses
+        Found,  // more found while walking: keeping the view where it is
+        // The walk ended, or the folders looked into (M29-01): the last found
+        // at once, the view kept.
+        Walked,
         // What was found changed (a file operation): at once, the view kept;
         // the current item renamed, followed (RenamePaths()); gone, the one
         // in its place.
@@ -403,8 +425,12 @@ private:
     };
     void UpdateResults(ResultsUpdate why);
     // The indexes of the items found that the search lets through, in the
-    // order of the results.
-    QList<int> MatchResults() const;
+    // order of the results; the folders matched not known to hold images
+    // asked for (the folders without images left out).
+    QList<int> MatchResults();
+    // The folders without images are left out: the condition, for a kind
+    // that can find folders.
+    bool ExcludesFoldersWithoutImages() const;
     // Shows those matched, keeping the selection; keep_view keeps the item
     // at the top of the view there, else the current one is scrolled to.
     void ShowResults(const QList<int>& matches, bool keep_view, bool changed = false);
@@ -437,8 +463,15 @@ private:
     void ParkSubfolderSearch();
     // Back at the place of search tag, listed.
     void RestoreSubfolderSearch(quint64 tag, const ParkedSearch& parked);
-    // Shows Filter() of the navigator's items, keeping the selection.
-    void ApplyFilter();
+    // Shows Filter() of the navigator's items, keeping the selection;
+    // keep_view keeps the item at the top of the view there (more found:
+    // the folders looked into), else the current one is scrolled to.
+    void ApplyFilter(bool keep_view = false);
+    // The message in place of the items when the search lets none through:
+    // that it goes on while it does, else that none matches.
+    void ShowSearchMessage();
+    // What the folders looked into hold, forgotten: a search begins.
+    void ForgetFolderImages();
     // Forgets the search and closes its bar, without showing the items again;
     // false when there was no text. FilterChanged() is for the caller to
     // emit, once it shows them.
@@ -510,6 +543,7 @@ private:
     NameFilter filter_;
     SearchOptions search_options_;                 // SetSearchOptions()
     SubfolderSearch* subfolder_search_ = nullptr;  // SetSubfolderSearch()
+    FolderImagesCheck* folder_images_ = nullptr;   // SetFolderImagesCheck()
     int search_levels_ = 5;                        // SetSearchLevels()
     bool searching_subfolders_ = false;            // IsSearchingSubfolders()
     bool results_layout_ = false;                  // SetResultsLayout()

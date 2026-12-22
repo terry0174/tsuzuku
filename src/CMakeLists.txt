@@ -154,6 +154,8 @@ qt_add_library(tsuzuku_core STATIC
     vfs/ContentNavigator.h
     vfs/FileSystemBackend.cpp
     vfs/FileSystemBackend.h
+    vfs/FolderImagesCheck.cpp
+    vfs/FolderImagesCheck.h
     vfs/IVfsBackend.h
     vfs/SubfolderSearch.cpp
     vfs/SubfolderSearch.h
@@ -357,6 +359,7 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/image.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/image-error.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/loop.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/more.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/pause.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/pin.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/play.svg"

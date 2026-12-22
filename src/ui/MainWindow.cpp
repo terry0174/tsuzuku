@@ -265,7 +265,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     thumbnails_->SetShortcuts(shortcuts_);
     thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
     thumbnails_->SetSearchOptions(settings_.GetSearchOptions());
+    thumbnails_->SetShowSearchConditions(settings_.GetShowSearchConditions());
     thumbnails_->SetSubfolderSearch(&subfolder_search_);
+    thumbnails_->SetFolderImagesCheck(&folder_images_check_);
     thumbnails_->SetSearchLevels(settings_.GetSearchLevels());
     // The texts searched for, for Up and Down in the search bar (docs/
     // milestones/M29-search-covers-sort.md, 設計重點 2.6).
@@ -446,8 +448,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
                     folder_model_->RefreshItem(VfsPath{folder, QString()});
                 }
                 // What a search of the subfolders found follows (docs/
-                // milestones/M29-search-covers-sort.md, 設計重點 2.7).
+                // milestones/M29-search-covers-sort.md, 設計重點 2.7); so does
+                // whether the folders hold images (M29-01).
                 subfolder_search_.Relist(folders);
+                folder_images_check_.Forget(folders);
             });
     connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
         if (IsReadingMode()) {
@@ -523,6 +527,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateItemCounts);
     connect(thumbnails_, &ThumbnailPanel::SearchOptionsChanged, this, [this] {
         settings_.SetSearchOptions(thumbnails_->GetSearchOptions());
+        ScheduleSave();
+    });
+    connect(thumbnails_, &ThumbnailPanel::SearchConditionsShownChanged, this, [this] {
+        settings_.SetShowSearchConditions(thumbnails_->IsShowingSearchConditions());
         ScheduleSave();
     });
     search_field_ = thumbnails_->GetSearchField();
@@ -1329,8 +1337,10 @@ void MainWindow::CreateActions()
     refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
     connect(refresh_, &QAction::triggered, this, [this] {
         // Everything again: the items, their thumbnails and their errors,
-        // and the page shown.
+        // and the page shown; the folders looked into for a search (docs/
+        // milestones/M29-search-covers-sort.md, M29-01).
         thumbnails_->RefreshThumbnails();
+        folder_images_check_.Clear();
         errors_.Clear();
         reported_pages_.clear();
         // The folder tree's other folders listed (設計重點 5.5).
@@ -3021,6 +3031,8 @@ void MainWindow::OnPathMoved(const QString& from, const QString& to)
     thumbnails_->RenamePaths(old_path, new_path);
     if (const std::optional<VfsPath> folder = VfsPath{new_path, QString()}.GetParent()) {
         subfolder_search_.Relist({folder->host});
+        // An image renamed cover, or from it (M29-01).
+        folder_images_check_.Forget({folder->host});
     }
 }
 
@@ -4620,7 +4632,7 @@ void MainWindow::UpdateItemCounts()
         const QString name = subfolder_search_.GetRoot().GetName();
         const int levels = subfolder_search_.GetLevels();
         QString where;
-        if (subfolder_search_.IsRunning()) {
+        if (subfolder_search_.IsRunning() || thumbnails_->IsLookingIntoFolders()) {
             where = tr("searching…");
         } else if (subfolder_search_.IsPartial()) {
             where = tr("too many items: only part of \"%1\" was searched").arg(name);
@@ -4631,8 +4643,12 @@ void MainWindow::UpdateItemCounts()
         }
         text = tr("Search results: %1 (%2)").arg(text.isEmpty() ? tr("no items") : text, where);
     } else if (searching) {
+        // The folders looked into for whether they hold images (M29-01):
+        // that it goes on.
         const qsizetype total = navigator_.GetItems().size();
-        const QString all = total == 1 ? tr("1 item in all") : tr("%1 items in all").arg(total);
+        const QString all = thumbnails_->IsLookingIntoFolders() ? tr("searching…")
+                            : total == 1                        ? tr("1 item in all")
+                                                                : tr("%1 items in all").arg(total);
         text = tr("Search results: %1 (%2)").arg(text.isEmpty() ? tr("no items") : text, all);
     }
     item_counts_->setText(text);
@@ -4846,6 +4862,7 @@ void MainWindow::ApplySettings()
         file_system_.SetShowHidden(settings_.GetShowHiddenItems());
         folder_model_->RefreshListed(navigator_.GetLocation());
         thumbnails_->RefreshSubfolderSearch();  // what it found, walked again
+        folder_images_check_.Clear();           // the hidden images count or not (M29-01)
         // A hidden item selected, or the page shown, not kept listed as one
         // to select is (ContentNavigator): the one in its place (M28.5 文件
         // 的設計重點 13.5); the pages find it by their own path.

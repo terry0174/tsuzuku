@@ -105,6 +105,11 @@ private slots:
     void isOnlyInTheCloud_localFile_isFalse();
     void findCover_firstArchiveOnlyInTheCloud_isNotOpened();
     void findCover_archiveHeldOff_saysSo();
+    // The search leaving out the folders without images (docs/milestones/
+    // M29-search-covers-sort.md, M29-01).
+    void holdsImages_imagesOfItsOwn_notTheCoversNorBelow();
+    void holdsImages_cannotBeListed_false();
+    void holdsImages_stopped_nothing();
 
 private:
     // The example in docs/project_plan.md (虛擬檔案系統, 導覽範例).
@@ -532,6 +537,49 @@ void TestVfs::findCover_coverNames_inAnyCaseAndExtension()
              std::optional(Host(QStringLiteral("D:/c/a/Cover.WEBP"))));
     QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/b"))),
              std::optional(Host(QStringLiteral("D:/c/b/FOLDER.avif"))));
+}
+
+void TestVfs::holdsImages_imagesOfItsOwn_notTheCoversNorBelow()
+{
+    backend_->AddFolder(QStringLiteral("D:/h/own"), {{QStringLiteral("cover.jpg")},
+                                                     {QStringLiteral("notes.txt"), NodeKind::Other},
+                                                     {QStringLiteral("001.png")}});
+    backend_->AddFolder(QStringLiteral("D:/h/covers"),
+                        {{QStringLiteral("Cover.WEBP")}, {QStringLiteral("FOLDER.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/h/below"),
+                        {{QStringLiteral("v1"), NodeKind::Folder},
+                         {QStringLiteral("v2.zip"), NodeKind::Archive},
+                         {QStringLiteral("001.txt"), NodeKind::Other}});
+    backend_->AddFolder(QStringLiteral("D:/h/below/v1"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/h/hidden"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image, 0, 1, true}});
+    backend_->AddFolder(QStringLiteral("D:/h/named"),
+                        {{QStringLiteral("covers.jpg")}, {QStringLiteral("folder 1.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    QCOMPARE(vfs.HoldsImages(Host(QStringLiteral("D:/h/own"))), std::optional(true));
+    QCOMPARE(vfs.HoldsImages(Host(QStringLiteral("D:/h/covers"))), std::optional(false));
+    QCOMPARE(vfs.HoldsImages(Host(QStringLiteral("D:/h/below"))), std::optional(false));
+    // Listed, as viewer.show_hidden_items lists them: counted.
+    QCOMPARE(vfs.HoldsImages(Host(QStringLiteral("D:/h/hidden"))), std::optional(true));
+    // Only the names cover and folder are the covers'.
+    QCOMPARE(vfs.HoldsImages(Host(QStringLiteral("D:/h/named"))), std::optional(true));
+    QCOMPARE(backend_->GetNamesListCount(), 5);  // names only; v1 not listed
+}
+
+void TestVfs::holdsImages_cannotBeListed_false()
+{
+    backend_->SetError(QStringLiteral("D:/h/denied"), VfsError::Kind::AccessDenied);
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.HoldsImages(Host(QStringLiteral("D:/h/denied"))), std::optional(false));
+}
+
+void TestVfs::holdsImages_stopped_nothing()
+{
+    backend_->AddFolder(QStringLiteral("D:/h/slow"), {{QStringLiteral("001.jpg")}});
+    backend_->Block(QStringLiteral("D:/h/slow"));
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.HoldsImages(Host(QStringLiteral("D:/h/slow")), [] { return true; }), std::nullopt);
+    backend_->Unblock(QStringLiteral("D:/h/slow"));
 }
 
 void TestVfs::findCover_severalCoverImages_takesTheFirstByName()

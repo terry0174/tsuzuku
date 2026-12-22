@@ -1,5 +1,7 @@
 #include <QApplication>
+#include <QCheckBox>
 #include <QColor>
+#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QImage>
 #include <QLabel>
@@ -32,6 +34,7 @@
 #include "ui/ThumbnailPanel.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
+#include "vfs/FolderImagesCheck.h"
 #include "vfs/SubfolderSearch.h"
 #include "vfs/Vfs.h"
 
@@ -100,6 +103,14 @@ private slots:
     void setFont_larger_makesCellsTaller();
     void fitCellsToWidth_widthLeft_isSharedAmongTheCells();
     void searchKind_imagesOrFolders_filtersTheFolderSearched();
+    // The folders without images left out (docs/milestones/
+    // M29-search-covers-sort.md, M29-01).
+    void searchExclude_folderSearched_foldersShownOnceKnownToHoldImages();
+    void searchExclude_noneYet_saysSearchingThenNothingFound();
+    void searchExclude_searchBegunAgain_lookedIntoAgain();
+    void searchExclude_subfolders_walkedKnownBelowTheLevelsLookedInto();
+    void searchConditions_shownOrHidden_barTallerToldToSave();
+    void searchConditions_narrowView_oneUnderAnotherInIt();
     // The search of the subfolders (docs/milestones/M29-search-covers-sort.md,
     // 設計重點 2).
     void subfolderSearch_typed_showsWhatWasFoundWithItsFolder();
@@ -349,6 +360,7 @@ private:
     std::unique_ptr<KeyboardShortcutManager> shortcuts_;
     std::unique_ptr<ThumbnailPanel> panel_;
     std::unique_ptr<SubfolderSearch> search_;
+    std::unique_ptr<FolderImagesCheck> images_check_;
 
     // The search of the subfolders, as the window gives it (UseSubfolderSearch()),
     // over D:/c/series: two volumes, the first with a folder of extras.
@@ -358,6 +370,18 @@ private:
     // Opens the search bar with the subfolders toggle lit, types text and
     // waits until the walk ends.
     void SearchSubfolders(const QString& text);
+    // The folders looked into for whether they hold images, as the window
+    // gives them (docs/milestones/M29-search-covers-sort.md, M29-01).
+    void UseFolderImagesCheck();
+    // The search bar's conditions (M29-01).
+    QComboBox* KindCombo() const
+    {
+        return panel_->findChild<QComboBox*>(QStringLiteral("searchKindCombo"));
+    }
+    QCheckBox* SearchCheck(const char* name) const
+    {
+        return panel_->findChild<QCheckBox*>(QLatin1String(name));
+    }
     // FolderRole of the items shown.
     QStringList Folders() const
     {
@@ -440,7 +464,8 @@ void TestThumbnailPanel::cleanup()
     }
     backend_->Unblock(series_ + QStringLiteral("/Vol 2"));
     panel_.reset();
-    search_.reset();  // the window keeps it longer than the panel
+    search_.reset();        // the window keeps it longer than the panel
+    images_check_.reset();  // so too
     shortcuts_.reset();
     service_.reset();
     scheduler_.reset();  // waits for the tasks, which use the loader
@@ -491,6 +516,13 @@ void TestThumbnailPanel::SearchSubfolders(const QString& text)
     QVERIFY(panel_->IsSearchingSubfolders());
     panel_->SetFilterText(text);
     QVERIFY(finished.wait());
+}
+
+void TestThumbnailPanel::UseFolderImagesCheck()
+{
+    images_check_ = std::make_unique<FolderImagesCheck>(*vfs_);
+    images_check_->SetBatchInterval(0);
+    panel_->SetFolderImagesCheck(images_check_.get());
 }
 
 void TestThumbnailPanel::UseThumbnails()
@@ -1288,12 +1320,10 @@ void TestThumbnailPanel::searchKind_imagesOrFolders_filtersTheFolderSearched()
     panel_->OpenSearch();
     panel_->SetFilterText(QStringLiteral("特典"));
     QCOMPARE(Names(Model()->GetNodes()).size(), 4);
-    auto* images = panel_->findChild<QToolButton*>(QStringLiteral("searchImagesButton"));
-    auto* folders = panel_->findChild<QToolButton*>(QStringLiteral("searchFoldersButton"));
-    QTest::mouseClick(images, Qt::LeftButton);
+    KindCombo()->setCurrentIndex(1);  // images
     QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("特典.jpg")});
     QCOMPARE(panel_->GetSearchOptions().kind, SearchKind::Images);
-    QTest::mouseClick(folders, Qt::LeftButton);
+    KindCombo()->setCurrentIndex(2);  // folders and archives
     QCOMPARE(Names(Model()->GetNodes()),
              (QStringList{QStringLiteral("特典"), QStringLiteral("特典.zip")}));
     QCOMPARE(changed.count(), 2);
@@ -1302,8 +1332,193 @@ void TestThumbnailPanel::searchKind_imagesOrFolders_filtersTheFolderSearched()
     QCOMPARE(Model()->rowCount(), 5);
     // Set from outside (the settings): shown, without a change to save.
     panel_->SetSearchOptions(SearchOptions{true, SearchKind::Images});
-    QVERIFY(images->isChecked());
+    QCOMPARE(KindCombo()->currentIndex(), 1);
     QCOMPARE(changed.count(), 2);
+}
+
+void TestThumbnailPanel::searchExclude_folderSearched_foldersShownOnceKnownToHoldImages()
+{
+    // Images of their own: not below them, nor covers only, nor other
+    // files. Only the folders matched are looked into, in the background;
+    // archives and images are shown as they are.
+    backend_->AddFolder(QStringLiteral("D:/c/ex"),
+                        {{QStringLiteral("extra"), NodeKind::Folder},
+                         {QStringLiteral("extra set"), NodeKind::Folder},
+                         {QStringLiteral("extra covers"), NodeKind::Folder},
+                         {QStringLiteral("other"), NodeKind::Folder},
+                         {QStringLiteral("extra.zip"), NodeKind::Archive},
+                         {QStringLiteral("extra.jpg")},
+                         {QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/c/ex/extra"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/c/ex/extra set"),
+                        {{QStringLiteral("v1"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/ex/extra set/v1"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(
+        QStringLiteral("D:/c/ex/extra covers"),
+        {{QStringLiteral("cover.jpg")}, {QStringLiteral("notes.txt"), NodeKind::Other}});
+    backend_->AddFolder(QStringLiteral("D:/c/ex/other"), {{QStringLiteral("001.jpg")}});
+    UseFolderImagesCheck();
+    NavigateAndWait(QStringLiteral("D:/c/ex"));
+    const auto sorted_names = [this] {
+        QStringList names = Names(Model()->GetNodes());
+        names.sort();
+        return names;
+    };
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::SearchOptionsChanged);
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("extra"));
+    QCOMPARE(Model()->rowCount(), 5);
+    const int names_listed = backend_->GetNamesListCount();
+    SearchCheck("searchExcludeCheck")->click();
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(panel_->GetSearchOptions().exclude_folders_without_images);
+    // Not known yet: not shown until they are.
+    QVERIFY(panel_->IsLookingIntoFolders());
+    QCOMPARE(sorted_names(), (QStringList{"extra.jpg", "extra.zip"}));
+    QTRY_VERIFY(!panel_->IsLookingIntoFolders());
+    QCOMPARE(sorted_names(), (QStringList{"extra", "extra.jpg", "extra.zip"}));
+    QCOMPARE(backend_->GetNamesListCount(), names_listed + 3);  // not "other"
+    // Folders and archives: the folders known.
+    KindCombo()->setCurrentIndex(2);
+    QVERIFY(!panel_->IsLookingIntoFolders());
+    QCOMPARE(sorted_names(), (QStringList{"extra", "extra.zip"}));
+    // The images only: not for them.
+    KindCombo()->setCurrentIndex(1);
+    QCOMPARE(sorted_names(), QStringList{QStringLiteral("extra.jpg")});
+    // Put out: every folder again.
+    KindCombo()->setCurrentIndex(0);
+    SearchCheck("searchExcludeCheck")->click();
+    QCOMPARE(Model()->rowCount(), 5);
+    QCOMPARE(backend_->GetNamesListCount(), names_listed + 3);
+}
+
+void TestThumbnailPanel::searchExclude_noneYet_saysSearchingThenNothingFound()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/ex"),
+                        {{QStringLiteral("set"), NodeKind::Folder}, {QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/c/ex/set"), {{QStringLiteral("v1"), NodeKind::Folder}});
+    UseFolderImagesCheck();
+    NavigateAndWait(QStringLiteral("D:/c/ex"));
+    backend_->Block(QStringLiteral("D:/c/ex/set"));
+    panel_->SetSearchOptions(SearchOptions{false, SearchKind::All, true});
+    QSignalSpy filter_changed(panel_.get(), &ThumbnailPanel::FilterChanged);
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("set"));
+    QVERIFY(!IsShowingList());
+    QCOMPARE(Message()->text(), QStringLiteral("Searching…"));
+    const int changes = int(filter_changed.count());
+    backend_->Unblock(QStringLiteral("D:/c/ex/set"));
+    QTRY_VERIFY(!panel_->IsLookingIntoFolders());
+    QCOMPARE(Message()->text(), QStringLiteral("No names contain \"set\""));
+    QVERIFY(filter_changed.count() > changes);  // the status bar told
+}
+
+void TestThumbnailPanel::searchExclude_searchBegunAgain_lookedIntoAgain()
+{
+    // Kept while the search is used; a new search (the bar opened again)
+    // looks into them again: changes made elsewhere are seen.
+    backend_->AddFolder(QStringLiteral("D:/c/ex"),
+                        {{QStringLiteral("set"), NodeKind::Folder}, {QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/c/ex/set"), {{QStringLiteral("v1"), NodeKind::Folder}});
+    UseFolderImagesCheck();
+    NavigateAndWait(QStringLiteral("D:/c/ex"));
+    panel_->SetSearchOptions(SearchOptions{false, SearchKind::All, true});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("set"));
+    QTRY_VERIFY(!panel_->IsLookingIntoFolders());
+    QCOMPARE(Model()->rowCount(), 0);
+    const int names_listed = backend_->GetNamesListCount();
+    // Typed again: known.
+    panel_->SetFilterText(QStringLiteral("se"));
+    panel_->SetFilterText(QStringLiteral("set"));
+    QVERIFY(!panel_->IsLookingIntoFolders());
+    QCOMPARE(backend_->GetNamesListCount(), names_listed);
+    // Images put there elsewhere; a new search.
+    backend_->AddFolder(QStringLiteral("D:/c/ex/set"), {{QStringLiteral("001.jpg")}});
+    panel_->CloseSearch();
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("set"));
+    QVERIFY(panel_->IsLookingIntoFolders());
+    QTRY_COMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("set")});
+    QCOMPARE(backend_->GetNamesListCount(), names_listed + 1);
+}
+
+void TestThumbnailPanel::searchExclude_subfolders_walkedKnownBelowTheLevelsLookedInto()
+{
+    // The folders walked are known by the walk, not listed again; those
+    // below the levels are looked into.
+    AddSeries();
+    backend_->AddFolder(series_, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 3"), NodeKind::Folder},
+                                  {QStringLiteral("extras.zip"), NodeKind::Archive},
+                                  {QStringLiteral("cover.jpg")}});
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 3"), {{QStringLiteral("cover.jpg")}});
+    UseSubfolderSearch();
+    UseFolderImagesCheck();
+    panel_->SetSearchLevels(1);
+    NavigateAndWait(series_);
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All, true});
+    panel_->OpenSearch();
+    QVERIFY(finished.wait());
+    const int names_listed = backend_->GetNamesListCount();
+    panel_->SetFilterText(QStringLiteral("vol"));
+    QVERIFY(!panel_->IsLookingIntoFolders());
+    QCOMPARE(Names(Model()->GetNodes()), (QStringList{"Vol 1", "Vol 2"}));
+    QCOMPARE(backend_->GetNamesListCount(), names_listed);
+    // "extra" in Vol 1 is below the level walked.
+    panel_->SetFilterText(QStringLiteral("extra"));
+    QVERIFY(panel_->IsLookingIntoFolders());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extras.zip", "extra 01.jpg", "extra 03.jpg"}));
+    QTRY_VERIFY(!panel_->IsLookingIntoFolders());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra", "extras.zip", "extra 01.jpg", "extra 03.jpg"}));
+    QCOMPARE(Folders().first(), QStringLiteral("Vol 1"));
+    QCOMPARE(backend_->GetNamesListCount(), names_listed + 1);
+}
+
+void TestThumbnailPanel::searchConditions_shownOrHidden_barTallerToldToSave()
+{
+    // M29-01: ⋯ shows the conditions under the field, the bar taller; to be
+    // saved. Set from outside (the settings): not.
+    panel_->OpenSearch();
+    auto* bar = panel_->findChild<SearchBar*>();
+    const int height = bar->height();
+    QVERIFY(!panel_->IsShowingSearchConditions());
+    QSignalSpy shown(panel_.get(), &ThumbnailPanel::SearchConditionsShownChanged);
+    QTest::mouseClick(panel_->findChild<QToolButton*>(QStringLiteral("searchConditionsButton")),
+                      Qt::LeftButton);
+    QCOMPARE(shown.count(), 1);
+    QVERIFY(panel_->IsShowingSearchConditions());
+    QVERIFY(bar->height() > height);
+    QVERIFY(bar->geometry().right() < List()->viewport()->mapTo(panel_.get(), QPoint(0, 0)).x() +
+                                          List()->viewport()->width());
+    panel_->SetShowSearchConditions(false);
+    QCOMPARE(shown.count(), 1);
+    QCOMPARE(bar->height(), height);
+}
+
+void TestThumbnailPanel::searchConditions_narrowView_oneUnderAnotherInIt()
+{
+    // Too narrow for the conditions on one line: one under another, in the
+    // view (English, a large font).
+    panel_->SetShowSearchConditions(true);
+    panel_->OpenSearch();
+    auto* bar = panel_->findChild<SearchBar*>();
+    QCheckBox* subfolders = SearchCheck("searchSubfoldersCheck");
+    QCheckBox* exclude = SearchCheck("searchExcludeCheck");
+    // Room for them on one line, the margins and a scroll bar beside.
+    panel_->resize(bar->GetPreferredWidth() + 80, 480);
+    QTRY_VERIFY(exclude->isVisible());
+    QTRY_COMPARE(subfolders->mapTo(bar, QPoint(0, 0)).y(), exclude->mapTo(bar, QPoint(0, 0)).y());
+    QCOMPARE(bar->width(), bar->GetPreferredWidth());
+    panel_->resize(bar->GetPreferredWidth() - 40, 480);
+    QTRY_VERIFY(exclude->mapTo(bar, QPoint(0, 0)).y() >
+                subfolders->mapTo(bar, QPoint(0, 0)).y() + subfolders->height() - 1);
+    QVERIFY(bar->geometry().left() >= 0);
+    QVERIFY(exclude->mapTo(bar, QPoint(0, 0)).y() + exclude->height() <= bar->height());
 }
 
 void TestThumbnailPanel::subfolderSearch_typed_showsWhatWasFoundWithItsFolder()
@@ -1338,12 +1553,10 @@ void TestThumbnailPanel::subfolderSearch_kind_filtersTheResults()
     NavigateAndWait(series_);
     SearchSubfolders(QStringLiteral("extra"));
     const int listed = backend_->GetListCount();
-    QTest::mouseClick(panel_->findChild<QToolButton*>(QStringLiteral("searchImagesButton")),
-                      Qt::LeftButton);
+    KindCombo()->setCurrentIndex(1);  // images
     QCOMPARE(Names(Model()->GetNodes()),
              (QStringList{"extra 01.jpg", "extra 02.jpg", "extra 03.jpg"}));
-    QTest::mouseClick(panel_->findChild<QToolButton*>(QStringLiteral("searchFoldersButton")),
-                      Qt::LeftButton);
+    KindCombo()->setCurrentIndex(2);  // folders and archives
     QCOMPARE(Names(Model()->GetNodes()), (QStringList{"extra", "extras.zip"}));
     QCOMPARE(backend_->GetListCount(), listed);  // not walked again
 }
@@ -1380,17 +1593,17 @@ void TestThumbnailPanel::subfolderSearch_toggleLitWithTheBarOpen_walksAndPutOutD
     panel_->SetFilterText(QStringLiteral("extra"));
     QVERIFY(!panel_->IsSearchingSubfolders());
     QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("extras.zip")});
-    auto* subfolders = panel_->findChild<QToolButton*>(QStringLiteral("searchSubfoldersButton"));
+    QCheckBox* subfolders = SearchCheck("searchSubfoldersCheck");
     QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
     QSignalSpy filter_changed(panel_.get(), &ThumbnailPanel::FilterChanged);
-    QTest::mouseClick(subfolders, Qt::LeftButton);
+    subfolders->click();
     QVERIFY(panel_->IsSearchingSubfolders());
     QVERIFY(search_->IsRunning());
     QVERIFY(filter_changed.count() >= 1);
     QVERIFY(finished.wait());
     QCOMPARE(Model()->rowCount(), 5);
     // Put out: the location searched alone again, what was found forgotten.
-    QTest::mouseClick(subfolders, Qt::LeftButton);
+    subfolders->click();
     QVERIFY(!panel_->IsSearchingSubfolders());
     QVERIFY(!search_->IsStarted());
     QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("extras.zip")});

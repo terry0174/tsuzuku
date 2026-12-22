@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
 
 #include "vfs/Vfs.h"
 
@@ -28,6 +29,11 @@ namespace tsuzuku {
 // The items are ordered as the results show them (GetOrder(), 設計重點 2.4),
 // in the background too: ordering 100,000 names takes most of a second, and a
 // search typed only goes through them in that order.
+//
+// Each folder walked is known to hold images of its own or not once listed
+// (GetHoldsImages()), for the search to leave out the folders without images
+// (docs/milestones/M29-search-covers-sort.md, M29-01) without listing them
+// again.
 //
 // The items are kept small (Item): many of them stay in memory while the
 // search is used.
@@ -64,6 +70,9 @@ public:
         bool hidden = false;
         int folder = 0;        // among the folders: 0, the root itself
         bool removed = false;  // gone since (Relist()): not in GetOrder()
+        // A folder walked: itself among the folders; -1 for the others, also
+        // a folder not walked (below the levels, a link).
+        int walked = -1;
     };
 
     // vfs must outlive this object.
@@ -92,6 +101,10 @@ public:
     const QList<Item>& GetItems() const { return items_; }
     // The root at 0, then the subfolders as found.
     const QList<Folder>& GetFolders() const { return folders_; }
+    // For each of GetFolders(), whether it holds images of its own
+    // (HasOwnImages(); the hidden ones as listed): nothing until listed, false
+    // when it could not be.
+    const QList<std::optional<bool>>& GetHoldsImages() const { return holds_images_; }
     // The items in the order of the results (indexes of GetItems()): folders
     // and archives first, then the others; each by the sort's key, then by
     // name, the sort's descending reversing each of the two; equal names by
@@ -165,6 +178,7 @@ private:
     int levels_ = 0;
     QList<Item> items_;
     QList<Folder> folders_;
+    QList<std::optional<bool>> holds_images_;
     QList<int> order_;
     QList<int> folder_order_;
     SortOptions sort_;         // what order_ follows

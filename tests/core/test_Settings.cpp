@@ -478,6 +478,8 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
     QVERIFY(!settings.GetShowHiddenItems());  // M29
     QCOMPARE(settings.GetSearchOptions(), SearchOptions{});
+    QVERIFY(!settings.GetSearchOptions().exclude_folders_without_images);  // M29-01
+    QVERIFY(!settings.GetShowSearchConditions());
     QCOMPARE(settings.GetSearchLevels(), 5);
     QCOMPARE(settings.GetSearchGrouping(), (SearchGrouping{true, false}));
 }
@@ -492,7 +494,8 @@ void TestSettings::save_thenLoad_keepsValues()
         settings.SetWindowGeometry(geometry);
         settings.SetSortOptions(SortOptions{SortKey::Modified, true, false});
         settings.SetShowHiddenItems(true);
-        settings.SetSearchOptions(SearchOptions{true, SearchKind::FoldersAndArchives});
+        settings.SetSearchOptions(SearchOptions{true, SearchKind::FoldersAndArchives, true});
+        settings.SetShowSearchConditions(true);
         settings.SetSearchLevels(8);
         settings.SetSearchGrouping(SearchGrouping{false, true});
         settings.SetLastLocation(VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()});
@@ -507,7 +510,9 @@ void TestSettings::save_thenLoad_keepsValues()
     QCOMPARE(settings.GetWindowGeometry(), geometry);
     QCOMPARE(settings.GetSortOptions(), (SortOptions{SortKey::Modified, true, false}));
     QVERIFY(settings.GetShowHiddenItems());
-    QCOMPARE(settings.GetSearchOptions(), (SearchOptions{true, SearchKind::FoldersAndArchives}));
+    QCOMPARE(settings.GetSearchOptions(),
+             (SearchOptions{true, SearchKind::FoldersAndArchives, true}));
+    QVERIFY(settings.GetShowSearchConditions());
     QCOMPARE(settings.GetSearchLevels(), 8);
     QCOMPARE(settings.GetSearchGrouping(), (SearchGrouping{false, true}));
     QCOMPARE(settings.GetLastLocation(), (VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()}));
@@ -1066,6 +1071,8 @@ void TestSettings::save_writesEveryKnownKey()
     const QJsonObject search = viewer.value(QStringLiteral("search")).toObject();
     QCOMPARE(search.value(QStringLiteral("subfolders")), QJsonValue(false));
     QCOMPARE(search.value(QStringLiteral("kind")).toString(), QStringLiteral("all"));
+    QCOMPARE(search.value(QStringLiteral("exclude_folders_without_images")), QJsonValue(false));
+    QCOMPARE(search.value(QStringLiteral("show_conditions")), QJsonValue(false));
     QCOMPARE(search.value(QStringLiteral("levels")).toInt(), 5);
     QCOMPARE(search.value(QStringLiteral("group_by_folder")), QJsonValue(true));
     QCOMPARE(search.value(QStringLiteral("group_descending")), QJsonValue(false));
@@ -1345,6 +1352,7 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
             "sort": { "key": "colour", "descending": "yes", "natural": "no" },
             "show_hidden_items": "yes",
             "search": { "subfolders": 1, "kind": "pictures", "levels": 21,
+                        "exclude_folders_without_images": "no", "show_conditions": 1,
                         "group_by_folder": "yes", "group_descending": 0 },
             "last_location": { "host": 5, "inner": [] },
             "thumbnail_mode": { "thumbnail_size": 1000 },
@@ -1368,6 +1376,7 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     QCOMPARE(settings.GetSortOptions(), SortOptions{});
     QVERIFY(!settings.GetShowHiddenItems());
     QCOMPARE(settings.GetSearchOptions(), SearchOptions{});
+    QVERIFY(!settings.GetShowSearchConditions());
     QCOMPARE(settings.GetSearchLevels(), 5);
     QCOMPARE(settings.GetSearchGrouping(), SearchGrouping{});
     QVERIFY(settings.GetLastLocation().host.isEmpty());
@@ -1384,7 +1393,7 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
 
     const QString warnings = result.warnings.join(QLatin1Char('\n'));
-    QCOMPARE(result.warnings.size(), 23);
+    QCOMPARE(result.warnings.size(), 25);
     for (const char* key : {"ui.font_size",
                             "ui.theme",
                             "ui.layout.top_bar",
@@ -1395,6 +1404,8 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
                             "viewer.show_hidden_items",
                             "viewer.search.subfolders",
                             "viewer.search.kind",
+                            "viewer.search.exclude_folders_without_images",
+                            "viewer.search.show_conditions",
                             "viewer.search.levels",
                             "viewer.search.group_by_folder",
                             "viewer.search.group_descending",

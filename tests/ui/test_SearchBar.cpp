@@ -1,8 +1,12 @@
 #include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <QSignalSpy>
 #include <QTest>
 #include <QToolButton>
+#include <QWheelEvent>
 
 #include <memory>
 
@@ -31,11 +35,17 @@ private slots:
     void closeButton_closeRequested();
     void closeButton_largerFont_iconAsLargeAsTheToolBars();
     void close_hidesAndClearsWithoutTextChanged();
-    void toggles_threeIconsBesideTheFieldWithoutTheKeys();
-    void subfolders_toggled_optionsChangedAndThePromptSaysSo();
-    void kinds_toggled_atMostOneOfTheTwo();
+    void conditionsButton_besideTheField_showsAndHidesTheConditions();
+    void conditions_inOrderUnderTheFieldWithoutTheKeys();
+    void subfolders_checked_optionsChangedAndThePromptSaysSo();
+    void kind_chosen_optionsChanged();
+    void kind_wheel_choosesNothing();
+    void exclude_checked_optionsChanged_notForTheImagesOnly();
     void setOptions_showsThemWithoutOptionsChanged();
-    void preferredWidth_hasRoomForTheToggles();
+    void conditionsButton_hiddenAndChanged_litSayingWhich();
+    void setConditionsShown_withoutConditionsShownChanged();
+    void preferredWidth_hasRoomForTheButtons();
+    void fitWidth_conditionsOnOneLineOrOneUnderAnother();
 
 private:
     QLineEdit* Field() const { return bar_->GetField(); }
@@ -43,9 +53,28 @@ private:
     {
         return bar_->findChild<QToolButton*>(QStringLiteral("searchCloseButton"));
     }
-    QToolButton* Button(const char* name) const
+    QToolButton* ConditionsButton() const
     {
-        return bar_->findChild<QToolButton*>(QLatin1String(name));
+        return bar_->findChild<QToolButton*>(QStringLiteral("searchConditionsButton"));
+    }
+    QWidget* Conditions() const
+    {
+        return bar_->findChild<QWidget*>(QStringLiteral("searchConditions"));
+    }
+    QComboBox* Kind() const
+    {
+        return bar_->findChild<QComboBox*>(QStringLiteral("searchKindCombo"));
+    }
+    QCheckBox* Check(const char* name) const
+    {
+        return bar_->findChild<QCheckBox*>(QLatin1String(name));
+    }
+    QCheckBox* Subfolders() const { return Check("searchSubfoldersCheck"); }
+    QCheckBox* Exclude() const { return Check("searchExcludeCheck"); }
+    // The geometry of a condition in the bar.
+    QRect InBar(const QWidget* widget) const
+    {
+        return QRect(widget->mapTo(bar_, QPoint(0, 0)), widget->size());
     }
     // An action of the window with keys, as the thumbnail view's.
     QAction* AddAction(const QList<QKeySequence>& keys, Qt::ShortcutContext context)
@@ -234,79 +263,211 @@ void TestSearchBar::close_hidesAndClearsWithoutTextChanged()
     QCOMPARE(changed.count(), 0);
 }
 
-// docs/milestones/M29-search-covers-sort.md, 設計重點 2.1, 圖 1: between the
-// field and the close button, icons that are lit when on, as VS Code's find
-// widget has them; the keys stay in the field.
-void TestSearchBar::toggles_threeIconsBesideTheFieldWithoutTheKeys()
+// docs/milestones/M29-search-covers-sort.md, M29-01: between the field and
+// the close button, the conditions button (⋯), which shows the conditions
+// under them; the keys stay in the field.
+void TestSearchBar::conditionsButton_besideTheField_showsAndHidesTheConditions()
 {
-    const QList<QToolButton*> toggles{Button("searchSubfoldersButton"),
-                                      Button("searchImagesButton"), Button("searchFoldersButton")};
-    const QStringList tips{QStringLiteral("Include Subfolders"), QStringLiteral("Images Only"),
-                           QStringLiteral("Folders and Archives Only")};
     bar_->Open();
-    int left = Field()->geometry().right();
-    for (int i = 0; i < toggles.size(); ++i) {
-        QToolButton* toggle = toggles.at(i);
-        QVERIFY(toggle != nullptr);
-        QVERIFY(toggle->isCheckable());
-        QVERIFY(!toggle->isChecked());
-        QVERIFY(!toggle->icon().isNull());
-        QCOMPARE(toggle->toolTip(), tips.at(i));
-        QCOMPARE(toggle->focusPolicy(), Qt::NoFocus);
-        QCOMPARE(toggle->iconSize(), CloseButton()->iconSize());
-        QVERIFY(toggle->geometry().left() > left);  // in this order
-        left = toggle->geometry().right();
-    }
-    QVERIFY(CloseButton()->geometry().left() > left);
+    QToolButton* button = ConditionsButton();
+    QVERIFY(button != nullptr);
+    QVERIFY(!button->icon().isNull());
+    QCOMPARE(button->toolTip(), QStringLiteral("Search Conditions"));
+    QCOMPARE(button->focusPolicy(), Qt::NoFocus);
+    QCOMPARE(button->iconSize(), CloseButton()->iconSize());
+    QVERIFY(button->geometry().left() > Field()->geometry().right());
+    QVERIFY(CloseButton()->geometry().left() > button->geometry().right());
+    QVERIFY(!Conditions()->isVisible());  // hidden at first
+    QVERIFY(!bar_->IsConditionsShown());
+    QSignalSpy shown(bar_, &SearchBar::ConditionsShownChanged);
+    QTest::mouseClick(button, Qt::LeftButton);
+    QVERIFY(Conditions()->isVisible());
+    QVERIFY(bar_->IsConditionsShown());
+    QVERIFY(!button->isChecked());  // shown: nothing hidden to light it for
+    QCOMPARE(shown.count(), 1);
+    QCOMPARE(shown.last().first().toBool(), true);
+    QVERIFY(Field()->hasFocus());
+    QTest::mouseClick(button, Qt::LeftButton);
+    QVERIFY(!Conditions()->isVisible());
+    QCOMPARE(shown.count(), 2);
+    QCOMPARE(shown.last().first().toBool(), false);
 }
 
-void TestSearchBar::subfolders_toggled_optionsChangedAndThePromptSaysSo()
+void TestSearchBar::conditions_inOrderUnderTheFieldWithoutTheKeys()
+{
+    // 圖 1 of M29-01: the kind (a list), the subfolders, the folders without
+    // images, from the left, under the field.
+    bar_->SetConditionsShown(true);
+    bar_->Open();
+    bar_->FitWidth(bar_->GetPreferredWidth());
+    bar_->setFixedSize(bar_->GetPreferredWidth(), bar_->sizeHint().height());
+    QTRY_VERIFY(Kind()->isVisible());
+    auto* label = bar_->findChild<QLabel*>();
+    QVERIFY(label != nullptr);
+    QCOMPARE(label->text(), QStringLiteral("Kind:"));
+    QCOMPARE(Kind()->count(), 3);
+    QCOMPARE(Kind()->itemText(0), QStringLiteral("All"));
+    QCOMPARE(Kind()->itemText(1), QStringLiteral("Images"));
+    QCOMPARE(Kind()->itemText(2), QStringLiteral("Folders and Archives"));
+    QCOMPARE(Kind()->currentIndex(), 0);
+    QCOMPARE(Subfolders()->text(), QStringLiteral("Include Subfolders"));
+    QCOMPARE(Exclude()->text(), QStringLiteral("Exclude Folders Without Images"));
+    QVERIFY(!Subfolders()->isChecked());
+    QVERIFY(!Exclude()->isChecked());
+    for (QWidget* condition : {static_cast<QWidget*>(Kind()), static_cast<QWidget*>(Subfolders()),
+                               static_cast<QWidget*>(Exclude())}) {
+        QCOMPARE(condition->focusPolicy(), Qt::NoFocus);
+        QVERIFY(InBar(condition).top() > Field()->geometry().bottom());
+    }
+    QVERIFY(InBar(label).right() < InBar(Kind()).left());
+    QVERIFY(InBar(Kind()).right() < InBar(Subfolders()).left());
+    QVERIFY(InBar(Subfolders()).right() < InBar(Exclude()).left());
+    QVERIFY(InBar(Exclude()).right() < bar_->width());
+}
+
+void TestSearchBar::subfolders_checked_optionsChangedAndThePromptSaysSo()
 {
     QSignalSpy changed(bar_, &SearchBar::OptionsChanged);
-    QTest::mouseClick(Button("searchSubfoldersButton"), Qt::LeftButton);
+    Subfolders()->click();
     QCOMPARE(changed.count(), 1);
-    QCOMPARE(bar_->GetOptions(), (SearchOptions{true, SearchKind::All}));
+    QCOMPARE(bar_->GetOptions(), (SearchOptions{true, SearchKind::All, false}));
     QCOMPARE(Field()->placeholderText(), QStringLiteral("Search this folder and its subfolders"));
-    QTest::mouseClick(Button("searchSubfoldersButton"), Qt::LeftButton);
+    Subfolders()->click();
     QCOMPARE(changed.count(), 2);
     QCOMPARE(bar_->GetOptions(), SearchOptions{});
     QCOMPARE(Field()->placeholderText(), QStringLiteral("Search this folder"));
 }
 
-void TestSearchBar::kinds_toggled_atMostOneOfTheTwo()
+void TestSearchBar::kind_chosen_optionsChanged()
 {
-    // Neither: every kind. One lit turns the other off.
     QSignalSpy changed(bar_, &SearchBar::OptionsChanged);
-    QTest::mouseClick(Button("searchImagesButton"), Qt::LeftButton);
+    Kind()->setCurrentIndex(1);
     QCOMPARE(bar_->GetOptions().kind, SearchKind::Images);
-    QTest::mouseClick(Button("searchFoldersButton"), Qt::LeftButton);
+    Kind()->setCurrentIndex(2);
     QCOMPARE(bar_->GetOptions().kind, SearchKind::FoldersAndArchives);
-    QVERIFY(!Button("searchImagesButton")->isChecked());
-    QTest::mouseClick(Button("searchFoldersButton"), Qt::LeftButton);
+    Kind()->setCurrentIndex(0);
     QCOMPARE(bar_->GetOptions().kind, SearchKind::All);
-    QVERIFY(!Button("searchImagesButton")->isChecked());
     QCOMPARE(changed.count(), 3);
+}
+
+void TestSearchBar::kind_wheel_choosesNothing()
+{
+    // The bar floats over the thumbnails: a turn of the wheel there is no
+    // choice (as the bookmark bubble's folder).
+    bar_->SetConditionsShown(true);
+    bar_->Open();
+    QTRY_VERIFY(Kind()->isVisible());
+    QSignalSpy changed(bar_, &SearchBar::OptionsChanged);
+    const QPointF center = QRectF(Kind()->rect()).center();
+    QWheelEvent wheel(center, Kind()->mapToGlobal(center), QPoint(), QPoint(0, -120), Qt::NoButton,
+                      Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(Kind(), &wheel);
+    QCOMPARE(Kind()->currentIndex(), 0);
+    QCOMPARE(changed.count(), 0);
+}
+
+void TestSearchBar::exclude_checked_optionsChanged_notForTheImagesOnly()
+{
+    // The images only find no folders: the condition kept, not for them.
+    QSignalSpy changed(bar_, &SearchBar::OptionsChanged);
+    QVERIFY(Exclude()->isEnabled());
+    Exclude()->click();
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(bar_->GetOptions(), (SearchOptions{false, SearchKind::All, true}));
+    Kind()->setCurrentIndex(1);
+    QVERIFY(!Exclude()->isEnabled());
+    QVERIFY(Exclude()->isChecked());
+    Kind()->setCurrentIndex(2);
+    QVERIFY(Exclude()->isEnabled());
+    QCOMPARE(bar_->GetOptions(), (SearchOptions{false, SearchKind::FoldersAndArchives, true}));
 }
 
 void TestSearchBar::setOptions_showsThemWithoutOptionsChanged()
 {
     QSignalSpy changed(bar_, &SearchBar::OptionsChanged);
-    bar_->SetOptions(SearchOptions{true, SearchKind::Images});
-    QVERIFY(Button("searchSubfoldersButton")->isChecked());
-    QVERIFY(Button("searchImagesButton")->isChecked());
-    QVERIFY(!Button("searchFoldersButton")->isChecked());
+    bar_->SetOptions(SearchOptions{true, SearchKind::Images, true});
+    QVERIFY(Subfolders()->isChecked());
+    QCOMPARE(Kind()->currentIndex(), 1);
+    QVERIFY(Exclude()->isChecked());
+    QVERIFY(!Exclude()->isEnabled());
     QCOMPARE(Field()->placeholderText(), QStringLiteral("Search this folder and its subfolders"));
-    QCOMPARE(bar_->GetOptions(), (SearchOptions{true, SearchKind::Images}));
+    QCOMPARE(bar_->GetOptions(), (SearchOptions{true, SearchKind::Images, true}));
     QCOMPARE(changed.count(), 0);
 }
 
-void TestSearchBar::preferredWidth_hasRoomForTheToggles()
+void TestSearchBar::conditionsButton_hiddenAndChanged_litSayingWhich()
 {
-    // The field as wide as before (about 20 characters), the toggles beside it.
+    // M29-01: hidden, a condition not as it starts lights the button, which
+    // says which.
+    bar_->Open();
+    QToolButton* button = ConditionsButton();
+    QVERIFY(!button->isChecked());
+    bar_->SetOptions(SearchOptions{true, SearchKind::FoldersAndArchives, true});
+    QVERIFY(button->isChecked());
+    QCOMPARE(button->toolTip(),
+             QStringLiteral("Search Conditions\nKind: Folders and Archives\n"
+                            "Include Subfolders\nExclude Folders Without Images"));
+    // A click shows them: not lit while they are seen.
+    QTest::mouseClick(button, Qt::LeftButton);
+    QVERIFY(!button->isChecked());
+    QCOMPARE(button->toolTip(), QStringLiteral("Search Conditions"));
+    Kind()->setCurrentIndex(1);  // the images only: the folders' condition not for them
+    QTest::mouseClick(button, Qt::LeftButton);
+    QVERIFY(button->isChecked());
+    QCOMPARE(button->toolTip(),
+             QStringLiteral("Search Conditions\nKind: Images\nInclude Subfolders"));
+    bar_->SetOptions(SearchOptions{});
+    QVERIFY(!button->isChecked());
+    QCOMPARE(button->toolTip(), QStringLiteral("Search Conditions"));
+}
+
+void TestSearchBar::setConditionsShown_withoutConditionsShownChanged()
+{
+    QSignalSpy shown(bar_, &SearchBar::ConditionsShownChanged);
+    bar_->SetConditionsShown(true);
+    QVERIFY(bar_->IsConditionsShown());
+    bar_->Open();
+    QVERIFY(Conditions()->isVisible());
+    bar_->SetConditionsShown(false);
+    QVERIFY(!Conditions()->isVisible());
+    QCOMPARE(shown.count(), 0);
+}
+
+void TestSearchBar::preferredWidth_hasRoomForTheButtons()
+{
+    // The field as wide as before (about 20 characters), the buttons beside it.
     bar_->Open();
     bar_->setFixedWidth(bar_->GetPreferredWidth());
     QTRY_VERIFY(Field()->width() >= QFontMetrics(Field()->font()).averageCharWidth() * 20);
     QVERIFY(CloseButton()->geometry().right() < bar_->width());
+}
+
+void TestSearchBar::fitWidth_conditionsOnOneLineOrOneUnderAnother()
+{
+    // M29-01: shown, the bar as wide as the conditions on one line; where it
+    // cannot be (English, a large font), one under another, the kind's name
+    // beside its list.
+    const int hidden_width = bar_->GetPreferredWidth();
+    bar_->SetConditionsShown(true);
+    bar_->Open();
+    const int width = bar_->GetPreferredWidth();
+    QVERIFY(width > hidden_width);
+    bar_->FitWidth(width);
+    bar_->setFixedSize(width, bar_->sizeHint().height());
+    QTRY_VERIFY(Exclude()->isVisible());
+    QTRY_COMPARE(InBar(Subfolders()).top(), InBar(Exclude()).top());
+    QVERIFY(InBar(Exclude()).right() < bar_->width());
+    const int one_line = bar_->height();
+
+    bar_->FitWidth(hidden_width);
+    bar_->setFixedSize(hidden_width, bar_->sizeHint().height());
+    QTRY_VERIFY(InBar(Exclude()).top() > InBar(Subfolders()).bottom());
+    QVERIFY(InBar(Subfolders()).top() > InBar(Kind()).bottom());
+    QVERIFY(bar_->height() > one_line);
+    auto* label = bar_->findChild<QLabel*>();
+    QCOMPARE(InBar(label).left(), InBar(Subfolders()).left());
+    QVERIFY(InBar(Kind()).left() > InBar(label).right());
+    QVERIFY(InBar(Kind()).top() < InBar(label).bottom());  // beside it
 }
 
 }  // namespace tsuzuku

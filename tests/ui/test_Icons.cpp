@@ -80,7 +80,7 @@ void TestIcons::themedIcon_everyToolBarIcon_exists_data()
 {
     QTest::addColumn<QString>("name");
     for (const char* name : {"back", "forward", "up", "refresh", "play", "pause", "star",
-                             "chevrons-right", "folder-tree", "pin", "drive"}) {
+                             "chevrons-right", "folder-tree", "pin", "drive", "more"}) {
         QTest::newRow(name) << QString::fromLatin1(name);
     }
 }

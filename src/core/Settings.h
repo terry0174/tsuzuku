@@ -294,11 +294,16 @@ public:
     // (M14-07).
     ViewMode GetOpenFolderMode() const;
     void SetOpenFolderMode(ViewMode mode);
-    // viewer.search: subfolders (default false) and kind ("all", the
-    // default, "images" or "folders_and_archives"), the search bar's toggles
-    // (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1)
+    // viewer.search: subfolders (default false), kind ("all", the default,
+    // "images" or "folders_and_archives") and exclude_folders_without_images
+    // (default false), the search bar's conditions (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.1, M29-01)
     SearchOptions GetSearchOptions() const;
     void SetSearchOptions(const SearchOptions& options);
+    // viewer.search.show_conditions: the search bar's conditions shown under
+    // the field (its ⋯ button); default false (M29-01)
+    bool GetShowSearchConditions() const;
+    void SetShowSearchConditions(bool show);
     // viewer.search.levels: how far below the location a search of the
     // subfolders goes, 1 to 20, default 5 (設計重點 2.3)
     int GetSearchLevels() const;

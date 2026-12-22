@@ -21,6 +21,11 @@ NodeKind KindFromFileName(QStringView name);
 QStringList ImageExtensions();
 QStringList ArchiveExtensions();
 
+// The file is called name before its extension, in any case: an image
+// called cover or folder, a folder's cover (docs/milestones/
+// M29-search-covers-sort.md, 設計重點 3).
+bool HasBaseName(QStringView file_name, QLatin1StringView name);
+
 // An item in a folder or archive. A value type: it can be copied between threads.
 struct VfsNode {
     VfsPath path;
@@ -42,6 +47,12 @@ struct VfsNode {
     // Folders and archives: they can be entered.
     bool IsContainer() const { return kind == NodeKind::Folder || kind == NodeKind::Archive; }
 };
+
+// Whether items, those of a folder, hold an image of the folder's own: an
+// image by its extension, not one called cover or folder, the folder's
+// cover (HasBaseName()). The search leaves out the folders without images
+// (docs/milestones/M29-search-covers-sort.md, M29-01).
+bool HasOwnImages(const QList<VfsNode>& items);
 
 // The sort order (viewer.sort). Folders and archives always come first.
 enum class SortKey {

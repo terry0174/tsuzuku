@@ -91,6 +91,9 @@ const QString kOpenFolderMode = QStringLiteral("viewer.open_folder_mode");     /
 const QString kShowHiddenItems = QStringLiteral("viewer.show_hidden_items");   // M29
 const QString kSearchSubfolders = QStringLiteral("viewer.search.subfolders");  // M29
 const QString kSearchKind = QStringLiteral("viewer.search.kind");
+const QString kSearchExcludeFoldersWithoutImages =
+    QStringLiteral("viewer.search.exclude_folders_without_images");
+const QString kSearchShowConditions = QStringLiteral("viewer.search.show_conditions");
 const QString kSearchLevels = QStringLiteral("viewer.search.levels");
 const QString kSearchGroupByFolder = QStringLiteral("viewer.search.group_by_folder");
 const QString kSearchGroupDescending = QStringLiteral("viewer.search.group_descending");
@@ -658,6 +661,8 @@ QList<KnownKey> MakeKnownKeys()
         {kShowHiddenItems, false, IsBool},
         {kSearchSubfolders, false, IsBool},
         {kSearchKind, QStringLiteral("all"), IsSearchKind},
+        {kSearchExcludeFoldersWithoutImages, false, IsBool},
+        {kSearchShowConditions, false, IsBool},
         {kSearchLevels, kDefaultSearchLevels, IsSearchLevels},
         {kSearchGroupByFolder, true, IsBool},
         {kSearchGroupDescending, false, IsBool},
@@ -1076,6 +1081,8 @@ SearchOptions Settings::GetSearchOptions() const
     } else if (kind == QLatin1String("folders_and_archives")) {
         options.kind = SearchKind::FoldersAndArchives;
     }
+    options.exclude_folders_without_images =
+        ValidValue(root_, kSearchExcludeFoldersWithoutImages).toBool();
     return options;
 }
 
@@ -1089,6 +1096,17 @@ void Settings::SetSearchOptions(const SearchOptions& options)
         kind = QStringLiteral("folders_and_archives");
     }
     SetValueAt(root_, kSearchKind, kind);
+    SetValueAt(root_, kSearchExcludeFoldersWithoutImages, options.exclude_folders_without_images);
+}
+
+bool Settings::GetShowSearchConditions() const
+{
+    return ValidValue(root_, kSearchShowConditions).toBool();
+}
+
+void Settings::SetShowSearchConditions(bool show)
+{
+    SetValueAt(root_, kSearchShowConditions, show);
 }
 
 int Settings::GetSearchLevels() const

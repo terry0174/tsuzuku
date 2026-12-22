@@ -486,6 +486,8 @@ private slots:
     void sortMenu_numbersByValueOff_sortsCharacterByCharacter();
     void showHiddenItems_turnedOnAndOff_listsThemOrNot();
     void searchOptions_toggled_savedAndShownAgain();
+    void searchConditions_shown_savedAndShownAgain();
+    void searchExclude_whileLookingIntoFolders_statusSaysSearching();
     void subfolderSearch_statusBar_saysWhereTheyWereFound();
     void subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked();
     void subfolderSearch_folderOpened_backShowsTheResults();
@@ -8946,22 +8948,65 @@ void TestMainWindow::groupMenu_toggled_groupsTheResultsAndIsSaved()
              (SearchGrouping{false, true}));
 }
 
-// viewer.search (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1):
-// the search bar's toggles saved as they change, and shown again.
+// viewer.search (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1,
+// M29-01): the search bar's conditions saved as they change, and shown again.
 void TestMainWindow::searchOptions_toggled_savedAndShownAgain()
 {
     {
         MainWindow window(*settings_, paths_);
         NavigateAndWait(window, Data(QStringLiteral("作品A")));
         Action(window, "action_thumbnail_mode_search")->trigger();
-        auto* images = window.findChild<QToolButton*>(QStringLiteral("searchImagesButton"));
-        QVERIFY(images != nullptr);
-        QTest::mouseClick(images, Qt::LeftButton);
-        QCOMPARE(settings_->GetSearchOptions().kind, SearchKind::Images);
-        QTRY_COMPARE(SavedSettings()->GetSearchOptions().kind, SearchKind::Images);
+        auto* kind = window.findChild<QComboBox*>(QStringLiteral("searchKindCombo"));
+        QVERIFY(kind != nullptr);
+        // The folders without images first: not for the images only.
+        window.findChild<QCheckBox*>(QStringLiteral("searchExcludeCheck"))->click();
+        kind->setCurrentIndex(1);
+        QCOMPARE(settings_->GetSearchOptions(), (SearchOptions{false, SearchKind::Images, true}));
+        QTRY_COMPARE(SavedSettings()->GetSearchOptions(),
+                     (SearchOptions{false, SearchKind::Images, true}));
     }
     MainWindow window(*settings_, paths_);
-    QVERIFY(window.findChild<QToolButton*>(QStringLiteral("searchImagesButton"))->isChecked());
+    QCOMPARE(window.findChild<QComboBox*>(QStringLiteral("searchKindCombo"))->currentIndex(), 1);
+    QVERIFY(window.findChild<QCheckBox*>(QStringLiteral("searchExcludeCheck"))->isChecked());
+}
+
+// viewer.search.show_conditions (M29-01): the conditions shown or not,
+// saved, and so the next time.
+void TestMainWindow::searchConditions_shown_savedAndShownAgain()
+{
+    {
+        MainWindow window(*settings_, paths_);
+        NavigateAndWait(window, Data(QStringLiteral("作品A")));
+        Action(window, "action_thumbnail_mode_search")->trigger();
+        QTest::mouseClick(window.findChild<QToolButton*>(QStringLiteral("searchConditionsButton")),
+                          Qt::LeftButton);
+        QVERIFY(settings_->GetShowSearchConditions());
+        QTRY_VERIFY(SavedSettings()->GetShowSearchConditions());
+    }
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    QVERIFY(window.findChild<ThumbnailPanel*>()->IsShowingSearchConditions());
+    QVERIFY(!window.findChild<QWidget*>(QStringLiteral("searchConditions"))->isHidden());
+}
+
+// M29-01: the folders matched looked into for whether they hold images of
+// their own; meanwhile the status bar says the search goes on.
+void TestMainWindow::searchExclude_whileLookingIntoFolders_statusSaysSearching()
+{
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("作品A/第3卷")));  // no images
+    settings_->SetSearchOptions(SearchOptions{false, SearchKind::All, true});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    const auto* counts = window.findChild<QLabel*>(QStringLiteral("itemCountLabel"));
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("第"));
+    QVERIFY(panel->IsLookingIntoFolders());
+    QCOMPARE(counts->text(), QStringLiteral("Search results: 1 archive (searching…)"));
+    QTRY_VERIFY(!panel->IsLookingIntoFolders());
+    QCOMPARE(counts->text(),
+             QStringLiteral("Search results: 1 folder, 1 archive (6 items in all)"));
 }
 
 // viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計

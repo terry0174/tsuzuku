@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tsuzuku icon, drawn for this project: more (three dots), the search
+       bar's conditions (M29). currentColor is replaced with the text colour
+       of the theme when the icon is drawn. -->
+  <g fill="currentColor">
+    <circle cx="3.25" cy="8" r="1.4"/>
+    <circle cx="8" cy="8" r="1.4"/>
+    <circle cx="12.75" cy="8" r="1.4"/>
+  </g>
+</svg>

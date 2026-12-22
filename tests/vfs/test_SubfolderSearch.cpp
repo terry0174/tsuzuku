@@ -74,6 +74,30 @@ VfsPath Host(const QString& path)
     return VfsPath{path, QString()};
 }
 
+// Whether the folder walked at relative holds images of its own
+// (GetHoldsImages()); nothing, also when not walked.
+std::optional<bool> HoldsImages(const SubfolderSearch& search, const QString& relative)
+{
+    for (int folder = 0; folder < int(search.GetFolders().size()); ++folder) {
+        if (search.GetFolders().at(folder).relative == relative &&
+            !search.GetFolders().at(folder).removed) {
+            return search.GetHoldsImages().at(folder);
+        }
+    }
+    return std::nullopt;
+}
+
+// The item called name, the first found.
+const SubfolderSearch::Item* ItemOf(const SubfolderSearch& search, const QString& name)
+{
+    for (const SubfolderSearch::Item& item : search.GetItems()) {
+        if (item.name == name && !item.removed) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
 }  // namespace
 
 // docs/milestones/M29-search-covers-sort.md, 設計重點 2.3.
@@ -112,8 +136,15 @@ private slots:
     void relist_whileWalking_onceWalked();
     void relist_folderNotWalked_nothingChanges();
     void relist_atTheLimit_theItemsStillThereKept();
+    void start_folders_knowWhetherTheyHoldImagesOfTheirOwn();
+    void start_folderItems_knowTheFolderWalked();
+    void start_stoppedAtTheLimit_theFoldersNotListedUnknown();
+    void relist_imagesAddedOrRemoved_followsThem();
 
 private:
+    // Adds D:/h: folders with images of their own, without (subfolders only,
+    // the covers only, other files), and empty.
+    void AddImageFolders();
     // Adds D:/s: the same name in several folders, in the tree's order root,
     // A, A/A2, B (B listed before A, as found).
     void AddSameNames();
@@ -690,6 +721,121 @@ void TestSubfolderSearch::relist_atTheLimit_theItemsStillThereKept()
     QVERIFY(changed.wait());
     QCOMPARE(Ordered(search), (QStringList{"a.jpg", "c.jpg", "d.jpg"}));
     QVERIFY(search.IsPartial());
+}
+
+void TestSubfolderSearch::AddImageFolders()
+{
+    backend_->AddFolder(QStringLiteral("D:/h"), {{QStringLiteral("series"), NodeKind::Folder},
+                                                 {QStringLiteral("covers"), NodeKind::Folder},
+                                                 {QStringLiteral("v0"), NodeKind::Folder},
+                                                 {QStringLiteral("empty"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/h/series"),
+                        {{QStringLiteral("v1"), NodeKind::Folder},
+                         {QStringLiteral("v2"), NodeKind::Folder},
+                         {QStringLiteral("v3.zip"), NodeKind::Archive}});
+    backend_->AddFolder(QStringLiteral("D:/h/series/v1"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/h/series/v2"),
+                        {{QStringLiteral("notes.txt"), NodeKind::Other}});
+    backend_->AddFolder(QStringLiteral("D:/h/covers"),
+                        {{QStringLiteral("cover.jpg")},
+                         {QStringLiteral("Folder.PNG")},
+                         {QStringLiteral("x.zip"), NodeKind::Archive}});
+    backend_->AddFolder(QStringLiteral("D:/h/v0"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/h/empty"), {});
+}
+
+void TestSubfolderSearch::start_folders_knowWhetherTheyHoldImagesOfTheirOwn()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-01: an image of its own,
+    // not below it; the covers (cover, folder) are not; the folders
+    // listed once.
+    AddImageFolders();
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.Start(Host(QStringLiteral("D:/h")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    QCOMPARE(search.GetHoldsImages().size(), search.GetFolders().size());
+    QCOMPARE(HoldsImages(search, QString()), std::optional(false));  // the root: folders only
+    QCOMPARE(HoldsImages(search, QStringLiteral("series")), std::optional(false));
+    QCOMPARE(HoldsImages(search, QStringLiteral("series/v1")), std::optional(true));
+    QCOMPARE(HoldsImages(search, QStringLiteral("series/v2")), std::optional(false));
+    QCOMPARE(HoldsImages(search, QStringLiteral("covers")), std::optional(false));
+    QCOMPARE(HoldsImages(search, QStringLiteral("v0")), std::optional(true));
+    QCOMPARE(HoldsImages(search, QStringLiteral("empty")), std::optional(false));
+}
+
+void TestSubfolderSearch::start_folderItems_knowTheFolderWalked()
+{
+    // A folder found is the folder walked; one below the levels is not walked.
+    AddImageFolders();
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.Start(Host(QStringLiteral("D:/h")), 1, SortOptions{});
+    QVERIFY(finished.wait());
+    for (const QString& name : {QStringLiteral("series"), QStringLiteral("v0")}) {
+        const SubfolderSearch::Item* item = ItemOf(search, name);
+        QVERIFY(item != nullptr);
+        QVERIFY(item->walked > 0);
+        QCOMPARE(search.GetFolders().at(item->walked).relative, name);
+    }
+    for (const QString& name :
+         {QStringLiteral("v1"), QStringLiteral("v3.zip"), QStringLiteral("001.jpg")}) {
+        const SubfolderSearch::Item* item = ItemOf(search, name);
+        QVERIFY(item != nullptr);
+        QCOMPARE(item->walked, -1);
+    }
+    QCOMPARE(HoldsImages(search, QStringLiteral("series/v1")), std::nullopt);  // not walked
+}
+
+void TestSubfolderSearch::start_stoppedAtTheLimit_theFoldersNotListedUnknown()
+{
+    // Stopped in the middle of a folder: whether it holds images from its
+    // whole listing; the folders not listed yet, unknown.
+    backend_->AddFolder(QStringLiteral("D:/lim"), {{QStringLiteral("a"), NodeKind::Folder},
+                                                   {QStringLiteral("b"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/lim/a"),
+                        {{QStringLiteral("1.txt"), NodeKind::Other}, {QStringLiteral("2.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/lim/b"), {{QStringLiteral("3.jpg")}});
+    SubfolderSearch search(*vfs_);
+    search.SetMaxItems(3);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.Start(Host(QStringLiteral("D:/lim")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    QVERIFY(search.IsPartial());
+    QCOMPARE(Names(search), (QStringList{"a", "b", "1.txt"}));
+    QCOMPARE(HoldsImages(search, QStringLiteral("a")), std::optional(true));
+    QCOMPARE(HoldsImages(search, QStringLiteral("b")), std::nullopt);
+}
+
+void TestSubfolderSearch::relist_imagesAddedOrRemoved_followsThem()
+{
+    // A file operation: the folders listed again know it.
+    AddImageFolders();
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/h")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    backend_->AddFolder(
+        QStringLiteral("D:/h/series/v2"),
+        {{QStringLiteral("notes.txt"), NodeKind::Other}, {QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/h/v0"), {});
+    backend_->AddFolder(QStringLiteral("D:/h/new"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/h"), {{QStringLiteral("series"), NodeKind::Folder},
+                                                 {QStringLiteral("covers"), NodeKind::Folder},
+                                                 {QStringLiteral("v0"), NodeKind::Folder},
+                                                 {QStringLiteral("empty"), NodeKind::Folder},
+                                                 {QStringLiteral("new"), NodeKind::Folder}});
+    search.Relist(
+        {QStringLiteral("D:/h/series/v2"), QStringLiteral("D:/h/v0"), QStringLiteral("D:/h")});
+    QVERIFY(changed.wait());
+    QCOMPARE(search.GetHoldsImages().size(), search.GetFolders().size());
+    QCOMPARE(HoldsImages(search, QStringLiteral("series/v2")), std::optional(true));
+    QCOMPARE(HoldsImages(search, QStringLiteral("v0")), std::optional(false));
+    QCOMPARE(HoldsImages(search, QStringLiteral("new")), std::optional(true));
+    const SubfolderSearch::Item* item = ItemOf(search, QStringLiteral("new"));
+    QVERIFY(item != nullptr);
+    QCOMPARE(search.GetFolders().at(item->walked).relative, QStringLiteral("new"));
 }
 
 }  // namespace tsuzuku

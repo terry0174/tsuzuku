@@ -4,6 +4,10 @@
 
 #include "core/SearchOptions.h"
 
+class QBoxLayout;
+class QCheckBox;
+class QComboBox;
+class QLabel;
 class QLineEdit;
 class QToolButton;
 
@@ -19,10 +23,14 @@ namespace tsuzuku {
 // milestones/M29-search-covers-sort.md, 設計重點 2.6). The keys that the
 // field edits with are its own, not the window's shortcuts.
 //
-// Between the field and ×, three toggles, icons lit when on (docs/milestones/
-// M29-search-covers-sort.md, 設計重點 2.1, 圖 1): the subfolders too; images
-// only; folders and archives only, at most one of the last two
-// (OptionsChanged()).
+// Between the field and ×, the conditions button (⋯; docs/milestones/
+// M29-search-covers-sort.md, M29-01) shows or hides a row of conditions
+// under them (ConditionsShownChanged()): the kind (all, images, folders and
+// archives), the subfolders too, and the folders without images left out,
+// which the images only cannot have (OptionsChanged()). The row wraps where
+// the bar is too narrow for it (FitWidth()). Hidden, the button is lit while
+// a condition is not as it starts. The conditions are the mouse's: the keys
+// stay in the field.
 class SearchBar : public QWidget {
     Q_OBJECT
 
@@ -34,9 +42,14 @@ public:
     // The text set from outside, without TextChanged().
     void SetText(const QString& text);
 
-    // What the toggles say; set from outside without OptionsChanged().
+    // What the conditions say; set from outside without OptionsChanged().
     SearchOptions GetOptions() const;
     void SetOptions(const SearchOptions& options);
+
+    // The row of conditions shown; set from outside without
+    // ConditionsShownChanged().
+    bool IsConditionsShown() const { return conditions_shown_; }
+    void SetConditionsShown(bool shown);
 
     // The texts searched for, newest first (SearchHistory): in the field,
     // Up puts the next older one in place of the text, Down the next newer,
@@ -49,9 +62,13 @@ public:
     // Hidden, the text cleared without TextChanged().
     void Close();
 
-    // The width wanted: about 20 average characters and the button, wider
-    // with a larger font.
+    // The width wanted: about 20 average characters and the buttons, wider
+    // with a larger font; with the conditions shown, at least as wide as
+    // they are on one line.
     int GetPreferredWidth() const;
+    // The conditions on one line at width, or one under another where they
+    // do not fit: sizeHint() says the height for it.
+    void FitWidth(int width);
 
 signals:
     // The text changed as typed: not while an input method composes it.
@@ -60,8 +77,10 @@ signals:
     void Accepted();
     // Esc in the field, or the close button.
     void CloseRequested();
-    // A toggle was pressed.
+    // A condition was changed.
     void OptionsChanged();
+    // The conditions button showed or hid them.
+    void ConditionsShownChanged(bool shown);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -73,16 +92,25 @@ private:
     void UpdateIconSize();
     // The prompt in the empty field, as wide as the search goes.
     void UpdatePrompt();
-    // A toggle of the bar (OptionsChanged()), its icon and tooltip.
-    QToolButton* AddToggle(const char* name, const QString& icon, const QString& tip);
+    // The conditions button lit, and its tooltip saying why, while the
+    // conditions hidden are not as they start; the folders without images
+    // left out or not as the kind allows.
+    void UpdateConditions();
+    // The width of the conditions on one line.
+    int GetConditionsLineWidth() const;
     // Up (steps 1) or Down (-1) through the history.
     void StepHistory(int steps);
 
     QLineEdit* field_ = nullptr;
-    QToolButton* subfolders_ = nullptr;
-    QToolButton* images_ = nullptr;
-    QToolButton* folders_ = nullptr;
+    QToolButton* conditions_button_ = nullptr;
     QToolButton* close_ = nullptr;
+    QWidget* conditions_ = nullptr;
+    QBoxLayout* conditions_layout_ = nullptr;
+    QLabel* kind_label_ = nullptr;
+    QComboBox* kind_ = nullptr;
+    QCheckBox* subfolders_ = nullptr;
+    QCheckBox* exclude_ = nullptr;
+    bool conditions_shown_ = false;
     QStringList history_;     // SetHistory()
     int history_index_ = -1;  // the entry in the field; -1, the text typed
     QString typed_;           // the text typed, while going through the history

@@ -33,6 +33,7 @@
 #include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
+#include "vfs/FolderImagesCheck.h"
 #include "vfs/SubfolderSearch.h"
 
 namespace tsuzuku {
@@ -423,6 +424,10 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     connect(search_bar_, &SearchBar::OptionsChanged, this, [this] {
         SetSearchOptions(search_bar_->GetOptions());
         emit SearchOptionsChanged();
+    });
+    connect(search_bar_, &SearchBar::ConditionsShownChanged, this, [this] {
+        PlaceSearchBar();  // taller or not, wider or not
+        emit SearchConditionsShownChanged();
     });
     results_timer_.setSingleShot(true);
     connect(&results_timer_, &QTimer::timeout, this, [this] {
@@ -1351,7 +1356,7 @@ void ThumbnailPanel::OnItemsReady()
     }
     model_->SetNodes(shown);
     if (shown.isEmpty()) {
-        ShowNoMatch();
+        ShowSearchMessage();
         emit SelectionChanged();
         if (first_screen_pending_) {
             FinishFirstScreen();
@@ -1379,6 +1384,7 @@ void ThumbnailPanel::SetFilterText(const QString& text)
         search_bar_->SetText(text);
     }
     if (!text.isEmpty() && search_bar_->isHidden()) {
+        ForgetFolderImages();  // a new search
         search_bar_->show();
         search_bar_->raise();
         PlaceSearchBar();
@@ -1421,6 +1427,49 @@ void ThumbnailPanel::SetSearchOptions(const SearchOptions& options)
     if (changed) {
         emit FilterChanged();
     }
+}
+
+void ThumbnailPanel::SetShowSearchConditions(bool shown)
+{
+    search_bar_->SetConditionsShown(shown);
+    PlaceSearchBar();
+}
+
+bool ThumbnailPanel::IsShowingSearchConditions() const
+{
+    return search_bar_->IsConditionsShown();
+}
+
+bool ThumbnailPanel::ExcludesFoldersWithoutImages() const
+{
+    return search_options_.exclude_folders_without_images &&
+           search_options_.kind != SearchKind::Images;
+}
+
+void ThumbnailPanel::SetFolderImagesCheck(FolderImagesCheck* check)
+{
+    folder_images_ = check;
+    // More folders known (M29-01): shown as found, the view kept; and that
+    // the search has ended.
+    connect(check, &FolderImagesCheck::Checked, this, [this] {
+        if (!IsFiltered() || !ExcludesFoldersWithoutImages()) {
+            return;
+        }
+        if (IsShowingSubfolderResults()) {
+            // The last at once, as the walk's: the search has ended.
+            UpdateResults(folder_images_->IsLooking() ? ResultsUpdate::Found
+                                                      : ResultsUpdate::Walked);
+        } else {
+            ApplyFilter(true);
+        }
+        emit FilterChanged();  // the counts, searching or not
+    });
+}
+
+bool ThumbnailPanel::IsLookingIntoFolders() const
+{
+    return folder_images_ != nullptr && folder_images_->IsLooking() && IsFiltered() &&
+           ExcludesFoldersWithoutImages();
 }
 
 void ThumbnailPanel::SetSubfolderSearch(SubfolderSearch* search)
@@ -1844,16 +1893,45 @@ void ThumbnailPanel::UpdateResults(ResultsUpdate why)
     ShowResults(MatchResults(), false);
 }
 
-QList<int> ThumbnailPanel::MatchResults() const
+QList<int> ThumbnailPanel::MatchResults()
 {
     QList<int> matches;
+    QList<VfsPath> unknown;  // folders matched, whether they hold images to look into
+    const bool exclude = ExcludesFoldersWithoutImages();
     const QList<SubfolderSearch::Item>& items = subfolder_search_->GetItems();
+    const QList<SubfolderSearch::Folder>& folders = subfolder_search_->GetFolders();
+    const QList<std::optional<bool>>& holds = subfolder_search_->GetHoldsImages();
     for (const int index : subfolder_search_->GetOrder()) {
         const SubfolderSearch::Item& item = items.at(index);
-        if (IsOfKind(item.kind, search_options_.kind) &&
-            filter_.MatchesNormalized(item.normalized_name)) {
-            matches.append(index);
+        if (!IsOfKind(item.kind, search_options_.kind) ||
+            !filter_.MatchesNormalized(item.normalized_name)) {
+            continue;
         }
+        if (exclude && item.kind == NodeKind::Folder) {
+            // Known by the walk, listed (M29-01); or as the walk gets there;
+            // else looked into, shown once it holds images.
+            std::optional<bool> known;
+            if (item.walked >= 0 && item.walked < holds.size()) {
+                known = holds.at(item.walked);
+                if (!known && subfolder_search_->IsRunning()) {
+                    continue;
+                }
+            }
+            if (!known) {
+                const VfsPath path = SubfolderSearch::PathOf(folders.at(item.folder), item.name);
+                known = folder_images_ != nullptr ? folder_images_->Get(path) : std::nullopt;
+                if (!known) {
+                    unknown.append(path);
+                }
+            }
+            if (!known.value_or(false)) {
+                continue;
+            }
+        }
+        matches.append(index);
+    }
+    if (folder_images_ != nullptr) {
+        folder_images_->Request(unknown);  // none: those asked for before not wanted
     }
     return matches;
 }
@@ -1881,7 +1959,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     // Shown again or walked again: the selection and the scroll kept for it,
     // once walked.
     std::optional<ParkedSearch> view;
-    if (results_view_ && !subfolder_search_->IsRunning()) {
+    if (results_view_ && !subfolder_search_->IsRunning() && !IsLookingIntoFolders()) {
         view = std::exchange(results_view_, std::nullopt);
         selected = QSet<VfsPath>(view->selected.cbegin(), view->selected.cend());
         current = view->current;
@@ -1972,11 +2050,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     list_->SetGroups(layouts);
     UpdateGroupActions();
     if (model_->rowCount() == 0) {
-        if (subfolder_search_->IsRunning()) {
-            ShowMessage(tr("Searching…"));
-        } else {
-            ShowNoMatch();
-        }
+        ShowSearchMessage();
         emit SelectionChanged();
         ScheduleRequests();  // none in view: the jobs of those hidden are dropped
         if (first_screen_pending_) {
@@ -2056,6 +2130,9 @@ const QList<VfsNode>& ThumbnailPanel::GetShownNodes() const
 QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
 {
     if (filter_.IsEmpty()) {
+        if (folder_images_ != nullptr) {
+            folder_images_->Request({});  // those asked for not wanted
+        }
         return items;
     }
     // Normalized once per listing (or order): the names of another list are
@@ -2069,18 +2146,37 @@ QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
             normalized_names_.append(NameFilter::Normalize(node.name));
         }
     }
-    // The kind, as the search bar's toggles say (設計重點 2.1).
+    // The kind, as the search bar's conditions say (設計重點 2.1); the
+    // folders without images left out, those matched looked into, shown once
+    // they hold images (M29-01).
+    const bool exclude = ExcludesFoldersWithoutImages();
+    QList<VfsPath> unknown;
     QList<VfsNode> shown;
     for (qsizetype i = 0; i < items.size(); ++i) {
-        if (IsOfKind(items.at(i).kind, search_options_.kind) &&
-            filter_.MatchesNormalized(normalized_names_.at(i))) {
-            shown.append(items.at(i));
+        const VfsNode& node = items.at(i);
+        if (!IsOfKind(node.kind, search_options_.kind) ||
+            !filter_.MatchesNormalized(normalized_names_.at(i))) {
+            continue;
         }
+        if (exclude && node.kind == NodeKind::Folder) {
+            const std::optional<bool> known =
+                folder_images_ != nullptr ? folder_images_->Get(node.path) : std::nullopt;
+            if (!known) {
+                unknown.append(node.path);
+            }
+            if (!known.value_or(false)) {
+                continue;
+            }
+        }
+        shown.append(node);
+    }
+    if (folder_images_ != nullptr) {
+        folder_images_->Request(unknown);  // none: those asked for before not wanted
     }
     return shown;
 }
 
-void ThumbnailPanel::ApplyFilter()
+void ThumbnailPanel::ApplyFilter(bool keep_view)
 {
     if (IsShowingSubfolderResults()) {
         UpdateResults(ResultsUpdate::Now);
@@ -2102,10 +2198,17 @@ void ThumbnailPanel::ApplyFilter()
     if (const VfsNode* node = GetCurrentNode()) {
         current = node->path;
     }
+    std::optional<std::pair<VfsPath, int>> top;  // the item, how far above the view's top
+    if (keep_view && pages_->currentWidget() == list_ && list_->verticalScrollBar()->value() > 0) {
+        const int first = VisibleRows().first;
+        if (const VfsNode* node = model_->GetNode(first)) {
+            top = std::pair(node->path, -list_->visualRect(model_->index(first)).top());
+        }
+    }
     const QList<VfsNode> shown = Filter(items);
     model_->SetNodes(shown);
     if (shown.isEmpty()) {
-        ShowNoMatch();
+        ShowSearchMessage();
         emit SelectionChanged();
         ScheduleRequests();  // none in view: the jobs of those hidden are dropped
         return;
@@ -2122,13 +2225,27 @@ void ThumbnailPanel::ApplyFilter()
     selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
                                      QItemSelectionModel::NoUpdate);
     selection_model->select(selection, QItemSelectionModel::ClearAndSelect);
-    if (current_row >= 0) {
-        list_->scrollTo(list_->currentIndex());
-    } else {
+    const int top_row = top ? model_->FindRow(top->first) : -1;
+    if (top_row >= 0) {
+        // Laid out (scrollTo() does it), then the item as high as it was.
+        list_->scrollTo(model_->index(top_row), QAbstractItemView::PositionAtTop);
+        list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + top->second);
+    } else if (keep_view || current_row < 0) {
         list_->scrollToTop();
+    } else {
+        list_->scrollTo(list_->currentIndex());
     }
     emit SelectionChanged();
     ScheduleRequests();
+}
+
+void ThumbnailPanel::ShowSearchMessage()
+{
+    if ((IsShowingSubfolderResults() && subfolder_search_->IsRunning()) || IsLookingIntoFolders()) {
+        ShowMessage(tr("Searching…"));
+    } else {
+        ShowNoMatch();
+    }
 }
 
 bool ThumbnailPanel::DropSearch()
@@ -2142,8 +2259,12 @@ bool ThumbnailPanel::DropSearch()
     // review): made again when searched.
     normalized_of_.clear();
     normalized_names_.clear();
-    // The walk of the subfolders stops with it (設計重點 2.3).
+    // The walk of the subfolders stops with it (設計重點 2.3); the folders
+    // asked for are not looked into (M29-01).
     const bool walked = DropSubfolderSearch();
+    if (folder_images_ != nullptr) {
+        folder_images_->Request({});
+    }
     if (filter_text_.isEmpty()) {
         return walked;
     }
@@ -2158,8 +2279,21 @@ void ThumbnailPanel::ShowNoMatch()
     ShowMessage(tr("No names contain \"%1\"").arg(filter_text_.trimmed()));
 }
 
+void ThumbnailPanel::ForgetFolderImages()
+{
+    // A new search looks into the folders again (M29-01): changes made
+    // elsewhere meanwhile are seen. Not one shown again coming back, whose
+    // folders are as they were shown.
+    if (folder_images_ != nullptr) {
+        folder_images_->Clear();
+    }
+}
+
 void ThumbnailPanel::OpenSearch()
 {
+    if (search_bar_->isHidden()) {
+        ForgetFolderImages();
+    }
     search_bar_->Open();
     PlaceSearchBar();
     if (search_options_.subfolders && !searching_subfolders_) {
@@ -2202,6 +2336,7 @@ void ThumbnailPanel::PlaceSearchBar()
     search_bar_->ensurePolished();  // the font of the style sheet
     const int width =
         std::clamp(search_bar_->GetPreferredWidth(), 0, std::max(0, area.width() - 2 * kMargin));
+    search_bar_->FitWidth(width);  // the conditions wrapped where they do not fit
     search_bar_->setGeometry(area.x() + area.width() - kMargin - width, area.y() + kMargin, width,
                              search_bar_->sizeHint().height());
     // Over the page shown: the stacked layout raises the one it switches to.

@@ -60,6 +60,22 @@ QStringList ArchiveExtensions()
     return ToStringList(kArchiveExtensions);
 }
 
+bool HasBaseName(QStringView file_name, QLatin1StringView name)
+{
+    const qsizetype dot = file_name.lastIndexOf(u'.');
+    return file_name.left(dot >= 0 ? dot : file_name.size()).compare(name, Qt::CaseInsensitive) ==
+           0;
+}
+
+bool HasOwnImages(const QList<VfsNode>& items)
+{
+    return std::any_of(items.cbegin(), items.cend(), [](const VfsNode& item) {
+        return item.kind == NodeKind::Image &&
+               !HasBaseName(item.name, QLatin1StringView("cover")) &&
+               !HasBaseName(item.name, QLatin1StringView("folder"));
+    });
+}
+
 NodeKind KindFromFileName(QStringView name)
 {
     const qsizetype dot = name.lastIndexOf(u'.');

@@ -171,17 +171,19 @@ struct Relisted {
     bool changed = false;
     QList<SubfolderSearch::Item> items;
     QList<SubfolderSearch::Folder> folders;
+    QList<std::optional<bool>> holds_images;
     QList<int> order;
     QList<int> folder_order;
     bool partial = false;
 };
 
 // Lists the folders walked among hosts again: items and folders, what was
-// found before, ordered by order (live items only); what is new walked down
-// to levels, max_items in all.
+// found before, ordered by order (live items only), and whether the folders
+// hold images (holds); what is new walked down to levels, max_items in all.
 Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch::Item> items,
-                       QList<SubfolderSearch::Folder> folders, const QList<int>& order, int levels,
-                       const SortOptions& sort, int max_items, const std::atomic<bool>& stopped)
+                       QList<SubfolderSearch::Folder> folders, QList<std::optional<bool>> holds,
+                       const QList<int>& order, int levels, const SortOptions& sort, int max_items,
+                       const std::atomic<bool>& stopped)
 {
     using Item = SubfolderSearch::Item;
     using Folder = SubfolderSearch::Folder;
@@ -279,6 +281,8 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
                 Folder{node.path,
                        parent.relative.isEmpty() ? node.name : JoinPath(parent.relative, node.name),
                        !node.path.inner.isEmpty(), folder, int(items.size()) - 1});
+            items.last().walked = int(folders.size()) - 1;
+            holds.append(std::nullopt);
             depth.append(depth.at(folder) + 1);
             below.append(QList<int>());
             to_walk.append(ToList{int(folders.size()) - 1});
@@ -293,6 +297,7 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
         if (listing.error) {
             continue;  // as it was: its parent says whether it is gone
         }
+        holds[folder] = HasOwnImages(listing.nodes);
         QHash<QString, int>& names = here[folder];
         bool full = false;  // at the limit: nothing more found, what is there still there
         for (const VfsNode& node : listing.nodes) {
@@ -324,6 +329,7 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
         }
         const int folder = to_walk.at(i).folder;
         const VfsListing listing = ListCaught(vfs, folders.at(folder).path, sort);
+        holds[folder] = !listing.error && HasOwnImages(listing.nodes);
         if (listing.error) {
             continue;
         }
@@ -358,6 +364,7 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
                less);
     result.items = std::move(items);
     result.folders = std::move(folders);
+    result.holds_images = std::move(holds);
     return result;
 }
 
@@ -398,6 +405,7 @@ void SubfolderSearch::Clear()
     levels_ = 0;
     items_.clear();
     folders_.clear();
+    holds_images_.clear();
     order_.clear();
     folder_order_.clear();
 }
@@ -514,10 +522,10 @@ void SubfolderSearch::StartRelisting()
     job_ = job;
     work_ = Work::Relisting;
     pool_.start([this, job, vfs = &vfs_, hosts = std::exchange(relist_, {}), items = items_,
-                 folders = folders_, order = order_, levels = levels_, sort = sort_,
-                 max_items = max_items_] {
-        Relisted result = RelistFolders(*vfs, hosts, items, folders, order, levels, sort, max_items,
-                                        job->stopped);
+                 folders = folders_, holds = holds_images_, order = order_, levels = levels_,
+                 sort = sort_, max_items = max_items_] {
+        Relisted result = RelistFolders(*vfs, hosts, items, folders, holds, order, levels, sort,
+                                        max_items, job->stopped);
         if (job->stopped) {
             return;
         }
@@ -532,6 +540,7 @@ void SubfolderSearch::StartRelisting()
                 if (result.changed) {
                     items_ = result.items;
                     folders_ = result.folders;
+                    holds_images_ = result.holds_images;
                     order_ = result.order;
                     folder_order_ = result.folder_order;
                     partial_ = partial_ || result.partial;
@@ -561,17 +570,19 @@ void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& 
         const NaturalCollator collator(sort.natural);
         QList<Item> items;
         QList<Folder> folders;
-        QList<QList<int>> children;  // each folder's subfolders, in its listing's order
-        QList<int> order;            // the items handed over, ordered
+        QList<std::optional<bool>> holds;  // each folder's images, once listed
+        QList<QList<int>> children;        // each folder's subfolders, in its listing's order
+        QList<int> order;                  // the items handed over, ordered
         qsizetype handed_items = 0;
         qsizetype handed_folders = 0;
+        bool holds_listed = false;  // folders listed since the last batch
         QElapsedTimer since_batch;
         since_batch.start();
         // Hands over what was found since the last batch, ordered with the
         // items before: their order stays, as the folders found since come
         // in the tree after or between those there, not changing their order.
         const auto hand_over = [&] {
-            if (items.size() == handed_items && folders.size() == handed_folders) {
+            if (items.size() == handed_items && folders.size() == handed_folders && !holds_listed) {
                 return;
             }
             QList<int> tree = TreeOrder(children);
@@ -587,12 +598,13 @@ void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& 
             QMetaObject::invokeMethod(
                 this,
                 [this, job, new_items = items.mid(handed_items),
-                 new_folders = folders.mid(handed_folders), order, tree = std::move(tree)] {
+                 new_folders = folders.mid(handed_folders), holds, order, tree = std::move(tree)] {
                     if (job != job_) {
                         return;
                     }
                     items_ += new_items;
                     folders_ += new_folders;
+                    holds_images_ = holds;
                     order_ = order;
                     folder_order_ = tree;
                     emit Found();
@@ -600,6 +612,7 @@ void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& 
                 Qt::QueuedConnection);
             handed_items = items.size();
             handed_folders = folders.size();
+            holds_listed = false;
             since_batch.restart();
         };
         // The folders of a level to list, with their places among the folders.
@@ -625,8 +638,13 @@ void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& 
                         folder.in_archive ||
                         (!listing.nodes.isEmpty() && !listing.nodes.first().path.inner.isEmpty());
                     folders.append(to_list.folder);
+                    holds.append(std::nullopt);
                     children.append(QList<int>());
                 }
+                // From the whole listing, also when the items listed stop at
+                // the limit.
+                holds[to_list.index] = !listing.error && HasOwnImages(listing.nodes);
+                holds_listed = true;
                 if (listing.error) {
                     continue;  // skipped; logged by Vfs::List()
                 }
@@ -647,6 +665,8 @@ void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& 
                                                       : JoinPath(folder.relative, node.name),
                             !node.path.inner.isEmpty(), to_list.index, int(items.size()) - 1};
                         folders.append(child);
+                        holds.append(std::nullopt);
+                        items.last().walked = index;
                         children.append(QList<int>());
                         children[to_list.index].append(index);
                         next.append(ToList{child, index});

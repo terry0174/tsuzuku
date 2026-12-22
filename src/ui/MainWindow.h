@@ -26,6 +26,7 @@
 #include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
+#include "vfs/FolderImagesCheck.h"
 #include "vfs/SubfolderSearch.h"
 #include "vfs/Vfs.h"
 
@@ -693,6 +694,10 @@ private:
     // The latest search of the subfolders (docs/milestones/
     // M29-search-covers-sort.md, 設計重點 2.7), the thumbnails'.
     SubfolderSearch subfolder_search_{vfs_};
+    // The folders a search lets through whose items no walk listed, looked
+    // into when the folders without images are left out (docs/milestones/
+    // M29-search-covers-sort.md, M29-01).
+    FolderImagesCheck folder_images_check_{vfs_};
     // The scheduler waits for its tasks when destroyed: declared after what
     // they use (the loader and the file system, the file actions to which the
     // copied images go), so that it goes first.

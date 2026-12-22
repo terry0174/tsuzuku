@@ -113,6 +113,15 @@ public:
                                      bool* only_in_the_cloud = nullptr,
                                      bool numbers_by_value = true);
 
+    // Whether folder holds images of its own (HasOwnImages()), by the names
+    // and kinds of its items (IVfsBackend::ListNames(), which asks stop): the
+    // hidden ones as they are listed (viewer.show_hidden_items). False when
+    // it cannot be listed; nothing once stop returns true. For the search
+    // leaving out the folders without images (docs/milestones/
+    // M29-search-covers-sort.md, M29-01). Call it from a background thread.
+    std::optional<bool> HoldsImages(const VfsPath& folder,
+                                    const IVfsBackend::StopRequested& stop = {});
+
 private:
     // The backend's listing of container, unsorted; with names_only, its
     // names and kinds only (IVfsBackend::ListNames(), which asks stop).

@@ -1,0 +1,204 @@
+#include <QSignalSpy>
+#include <QTest>
+
+#include <memory>
+
+#include "FakeBackend.h"
+#include "vfs/FolderImagesCheck.h"
+
+namespace tsuzuku {
+
+namespace {
+
+VfsPath Host(const QString& path)
+{
+    return VfsPath{path, QString()};
+}
+
+}  // namespace
+
+// The folders a search matches, looked into in the background for whether
+// they hold images of their own (docs/milestones/M29-search-covers-sort.md,
+// M29-01).
+class TestFolderImagesCheck : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+    void request_folders_lookedIntoInTheBackground();
+    void request_known_notLookedIntoAgain();
+    void request_again_dropsThoseNotLookedIntoYet();
+    void request_cannotBeListed_withoutImages();
+    void checked_batched_atOnceWhenNoneIsLeft();
+    void clear_forgetsAndDropsTheOneLookedInto();
+    void forget_hosts_theFoldersAtAndInThemOnly();
+    void request_inAnArchive_lookedIntoThere();
+
+private:
+    // Requests folders and waits until none is left to look into.
+    void RequestAndWait(FolderImagesCheck& check, const QList<VfsPath>& folders);
+
+    std::unique_ptr<FakeBackend> backend_;
+    std::unique_ptr<FakeBackend> archives_;
+    std::unique_ptr<Vfs> vfs_;
+};
+
+void TestFolderImagesCheck::init()
+{
+    backend_ = std::make_unique<FakeBackend>();
+    archives_ = std::make_unique<FakeBackend>();
+    vfs_ = std::make_unique<Vfs>(*backend_, *archives_);
+    backend_->AddFolder(QStringLiteral("D:/s/a"), {{QStringLiteral("001.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/s/b"),
+                        {{QStringLiteral("cover.jpg")}, {QStringLiteral("v1"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/s/c"), {{QStringLiteral("002.png")}});
+    backend_->AddFolder(QStringLiteral("D:/s/b/v1"), {{QStringLiteral("001.jpg")}});
+}
+
+void TestFolderImagesCheck::cleanup()
+{
+    vfs_.reset();
+    archives_.reset();
+    backend_.reset();
+}
+
+void TestFolderImagesCheck::RequestAndWait(FolderImagesCheck& check, const QList<VfsPath>& folders)
+{
+    QSignalSpy checked(&check, &FolderImagesCheck::Checked);
+    check.Request(folders);
+    QTRY_VERIFY(!check.IsLooking());
+    QVERIFY(checked.count() >= 1);
+}
+
+void TestFolderImagesCheck::request_folders_lookedIntoInTheBackground()
+{
+    FolderImagesCheck check(*vfs_);
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::nullopt);
+    QVERIFY(!check.IsLooking());
+    QSignalSpy checked(&check, &FolderImagesCheck::Checked);
+    check.Request({Host(QStringLiteral("D:/s/a")), Host(QStringLiteral("D:/s/b"))});
+    QVERIFY(check.IsLooking());
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::nullopt);  // not yet
+    QTRY_VERIFY(!check.IsLooking());
+    QVERIFY(checked.count() >= 1);
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::optional(true));
+    // The cover is not an image of its own; v1 below it, not looked into.
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b"))), std::optional(false));
+    QCOMPARE(backend_->GetNamesListCount(), 2);
+}
+
+void TestFolderImagesCheck::request_known_notLookedIntoAgain()
+{
+    FolderImagesCheck check(*vfs_);
+    RequestAndWait(check, {Host(QStringLiteral("D:/s/a"))});
+    QSignalSpy checked(&check, &FolderImagesCheck::Checked);
+    check.Request({Host(QStringLiteral("D:/s/a")), Host(QStringLiteral("D:/s/a"))});
+    QVERIFY(!check.IsLooking());  // nothing to do
+    QCoreApplication::processEvents();
+    QCOMPARE(checked.count(), 0);
+    QCOMPARE(backend_->GetNamesListCount(), 1);
+}
+
+void TestFolderImagesCheck::request_again_dropsThoseNotLookedIntoYet()
+{
+    // The search typed further: those it no longer matches are not looked
+    // into; the one being looked into goes on.
+    backend_->Block(QStringLiteral("D:/s/a"));
+    FolderImagesCheck check(*vfs_);
+    check.Request({Host(QStringLiteral("D:/s/a")), Host(QStringLiteral("D:/s/b")),
+                   Host(QStringLiteral("D:/s/c"))});
+    QTRY_COMPARE(backend_->GetWaitingListings(), 1);  // a
+    check.Request({Host(QStringLiteral("D:/s/c"))});
+    backend_->Unblock(QStringLiteral("D:/s/a"));
+    QTRY_VERIFY(!check.IsLooking());
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::optional(true));
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b"))), std::nullopt);
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/c"))), std::optional(true));
+}
+
+void TestFolderImagesCheck::request_cannotBeListed_withoutImages()
+{
+    backend_->SetError(QStringLiteral("D:/s/denied"), VfsError::Kind::AccessDenied);
+    backend_->ThrowOnList(QStringLiteral("D:/s/throws"));
+    FolderImagesCheck check(*vfs_);
+    RequestAndWait(check,
+                   {Host(QStringLiteral("D:/s/denied")), Host(QStringLiteral("D:/s/throws"))});
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/denied"))), std::optional(false));
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/throws"))), std::optional(false));
+}
+
+void TestFolderImagesCheck::checked_batched_atOnceWhenNoneIsLeft()
+{
+    // Not after every folder, but once none is left, at once: the search
+    // shows it has ended.
+    backend_->Block(QStringLiteral("D:/s/c"));
+    FolderImagesCheck check(*vfs_);
+    check.SetBatchInterval(60'000);
+    QSignalSpy checked(&check, &FolderImagesCheck::Checked);
+    check.Request({Host(QStringLiteral("D:/s/a")), Host(QStringLiteral("D:/s/b")),
+                   Host(QStringLiteral("D:/s/c"))});
+    QTRY_COMPARE(backend_->GetWaitingListings(), 1);  // c: a and b looked into
+    QCoreApplication::processEvents();
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b"))), std::optional(false));
+    QCOMPARE(checked.count(), 0);
+    backend_->Unblock(QStringLiteral("D:/s/c"));
+    QVERIFY(checked.wait());
+    QCOMPARE(checked.count(), 1);
+    QVERIFY(!check.IsLooking());
+}
+
+void TestFolderImagesCheck::clear_forgetsAndDropsTheOneLookedInto()
+{
+    FolderImagesCheck check(*vfs_);
+    RequestAndWait(check, {Host(QStringLiteral("D:/s/a"))});
+    backend_->Block(QStringLiteral("D:/s/c"));
+    QSignalSpy checked(&check, &FolderImagesCheck::Checked);
+    check.Request({Host(QStringLiteral("D:/s/c")), Host(QStringLiteral("D:/s/b"))});
+    QTRY_COMPARE(backend_->GetWaitingListings(), 1);
+    check.Clear();
+    QVERIFY(!check.IsLooking());
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::nullopt);
+    // Stopped: the listing ends without waiting for c.
+    QTRY_COMPARE(backend_->GetStoppedListings(), 1);
+    check.WaitForBackground();
+    QCoreApplication::processEvents();
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/c"))), std::nullopt);
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b"))), std::nullopt);
+    QCOMPARE(checked.count(), 0);
+    backend_->Unblock(QStringLiteral("D:/s/c"));
+}
+
+void TestFolderImagesCheck::forget_hosts_theFoldersAtAndInThemOnly()
+{
+    FolderImagesCheck check(*vfs_);
+    backend_->AddFolder(QStringLiteral("D:/t"), {{QStringLiteral("001.jpg")}});
+    RequestAndWait(check, {Host(QStringLiteral("D:/s/a")), Host(QStringLiteral("D:/s/b")),
+                           Host(QStringLiteral("D:/s/b/v1")), Host(QStringLiteral("D:/t"))});
+    check.Forget({QStringLiteral("D:/s/b")});
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::optional(true));
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b"))), std::nullopt);
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b/v1"))), std::nullopt);
+    // A drive's root: everything on it.
+    check.Forget({QStringLiteral("D:/")});
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::nullopt);
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/t"))), std::nullopt);
+}
+
+void TestFolderImagesCheck::request_inAnArchive_lookedIntoThere()
+{
+    const QString zip = QStringLiteral("D:/s/vol.zip");
+    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("ch1")}, {{QStringLiteral("001.jpg")}});
+    archives_->AddArchiveFolder(VfsPath{zip, QStringLiteral("ch2")},
+                                {{QStringLiteral("notes.txt"), NodeKind::Other}});
+    FolderImagesCheck check(*vfs_);
+    RequestAndWait(check,
+                   {VfsPath{zip, QStringLiteral("ch1")}, VfsPath{zip, QStringLiteral("ch2")}});
+    QCOMPARE(check.Get(VfsPath{zip, QStringLiteral("ch1")}), std::optional(true));
+    QCOMPARE(check.Get(VfsPath{zip, QStringLiteral("ch2")}), std::optional(false));
+}
+
+}  // namespace tsuzuku
+
+QTEST_GUILESS_MAIN(tsuzuku::TestFolderImagesCheck)
+#include "test_FolderImagesCheck.moc"
