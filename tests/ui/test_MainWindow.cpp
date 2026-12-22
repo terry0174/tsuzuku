@@ -497,6 +497,8 @@ private slots:
     void subfolderSearch_refresh_walksAgain();
     void subfolderSearch_renamedInTheResults_followsSelected();
     void searchHistory_enterOrAResultOpened_keptForTheNextTime();
+    void groupMenu_viewAndContextMenus_onlyForTheResults();
+    void groupMenu_toggled_groupsTheResultsAndIsSaved();
     void showHiddenItemsOff_hiddenImageOpened_isShown();
     void showHiddenItemsTurnedOff_onAHiddenPage_showsThePageInItsPlace();
     void shortcuts_changedInSettings_areApplied();
@@ -4589,7 +4591,9 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
                           "action_global_toggle_folder_tree",  // M28.5
                           "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
                           "action_global_toggle_immersive_mode",  // M28.5 (M28.5-17: here too)
-                          "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+                          "menuSort",
+                          "menuGroup",  // M29
+                          "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
                           "action_global_go_up", "action_thumbnail_mode_next_folder",
@@ -8861,6 +8865,87 @@ void TestMainWindow::searchHistory_enterOrAResultOpened_keptForTheNextTime()
     QCOMPARE(panel->GetFilterText(), QStringLiteral("第"));
     QTest::keyClick(panel->GetSearchField(), Qt::Key_Up);
     QCOMPARE(panel->GetFilterText(), QStringLiteral("jpg"));
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.5 (圖 4).
+void TestMainWindow::groupMenu_viewAndContextMenus_onlyForTheResults()
+{
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    // Under Sort By, in the View menu and the empty space's menu.
+    auto* view = window.findChild<QMenu*>(QStringLiteral("menuView"));
+    const QList<QAction*> items = view->actions();
+    const auto sort = std::find_if(items.cbegin(), items.cend(), [](const QAction* action) {
+        return action->menu() != nullptr &&
+               action->menu()->objectName() == QLatin1String("menuSort");
+    });
+    QVERIFY(sort != items.cend());
+    QMenu* group = (*(sort + 1))->menu();
+    QVERIFY(group != nullptr);
+    QCOMPARE(group->objectName(), QStringLiteral("menuGroup"));
+    QStringList names;
+    for (const QAction* action : group->actions()) {
+        names << (action->isSeparator() ? QStringLiteral("|") : action->objectName());
+    }
+    QCOMPARE(names, (QStringList{"actionGroupByFolder", "actionGroupDescending", "|",
+                                 "action_thumbnail_mode_expand_all_groups",
+                                 "action_thumbnail_mode_collapse_all_groups"}));
+    {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(false));
+        QStringList menus;
+        for (const QAction* action : menu->actions()) {
+            if (action->menu() != nullptr) {
+                menus << action->menu()->objectName();
+            }
+        }
+        QVERIFY(menus.indexOf(QStringLiteral("menuGroup")) >= 0);
+    }
+    QAction* by_folder = Action(window, "actionGroupByFolder");
+    QAction* expand = Action(window, "action_thumbnail_mode_expand_all_groups");
+    QVERIFY(by_folder->isChecked());   // the default
+    QVERIFY(!by_folder->isEnabled());  // not the results
+    QVERIFY(!expand->isEnabled());
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("001"));
+    QVERIFY(finished.wait());
+    QVERIFY(by_folder->isEnabled());
+    QVERIFY(Action(window, "actionGroupDescending")->isEnabled());
+    QVERIFY(expand->isEnabled());
+    QVERIFY(panel->IsGrouped());
+    panel->CloseSearch();
+    QVERIFY(!by_folder->isEnabled());
+    QVERIFY(!expand->isEnabled());
+}
+
+void TestMainWindow::groupMenu_toggled_groupsTheResultsAndIsSaved()
+{
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    {
+        MainWindow window(*settings_, paths_);
+        NavigateAndWait(window, Data(QStringLiteral("作品A")));
+        auto* panel = window.findChild<ThumbnailPanel*>();
+        QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+        Action(window, "action_thumbnail_mode_search")->trigger();
+        panel->SetFilterText(QStringLiteral("001"));
+        QVERIFY(finished.wait());
+        QCOMPARE(panel->GetGroupCount(), 2);  // 作品A, 第1話
+        Action(window, "actionGroupDescending")->trigger();
+        QCOMPARE(panel->GetGroupFolder(0),
+                 (VfsPath{Data(QStringLiteral("作品A/第1話")), QString()}));
+        Action(window, "actionGroupByFolder")->trigger();
+        QVERIFY(!panel->IsGrouped());
+        QVERIFY(!Action(window, "actionGroupDescending")->isEnabled());  // not grouped
+        QCOMPARE(settings_->GetSearchGrouping(), (SearchGrouping{false, true}));
+        QTRY_COMPARE(SavedSettings()->GetSearchGrouping(), (SearchGrouping{false, true}));
+    }
+    MainWindow window(*settings_, paths_);
+    QVERIFY(!Action(window, "actionGroupByFolder")->isChecked());
+    QVERIFY(Action(window, "actionGroupDescending")->isChecked());
+    QCOMPARE(window.findChild<ThumbnailPanel*>()->GetSearchGrouping(),
+             (SearchGrouping{false, true}));
 }
 
 void TestMainWindow::searchOptions_toggled_savedAndShownAgain()

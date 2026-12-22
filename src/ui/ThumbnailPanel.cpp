@@ -797,6 +797,13 @@ void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::ZoomOut, [this] { StepThumbnailSize(-1); })->setText(tr("&Smaller"));
     // docs/milestones/M16.6-thumbnail-search.md: in the Edit menu.
     make(KeyAction::Search, [this] { OpenSearch(); })->setText(tr("&Search"));
+    // The groups of the results (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2.5): the View menu's, the context menus' and the headers'.
+    make(KeyAction::ExpandAllGroups, [this] { ExpandAllGroups(); })->setText(tr("E&xpand All"));
+    make(KeyAction::CollapseAllGroups, [this] {
+        CollapseAllGroups();
+    })->setText(tr("&Collapse All"));
+    UpdateGroupActions();
 }
 
 QAction* ThumbnailPanel::GetAction(KeyAction action) const
@@ -1583,8 +1590,12 @@ QMenu* ThumbnailPanel::CreateGroupMenu(int group, QWidget* parent)
     };
     add("actionExpandOnlyGroup", tr("&Expand Only This Group"),
         [this, group] { ExpandOnlyGroup(group); });
-    add("actionExpandAllGroups", tr("E&xpand All"), [this] { ExpandAllGroups(); });
-    add("actionCollapseAllGroups", tr("&Collapse All"), [this] { CollapseAllGroups(); });
+    // The shortcuts' (設計重點 2.5): their keys shown.
+    for (const KeyAction action : {KeyAction::ExpandAllGroups, KeyAction::CollapseAllGroups}) {
+        if (QAction* qaction = GetAction(action)) {
+            menu->addAction(qaction);
+        }
+    }
     menu->addSeparator();
     add("actionSelectGroup", tr("&Select This Group"), [this, group] { SelectGroup(group); });
     add("actionOpenGroupFolder", tr("&Open This Folder"),
@@ -1624,6 +1635,16 @@ void ThumbnailPanel::ClearGroups()
 {
     groups_.clear();
     list_->SetGroups({});
+    UpdateGroupActions();
+}
+
+void ThumbnailPanel::UpdateGroupActions()
+{
+    for (const KeyAction action : {KeyAction::ExpandAllGroups, KeyAction::CollapseAllGroups}) {
+        if (QAction* qaction = GetAction(action)) {
+            qaction->setEnabled(!groups_.isEmpty());
+        }
+    }
 }
 
 void ThumbnailPanel::DropHiddenSelection()
@@ -1923,6 +1944,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
             GroupLayout{group.title, group.first, group.count, folded_.contains(group.folder)});
     }
     list_->SetGroups(layouts);
+    UpdateGroupActions();
     if (model_->rowCount() == 0) {
         if (subfolder_search_->IsRunning()) {
             ShowMessage(tr("Searching…"));

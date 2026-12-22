@@ -106,6 +106,10 @@ enum class KeyAction {
     OpenSelected,
     SelectAll,
     Search,  // docs/milestones/M16.6-thumbnail-search.md
+    // The groups of the results of a search of the subfolders (docs/
+    // milestones/M29-search-covers-sort.md, 設計重點 2.5): no key at first.
+    ExpandAllGroups,
+    CollapseAllGroups,
 
     // Reading mode
     ScrollDown,

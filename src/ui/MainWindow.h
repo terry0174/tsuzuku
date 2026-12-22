@@ -644,6 +644,13 @@ private:
     // Whether the preview or the reading mode is shown: a mode of pages.
     bool IsViewerMode() const;
     void OnSortChanged();
+    // 分組方式 toggled: the results grouped so, and saved.
+    void OnGroupingChanged();
+    // The submenu of 分組方式, in the View menu and the context menu of the
+    // thumbnails' empty space: its items only while the results of a search
+    // of the subfolders are shown, expanding and collapsing while grouped.
+    QMenu* AddGroupMenu(QMenu* menu);
+    void UpdateGroupActions();
     void OnContextMenuRequested(const QPoint& global_pos, bool on_item);
     // On a folder or an archive (docs/milestones/M18-bookmarks.md, 待確認問題
     // 6): bookmarked without being opened, the bubble where the menu was
@@ -885,7 +892,10 @@ private:
     QAction* sort_by_modified_ = nullptr;
     QAction* sort_by_size_ = nullptr;
     QAction* sort_descending_ = nullptr;
-    QAction* sort_natural_ = nullptr;          // 數字照大小排序 (M29)
+    QAction* sort_natural_ = nullptr;  // 數字照大小排序 (M29)
+    // 分組方式 (docs/milestones/M29-search-covers-sort.md, 設計重點 2.5).
+    QAction* group_by_folder_ = nullptr;
+    QAction* group_descending_ = nullptr;
     QActionGroup* thumbnail_sizes_ = nullptr;  // the steps, with their size as data
     QAction* show_filenames_ = nullptr;
     QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode

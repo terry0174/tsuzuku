@@ -126,6 +126,8 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::ThumbnailMode, KeyAction::SelectAll, "Ctrl+A"},
     // The search bar, as a browser's find (M16.6).
     {KeyContext::ThumbnailMode, KeyAction::Search, "Ctrl+F"},
+    {KeyContext::ThumbnailMode, KeyAction::ExpandAllGroups, ""},    // none (M29)
+    {KeyContext::ThumbnailMode, KeyAction::CollapseAllGroups, ""},  // none (M29)
 
     {KeyContext::ReadingMode, KeyAction::ScrollDown, "Down"},
     {KeyContext::ReadingMode, KeyAction::ScrollUp, "Up"},

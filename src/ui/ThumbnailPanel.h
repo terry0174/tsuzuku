@@ -414,6 +414,8 @@ private:
     void DropHiddenSelection();
     // Not grouped any more: the location's items, or no results.
     void ClearGroups();
+    // Expand All and Collapse All only while grouped.
+    void UpdateGroupActions();
     // A search of the subfolders, as left (and as shown again).
     struct ParkedSearch {
         VfsPath root;

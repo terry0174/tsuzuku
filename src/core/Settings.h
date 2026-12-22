@@ -303,6 +303,11 @@ public:
     // subfolders goes, 1 to 20, default 5 (設計重點 2.3)
     int GetSearchLevels() const;
     void SetSearchLevels(int levels);
+    // viewer.search.group_by_folder (default true) and group_descending
+    // (default false): the results of a search of the subfolders grouped
+    // by folder, the groups in the reverse order (設計重點 2.5)
+    SearchGrouping GetSearchGrouping() const;
+    void SetSearchGrouping(const SearchGrouping& grouping);
     // viewer.show_hidden_items: the hidden files and folders listed too, in
     // the thumbnails, the folder tree and the pages, drawn faint; default
     // false (docs/milestones/M29-search-covers-sort.md, 設計重點 6).

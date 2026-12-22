@@ -92,6 +92,8 @@ const QString kShowHiddenItems = QStringLiteral("viewer.show_hidden_items");   /
 const QString kSearchSubfolders = QStringLiteral("viewer.search.subfolders");  // M29
 const QString kSearchKind = QStringLiteral("viewer.search.kind");
 const QString kSearchLevels = QStringLiteral("viewer.search.levels");
+const QString kSearchGroupByFolder = QStringLiteral("viewer.search.group_by_folder");
+const QString kSearchGroupDescending = QStringLiteral("viewer.search.group_descending");
 // 1.3.0's, as the preview mode's (kAutoHideTopBar).
 const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
 const QString kReadingAutoHideBottomBar =
@@ -657,6 +659,8 @@ QList<KnownKey> MakeKnownKeys()
         {kSearchSubfolders, false, IsBool},
         {kSearchKind, QStringLiteral("all"), IsSearchKind},
         {kSearchLevels, kDefaultSearchLevels, IsSearchLevels},
+        {kSearchGroupByFolder, true, IsBool},
+        {kSearchGroupDescending, false, IsBool},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kPreviewClickLayout, QStringLiteral("by_reading_direction"), IsClickLayout},
@@ -1095,6 +1099,18 @@ int Settings::GetSearchLevels() const
 void Settings::SetSearchLevels(int levels)
 {
     SetValueAt(root_, kSearchLevels, std::clamp(levels, 1, kLargestSearchLevels));
+}
+
+SearchGrouping Settings::GetSearchGrouping() const
+{
+    return SearchGrouping{ValidValue(root_, kSearchGroupByFolder).toBool(),
+                          ValidValue(root_, kSearchGroupDescending).toBool()};
+}
+
+void Settings::SetSearchGrouping(const SearchGrouping& grouping)
+{
+    SetValueAt(root_, kSearchGroupByFolder, grouping.by_folder);
+    SetValueAt(root_, kSearchGroupDescending, grouping.descending);
 }
 
 bool Settings::GetShowHiddenItems() const

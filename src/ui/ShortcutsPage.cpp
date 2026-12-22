@@ -99,8 +99,10 @@ const QList<ListedGroup>& ListedGroups()
           KeyAction::ToggleAnimationAutoplay, KeyAction::ToggleAnimationLoop}},
         {ShortcutsPage::Group::ThumbnailMode,
          KeyContext::ThumbnailMode,
-         {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search, KeyAction::SelectNext,
-          KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown}},
+         {KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search,
+          KeyAction::ExpandAllGroups, KeyAction::CollapseAllGroups,  // M29
+          KeyAction::SelectNext, KeyAction::SelectPrevious, KeyAction::SelectUp,
+          KeyAction::SelectDown}},
         // By kind (M26-07): turning pages, → and ← first (M26.5), scrolling,
         // zooming, double pages, the others; the reading mode's alike.
         {ShortcutsPage::Group::PreviewMode,
@@ -687,6 +689,10 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Select All");
         case KeyAction::Search:
             return tr("Search");
+        case KeyAction::ExpandAllGroups:
+            return tr("Expand All Groups");
+        case KeyAction::CollapseAllGroups:
+            return tr("Collapse All Groups");
         case KeyAction::ScrollDown:
             return tr("Scroll Down");
         case KeyAction::ScrollUp:

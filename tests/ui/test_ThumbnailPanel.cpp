@@ -136,6 +136,7 @@ private slots:
     void grouped_headerMenu_expandOnlySelectAndOpen();
     void grouped_newSearch_unfoldedComingBackAsLeft();
     void grouped_itemsInTheView_notDraggedOrDroppedThere();
+    void groupActions_onlyWhileGrouped();
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
@@ -1949,9 +1950,13 @@ void TestThumbnailPanel::grouped_headerMenu_expandOnlySelectAndOpen()
     SearchSubfolders(QStringLiteral("extra"));
     const auto trigger = [this](int group, const char* name) {
         const std::unique_ptr<QMenu> menu(panel_->CreateGroupMenu(group, panel_.get()));
-        auto* action = menu->findChild<QAction*>(QLatin1String(name));
-        QVERIFY2(action != nullptr, name);
-        action->trigger();
+        for (QAction* action : menu->actions()) {
+            if (action->objectName() == QLatin1String(name)) {
+                action->trigger();
+                return;
+            }
+        }
+        QFAIL(name);
     };
     {
         const std::unique_ptr<QMenu> menu(panel_->CreateGroupMenu(1, panel_.get()));
@@ -1959,18 +1964,19 @@ void TestThumbnailPanel::grouped_headerMenu_expandOnlySelectAndOpen()
         for (const QAction* action : menu->actions()) {
             names << (action->isSeparator() ? QStringLiteral("|") : action->objectName());
         }
-        QCOMPARE(names, (QStringList{"actionExpandOnlyGroup", "actionExpandAllGroups",
-                                     "actionCollapseAllGroups", "|", "actionSelectGroup",
-                                     "actionOpenGroupFolder"}));
+        QCOMPARE(names,
+                 (QStringList{"actionExpandOnlyGroup", "action_thumbnail_mode_expand_all_groups",
+                              "action_thumbnail_mode_collapse_all_groups", "|", "actionSelectGroup",
+                              "actionOpenGroupFolder"}));
     }
-    trigger(1, "actionCollapseAllGroups");
+    trigger(1, "action_thumbnail_mode_collapse_all_groups");
     for (int group = 0; group < 4; ++group) {
         QVERIFY(panel_->IsGroupFolded(group));
     }
     trigger(2, "actionExpandOnlyGroup");
     QVERIFY(panel_->IsGroupFolded(1));
     QVERIFY(!panel_->IsGroupFolded(2));
-    trigger(0, "actionExpandAllGroups");
+    trigger(0, "action_thumbnail_mode_expand_all_groups");
     QVERIFY(!panel_->IsGroupFolded(1));
     panel_->SetGroupFolded(1, true);
     trigger(1, "actionSelectGroup");  // unfolded first
@@ -2023,6 +2029,30 @@ void TestThumbnailPanel::grouped_itemsInTheView_notDraggedOrDroppedThere()
     QVERIFY(!List()->viewport()->acceptDrops());
     panel_->CloseSearch();
     QCOMPARE(List()->movement(), QListView::Static);
+}
+
+void TestThumbnailPanel::groupActions_onlyWhileGrouped()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    QAction* expand = panel_->GetAction(KeyAction::ExpandAllGroups);
+    QAction* collapse = panel_->GetAction(KeyAction::CollapseAllGroups);
+    QVERIFY(expand != nullptr && collapse != nullptr);
+    QCOMPARE(expand->text(), QStringLiteral("E&xpand All"));
+    QVERIFY(!expand->isEnabled());
+    SearchSubfolders(QStringLiteral("extra"));
+    QVERIFY(!expand->isEnabled());  // not grouped
+    panel_->SetSearchGrouping(SearchGrouping{});
+    QVERIFY(expand->isEnabled());
+    QVERIFY(collapse->isEnabled());
+    collapse->trigger();
+    QVERIFY(panel_->IsGroupFolded(0) && panel_->IsGroupFolded(3));
+    expand->trigger();
+    QVERIFY(!panel_->IsGroupFolded(0));
+    panel_->SetFilterText(QString());  // the location's items
+    QVERIFY(!expand->isEnabled());
+    QVERIFY(!collapse->isEnabled());
 }
 
 // The cells as many in a row as fit at their size, the width left shared

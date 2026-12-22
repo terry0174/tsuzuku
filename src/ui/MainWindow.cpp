@@ -1419,6 +1419,21 @@ void MainWindow::CreateActions()
     sort_natural_->setObjectName(QStringLiteral("actionSortNumbersByValue"));
     sort_natural_->setCheckable(true);
     connect(sort_natural_, &QAction::triggered, this, &MainWindow::OnSortChanged);
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 2.5 (圖 4).
+    group_by_folder_ = new QAction(tr("&Folder"), this);
+    group_by_folder_->setObjectName(QStringLiteral("actionGroupByFolder"));
+    group_by_folder_->setCheckable(true);
+    connect(group_by_folder_, &QAction::triggered, this, &MainWindow::OnGroupingChanged);
+    group_descending_ = new QAction(tr("&Reverse Order"), this);
+    group_descending_->setObjectName(QStringLiteral("actionGroupDescending"));
+    group_descending_->setCheckable(true);
+    connect(group_descending_, &QAction::triggered, this, &MainWindow::OnGroupingChanged);
+    const SearchGrouping grouping = settings_.GetSearchGrouping();
+    group_by_folder_->setChecked(grouping.by_folder);
+    group_descending_->setChecked(grouping.descending);
+    thumbnails_->SetSearchGrouping(grouping);
+    connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateGroupActions);
+    UpdateGroupActions();
 
     const SortOptions sort = navigator_.GetSortOptions();
     switch (sort.key) {
@@ -1646,6 +1661,9 @@ void MainWindow::CreateMenus()
     sort_menu->addSeparator();
     sort_menu->addAction(sort_natural_);
     sort_menu->addAction(sort_descending_);
+    // The thumbnails' results only (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2.5).
+    thumbnail_only_ << AddGroupMenu(view_menu)->menuAction();
     view_menu->addSeparator();
     view_menu->addAction(error_list_action_);  // docs/milestones/M10-progress-diagnostics.md, 圖 4
     view_menu->addAction(refresh_);
@@ -4216,6 +4234,36 @@ void MainWindow::OnSortChanged()
     ScheduleSave();  // not only when the window closes (M23)
 }
 
+void MainWindow::OnGroupingChanged()
+{
+    const SearchGrouping grouping{group_by_folder_->isChecked(), group_descending_->isChecked()};
+    settings_.SetSearchGrouping(grouping);
+    thumbnails_->SetSearchGrouping(grouping);
+    UpdateGroupActions();
+    ScheduleSave();
+}
+
+QMenu* MainWindow::AddGroupMenu(QMenu* menu)
+{
+    QMenu* group = menu->addMenu(tr("&Group By"));
+    group->setObjectName(QStringLiteral("menuGroup"));
+    group->addAction(group_by_folder_);
+    group->addAction(group_descending_);
+    group->addSeparator();
+    group->addAction(thumbnails_->GetAction(KeyAction::ExpandAllGroups));
+    group->addAction(thumbnails_->GetAction(KeyAction::CollapseAllGroups));
+    return group;
+}
+
+void MainWindow::UpdateGroupActions()
+{
+    // Only for the results of a search of the subfolders (設計重點 2.5); the
+    // panel enables expanding and collapsing while grouped.
+    const bool results = thumbnails_->IsShowingSubfolderResults();
+    group_by_folder_->setEnabled(results);
+    group_descending_->setEnabled(results && group_by_folder_->isChecked());
+}
+
 QMenu* MainWindow::CreateContextMenu(bool on_item)
 {
     auto* menu = new QMenu(this);
@@ -4258,6 +4306,7 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     sort->addSeparator();
     sort->addAction(sort_natural_);
     sort->addAction(sort_descending_);
+    AddGroupMenu(menu);
     menu->addSeparator();
     // In an archive: the encoding of its names. Not in a folder named like
     // one, listed as a folder (M17's review).

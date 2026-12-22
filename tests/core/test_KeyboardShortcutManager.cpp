@@ -206,8 +206,12 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QCOMPARE(manager.GetShortcut(KeyContext::PreviewMode, KeyAction::ShiftPagePairingAfter),
              Keys("Ctrl+Shift+D"));
     // M16.6: the search; M26.5 the size and the folders global.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{7});
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::ThumbnailMode).size(), std::size_t{9});
     QCOMPARE(manager.GetShortcut(KeyContext::ThumbnailMode, KeyAction::Search), Keys("Ctrl+F"));
+    // M29: the groups of the results, no key at first.
+    QVERIFY(manager.GetShortcuts(KeyContext::ThumbnailMode, KeyAction::ExpandAllGroups).isEmpty());
+    QVERIFY(
+        manager.GetShortcuts(KeyContext::ThumbnailMode, KeyAction::CollapseAllGroups).isEmpty());
     // M14: → ←, the page width, Tab, and the width typed in without a key.
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::NextImage), Keys("Right"));
     QCOMPARE(manager.GetShortcut(KeyContext::ReadingMode, KeyAction::PreviousImage), Keys("Left"));
@@ -335,8 +339,8 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
                     KeyAction::ToggleAnimationLoop}));
     QCOMPARE(listed(KeyContext::ThumbnailMode),
              names({KeyAction::OpenSelected, KeyAction::SelectAll, KeyAction::Search,
-                    KeyAction::SelectNext, KeyAction::SelectPrevious, KeyAction::SelectUp,
-                    KeyAction::SelectDown}));
+                    KeyAction::ExpandAllGroups, KeyAction::CollapseAllGroups, KeyAction::SelectNext,
+                    KeyAction::SelectPrevious, KeyAction::SelectUp, KeyAction::SelectDown}));
     QCOMPARE(listed(KeyContext::PreviewMode), names({KeyAction::TurnPageRight,
                                                      KeyAction::TurnPageLeft,
                                                      KeyAction::NextImage,
