@@ -435,6 +435,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
                 for (const QString& folder : folders) {
                     folder_model_->RefreshItem(VfsPath{folder, QString()});
                 }
+                // What a search of the subfolders found follows (docs/
+                // milestones/M29-search-covers-sort.md, 設計重點 2.7).
+                subfolder_search_.Relist(folders);
             });
     connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
         if (IsReadingMode()) {
@@ -2985,6 +2988,12 @@ void MainWindow::OnPathMoved(const QString& from, const QString& to)
     preview_->RenamePaths(old_path, new_path);
     reading_->RenamePaths(old_path, new_path);
     navigator_.RenamePaths(old_path, new_path);
+    // What a search of the subfolders found follows (設計重點 2.7), its
+    // selection too.
+    thumbnails_->RenamePaths(old_path, new_path);
+    if (const std::optional<VfsPath> folder = VfsPath{new_path, QString()}.GetParent()) {
+        subfolder_search_.Relist({folder->host});
+    }
 }
 
 void MainWindow::OnLocationRenamed()

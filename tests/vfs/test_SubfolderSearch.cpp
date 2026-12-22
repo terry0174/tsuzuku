@@ -58,11 +58,11 @@ QStringList FolderOrder(const SubfolderSearch& search)
     return relatives;
 }
 
-// The path of the item called name (the first found).
+// The path of the item called name (the first found, not removed since).
 VfsPath PathOf(const SubfolderSearch& search, const QString& name)
 {
     for (const SubfolderSearch::Item& item : search.GetItems()) {
-        if (item.name == name) {
+        if (item.name == name && !item.removed) {
             return SubfolderSearch::PathOf(search.GetFolders().at(item.folder), name);
         }
     }
@@ -105,6 +105,12 @@ private slots:
     void setSort_backWhileOrdering_keepsTheOrder();
     void clear_forgetsWhatWasFound();
     void found_inBatches_orderedWithThoseBefore();
+    void relist_itemGone_droppedWithWhatWasFoundInIt();
+    void relist_itemNew_foundAndItsFolderWalked();
+    void relist_folderRenamed_theOldGoneTheNewWalked();
+    void relist_sizeChanged_orderedAgain();
+    void relist_whileWalking_onceWalked();
+    void relist_folderNotWalked_nothingChanges();
 
 private:
     // Adds D:/s: the same name in several folders, in the tree's order root,
@@ -538,6 +544,128 @@ void TestSubfolderSearch::found_inBatches_orderedWithThoseBefore()
     QCOMPARE(batches.at(3), (QStringList{"A", "A2 in A", "B", "x.jpg", "x.jpg in A",
                                          "x.jpg in A/A2", "x.jpg in B", "y.jpg in B"}));
     QCOMPARE(FolderOrder(search), (QStringList{"", "A", "A/A2", "B"}));
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.7: what the
+// program's file operations change, followed.
+void TestSubfolderSearch::relist_itemGone_droppedWithWhatWasFoundInIt()
+{
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    QCOMPARE(Ordered(search), (QStringList{"A", "A1 in A", "B", "x.zip", "a.jpg in A", "b.jpg in B",
+                                           "deep.jpg in A/A1", "top.jpg"}));
+    // A deleted.
+    backend_->AddFolder(QStringLiteral("D:/lib"), {{QStringLiteral("top.jpg"), NodeKind::Image},
+                                                   {QStringLiteral("B"), NodeKind::Folder},
+                                                   {QStringLiteral("x.zip"), NodeKind::Archive}});
+    search.Relist({QStringLiteral("D:/lib")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Ordered(search), (QStringList{"B", "x.zip", "b.jpg in B", "top.jpg"}));
+    QCOMPARE(FolderOrder(search), (QStringList{"", "B"}));
+    QVERIFY(search.GetFolders().at(1).removed);  // A
+    QVERIFY(search.GetFolders().at(3).removed);  // A/A1
+    QCOMPARE(finished.count(), 1);
+}
+
+void TestSubfolderSearch::relist_itemNew_foundAndItsFolderWalked()
+{
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    backend_->AddFolder(QStringLiteral("D:/lib/C"), {{QStringLiteral("c.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/lib"), {{QStringLiteral("top.jpg"), NodeKind::Image},
+                                                   {QStringLiteral("B"), NodeKind::Folder},
+                                                   {QStringLiteral("C"), NodeKind::Folder},
+                                                   {QStringLiteral("x.zip"), NodeKind::Archive},
+                                                   {QStringLiteral("A"), NodeKind::Folder}});
+    const int listed = backend_->GetListCount();
+    search.Relist({QStringLiteral("D:/lib")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Ordered(search),
+             (QStringList{"A", "A1 in A", "B", "C", "x.zip", "a.jpg in A", "b.jpg in B",
+                          "c.jpg in C", "deep.jpg in A/A1", "top.jpg"}));
+    QCOMPARE(FolderOrder(search), (QStringList{"", "A", "A/A1", "B", "C"}));
+    QCOMPARE(backend_->GetListCount(), listed + 2);  // the folder, and C: not A or B again
+}
+
+void TestSubfolderSearch::relist_folderRenamed_theOldGoneTheNewWalked()
+{
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    backend_->AddFolder(QStringLiteral("D:/lib/Z"), {{QStringLiteral("b.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/lib"), {{QStringLiteral("top.jpg"), NodeKind::Image},
+                                                   {QStringLiteral("Z"), NodeKind::Folder},
+                                                   {QStringLiteral("x.zip"), NodeKind::Archive},
+                                                   {QStringLiteral("A"), NodeKind::Folder}});
+    search.Relist({QStringLiteral("D:/lib")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Ordered(search), (QStringList{"A", "A1 in A", "x.zip", "Z", "a.jpg in A", "b.jpg in Z",
+                                           "deep.jpg in A/A1", "top.jpg"}));
+    QCOMPARE(PathOf(search, QStringLiteral("b.jpg")), Host(QStringLiteral("D:/lib/Z/b.jpg")));
+}
+
+void TestSubfolderSearch::relist_sizeChanged_orderedAgain()
+{
+    // Replaced by a paste: what it is by changed, its place too.
+    backend_->AddFolder(QStringLiteral("D:/z"), {{QStringLiteral("a.jpg"), NodeKind::Image, 100},
+                                                 {QStringLiteral("b.jpg"), NodeKind::Image, 200}});
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/z")), 5, SortOptions{SortKey::Size});
+    QVERIFY(finished.wait());
+    QCOMPARE(Ordered(search), (QStringList{"a.jpg", "b.jpg"}));
+    backend_->AddFolder(QStringLiteral("D:/z"), {{QStringLiteral("a.jpg"), NodeKind::Image, 300},
+                                                 {QStringLiteral("b.jpg"), NodeKind::Image, 200}});
+    search.Relist({QStringLiteral("D:/z")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Ordered(search), (QStringList{"b.jpg", "a.jpg"}));
+    QCOMPARE(search.GetItems().size(), 2);  // the same items
+}
+
+void TestSubfolderSearch::relist_whileWalking_onceWalked()
+{
+    // A listed, then B waits; A changed meanwhile.
+    backend_->Block(QStringLiteral("D:/lib/B"));
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
+    QTRY_VERIFY(backend_->GetListCount() >= 2);
+    backend_->AddFolder(QStringLiteral("D:/lib/A"), {{QStringLiteral("a.jpg"), NodeKind::Image},
+                                                     {QStringLiteral("new.jpg"), NodeKind::Image},
+                                                     {QStringLiteral("A1"), NodeKind::Folder}});
+    search.Relist({QStringLiteral("D:/lib/A")});
+    QVERIFY(search.IsRunning());
+    QCOMPARE(changed.count(), 0);
+    backend_->Unblock(QStringLiteral("D:/lib/B"));
+    QVERIFY(finished.wait());
+    QVERIFY(changed.count() == 1 || changed.wait());
+    QVERIFY(Ordered(search).contains(QStringLiteral("new.jpg in A")));
+}
+
+void TestSubfolderSearch::relist_folderNotWalked_nothingChanges()
+{
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/lib")), 1, SortOptions{});
+    QVERIFY(finished.wait());
+    const QStringList before = Ordered(search);
+    // Elsewhere, and below the levels walked (A/A1's items are not found).
+    search.Relist({QStringLiteral("D:/elsewhere"), QStringLiteral("D:/lib/A/A1")});
+    search.WaitForBackground();
+    QCoreApplication::processEvents();
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(Ordered(search), before);
 }
 
 }  // namespace tsuzuku

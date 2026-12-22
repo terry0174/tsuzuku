@@ -495,6 +495,7 @@ private slots:
     void subfolderSearch_imageInTheLocation_shownWithoutLeaving();
     void subfolderSearch_openContainingFolder_goesThereSelectingIt();
     void subfolderSearch_refresh_walksAgain();
+    void subfolderSearch_renamedInTheResults_followsSelected();
     void showHiddenItemsOff_hiddenImageOpened_isShown();
     void showHiddenItemsTurnedOff_onAHiddenPage_showsThePageInItsPlace();
     void shortcuts_changedInSettings_areApplied();
@@ -8793,6 +8794,38 @@ void TestMainWindow::subfolderSearch_refresh_walksAgain()
     Action(window, "action_global_refresh")->trigger();
     QVERIFY(finished.wait());
     QTRY_COMPARE(panel->GetShownNodes().size(), 3);
+}
+
+void TestMainWindow::subfolderSearch_renamedInTheResults_followsSelected()
+{
+    // 設計重點 2.7, 2.9: the program's own file operations followed at once.
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("0"));
+    QVERIFY(finished.wait());
+    const VfsPath deep{Data(QStringLiteral("作品A/第1話/001.jpg")), QString()};
+    panel->SelectItems(QList<VfsPath>{deep});
+    List(window)->setFocus();
+    Action(window, "action_global_rename")->trigger();
+    auto* editor = List(window)->findChild<QLineEdit*>();
+    QVERIFY(editor != nullptr);
+    editor->setText(QStringLiteral("010.jpg"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    const VfsPath renamed{Data(QStringLiteral("作品A/第1話/010.jpg")), QString()};
+    QTRY_VERIFY(QFileInfo::exists(renamed.host));
+    QTRY_VERIFY(panel->GetCurrentNode() != nullptr && panel->GetCurrentNode()->path == renamed);
+    QVERIFY(panel->IsShowingSubfolderResults());
+    QStringList names;
+    for (const VfsNode& node : panel->GetShownNodes()) {
+        names << node.name;
+    }
+    QVERIFY(names.contains(QStringLiteral("010.jpg")));
+    QCOMPARE(names.count(QStringLiteral("001.jpg")), 1);  // the one in 作品A
 }
 
 void TestMainWindow::searchOptions_toggled_savedAndShownAgain()

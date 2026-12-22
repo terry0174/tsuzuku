@@ -50,6 +50,7 @@ public:
         // folders, and its own item among the items; -1 for the root.
         int parent = -1;
         int item = -1;
+        bool removed = false;  // gone since (Relist()), with what was in it
     };
 
     // An item found: what a VfsNode holds but its path, which its folder's
@@ -61,7 +62,8 @@ public:
         QDateTime modified;
         NodeKind kind = NodeKind::Other;
         bool hidden = false;
-        int folder = 0;  // among the folders: 0, the root itself
+        int folder = 0;        // among the folders: 0, the root itself
+        bool removed = false;  // gone since (Relist()): not in GetOrder()
     };
 
     // vfs must outlive this object.
@@ -74,13 +76,14 @@ public:
     // GetMaxItems() items are listed.
     void Start(const VfsPath& root, int levels, const SortOptions& sort);
     // Stops the walk going on, if any, keeping what it found: nothing more
-    // arrives, no Finished() either.
+    // arrives, no Finished() either. What is to be listed again (Relist())
+    // waits for the next one.
     void Stop();
     // Stops, and forgets what was found (IsStarted() false).
     void Clear();
     // Started, and not cleared since: what was found is kept.
     bool IsStarted() const { return started_; }
-    bool IsRunning() const { return running_; }
+    bool IsRunning() const { return work_ == Work::Walking; }
     // The walk stopped at GetMaxItems() (Finished(true)).
     bool IsPartial() const { return partial_; }
 
@@ -101,8 +104,16 @@ public:
     // The sort GetOrder() follows: Start()'s, or SetSort()'s once ordered.
     const SortOptions& GetSort() const { return sort_; }
     // Orders what was found by sort, in the background (Ordered()); once
-    // walked, when walking. Nothing to do: Ordered() not emitted.
+    // walked or listed again, when walking or listing. Nothing to do:
+    // Ordered() not emitted.
     void SetSort(const SortOptions& sort);
+    // Folders on the disk whose items a file operation of the program
+    // changed (deleted, renamed, moved, pasted, put back): those walked
+    // listed again, in the background, what was found following them
+    // (Changed(); 設計重點 2.7): what is gone dropped with what was found in
+    // it, what is new walked as far as the levels go. Once walked, when
+    // walking. Other changes are seen when walked again.
+    void Relist(const QStringList& folders);
 
     // The items listed at most by the walks started from now on (kMaxItems;
     // fewer in tests).
@@ -126,18 +137,27 @@ signals:
     void Finished(bool partial);
     // GetOrder() follows the sort set with SetSort().
     void Ordered();
+    // What was found changed (Relist()): GetItems(), GetFolders() and
+    // GetOrder() hold it.
+    void Changed();
 
 private:
-    struct Job;  // what a walk or an ordering running shares with this object
+    struct Job;  // what the work running shares with this object
+    // What runs in the background, one at a time.
+    enum class Work { None, Walking, Ordering, Relisting };
 
     // Orders the items found by wanted_sort_ in the background.
     void StartOrdering();
+    // Lists relist_ again in the background.
+    void StartRelisting();
+    // The work done: what waits for it.
+    void Next();
 
     Vfs& vfs_;
     QThreadPool pool_;
     std::shared_ptr<Job> job_;  // the one whose results are wanted
     bool started_ = false;
-    bool running_ = false;  // walking
+    Work work_ = Work::None;
     bool partial_ = false;
     int max_items_ = kMaxItems;
     int batch_ms_ = kBatchMs;
@@ -149,6 +169,7 @@ private:
     QList<int> folder_order_;
     SortOptions sort_;         // what order_ follows
     SortOptions wanted_sort_;  // SetSort()
+    QStringList relist_;       // Relist(): to be listed again
 };
 
 }  // namespace tsuzuku

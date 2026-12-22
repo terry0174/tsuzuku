@@ -1144,6 +1144,13 @@ void ThumbnailPanel::SetSubfolderSearch(SubfolderSearch* search)
             UpdateResults(ResultsUpdate::Now);
         }
     });
+    // A file operation changed what was found (設計重點 2.7).
+    connect(search, &SubfolderSearch::Changed, this, [this] {
+        if (IsShowingSubfolderResults()) {
+            UpdateResults(ResultsUpdate::Changed);
+            emit FilterChanged();  // the counts
+        }
+    });
 }
 
 void ThumbnailPanel::StartSubfolderSearch()
@@ -1195,6 +1202,22 @@ void ThumbnailPanel::RefreshSubfolderSearch()
         UpdateResults(ResultsUpdate::Now);
     }
     emit FilterChanged();  // walking
+}
+
+void ThumbnailPanel::RenamePaths(const QString& from, const QString& to)
+{
+    if (searching_subfolders_) {
+        renamed_.append(std::pair(from, to));
+    }
+    for (ParkedSearch& parked : parked_) {
+        parked.root = RenamedPath(parked.root, from, to);
+        for (VfsPath& path : parked.selected) {
+            path = RenamedPath(path, from, to);
+        }
+        if (parked.current) {
+            parked.current = RenamedPath(*parked.current, from, to);
+        }
+    }
 }
 
 ThumbnailPanel::ParkedSearch ThumbnailPanel::SearchAsItIs() const
@@ -1259,6 +1282,7 @@ bool ThumbnailPanel::DropSubfolderSearch()
 {
     results_timer_.stop();
     results_view_.reset();
+    renamed_.clear();
     if (!searching_subfolders_) {
         return false;
     }
@@ -1296,6 +1320,9 @@ void ThumbnailPanel::UpdateResults(ResultsUpdate why)
             break;
         case ResultsUpdate::Walked:
             ShowResults(MatchResults(), true);
+            return;
+        case ResultsUpdate::Changed:
+            ShowResults(MatchResults(), true, true);
             return;
         case ResultsUpdate::Typed: {
             // Matching is quick (3 ms for 100,000 names); showing many is not.
@@ -1339,7 +1366,7 @@ QList<int> ThumbnailPanel::MatchResults() const
     return matches;
 }
 
-void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view)
+void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool changed)
 {
     results_timer_.stop();
     if (navigator_.GetItems().isEmpty()) {
@@ -1358,6 +1385,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view)
     if (const VfsNode* node = GetCurrentNode()) {
         current = node->path;
     }
+    const int current_row_before = list_->currentIndex().row();
     // Shown again or walked again: the selection and the scroll kept for it,
     // once walked.
     std::optional<ParkedSearch> view;
@@ -1365,6 +1393,19 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view)
         view = std::exchange(results_view_, std::nullopt);
         selected = QSet<VfsPath>(view->selected.cbegin(), view->selected.cend());
         current = view->current;
+    }
+    if (changed) {
+        // Renamed: by their new names.
+        for (const auto& [from, to] : std::exchange(renamed_, {})) {
+            QSet<VfsPath> followed;
+            for (const VfsPath& path : selected) {
+                followed.insert(RenamedPath(path, from, to));
+            }
+            selected = followed;
+            if (current) {
+                current = RenamedPath(*current, from, to);
+            }
+        }
     }
     std::optional<std::pair<VfsPath, int>> top;  // the item, how far above the view's top
     if (keep_view && pages_->currentWidget() == list_ && list_->verticalScrollBar()->value() > 0) {
@@ -1418,7 +1459,13 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view)
             selection.select(model_->index(row), model_->index(row));
         }
     }
-    const int current_row = current ? model_->FindRow(*current) : -1;
+    int current_row = current ? model_->FindRow(*current) : -1;
+    if (changed && current && current_row < 0 && current_row_before >= 0) {
+        // Gone by a file operation (deleted, moved away): the one in its
+        // place.
+        current_row = std::min(current_row_before, model_->rowCount() - 1);
+        selection.select(model_->index(current_row), model_->index(current_row));
+    }
     QItemSelectionModel* selection_model = list_->selectionModel();
     selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
                                      QItemSelectionModel::NoUpdate);

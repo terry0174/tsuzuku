@@ -206,6 +206,10 @@ public:
     // not showing the results, what is kept for going back is walked again
     // then (the hidden items shown or not, 設計重點 2.7).
     void RefreshSubfolderSearch();
+    // A file operation renamed from to to (FileActions::PathMoved()): the
+    // selection in the results follows it once what was found does (設計重點
+    // 2.7); so do the searches kept for going back.
+    void RenamePaths(const QString& from, const QString& to);
     // The walk of the subfolders is this search's (started for it).
     bool IsSearchingSubfolders() const { return searching_subfolders_; }
     // The items shown are what was found in the subfolders.
@@ -347,6 +351,10 @@ private:
         Typed,   // the text: when there are many, once typing pauses
         Found,   // more found while walking: keeping the view where it is
         Walked,  // the walk ended: the last found at once, the view kept
+        // What was found changed (a file operation): at once, the view kept;
+        // the current item renamed, followed (RenamePaths()); gone, the one
+        // in its place.
+        Changed,
     };
     void UpdateResults(ResultsUpdate why);
     // The indexes of the items found that the search lets through, in the
@@ -354,7 +362,7 @@ private:
     QList<int> MatchResults() const;
     // Shows those matched, keeping the selection; keep_view keeps the item
     // at the top of the view there, else the current one is scrolled to.
-    void ShowResults(const QList<int>& matches, bool keep_view);
+    void ShowResults(const QList<int>& matches, bool keep_view, bool changed = false);
     // The cells with a line more under the names, for the folders of the
     // results (ThumbnailDelegate::SetShowFolders()).
     void SetResultsLayout(bool results);
@@ -468,6 +476,8 @@ private:
     // The selection and the scroll to show the results with once walked
     // (shown again, or walked again).
     std::optional<ParkedSearch> results_view_;
+    // RenamePaths(), until the results change.
+    QList<std::pair<QString, QString>> renamed_;
     // From a new location until it is listed: what the navigator selects
     // then (the folder left, going up or back) was not asked for, and does
     // not end a search typed meanwhile.

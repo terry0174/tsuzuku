@@ -121,6 +121,9 @@ private slots:
     void refreshSubfolderSearch_walksAgainKeepingTheView();
     void refreshSubfolderSearch_parked_walkedAgainComingBack();
     void setSearchLevels_changed_walksAgain();
+    void subfolderSearch_renamed_followsTheNewNameSelected();
+    void subfolderSearch_deleted_theOneInItsPlaceSelected();
+    void subfolderSearch_renamedWhileLeft_selectedByTheNewNameComingBack();
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
@@ -1710,6 +1713,77 @@ void TestThumbnailPanel::setSearchLevels_changed_walksAgain()
     QCOMPARE(Model()->rowCount(), 4);  // not in Vol 1/extra
     panel_->SetSearchLevels(1);        // the same: nothing
     QVERIFY(!search_->IsRunning());
+}
+
+void TestThumbnailPanel::subfolderSearch_renamed_followsTheNewNameSelected()
+{
+    // 設計重點 2.7: a file operation's change shown at once; the item renamed
+    // still selected, by its new name.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),  // extra 01.jpg in Vol 1
+                                              QItemSelectionModel::ClearAndSelect);
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 1"),
+                        {{QStringLiteral("extra"), NodeKind::Folder},
+                         {QStringLiteral("extra 1.jpg")},
+                         {QStringLiteral("001.jpg")}});
+    const VfsPath renamed{series_ + QStringLiteral("/Vol 1/extra 1.jpg"), QString()};
+    panel_->RenamePaths(series_ + QStringLiteral("/Vol 1/extra 01.jpg"), renamed.host);
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({series_ + QStringLiteral("/Vol 1")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra", "extras.zip", "extra 1.jpg", "extra 02.jpg", "extra 03.jpg"}));
+    QCOMPARE(panel_->GetCurrentNode()->path, renamed);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 1);
+}
+
+void TestThumbnailPanel::subfolderSearch_deleted_theOneInItsPlaceSelected()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    List()->selectionModel()->setCurrentIndex(Model()->index(3),  // extra 02.jpg
+                                              QItemSelectionModel::ClearAndSelect);
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 1/extra"), {});
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({series_ + QStringLiteral("/Vol 1/extra")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra", "extras.zip", "extra 01.jpg", "extra 03.jpg"}));
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("extra 03.jpg"));
+    QCOMPARE(panel_->GetSelectedNodes().size(), 1);
+}
+
+void TestThumbnailPanel::subfolderSearch_renamedWhileLeft_selectedByTheNewNameComingBack()
+{
+    // Renamed in its folder, opened from the results: what was found and
+    // the selection kept for coming back follow.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const QString from = series_ + QStringLiteral("/Vol 1/extra 01.jpg");
+    panel_->SelectItems(QList<VfsPath>{VfsPath{from, QString()}});
+    NavigateAndWait(series_ + QStringLiteral("/Vol 1"));
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 1"),
+                        {{QStringLiteral("extra"), NodeKind::Folder},
+                         {QStringLiteral("extra 1.jpg")},
+                         {QStringLiteral("001.jpg")}});
+    const VfsPath renamed{series_ + QStringLiteral("/Vol 1/extra 1.jpg"), QString()};
+    panel_->RenamePaths(from, renamed.host);
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({series_ + QStringLiteral("/Vol 1")});
+    QVERIFY(changed.wait());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(panel_->IsShowingSubfolderResults());
+    QCOMPARE(panel_->GetCurrentNode()->path, renamed);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 1);
 }
 
 // The cells as many in a row as fit at their size, the width left shared

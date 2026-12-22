@@ -731,9 +731,12 @@ void FileActions::OnClipboardChanged()
 
 bool FileActions::CanPasteHere() const
 {
-    // In the file system: not in an archive (M6-R2).
+    // In the file system: not in an archive (M6-R2). Not in the results of a
+    // search of the subfolders: which of their folders is not known
+    // (docs/milestones/M29-search-covers-sort.md, 設計重點 2.9).
     const VfsPath location = navigator_.GetLocation();
-    return !location.host.isEmpty() && !IsLocationInArchive() && !navigator_.GetError();
+    return !location.host.isEmpty() && !IsLocationInArchive() && !navigator_.GetError() &&
+           !panel_.IsShowingSubfolderResults();
 }
 
 bool FileActions::IsLocationInArchive() const

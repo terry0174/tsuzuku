@@ -44,6 +44,7 @@
 #include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FileSystemBackend.h"
+#include "vfs/SubfolderSearch.h"
 #include "vfs/Vfs.h"
 
 namespace tsuzuku {
@@ -241,6 +242,7 @@ private slots:
     void copy_putsTheSelectedFilesOnTheClipboard();
     void cut_putsThemOnTheClipboardCutAndFaint();
     void paste_copied_copiesThemHereAndSelectsThem();
+    void pasteAndNewFolder_resultsOfASearchOfTheSubfolders_disabled();
     void paste_cut_movesThemHereAndEmptiesTheClipboard();
     void paste_cut_theFoldersChangedTold();
     void paste_copiedIntoTheirOwnFolder_namesTheCopies();
@@ -629,6 +631,31 @@ void TestFileActions::paste_copied_copiesThemHereAndSelectsThem()
     // Copied items can be pasted again.
     QVERIFY(!clipboard_.files.paths.isEmpty());
     QVERIFY(Action("action_global_paste")->isEnabled());
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.9: which of their
+// folders is not known.
+void TestFileActions::pasteAndNewFolder_resultsOfASearchOfTheSubfolders_disabled()
+{
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    NavigateAndWait();
+    QVERIFY(Action("action_global_paste")->isEnabled());
+    QVERIFY(Action("action_global_new_folder")->isEnabled());
+    SubfolderSearch search(*vfs_);
+    panel_->SetSubfolderSearch(&search);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("png"));
+    QVERIFY(finished.wait());
+    QVERIFY(panel_->IsShowingSubfolderResults());
+    QVERIFY(!Action("action_global_paste")->isEnabled());
+    QVERIFY(!Action("action_global_new_folder")->isEnabled());
+    // No text: the folder's items, there.
+    panel_->SetFilterText(QString());
+    QVERIFY(Action("action_global_paste")->isEnabled());
+    QVERIFY(Action("action_global_new_folder")->isEnabled());
+    panel_->CloseSearch();  // before the search goes
 }
 
 void TestFileActions::paste_cut_movesThemHereAndEmptiesTheClipboard()
