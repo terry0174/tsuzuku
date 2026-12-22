@@ -305,6 +305,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/PreviewPanel.h
     ui/ReadingPanel.cpp
     ui/ReadingPanel.h
+    ui/ResultsTag.cpp
+    ui/ResultsTag.h
     ui/SearchBar.cpp
     ui/SearchBar.h
     ui/SettingsDialog.cpp
@@ -364,6 +366,7 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/pin.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/play.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/search.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/star.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/tsuzuku.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/star-filled.svg"

@@ -85,6 +85,7 @@
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
+#include "ui/ResultsTag.h"
 #include "ui/SidePanel.h"
 #include "ui/SystemOpen.h"
 #include "ui/Theme.h"
@@ -489,6 +490,13 @@ private slots:
     void searchConditions_shown_savedAndShownAgain();
     void searchExclude_whileLookingIntoFolders_statusSaysSearching();
     void subfolderSearch_statusBar_saysWhereTheyWereFound();
+    // Browsing the results (docs/milestones/M29-search-covers-sort.md,
+    // M29-02).
+    void browseResults_folderOpened_nextAndPreviousAreTheResults();
+    void browseResults_tagClicked_backToTheResultsTheOneLeftSelected();
+    void browseResults_tagClosed_theFoldersBesideAgain();
+    void browseResults_folderSearchedAlone_keptAndShownAgainComingBack();
+    void browseResults_previewMode_nextFolderIsTheNextResult();
     void subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked();
     void subfolderSearch_folderOpened_backShowsTheResults();
     void subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResults();
@@ -8537,6 +8545,190 @@ void TestMainWindow::sortMenu_numbersByValueOff_sortsCharacterByCharacter()
                                    QStringLiteral("2.jpg")}));
     QVERIFY(!settings_->GetSortOptions().natural);
     QTRY_VERIFY(!SavedSettings()->GetSortOptions().natural);
+}
+
+// docs/milestones/M29-search-covers-sort.md, M29-02: a folder of the search
+// results opened, the next and previous folders are the results', the tag at
+// the location field says where, and the Go menu says so.
+void TestMainWindow::browseResults_folderOpened_nextAndPreviousAreTheResults()
+{
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("作品A/第3話")));
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("作品A/x/第4話")));
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    auto* tag = window.findChild<ResultsTag*>(QStringLiteral("resultsTag"));
+    QVERIFY(tag != nullptr);
+    // Shown in the toolbar as its action is (the window not shown here).
+    QAction* shown = Action(window, "resultsTagAction");
+    QVERIFY(!shown->isVisible());
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("話"));
+    QVERIFY(finished.wait());
+    const auto path = [this](const char* relative) {
+        return VfsPath{Data(QString::fromUtf8(relative)), QString()};
+    };
+    panel->SelectItems(QList<VfsPath>{path("作品A/第1話")});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), path("作品A/第1話"));
+    QVERIFY(shown->isVisible());
+    auto* label = tag->findChild<QToolButton*>(QStringLiteral("resultsTagButton"));
+    QCOMPARE(label->text(), QStringLiteral("話 1 / 3"));
+    QAction* next = panel->GetAction(KeyAction::NextFolder);
+    QAction* previous = panel->GetAction(KeyAction::PreviousFolder);
+    QCOMPARE(next->text(), QStringLiteral("Ne&xt Search Result"));
+    QCOMPARE(previous->text(), QStringLiteral("Pre&vious Search Result"));
+    QCOMPARE(Preview(window)->GetAction(KeyAction::NextFolder)->text(),
+             QStringLiteral("Ne&xt Search Result"));
+    next->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), path("作品A/第3話"));
+    QCOMPARE(label->text(), QStringLiteral("話 2 / 3"));
+    next->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), path("作品A/x/第4話"));
+    QCOMPARE(label->text(), QStringLiteral("話 3 / 3"));
+    // At their end: said so.
+    next->trigger();
+    QTRY_VERIFY(Toasts(window).contains(QStringLiteral("This is the last search result")));
+    QCOMPARE(window.GetNavigator().GetLocation(), path("作品A/x/第4話"));
+    previous->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), path("作品A/第3話"));
+    // Elsewhere: the folders beside, the tag gone.
+    Action(window, "action_global_go_up")->trigger();
+    QVERIFY(ready.wait());
+    QVERIFY(!shown->isVisible());
+    QCOMPARE(next->text(), QStringLiteral("Next F&older"));
+    QCOMPARE(previous->text(), QStringLiteral("Previous Fol&der"));
+}
+
+void TestMainWindow::browseResults_tagClicked_backToTheResultsTheOneLeftSelected()
+{
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("作品A/第3話")));
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("話"));
+    QVERIFY(finished.wait());
+    const VfsPath first{Data(QStringLiteral("作品A/第1話")), QString()};
+    const VfsPath second{Data(QStringLiteral("作品A/第3話")), QString()};
+    panel->SelectItems(QList<VfsPath>{first});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    panel->GetAction(KeyAction::NextFolder)->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), second);
+    auto* tag = window.findChild<ResultsTag*>(QStringLiteral("resultsTag"));
+    QTest::mouseClick(tag->findChild<QToolButton*>(QStringLiteral("resultsTagButton")),
+                      Qt::LeftButton);
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(panel->IsShowingSubfolderResults());
+    QVERIFY(panel->IsSearchOpen());
+    QTRY_COMPARE(panel->GetCurrentNode()->path, second);  // where it was
+    QVERIFY(!Action(window, "resultsTagAction")->isVisible());
+    QVERIFY(window.GetNavigator().CanGoForward());
+}
+
+void TestMainWindow::browseResults_tagClosed_theFoldersBesideAgain()
+{
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("作品A/第3話")));
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("話"));
+    QVERIFY(finished.wait());
+    panel->SelectItems(QList<VfsPath>{VfsPath{Data(QStringLiteral("作品A/第1話")), QString()}});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    auto* tag = window.findChild<ResultsTag*>(QStringLiteral("resultsTag"));
+    QVERIFY(Action(window, "resultsTagAction")->isVisible());
+    QTest::mouseClick(tag->findChild<QToolButton*>(QStringLiteral("resultsTagClose")),
+                      Qt::LeftButton);
+    QVERIFY(!Action(window, "resultsTagAction")->isVisible());
+    QVERIFY(!window.GetNavigator().IsBrowsingResults());
+    QCOMPARE(panel->GetAction(KeyAction::NextFolder)->text(), QStringLiteral("Next F&older"));
+    // Beside 第1話: 第2卷.zip, not the next result.
+    panel->GetAction(KeyAction::NextFolder)->trigger();
+    QTRY_COMPARE(window.GetNavigator().GetLocation(),
+                 (VfsPath{Data(QStringLiteral("作品A/第2卷.zip")), QString()}));
+}
+
+void TestMainWindow::browseResults_folderSearchedAlone_keptAndShownAgainComingBack()
+{
+    // A search of the location alone too: kept as a folder is opened from
+    // it, shown again coming back.
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("作品A/第3話")));
+    settings_->SetSearchOptions(SearchOptions{false, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("話"));
+    QCOMPARE(panel->GetShownNodes().size(), 2);
+    const VfsPath second{Data(QStringLiteral("作品A/第3話")), QString()};
+    panel->SelectItems(QList<VfsPath>{VfsPath{Data(QStringLiteral("作品A/第1話")), QString()}});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    auto* tag = window.findChild<ResultsTag*>(QStringLiteral("resultsTag"));
+    QCOMPARE(tag->findChild<QToolButton*>(QStringLiteral("resultsTagButton"))->text(),
+             QStringLiteral("話 1 / 2"));
+    panel->GetAction(KeyAction::NextFolder)->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), second);
+    Action(window, "action_global_go_back")->trigger();
+    QVERIFY(ready.wait());
+    Action(window, "action_global_go_back")->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(panel->IsSearchOpen());
+    QCOMPARE(panel->GetFilterText(), QStringLiteral("話"));
+    QCOMPARE(panel->GetShownNodes().size(), 2);
+}
+
+void TestMainWindow::browseResults_previewMode_nextFolderIsTheNextResult()
+{
+    // The pages' modes too: the next folder, and past the last page.
+    CreateImages(Data(QStringLiteral("作品A/第3話")), {QStringLiteral("001.png")});
+    CreateImages(Data(QStringLiteral("作品A/第5話")), {QStringLiteral("001.png")});
+    settings_->SetOpenFolderMode(ViewMode::Preview);
+    settings_->SetSearchOptions(SearchOptions{false, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("話"));
+    panel->SelectItems(QList<VfsPath>{VfsPath{Data(QStringLiteral("作品A/第3話")), QString()}});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    QTRY_VERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetAction(KeyAction::PreviousFolder)->text(),
+             QStringLiteral("Pre&vious Search Result"));
+    Preview(window)->GetAction(KeyAction::NextFolder)->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A/第5話")), QString()}));
+    QVERIFY(window.IsPreviewMode());
+    Preview(window)->GetAction(KeyAction::NextFolder)->trigger();
+    QTRY_VERIFY(
+        Preview(window)->GetNotice().contains(QStringLiteral("This is the last search result")));
 }
 
 // docs/milestones/M29-search-covers-sort.md, 設計重點 2.4: the results of a

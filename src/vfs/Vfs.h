@@ -22,6 +22,10 @@ struct SiblingResult {
     std::optional<VfsPath> folder;
     SiblingFailure failure = SiblingFailure::AtEnd;  // when there is no folder
     std::optional<VfsError> error;                   // ParentNotListed: why
+    // Among the results of a search browsed, not beside the location
+    // (ContentNavigator::OpenResult(); docs/milestones/
+    // M29-search-covers-sort.md, M29-02): AtEnd, at their ends.
+    bool in_results = false;
 };
 
 // The way into the virtual file system (docs/project_plan.md, 後端與 Vfs): lists

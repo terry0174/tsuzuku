@@ -111,6 +111,12 @@ private slots:
     void searchExclude_subfolders_walkedKnownBelowTheLevelsLookedInto();
     void searchConditions_shownOrHidden_barTallerToldToSave();
     void searchConditions_narrowView_oneUnderAnotherInIt();
+    // Browsing the results (docs/milestones/M29-search-covers-sort.md,
+    // M29-02).
+    void resultStops_foldersAndArchivesInTheOrderShown_foldedLeftOut();
+    void keepSearchForBrowsing_folderSearch_shownAgainComingBack();
+    void selectOnReturn_resultLeft_selectedComingBack();
+    void browsedResults_walkFindsMore_theyFollow();
     // The search of the subfolders (docs/milestones/M29-search-covers-sort.md,
     // 設計重點 2).
     void subfolderSearch_typed_showsWhatWasFoundWithItsFolder();
@@ -1519,6 +1525,119 @@ void TestThumbnailPanel::searchConditions_narrowView_oneUnderAnotherInIt()
                 subfolders->mapTo(bar, QPoint(0, 0)).y() + subfolders->height() - 1);
     QVERIFY(bar->geometry().left() >= 0);
     QVERIFY(exclude->mapTo(bar, QPoint(0, 0)).y() + exclude->height() <= bar->height());
+}
+
+void TestThumbnailPanel::resultStops_foldersAndArchivesInTheOrderShown_foldedLeftOut()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    QVERIFY(panel_->GetResultStops().isEmpty());  // no search
+    SearchSubfolders(QStringLiteral("extra"));
+    const VfsPath extra{series_ + QStringLiteral("/Vol 1/extra"), QString()};
+    const VfsPath extras{series_ + QStringLiteral("/extras.zip"), QString()};
+    QCOMPARE(panel_->GetResultStops(), (QList<VfsPath>{extra, extras}));
+    // Grouped: the groups' order, the location's first; a folded one's not.
+    panel_->SetSearchGrouping(SearchGrouping{true, false});
+    QCOMPARE(panel_->GetResultStops(), (QList<VfsPath>{extras, extra}));
+    int vol1 = -1;
+    for (int group = 0; group < panel_->GetGroupCount(); ++group) {
+        if (panel_->GetGroupFolder(group).host.endsWith(QStringLiteral("/Vol 1"))) {
+            vol1 = group;
+        }
+    }
+    QVERIFY(vol1 >= 0);
+    panel_->SetGroupFolded(vol1, true);
+    QCOMPARE(panel_->GetResultStops(), QList<VfsPath>{extras});
+}
+
+void TestThumbnailPanel::keepSearchForBrowsing_folderSearch_shownAgainComingBack()
+{
+    // A search of the location alone, a result opened from it: kept with
+    // its place, shown again coming back, as a search of the subfolders.
+    AddSeries();
+    NavigateAndWait(series_);
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("vol"));
+    QCOMPARE(Model()->rowCount(), 2);
+    const VfsPath vol2{series_ + QStringLiteral("/Vol 2"), QString()};
+    panel_->SelectItems({vol2});
+    QCOMPARE(panel_->GetResultStops(),
+             (QList<VfsPath>{VfsPath{series_ + QStringLiteral("/Vol 1"), QString()}, vol2}));
+    const quint64 tag = panel_->KeepSearchForBrowsing();
+    QVERIFY(tag != 0);
+    QCOMPARE(navigator_->GetHistoryTag(), tag);
+    NavigateAndWait(vol2.host);
+    QVERIFY(!panel_->IsSearchOpen());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(panel_->IsSearchOpen());
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("vol"));
+    QCOMPARE(panel_->GetSearchField()->text(), QStringLiteral("vol"));
+    QCOMPARE(Model()->rowCount(), 2);
+    QCOMPARE(panel_->GetCurrentNode()->path, vol2);
+    // Not kept leaving otherwise (M16.6): closed as before.
+    NavigateAndWait(work_);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(!panel_->IsSearchOpen());
+}
+
+void TestThumbnailPanel::selectOnReturn_resultLeft_selectedComingBack()
+{
+    // Back to the results from those browsed: the one left, not the one
+    // opened first.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const VfsPath extra{series_ + QStringLiteral("/Vol 1/extra"), QString()};
+    const VfsPath extras{series_ + QStringLiteral("/extras.zip"), QString()};
+    panel_->SelectItems({extra});
+    panel_->KeepSearchForBrowsing();
+    NavigateAndWait(extra.host);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    panel_->SelectOnReturn(extras);
+    QVERIFY(ready.wait());
+    QTRY_VERIFY(panel_->IsShowingSubfolderResults());
+    QTRY_COMPARE(panel_->GetCurrentNode()->path, extras);
+    QCOMPARE(panel_->GetSelectedNodes().size(), 1);
+    QCOMPARE(panel_->GetSelectedNodes().first().path, extras);
+}
+
+void TestThumbnailPanel::browsedResults_walkFindsMore_theyFollow()
+{
+    // A result opened while the walk goes on: what it finds later is
+    // browsed too.
+    AddSeries();
+    backend_->AddFolder(
+        series_ + QStringLiteral("/Vol 2"),
+        {{QStringLiteral("extra 2"), NodeKind::Folder}, {QStringLiteral("extra 03.jpg")}});
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 2/extra 2"), {{QStringLiteral("001.jpg")}});
+    UseSubfolderSearch();
+    search_->SetBatchInterval(0);  // what was found before Vol 2, handed over
+    NavigateAndWait(series_);
+    backend_->Block(series_ + QStringLiteral("/Vol 2"));
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("extra"));
+    const VfsPath extra{series_ + QStringLiteral("/Vol 1/extra"), QString()};
+    QTRY_VERIFY(panel_->GetResultStops().contains(extra));
+    const QList<VfsPath> stops = panel_->GetResultStops();
+    QCOMPARE(stops.size(), 2);  // extra, extras.zip
+    const quint64 tag = panel_->KeepSearchForBrowsing();
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->OpenResult(tag, QStringLiteral("extra"), stops, extra);
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetResultCount(), 2);
+    backend_->Unblock(series_ + QStringLiteral("/Vol 2"));
+    QVERIFY(finished.wait());
+    QTRY_COMPARE(navigator_->GetResultCount(), 3);
+    QVERIFY(navigator_->IsBrowsingResults());
+    QCOMPARE(navigator_->GetResultIndex(), 0);
 }
 
 void TestThumbnailPanel::subfolderSearch_typed_showsWhatWasFoundWithItsFolder()

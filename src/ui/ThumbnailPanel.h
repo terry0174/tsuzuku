@@ -246,6 +246,22 @@ public:
     SearchGrouping GetSearchGrouping() const { return grouping_; }
     // The results shown in groups.
     bool IsGrouped() const { return IsShowingSubfolderResults() && grouping_.by_folder; }
+
+    // Browsing the results of a search (docs/milestones/
+    // M29-search-covers-sort.md, M29-02): the folders and archives the search
+    // shows, in their order, those in folded groups left out; nothing
+    // without a search.
+    QList<VfsPath> GetResultStops() const;
+    // One of them is opened, browsing them: the search is kept with its place
+    // in the history (a search of the location alone too), to be shown again
+    // coming back; and, a search of the subfolders, the results browsed
+    // follow what its walk finds meanwhile (ContentNavigator::SetResults()).
+    // Its place's history tag.
+    quint64 KeepSearchForBrowsing();
+    // The search shown again coming back (ContentNavigator::
+    // GoBackToResults()) selects path, the result left, in place of the one
+    // selected before; until the location changes again.
+    void SelectOnReturn(const VfsPath& path);
     // The groups shown, in their order.
     int GetGroupCount() const { return int(groups_.size()); }
     VfsPath GetGroupFolder(int group) const;
@@ -461,8 +477,23 @@ private:
     ParkedSearch SearchAsItIs() const;
     // Left for another location: kept with its place in the history.
     void ParkSubfolderSearch();
+    // A search left kept under tag, the latest kMaxParked.
+    void Park(quint64 tag, ParkedSearch parked);
     // Back at the place of search tag, listed.
     void RestoreSubfolderSearch(quint64 tag, const ParkedSearch& parked);
+    // So, a search of the location alone, kept for browsing (M29-02).
+    void RestoreFolderSearch(quint64 tag, const ParkedSearch& parked);
+    // The indexes of the items found that filter and options let through, in
+    // the order of the results; the folders not known to hold images added
+    // to unknown (when given), not let through.
+    QList<int> MatchItems(const NameFilter& filter, const SearchOptions& options,
+                          QList<VfsPath>* unknown) const;
+    // The folders and archives of matches, in the order shown, the groups'
+    // in folded left out (M29-02).
+    QList<VfsPath> StopsOf(const QList<int>& matches, const QSet<VfsPath>& folded) const;
+    // The results browsed follow what the walk found (M29-02): the search
+    // browsed being the one walked, kept for coming back.
+    void UpdateBrowsedResults();
     // Shows Filter() of the navigator's items, keeping the selection;
     // keep_view keeps the item at the top of the view there (more found:
     // the folders looked into), else the current one is scrolled to.
@@ -564,6 +595,10 @@ private:
     quint64 last_parked_ = 0;  // ParkedSearch::left given so far
     // Back at a place with a search parked: shown once listed.
     std::optional<std::pair<quint64, ParkedSearch>> restoring_;
+    // A search of the location alone kept for browsing its results, as the
+    // location changes (KeepSearchForBrowsing()).
+    std::optional<std::pair<quint64, ParkedSearch>> keeping_;
+    std::optional<VfsPath> select_on_return_;  // SelectOnReturn()
     // The selection and the scroll to show the results with once walked
     // (shown again, or walked again).
     std::optional<ParkedSearch> results_view_;

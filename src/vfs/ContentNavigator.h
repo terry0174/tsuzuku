@@ -112,6 +112,36 @@ public:
     void SetHistoryTag(quint64 tag);
     quint64 GetHistoryTag() const;
 
+    // Going through the results of a search (docs/milestones/
+    // M29-search-covers-sort.md, M29-02): results, the folders and archives
+    // a search found, in the order it shows them; tag, the history tag of
+    // the place that shows them (SetHistoryTag()); text, what was searched
+    // for. Goes to result, one of them, as Navigate() goes, the place
+    // reached browsing them: from there the next and previous folders are
+    // the results' (GoToNextSibling(), FindSibling(); in_results), each a new
+    // place in the history, browsing them too, and coming back to such a
+    // place browses them again. Going anywhere else is not browsing them.
+    // One search's results at a time: browsing another's, or
+    // StopBrowsingResults(), ends it.
+    void OpenResult(quint64 tag, const QString& text, const QList<VfsPath>& results,
+                    const VfsPath& result);
+    // More results found for tag meanwhile: those browsed from now on.
+    void SetResults(quint64 tag, const QList<VfsPath>& results);
+    // The results not browsed any more: the folders beside again.
+    void StopBrowsingResults();
+    // The location is one of the results browsed, reached browsing them.
+    bool IsBrowsingResults() const { return GetResultIndex() >= 0; }
+    // The results' tag (OpenResult()) and text; 0 and empty when none.
+    quint64 GetResultsTag() const { return results_tag_; }
+    const QString& GetResultsText() const { return results_text_; }
+    // The location's place among the results browsed, 0 the first; -1 when
+    // not browsing them. How many there are.
+    int GetResultIndex() const;
+    int GetResultCount() const { return int(results_.size()); }
+    // Back to the place that shows the results browsed, as GoBack() goes
+    // back: false when not browsing them, or that place is gone.
+    bool GoBackToResults();
+
     // The history of locations, like a web browser's.
     bool CanGoBack() const;
     bool CanGoForward() const;
@@ -155,16 +185,28 @@ signals:
 
     // IsBusy() changed: once for a folder found and then listed.
     void BusyChanged();
+    // Browsing the results started or ended, or the location's place among
+    // them or their number changed (IsBrowsingResults(), GetResultIndex(),
+    // GetResultCount()).
+    void ResultsBrowsingChanged();
 
 private:
     struct HistoryEntry {
         VfsPath location;
         std::optional<VfsPath> selection;  // what to select when arriving here
         quint64 tag = 0;                   // SetHistoryTag()
+        quint64 results = 0;               // reached browsing the results of this tag
     };
 
+    // Navigate(), the place reached browsing the results of tag results (0:
+    // none).
+    void NavigateTo(const VfsPath& location, const std::optional<VfsPath>& select, quint64 results);
     // Moves to history_[index] and starts listing it.
     void EnterHistoryEntry(qsizetype index);
+    // The next (step 1) or previous result, or that there is none (AtEnd).
+    SiblingResult ResultBeside(int step) const;
+    // ResultsBrowsingChanged() when browsing is not as told last.
+    void UpdateBrowsing();
     void StartListing(const std::optional<VfsPath>& select);
     void OnListed(quint64 request, const SortOptions& sort, VfsListing listing);
     bool GoToSibling(int step);
@@ -188,6 +230,11 @@ private:
     quint64 lookup_ = 0;  // FindSibling()'s search whose result is wanted
     bool busy_ = false;   // IsBusy() as told last
     SiblingResult folder_not_found_;
+    quint64 results_tag_ = 0;  // OpenResult()
+    QString results_text_;
+    QList<VfsPath> results_;
+    // Browsing as told last: the place among the results, and how many.
+    std::pair<int, int> browsing_{-1, 0};
     QThreadPool pool_;
 };
 

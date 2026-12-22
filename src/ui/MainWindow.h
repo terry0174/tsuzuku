@@ -63,6 +63,7 @@ class PageSlider;
 class PageSliderPreview;
 class PreviewPanel;
 class ReadingPanel;
+class ResultsTag;
 class Settings;
 class TaskScheduler;
 class ToastStack;
@@ -247,6 +248,14 @@ private:
     // of a search of the subfolders, for an image opened from them in its
     // folder (docs/milestones/M29-search-covers-sort.md, 設計重點 2.8).
     void LeaveViewerBack();
+    // Browsing the results of a search (docs/milestones/
+    // M29-search-covers-sort.md, M29-02): the tag at the location field
+    // shown while browsing them, saying where; the menus' next and previous
+    // folder named for them.
+    void UpdateResultsBrowsing();
+    // The tag clicked: back to the results, in the thumbnails, the one left
+    // selected.
+    void BackToResults();
     // The preview mode (docs/milestones/M7-preview-mode.md, 進入與離開預覽模式):
     // shows the image at path of the current location; the reading mode
     // leaves.
@@ -754,6 +763,8 @@ private:
     QToolBar* toolbar_ = nullptr;
     QLineEdit* location_ = nullptr;
     QAction* bookmark_star_ = nullptr;       // at the end of location_ (M18)
+    ResultsTag* results_tag_ = nullptr;      // before location_ (M29-02)
+    QAction* results_tag_action_ = nullptr;  // its place in the toolbar
     QToolBar* bookmarks_toolbar_ = nullptr;  // the row of the bookmarks bar
     BookmarkBar* bookmark_bar_ = nullptr;
     // What organizing the bookmarks asks (the manager; the bar's menu).

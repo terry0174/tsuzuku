@@ -71,8 +71,21 @@ private slots:
     void isBusy_goToNextSibling_untilTheFolderFoundIsListed();
     void isBusy_findSibling_notBusy();
     void isBusy_clearOrCancel_notBusy();
+    // Browsing the results of a search (docs/milestones/
+    // M29-search-covers-sort.md, M29-02).
+    void openResult_nextAndPrevious_theResultsInTheirOrder();
+    void findSibling_browsingResults_theResultBeside();
+    void browsingResults_elsewhere_notBrowsingBackBrowsesAgain();
+    void stopBrowsingResults_theFoldersBesideAgain();
+    void goBackToResults_toThePlaceShowingThem();
+    void setResults_moreFound_browsedAndTold();
+    void renamePaths_results_followTheNewNames();
+    void openResult_anotherSearch_endsTheFirst();
 
 private:
+    // At manga_, tagged 9, opens volume3_ of results (volume3_, volume1_,
+    // volume2_: not in their folder's order) and waits until it is listed.
+    void OpenResultAndWait(const QList<VfsPath>& results, const VfsPath& result);
     // Lists location and waits until it is ready.
     void NavigateAndWait(const VfsPath& location,
                          const std::optional<VfsPath>& select = std::nullopt);
@@ -963,6 +976,187 @@ void TestContentNavigator::isBusy_clearOrCancel_notBusy()
     navigator_->CancelFolderSearch();
     QVERIFY(!navigator_->IsBusy());
     QCOMPARE(busy.count(), 2);
+}
+
+void TestContentNavigator::OpenResultAndWait(const QList<VfsPath>& results, const VfsPath& result)
+{
+    NavigateAndWait(Host(manga_));
+    navigator_->SetHistoryTag(9);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->OpenResult(9, QStringLiteral("卷"), results, result);
+    QVERIFY(ready.wait());
+}
+
+void TestContentNavigator::openResult_nextAndPrevious_theResultsInTheirOrder()
+{
+    QSignalSpy browsing(navigator_.get(), &ContentNavigator::ResultsBrowsingChanged);
+    OpenResultAndWait({Host(volume3_), Host(volume1_), Host(volume2_)}, Host(volume3_));
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+    QVERIFY(navigator_->IsBrowsingResults());
+    QCOMPARE(navigator_->GetResultsTag(), quint64(9));
+    QCOMPARE(navigator_->GetResultsText(), QStringLiteral("卷"));
+    QCOMPARE(navigator_->GetResultIndex(), 0);
+    QCOMPARE(navigator_->GetResultCount(), 3);
+    QCOMPARE(browsing.count(), 1);
+    // The results' order, not the folder's (第03卷 is its last).
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(navigator_->IsFindingFolder());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume1_));
+    QCOMPARE(navigator_->GetResultIndex(), 1);
+    QCOMPARE(browsing.count(), 2);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume2_));
+    // At their end: said so.
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(not_found.wait());
+    QCOMPARE(not_found.first().at(0).toInt(), 1);
+    QVERIFY(navigator_->GetFolderNotFound().in_results);
+    QCOMPARE(navigator_->GetFolderNotFound().failure, SiblingFailure::AtEnd);
+    QCOMPARE(navigator_->GetLocation(), Host(volume2_));
+    QVERIFY(!navigator_->IsFindingFolder());
+    QVERIFY(navigator_->GoToPreviousSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume1_));
+    // Each a place in the history, browsing them.
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume2_));
+    QCOMPARE(navigator_->GetResultIndex(), 2);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(navigator_->GoBack());
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+    QVERIFY(navigator_->IsBrowsingResults());
+    QVERIFY(navigator_->GoBack());
+    QCOMPARE(navigator_->GetLocation(), Host(manga_));  // the place showing them: not browsing
+    QVERIFY(!navigator_->IsBrowsingResults());
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(9));
+}
+
+void TestContentNavigator::findSibling_browsingResults_theResultBeside()
+{
+    OpenResultAndWait({Host(volume3_), Host(volume1_)}, Host(volume3_));
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    navigator_->FindSibling(1);
+    QVERIFY(found.wait());
+    auto result = found.first().at(1).value<SiblingResult>();
+    QVERIFY(result.in_results);
+    QCOMPARE(result.folder, std::optional(Host(volume1_)));
+    navigator_->FindSibling(-1);
+    QVERIFY(found.wait());
+    result = found.last().at(1).value<SiblingResult>();
+    QVERIFY(result.in_results);
+    QVERIFY(!result.folder.has_value());
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+}
+
+void TestContentNavigator::browsingResults_elsewhere_notBrowsingBackBrowsesAgain()
+{
+    OpenResultAndWait({Host(volume3_), Host(volume1_)}, Host(volume3_));
+    QSignalSpy browsing(navigator_.get(), &ContentNavigator::ResultsBrowsingChanged);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoUp());
+    QVERIFY(ready.wait());
+    QVERIFY(!navigator_->IsBrowsingResults());
+    QCOMPARE(navigator_->GetResultIndex(), -1);
+    QCOMPARE(browsing.count(), 1);
+    // The folders beside.
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(not_found.wait());
+    QVERIFY(!navigator_->GetFolderNotFound().in_results);
+    // Back where it was browsing them.
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(navigator_->IsBrowsingResults());
+    QCOMPARE(browsing.count(), 2);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume1_));
+}
+
+void TestContentNavigator::stopBrowsingResults_theFoldersBesideAgain()
+{
+    OpenResultAndWait({Host(volume3_), Host(volume1_)}, Host(volume3_));
+    QSignalSpy browsing(navigator_.get(), &ContentNavigator::ResultsBrowsingChanged);
+    navigator_->StopBrowsingResults();
+    QVERIFY(!navigator_->IsBrowsingResults());
+    QCOMPARE(navigator_->GetResultsTag(), quint64(0));
+    QVERIFY(navigator_->GetResultsText().isEmpty());
+    QCOMPARE(browsing.count(), 1);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToPreviousSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume2_));  // beside it
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(!navigator_->IsBrowsingResults());  // nor where it was
+}
+
+void TestContentNavigator::goBackToResults_toThePlaceShowingThem()
+{
+    QVERIFY(!navigator_->GoBackToResults());
+    OpenResultAndWait({Host(volume3_), Host(volume1_)}, Host(volume3_));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(ready.wait());
+    QVERIFY(navigator_->GoBackToResults());
+    QCOMPARE(navigator_->GetLocation(), Host(manga_));
+    QCOMPARE(navigator_->GetHistoryTag(), quint64(9));
+    QVERIFY(ready.wait());
+    QVERIFY(navigator_->CanGoForward());      // the results opened, forward
+    QVERIFY(!navigator_->GoBackToResults());  // not browsing them there
+    QVERIFY(navigator_->GoForward());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+    QVERIFY(navigator_->IsBrowsingResults());
+}
+
+void TestContentNavigator::setResults_moreFound_browsedAndTold()
+{
+    OpenResultAndWait({Host(volume3_)}, Host(volume3_));
+    QSignalSpy browsing(navigator_.get(), &ContentNavigator::ResultsBrowsingChanged);
+    navigator_->SetResults(8, {Host(volume3_), Host(volume2_)});  // another search's
+    QCOMPARE(navigator_->GetResultCount(), 1);
+    QCOMPARE(browsing.count(), 0);
+    navigator_->SetResults(9, {Host(volume3_), Host(volume2_)});
+    QCOMPARE(navigator_->GetResultCount(), 2);
+    QCOMPARE(browsing.count(), 1);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume2_));
+}
+
+void TestContentNavigator::renamePaths_results_followTheNewNames()
+{
+    const QString renamed = QStringLiteral("D:/漫畫/作品A/第01卷 改.zip");
+    backend_->AddFolder(renamed, {{QStringLiteral("001.jpg")}});
+    OpenResultAndWait({Host(volume3_), Host(volume1_)}, Host(volume3_));
+    navigator_->RenamePaths(volume1_, renamed);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(renamed));
+    QCOMPARE(navigator_->GetResultIndex(), 1);
+}
+
+void TestContentNavigator::openResult_anotherSearch_endsTheFirst()
+{
+    OpenResultAndWait({Host(volume3_), Host(volume1_)}, Host(volume3_));
+    navigator_->SetHistoryTag(10);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->OpenResult(10, QStringLiteral("zip"), {Host(volume1_), Host(volume2_)},
+                           Host(volume2_));
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetResultIndex(), 1);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+    QVERIFY(!navigator_->IsBrowsingResults());  // the first search's: ended
 }
 
 }  // namespace tsuzuku

@@ -1247,9 +1247,14 @@ void ThumbnailPanel::OnLocationChanged()
     // be shown again coming back (docs/milestones/M29-search-covers-sort.md,
     // 設計重點 2.7); another search was in the location left (docs/
     // milestones/M16.6-thumbnail-search.md, 換位置時).
+    select_on_return_.reset();
     if (searching_subfolders_) {
         ParkSubfolderSearch();
+    } else if (keeping_ && IsFiltered()) {
+        // A search of the location alone, a result opened (M29-02).
+        Park(keeping_->first, keeping_->second);
     }
+    keeping_.reset();
     const bool dropped = DropSearch();
     restoring_.reset();
     if (const quint64 tag = navigator_.GetHistoryTag(); tag != 0) {
@@ -1328,7 +1333,11 @@ void ThumbnailPanel::OnItemsReady()
         return;
     }
     if (restoring && new_location) {
-        RestoreSubfolderSearch(restoring->first, restoring->second);
+        if (restoring->second.options.subfolders && subfolder_search_ != nullptr) {
+            RestoreSubfolderSearch(restoring->first, restoring->second);
+        } else {
+            RestoreFolderSearch(restoring->first, restoring->second);
+        }
         return;
     }
     if (searching_subfolders_) {
@@ -1479,12 +1488,14 @@ void ThumbnailPanel::SetSubfolderSearch(SubfolderSearch* search)
     connect(search, &SubfolderSearch::Finished, this, &ThumbnailPanel::OnSubfolderFinished);
     // Ordered again for another sort: shown at once, as the location's items.
     connect(search, &SubfolderSearch::Ordered, this, [this] {
+        UpdateBrowsedResults();
         if (IsShowingSubfolderResults()) {
             UpdateResults(ResultsUpdate::Now);
         }
     });
     // A file operation changed what was found (設計重點 2.7).
     connect(search, &SubfolderSearch::Changed, this, [this] {
+        UpdateBrowsedResults();
         if (IsShowingSubfolderResults()) {
             UpdateResults(ResultsUpdate::Changed);
             emit FilterChanged();  // the counts
@@ -1752,7 +1763,9 @@ void ThumbnailPanel::RenamePaths(const QString& from, const QString& to)
 ThumbnailPanel::ParkedSearch ThumbnailPanel::SearchAsItIs() const
 {
     ParkedSearch search;
-    search.root = subfolder_search_->GetRoot();
+    search.root = searching_subfolders_ && subfolder_search_ != nullptr
+                      ? subfolder_search_->GetRoot()
+                      : navigator_.GetLocation();
     search.text = filter_text_;
     search.options = search_options_;
     for (const VfsNode& node : GetSelectedNodes()) {
@@ -1769,10 +1782,16 @@ ThumbnailPanel::ParkedSearch ThumbnailPanel::SearchAsItIs() const
 void ThumbnailPanel::ParkSubfolderSearch()
 {
     results_timer_.stop();
-    ParkedSearch parked = results_view_.value_or(SearchAsItIs());
-    parked.left = ++last_parked_;
-    parked_.insert(search_tag_, parked);
+    Park(search_tag_, results_view_.value_or(SearchAsItIs()));
     results_view_.reset();
+    // Its walk goes on, for coming back; nothing shown meanwhile.
+    searching_subfolders_ = false;
+}
+
+void ThumbnailPanel::Park(quint64 tag, ParkedSearch parked)
+{
+    parked.left = ++last_parked_;
+    parked_.insert(tag, parked);
     if (parked_.size() > kMaxParked) {
         // The one left longest ago (not the one started first: one shown
         // again and left again is the latest).
@@ -1781,8 +1800,99 @@ void ThumbnailPanel::ParkSubfolderSearch()
             [](const ParkedSearch& a, const ParkedSearch& b) { return a.left < b.left; });
         parked_.remove(oldest.key());
     }
-    // Its walk goes on, for coming back; nothing shown meanwhile.
-    searching_subfolders_ = false;
+}
+
+QList<VfsPath> ThumbnailPanel::GetResultStops() const
+{
+    QList<VfsPath> stops;
+    if (!IsFiltered()) {
+        return stops;
+    }
+    for (int row = 0; row < model_->rowCount(); ++row) {
+        const VfsNode* node = model_->GetNode(row);
+        if (node != nullptr && node->IsContainer() && !list_->isRowHidden(row)) {
+            stops.append(node->path);
+        }
+    }
+    return stops;
+}
+
+quint64 ThumbnailPanel::KeepSearchForBrowsing()
+{
+    if (searching_subfolders_) {
+        return search_tag_;  // parked as the location changes
+    }
+    // A search of the location alone (M29-02): kept as it is now, before
+    // the location changes.
+    quint64 tag = navigator_.GetHistoryTag();
+    if (tag == 0) {
+        tag = ++last_tag_;
+        navigator_.SetHistoryTag(tag);
+    }
+    keeping_ = std::pair(tag, SearchAsItIs());
+    return tag;
+}
+
+void ThumbnailPanel::SelectOnReturn(const VfsPath& path)
+{
+    select_on_return_ = path;
+}
+
+void ThumbnailPanel::UpdateBrowsedResults()
+{
+    const quint64 tag = navigator_.GetResultsTag();
+    if (tag == 0 || tag != walk_tag_ || subfolder_search_ == nullptr) {
+        return;
+    }
+    const auto parked = parked_.constFind(tag);
+    if (parked == parked_.cend() || !parked->options.subfolders) {
+        return;  // shown, not left; or not this walk's
+    }
+    navigator_.SetResults(
+        tag,
+        StopsOf(MatchItems(NameFilter(parked->text), parked->options, nullptr), parked->folded));
+}
+
+QList<VfsPath> ThumbnailPanel::StopsOf(const QList<int>& matches, const QSet<VfsPath>& folded) const
+{
+    const QList<SubfolderSearch::Item>& items = subfolder_search_->GetItems();
+    const QList<SubfolderSearch::Folder>& walked = subfolder_search_->GetFolders();
+    const auto is_container = [&items](int index) {
+        return items.at(index).kind == NodeKind::Folder ||
+               items.at(index).kind == NodeKind::Archive;
+    };
+    // In the order of the results shown (ShowResults()).
+    QList<int> shown;
+    if (grouping_.by_folder) {
+        QList<QList<int>> in_folder(walked.size());
+        for (const int index : matches) {
+            if (is_container(index)) {
+                in_folder[items.at(index).folder].append(index);
+            }
+        }
+        QList<int> folder_order = subfolder_search_->GetFolderOrder();
+        if (grouping_.descending) {
+            std::reverse(folder_order.begin(), folder_order.end());
+        }
+        for (const int folder : std::as_const(folder_order)) {
+            if (!folded.contains(walked.at(folder).path)) {
+                shown += in_folder.at(folder);
+            }
+        }
+    } else {
+        for (const int index : matches) {
+            if (is_container(index)) {
+                shown.append(index);
+            }
+        }
+    }
+    QList<VfsPath> stops;
+    stops.reserve(shown.size());
+    for (const int index : std::as_const(shown)) {
+        stops.append(
+            SubfolderSearch::PathOf(walked.at(items.at(index).folder), items.at(index).name));
+    }
+    return stops;
 }
 
 void ThumbnailPanel::RestoreSubfolderSearch(quint64 tag, const ParkedSearch& parked)
@@ -1818,6 +1928,49 @@ void ThumbnailPanel::RestoreSubfolderSearch(quint64 tag, const ParkedSearch& par
     emit FilterChanged();
 }
 
+void ThumbnailPanel::RestoreFolderSearch(quint64 tag, const ParkedSearch& parked)
+{
+    parked_.remove(tag);  // kept again when a result is opened again
+    search_options_ = parked.options;
+    search_bar_->SetOptions(parked.options);
+    search_bar_->SetText(parked.text);
+    search_bar_->show();
+    search_bar_->raise();
+    PlaceSearchBar();
+    filter_text_ = parked.text;
+    filter_ = NameFilter(parked.text);
+    ApplyFilter();
+    // As left; or the result left browsing them (SelectOnReturn()).
+    QList<VfsPath> selected = parked.selected;
+    std::optional<VfsPath> current = parked.current;
+    const bool returned = select_on_return_ && model_->FindRow(*select_on_return_) >= 0;
+    if (returned) {
+        selected = {*select_on_return_};
+        current = select_on_return_;
+    }
+    select_on_return_.reset();
+    if (pages_->currentWidget() == list_) {
+        QItemSelection selection;
+        for (const VfsPath& path : std::as_const(selected)) {
+            if (const int row = model_->FindRow(path); row >= 0) {
+                selection.select(model_->index(row), model_->index(row));
+            }
+        }
+        const int current_row = current ? model_->FindRow(*current) : -1;
+        QItemSelectionModel* selection_model = list_->selectionModel();
+        selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
+                                         QItemSelectionModel::NoUpdate);
+        selection_model->select(selection, QItemSelectionModel::ClearAndSelect);
+        list_->doItemsLayout();  // for the scroll bar's range
+        list_->verticalScrollBar()->setValue(parked.scroll);
+        if (returned) {
+            list_->scrollTo(list_->currentIndex());
+        }
+        emit SelectionChanged();
+    }
+    emit FilterChanged();
+}
+
 bool ThumbnailPanel::DropSubfolderSearch()
 {
     results_timer_.stop();
@@ -1837,6 +1990,7 @@ bool ThumbnailPanel::DropSubfolderSearch()
 
 void ThumbnailPanel::OnSubfolderFound()
 {
+    UpdateBrowsedResults();
     if (IsShowingSubfolderResults()) {
         UpdateResults(ResultsUpdate::Found);
         emit FilterChanged();  // the counts
@@ -1845,6 +1999,7 @@ void ThumbnailPanel::OnSubfolderFound()
 
 void ThumbnailPanel::OnSubfolderFinished()
 {
+    UpdateBrowsedResults();
     if (!IsShowingSubfolderResults()) {
         return;
     }
@@ -1895,16 +2050,26 @@ void ThumbnailPanel::UpdateResults(ResultsUpdate why)
 
 QList<int> ThumbnailPanel::MatchResults()
 {
-    QList<int> matches;
     QList<VfsPath> unknown;  // folders matched, whether they hold images to look into
-    const bool exclude = ExcludesFoldersWithoutImages();
+    const QList<int> matches = MatchItems(filter_, search_options_, &unknown);
+    if (folder_images_ != nullptr) {
+        folder_images_->Request(unknown);  // none: those asked for before not wanted
+    }
+    return matches;
+}
+
+QList<int> ThumbnailPanel::MatchItems(const NameFilter& filter, const SearchOptions& options,
+                                      QList<VfsPath>* unknown) const
+{
+    QList<int> matches;
+    const bool exclude =
+        options.exclude_folders_without_images && options.kind != SearchKind::Images;
     const QList<SubfolderSearch::Item>& items = subfolder_search_->GetItems();
     const QList<SubfolderSearch::Folder>& folders = subfolder_search_->GetFolders();
     const QList<std::optional<bool>>& holds = subfolder_search_->GetHoldsImages();
     for (const int index : subfolder_search_->GetOrder()) {
         const SubfolderSearch::Item& item = items.at(index);
-        if (!IsOfKind(item.kind, search_options_.kind) ||
-            !filter_.MatchesNormalized(item.normalized_name)) {
+        if (!IsOfKind(item.kind, options.kind) || !filter.MatchesNormalized(item.normalized_name)) {
             continue;
         }
         if (exclude && item.kind == NodeKind::Folder) {
@@ -1920,8 +2085,8 @@ QList<int> ThumbnailPanel::MatchResults()
             if (!known) {
                 const VfsPath path = SubfolderSearch::PathOf(folders.at(item.folder), item.name);
                 known = folder_images_ != nullptr ? folder_images_->Get(path) : std::nullopt;
-                if (!known) {
-                    unknown.append(path);
+                if (!known && unknown != nullptr) {
+                    unknown->append(path);
                 }
             }
             if (!known.value_or(false)) {
@@ -1929,9 +2094,6 @@ QList<int> ThumbnailPanel::MatchResults()
             }
         }
         matches.append(index);
-    }
-    if (folder_images_ != nullptr) {
-        folder_images_->Request(unknown);  // none: those asked for before not wanted
     }
     return matches;
 }
@@ -2061,6 +2223,17 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
         return;
     }
     ShowList();
+    // Back from the results browsed: the one left (SelectOnReturn(), M29-02).
+    bool returned = false;
+    if (view && select_on_return_) {
+        const int row = model_->FindRow(*select_on_return_);
+        if (row >= 0 && !list_->isRowHidden(row)) {
+            selected = {*select_on_return_};
+            current = select_on_return_;
+            returned = true;
+        }
+        select_on_return_.reset();
+    }
     QItemSelection selection;
     for (int row = 0; row < model_->rowCount(); ++row) {
         if (!list_->isRowHidden(row) && selected.contains(model_->GetNode(row)->path)) {
@@ -2095,6 +2268,9 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
         // As left (laid out first, for the scroll bar's range).
         list_->doItemsLayout();
         list_->verticalScrollBar()->setValue(view->scroll);
+        if (returned) {
+            list_->scrollTo(list_->currentIndex());
+        }
     } else if (top_row >= 0) {
         // Laid out (scrollTo() does it), then the item as high as it was.
         list_->scrollTo(model_->index(top_row), QAbstractItemView::PositionAtTop);

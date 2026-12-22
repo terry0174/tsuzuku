@@ -1,5 +1,6 @@
 #include "vfs/ContentNavigator.h"
 
+#include <algorithm>
 #include <exception>
 #include <new>
 
@@ -104,9 +105,19 @@ ContentNavigator::~ContentNavigator()
 
 void ContentNavigator::Navigate(const VfsPath& location, const std::optional<VfsPath>& select)
 {
+    NavigateTo(location, select, 0);
+}
+
+void ContentNavigator::NavigateTo(const VfsPath& location, const std::optional<VfsPath>& select,
+                                  quint64 results)
+{
     if (history_index_ >= 0) {
         HistoryEntry& current = history_[history_index_];
         if (IsSameLocation(location, current.location)) {
+            if (results != 0) {
+                current.results = results;
+                UpdateBrowsing();
+            }
             Refresh(select);
             return;
         }
@@ -116,8 +127,87 @@ void ContentNavigator::Navigate(const VfsPath& location, const std::optional<Vfs
         }
         history_.resize(history_index_ + 1);  // a new step drops the forward history
     }
-    history_.append(HistoryEntry{location, select});
+    history_.append(HistoryEntry{location, select, 0, results});
     EnterHistoryEntry(history_.size() - 1);
+}
+
+void ContentNavigator::OpenResult(quint64 tag, const QString& text, const QList<VfsPath>& results,
+                                  const VfsPath& result)
+{
+    results_tag_ = tag;
+    results_text_ = text;
+    results_ = results;
+    NavigateTo(result, std::nullopt, tag);
+}
+
+void ContentNavigator::SetResults(quint64 tag, const QList<VfsPath>& results)
+{
+    if (tag == 0 || tag != results_tag_) {
+        return;
+    }
+    results_ = results;
+    UpdateBrowsing();
+}
+
+void ContentNavigator::StopBrowsingResults()
+{
+    results_tag_ = 0;
+    results_text_.clear();
+    results_.clear();
+    UpdateBrowsing();
+}
+
+int ContentNavigator::GetResultIndex() const
+{
+    if (history_index_ < 0 || results_tag_ == 0 ||
+        history_[history_index_].results != results_tag_) {
+        return -1;
+    }
+    const VfsPath location = GetLocation();
+    for (int index = 0; index < int(results_.size()); ++index) {
+        if (IsSameLocation(results_.at(index), location)) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+bool ContentNavigator::GoBackToResults()
+{
+    if (!IsBrowsingResults()) {
+        return false;
+    }
+    for (qsizetype index = history_index_ - 1; index >= 0; --index) {
+        if (history_[index].tag == results_tag_) {
+            EnterHistoryEntry(index);
+            return true;
+        }
+    }
+    return false;
+}
+
+SiblingResult ContentNavigator::ResultBeside(int step) const
+{
+    SiblingResult result;
+    result.in_results = true;
+    const int index = GetResultIndex() + step;
+    if (index >= 0 && index < int(results_.size())) {
+        result.folder = results_.at(index);
+    }
+    return result;  // or at their end
+}
+
+void ContentNavigator::UpdateBrowsing()
+{
+    const std::pair<int, int> browsing{GetResultIndex(), int(results_.size())};
+    if (browsing.first < 0 && browsing_.first < 0) {
+        browsing_ = browsing;
+        return;  // not browsing them before or now
+    }
+    if (browsing != browsing_) {
+        browsing_ = browsing;
+        emit ResultsBrowsingChanged();
+    }
 }
 
 VfsPath ContentNavigator::GetLocation() const
@@ -174,6 +264,9 @@ void ContentNavigator::RenamePaths(const QString& from, const QString& to)
     }
     if (selection_) {
         selection_ = RenamedPath(*selection_, from, to);
+    }
+    for (VfsPath& result : results_) {
+        result = RenamedPath(result, from, to);
     }
     if (GetLocation() == before) {
         return;
@@ -282,6 +375,18 @@ void ContentNavigator::FindSibling(int step)
         return;
     }
     const quint64 lookup = ++lookup_;
+    if (IsBrowsingResults()) {
+        // The results' (M29-02), told as one found in the background.
+        QMetaObject::invokeMethod(
+            this,
+            [this, lookup, step, result = ResultBeside(step)] {
+                if (lookup == lookup_) {
+                    emit SiblingFound(step, result);
+                }
+            },
+            Qt::QueuedConnection);
+        return;
+    }
     const VfsPath location = GetLocation();
     const SortOptions sort = sort_;
     Vfs* vfs = &vfs_;
@@ -327,6 +432,12 @@ void ContentNavigator::ResetPathsInArchives(const QString& host)
     }
     history_ = history;
     history_index_ = index;
+    // Results in an archive reset: not found there any more (M29-02).
+    if (std::any_of(results_.cbegin(), results_.cend(), [&reset](const VfsPath& result) {
+            return !result.inner.isEmpty() && reset(result);
+        })) {
+        StopBrowsingResults();
+    }
     const bool in_archive =
         !before.inner.isEmpty() || KindFromFileName(before.GetName()) == NodeKind::Archive;
     if (!in_archive || !reset(before)) {
@@ -351,6 +462,7 @@ void ContentNavigator::Clear()
     ++request_;  // drops the result of a listing still running
     UpdateBusy();
     emit LocationChanged(VfsPath{});
+    StopBrowsingResults();
 }
 
 void ContentNavigator::WaitForBackgroundListing()
@@ -373,6 +485,7 @@ void ContentNavigator::EnterHistoryEntry(qsizetype index)
     error_.reset();
     StartListing(entry.selection);
     emit LocationChanged(entry.location);
+    UpdateBrowsing();
 }
 
 void ContentNavigator::StartListing(const std::optional<VfsPath>& select)
@@ -435,6 +548,17 @@ bool ContentNavigator::GoToSibling(int step)
     finding_ = true;
     UpdateBusy();
     const quint64 search = ++search_;
+    if (IsBrowsingResults()) {
+        // The results' (M29-02): told with the next pass of the event loop,
+        // as one found in the background, once the caller is ready for it.
+        QMetaObject::invokeMethod(
+            this,
+            [this, search, step, result = ResultBeside(step)] {
+                OnFolderFound(search, step, result);
+            },
+            Qt::QueuedConnection);
+        return true;
+    }
     const VfsPath location = GetLocation();
     const SortOptions sort = sort_;
     Vfs* vfs = &vfs_;
@@ -454,7 +578,8 @@ void ContentNavigator::OnFolderFound(quint64 search, int step, const SiblingResu
     }
     finding_ = false;
     if (result.folder) {
-        Navigate(*result.folder);  // busy listing it
+        // Busy listing it; reached browsing the results, when among them.
+        NavigateTo(*result.folder, std::nullopt, result.in_results ? results_tag_ : 0);
         return;
     }
     UpdateBusy();
@@ -464,7 +589,9 @@ void ContentNavigator::OnFolderFound(quint64 search, int step, const SiblingResu
                                   GetLocation().ToDisplayString());
     switch (result.failure) {
         case SiblingFailure::AtEnd:
-            qCDebug(lcVfs).noquote() << none << "it is at the end";
+            qCDebug(lcVfs).noquote()
+                << none
+                << (result.in_results ? "it is at the end of the results" : "it is at the end");
             break;
         case SiblingFailure::AtRoot:
             qCDebug(lcVfs).noquote() << none << "it is a root";

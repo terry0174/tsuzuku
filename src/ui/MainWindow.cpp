@@ -80,6 +80,7 @@
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
+#include "ui/ResultsTag.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ShortcutsPage.h"
 #include "ui/SidePanel.h"
@@ -517,6 +518,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(&navigator_, &ContentNavigator::ListingStarts, this,
             [this](const VfsPath& location) { archives_.SetReading(location.host); });
     connect(&navigator_, &ContentNavigator::LocationChanged, this, &MainWindow::OnLocationChanged);
+    connect(&navigator_, &ContentNavigator::ResultsBrowsingChanged, this,
+            &MainWindow::UpdateResultsBrowsing);
     connect(&navigator_, &ContentNavigator::LocationRenamed, this, &MainWindow::OnLocationRenamed);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &MainWindow::OnItemsReady);
     connect(thumbnails_, &ThumbnailPanel::SelectionChanged, this, &MainWindow::OnSelectionChanged);
@@ -1747,6 +1750,19 @@ void MainWindow::CreateToolBar()
         toolbar_->addAction(action);
     }
     toolbar_->addSeparator();
+    // The results of a search browsed (docs/milestones/
+    // M29-search-covers-sort.md, M29-02): their tag, before the location,
+    // while browsing them.
+    results_tag_ = new ResultsTag(toolbar_);
+    results_tag_->setObjectName(QStringLiteral("resultsTag"));
+    results_tag_->SetIconSize(toolbar_->iconSize());
+    connect(toolbar_, &QToolBar::iconSizeChanged, results_tag_, &ResultsTag::SetIconSize);
+    connect(results_tag_, &ResultsTag::Clicked, this, &MainWindow::BackToResults);
+    connect(results_tag_, &ResultsTag::CloseClicked, &navigator_,
+            &ContentNavigator::StopBrowsingResults);
+    results_tag_action_ = toolbar_->addWidget(results_tag_);
+    results_tag_action_->setObjectName(QStringLiteral("resultsTagAction"));
+    results_tag_action_->setVisible(false);
     // The location: shown, selected and copied; or a path typed, opened with
     // Enter (M14-10; only shown before). A click gives it the keys.
     location_ = new QLineEdit(toolbar_);
@@ -3379,7 +3395,20 @@ void MainWindow::OnItemActivated(const VfsNode& node)
     switch (node.kind) {
         case NodeKind::Folder:
         case NodeKind::Archive:
-            navigator_.Navigate(node.path);
+            if (thumbnails_->IsFiltered()) {
+                // One of a search's results (docs/milestones/
+                // M29-search-covers-sort.md, M29-02): browsing them from
+                // there, the search kept for coming back. Copies: the
+                // thumbnails' node and results, which another location
+                // replaces.
+                const VfsPath result = node.path;
+                const QList<VfsPath> results = thumbnails_->GetResultStops();
+                const QString text = thumbnails_->GetFilterText().trimmed();
+                const quint64 tag = thumbnails_->KeepSearchForBrowsing();
+                navigator_.OpenResult(tag, text, results, result);
+            } else {
+                navigator_.Navigate(node.path);
+            }
             opening_folder_ = true;  // opened (M14-07), after OnLocationChanged()
             break;
         case NodeKind::Image:
@@ -3412,6 +3441,41 @@ void MainWindow::LeaveViewerBack()
     LeaveViewer();
     if (to_results) {
         navigator_.GoBack();  // the results shown again, the image selected
+    }
+}
+
+void MainWindow::UpdateResultsBrowsing()
+{
+    const bool browsing = navigator_.IsBrowsingResults();
+    if (browsing) {
+        results_tag_->SetResults(navigator_.GetResultsText(), navigator_.GetResultIndex(),
+                                 navigator_.GetResultCount());
+    }
+    results_tag_action_->setVisible(browsing);
+    // The Go menu's and the context menus' (the three modes' actions).
+    for (QAction* next :
+         {thumbnails_->GetAction(KeyAction::NextFolder), preview_->GetAction(KeyAction::NextFolder),
+          reading_->GetAction(KeyAction::NextFolder)}) {
+        next->setText(browsing ? tr("Ne&xt Search Result") : tr("Next F&older"));
+    }
+    for (QAction* previous : {thumbnails_->GetAction(KeyAction::PreviousFolder),
+                              preview_->GetAction(KeyAction::PreviousFolder),
+                              reading_->GetAction(KeyAction::PreviousFolder)}) {
+        previous->setText(browsing ? tr("Pre&vious Search Result") : tr("Previous Fol&der"));
+    }
+}
+
+void MainWindow::BackToResults()
+{
+    if (!navigator_.IsBrowsingResults()) {
+        return;
+    }
+    const VfsPath left = navigator_.GetLocation();
+    if (IsViewerMode()) {
+        LeaveViewer();  // the results are the thumbnails'
+    }
+    if (navigator_.GoBackToResults()) {
+        thumbnails_->SelectOnReturn(left);
     }
 }
 

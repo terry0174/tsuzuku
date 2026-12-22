@@ -323,6 +323,13 @@ QString ListingErrorText(const VfsError& error)
 
 QString SiblingNotFoundText(int step, const SiblingResult& result)
 {
+    if (result.in_results) {
+        // At the ends of the search results browsed (docs/milestones/
+        // M29-search-covers-sort.md, M29-02).
+        return step > 0
+                   ? QCoreApplication::translate("ErrorText", "This is the last search result")
+                   : QCoreApplication::translate("ErrorText", "This is the first search result");
+    }
     switch (result.failure) {
         case SiblingFailure::AtEnd:
             break;

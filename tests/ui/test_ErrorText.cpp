@@ -39,6 +39,7 @@ class TestErrorText : public QObject {
 
 private slots:
     void siblingNotFoundText_eachFailure_saysWhy();
+    void siblingNotFoundText_inTheResults_saysTheirEnd();
     void reasonText_decodeFailure_namesTheReason_data();
     void reasonText_decodeFailure_namesTheReason();
     void reasonText_readFailure_namesWhyItWasNotRead_data();
@@ -466,6 +467,16 @@ void TestErrorText::siblingNotFoundText_eachFailure_saysWhy()
              QStringLiteral("Cannot list the folder above: Access denied"));
     QCOMPARE(text(1, SiblingFailure::NotInParent),
              QStringLiteral("This folder is no longer in the folder above"));
+}
+
+void TestErrorText::siblingNotFoundText_inTheResults_saysTheirEnd()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-02: browsing the
+    // results of a search, at their ends.
+    SiblingResult result;
+    result.in_results = true;
+    QCOMPARE(SiblingNotFoundText(1, result), QStringLiteral("This is the last search result"));
+    QCOMPARE(SiblingNotFoundText(-1, result), QStringLiteral("This is the first search result"));
 }
 
 }  // namespace tsuzuku
