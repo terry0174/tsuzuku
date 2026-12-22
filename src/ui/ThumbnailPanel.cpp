@@ -79,6 +79,29 @@ public:
     // Opens the editor of the name of index; false when none opened.
     bool EditName(const QModelIndex& index) { return edit(index, AllEditTriggers, nullptr); }
 
+    // The width QListView lays its items out in, as Qt 6.12's
+    // QListViewPrivate::prepareItemsLayout() takes it: the viewport's largest,
+    // less the vertical scroll bar's room as if the bar were there (so that
+    // it does not come and go), and less the frame some styles draw around
+    // the contents.
+    int GetLayoutWidth() const
+    {
+        int width = maximumViewportSize().width();
+        const QScrollBar* bar = verticalScrollBar();
+        if (verticalScrollBarPolicy() == Qt::ScrollBarAsNeeded &&
+            style()->pixelMetric(QStyle::PM_ScrollView_ScrollBarOverlap, nullptr, bar) == 0) {
+            int frame = 0;
+            if (style()->styleHint(QStyle::SH_ScrollView_FrameOnlyAroundContents, nullptr, this) !=
+                0) {
+                QStyleOption option;
+                option.initFrom(this);
+                frame = style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, this) * 2;
+            }
+            width -= style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, bar) + frame;
+        }
+        return width;
+    }
+
 protected:
     void keyPressEvent(QKeyEvent* event) override
     {
@@ -269,11 +292,6 @@ void ThumbnailPanel::StepThumbnailSize(int steps, std::optional<QPoint> mouse)
     const QRect after = list_->visualRect(anchor);  // laid out again for the new size
     const int moved = after.top() + qRound(fraction * after.height()) - y;
     list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + moved);
-}
-
-QSize ThumbnailPanel::GetCellSize() const
-{
-    return list_->gridSize();
 }
 
 QSize ThumbnailPanel::BoxFor(int thumbnail_size, qreal scale)
@@ -861,6 +879,7 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
         return true;
     }
     if (watched == list_->viewport() && event->type() == QEvent::Resize) {
+        FitCellsToWidth();
         ScheduleRequests();  // more or fewer items in view
         PlaceSearchBar();    // the scroll bar shown or hidden
     }
@@ -1234,7 +1253,30 @@ void ThumbnailPanel::UpdateCellSize()
         thumbnail_size_, QFontMetrics(delegate_->NameFont(font())), show_filenames_);
     delegate_->SetThumbnailSize(thumbnail_size_);
     list_->setIconSize(layout.icon);
-    list_->setGridSize(layout.cell);
+    cell_ = layout.cell;
+    FitCellsToWidth();
+}
+
+int ThumbnailPanel::GetRowWidth() const
+{
+    // An item goes to the next row once it would reach the layout's width
+    // (Qt 6.12's QIconModeViewBase::doDynamicLayout()): one pixel less.
+    return std::max(0, list_->GetLayoutWidth() - 1);
+}
+
+void ThumbnailPanel::FitCellsToWidth()
+{
+    if (cell_.isEmpty()) {
+        return;
+    }
+    const int width = GetRowWidth();
+    const int columns = std::max(1, width / cell_.width());
+    const QSize grid(std::max(cell_.width(), width / columns), cell_.height());
+    if (list_->gridSize() != grid) {
+        // The items as large as the grid's cells: laid out again with it.
+        delegate_->SetCellWidth(grid.width());
+        list_->setGridSize(grid);
+    }
 }
 
 void ThumbnailPanel::ActivateCurrent()

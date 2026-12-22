@@ -81,7 +81,14 @@ public:
     // The size of the names in points; 0: the interface's. The cells
     // follow at once.
     void SetFilenameFontSize(int point_size);
-    QSize GetCellSize() const;
+    // A cell for the thumbnail size and the names' font, before the width of
+    // a row is shared among its cells (FitCellsToWidth(); the grid's size is
+    // as tall, and as wide or wider).
+    QSize GetCellSize() const { return cell_; }
+    // The width the cells of a row share (FitCellsToWidth()): the list's
+    // layout, which keeps room for the vertical scroll bar whether it is
+    // shown or not.
+    int GetRowWidth() const;
 
     // The box of the thumbnails in pixels: the thumbnail size times the scale
     // of the screen (200 at 150% is 300), so that they are sharp.
@@ -261,6 +268,10 @@ private:
     // when the reason says it.
     void ShowError(const QString& title, const VfsError& error, const QString& detail);
     void UpdateCellSize();
+    // The cells as many in a row as fit at their size, the width left shared
+    // among them (docs/milestones/M29-search-covers-sort.md, 設計重點 4): the
+    // thumbnails stay as they are, centred in wider cells.
+    void FitCellsToWidth();
     void OnContextMenu(const QContextMenuEvent& event);
     // Goes steps sizes up, or down when negative, keeping the item under
     // mouse (or else the current item) at the same height in the view.
@@ -317,6 +328,7 @@ private:
     int thumbnail_size_;
     bool show_filenames_ = true;
     int filename_font_size_ = 0;  // 0: the interface's
+    QSize cell_;                  // GetCellSize()
     int wheel_delta_ = 0;         // Ctrl+wheel turned by less than a step so far
     ThumbnailModel* model_ = nullptr;
     ThumbnailDelegate* delegate_ = nullptr;

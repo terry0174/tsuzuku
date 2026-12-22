@@ -96,6 +96,10 @@ private slots:
     void contextMenu_fromKeyboard_isForTheSelection();
     void setThumbnailSize_smaller_shrinksCells();
     void setFont_larger_makesCellsTaller();
+    void fitCellsToWidth_widthLeft_isSharedAmongTheCells();
+    void fitCellsToWidth_resized_followsTheWidth();
+    void fitCellsToWidth_narrowerThanACell_keepsTheCell();
+    void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
     void setFilenameFontSize_larger_makesCellsTallerAtOnce();
     void computeLayout_size200_squareThumbnailAndTwoLines();
     void construct_default_listHasNoFrame();
@@ -198,6 +202,17 @@ private:
         return Model()->index(row).data(ThumbnailModel::ThumbnailStateRole).toInt();
     }
     QList<int> VisibleRows() const;
+    // How many items the first row of the grid holds.
+    int FirstRowCount() const
+    {
+        int count = 0;
+        const int top = List()->visualRect(Model()->index(0)).top();
+        while (count < Model()->rowCount() &&
+               List()->visualRect(Model()->index(count)).top() == top) {
+            ++count;
+        }
+        return count;
+    }
     // Turns the mouse wheel over the view at pos (by default its middle).
     void Wheel(int delta, Qt::KeyboardModifiers modifiers = Qt::ControlModifier,
                std::optional<QPoint> pos = std::nullopt) const
@@ -910,7 +925,7 @@ void TestThumbnailPanel::setShowFilenames_false_makesCellsSquare()
     panel_->SetShowFilenames(false);
     QCOMPARE(panel_->GetCellSize().width(), with_names.width());
     QCOMPARE(panel_->GetCellSize().height(), with_names.width());
-    QCOMPARE(List()->gridSize(), panel_->GetCellSize());
+    QCOMPARE(List()->gridSize().height(), panel_->GetCellSize().height());
     panel_->SetShowFilenames(true);
     QCOMPARE(panel_->GetCellSize(), with_names);
 }
@@ -1132,7 +1147,7 @@ void TestThumbnailPanel::setThumbnailSize_smaller_shrinksCells()
     QCOMPARE(panel_->GetThumbnailSize(), 128);
     QCOMPARE(at_200.width() - at_128.width(), 72);
     QCOMPARE(at_200.height() - at_128.height(), 72);
-    QCOMPARE(List()->gridSize(), at_128);
+    QCOMPARE(List()->gridSize().height(), at_128.height());
 }
 
 void TestThumbnailPanel::setFilenameFontSize_larger_makesCellsTallerAtOnce()
@@ -1141,7 +1156,7 @@ void TestThumbnailPanel::setFilenameFontSize_larger_makesCellsTallerAtOnce()
     panel_->SetFilenameFontSize(panel_->font().pointSize() * 3);
     QVERIFY(panel_->GetCellSize().height() > cell.height());
     QCOMPARE(panel_->GetCellSize().width(), cell.width());
-    QCOMPARE(List()->gridSize(), panel_->GetCellSize());
+    QCOMPARE(List()->gridSize().height(), panel_->GetCellSize().height());
     panel_->SetFilenameFontSize(0);  // the interface's again
     QCOMPARE(panel_->GetCellSize(), cell);
 }
@@ -1155,7 +1170,62 @@ void TestThumbnailPanel::setFont_larger_makesCellsTaller()
     const QSize after = panel_->GetCellSize();
     QCOMPARE(after.width(), before.width());  // the width depends on the thumbnail size only
     QVERIFY(after.height() > before.height());
-    QCOMPARE(List()->gridSize(), after);
+    QCOMPARE(List()->gridSize().height(), after.height());
+}
+
+// The cells as many in a row as fit at their size, the width left shared
+// among them (docs/milestones/M29-search-covers-sort.md, 設計重點 4).
+void TestThumbnailPanel::fitCellsToWidth_widthLeft_isSharedAmongTheCells()
+{
+    NavigateAndWait(slow_and_many_);
+    const int width = panel_->GetRowWidth();
+    QCOMPARE(panel_->GetCellSize().width(), 212);  // the thumbnails' 200 and padding
+    QVERIFY(width % 212 != 0);                     // some left
+    const int columns = width / 212;
+    QCOMPARE(List()->gridSize(), QSize(width / columns, panel_->GetCellSize().height()));
+    QCOMPARE(List()->visualRect(Model()->index(0)).size(), List()->gridSize());
+    // As many in a row as fit at their size: none wrapped early.
+    QCOMPARE(FirstRowCount(), columns);
+    // The thumbnails as large as before.
+    QCOMPARE(panel_->GetThumbnailBox(),
+             ThumbnailPanel::BoxFor(200, List()->viewport()->devicePixelRatioF()));
+}
+
+void TestThumbnailPanel::fitCellsToWidth_resized_followsTheWidth()
+{
+    NavigateAndWait(slow_and_many_);
+    for (const int panel_width : {900, 500, 700}) {
+        panel_->resize(panel_width, 480);
+        const auto shared = [this] {
+            return panel_->GetRowWidth() / std::max(1, panel_->GetRowWidth() / 212);
+        };
+        QTRY_COMPARE(List()->gridSize().width(), shared());
+        QCOMPARE(List()->gridSize().height(), panel_->GetCellSize().height());
+        QCOMPARE(List()->visualRect(Model()->index(0)).size(), List()->gridSize());
+        QCOMPARE(FirstRowCount(), panel_->GetRowWidth() / 212);
+    }
+}
+
+void TestThumbnailPanel::fitCellsToWidth_narrowerThanACell_keepsTheCell()
+{
+    NavigateAndWait(work_);
+    panel_->resize(120, 480);  // one column: with the scroll bar too
+    QTRY_VERIFY(List()->viewport()->width() < panel_->GetCellSize().width());
+    QCOMPARE(List()->gridSize(), panel_->GetCellSize());
+}
+
+void TestThumbnailPanel::fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells()
+{
+    // The layout keeps room for the scroll bar: the cells stay as they are
+    // whether it is shown or not, and none goes under it.
+    NavigateAndWait(work_);
+    QVERIFY(!List()->verticalScrollBar()->isVisible());
+    const QSize without = List()->gridSize();
+    NavigateAndWait(slow_and_many_);  // a hundred items
+    QTRY_VERIFY(List()->verticalScrollBar()->isVisible());
+    QCOMPARE(List()->gridSize(), without);
+    const int columns = FirstRowCount();
+    QVERIFY(List()->visualRect(Model()->index(columns - 1)).right() < List()->viewport()->width());
 }
 
 void TestThumbnailPanel::computeLayout_size200_squareThumbnailAndTwoLines()
