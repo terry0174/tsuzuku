@@ -5343,67 +5343,98 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::ThumbnailPanel</name>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="449"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="673"/>
         <source>Drop a folder or image here, or open one from the File menu</source>
         <translation>把資料夾或圖片拖放到這裡，或從「檔案」選單開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="555"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="785"/>
         <source>&amp;Open</source>
         <translation>開啟(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="561"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="791"/>
         <source>Next F&amp;older</source>
         <translation>下一個資料夾(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="564"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="794"/>
         <source>Previous Fol&amp;der</source>
         <translation>上一個資料夾(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="565"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="795"/>
         <source>Select &amp;All</source>
         <translation>全選(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="566"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="796"/>
         <source>&amp;Larger</source>
         <translation>放大(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="567"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="797"/>
         <source>&amp;Smaller</source>
         <translation>縮小(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="569"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="799"/>
         <source>&amp;Search</source>
         <translation>搜尋(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1018"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1283"/>
         <source>Cannot open this folder</source>
         <translation>無法開啟這個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1018"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1283"/>
         <source>Cannot open this archive</source>
         <translation>無法開啟這個壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1030"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1295"/>
         <source>This folder is empty</source>
         <translation>這個資料夾是空的</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1442"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1584"/>
+        <source>&amp;Expand Only This Group</source>
+        <translation>只展開這一組(&amp;E)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1586"/>
+        <source>E&amp;xpand All</source>
+        <translation>全部展開(&amp;X)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1587"/>
+        <source>&amp;Collapse All</source>
+        <translation>全部摺疊(&amp;C)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1589"/>
+        <source>&amp;Select This Group</source>
+        <translation>選取這一組(&amp;S)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1590"/>
+        <source>&amp;Open This Folder</source>
+        <translation>開啟這個資料夾(&amp;O)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1892"/>
+        <source>%1 (%2)</source>
+        <comment>a group&apos;s header: its folder, how many</comment>
+        <translation>%1（%2）</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1928"/>
         <source>Searching…</source>
         <translation>搜尋中…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailPanel.cpp" line="1611"/>
+        <location filename="../../src/ui/ThumbnailPanel.cpp" line="2110"/>
         <source>No names contain &quot;%1&quot;</source>
         <translation>沒有名稱包含「%1」的項目</translation>
     </message>

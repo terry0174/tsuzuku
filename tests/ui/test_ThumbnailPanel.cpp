@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QMenu>
 #include <QMimeData>
 #include <QRegularExpression>
 #include <QScrollBar>
@@ -124,6 +125,17 @@ private slots:
     void subfolderSearch_renamed_followsTheNewNameSelected();
     void subfolderSearch_deleted_theOneInItsPlaceSelected();
     void subfolderSearch_renamedWhileLeft_selectedByTheNewNameComingBack();
+    // The results in groups (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2.5).
+    void grouped_aGroupForEachFolderInTheTreesOrder();
+    void grouped_descending_theGroupsReversed();
+    void grouped_headerClicked_foldsAndUnfolds();
+    void grouped_folded_arrowKeysSelectAllAndRangesPassItBy();
+    void grouped_folded_notWantedForThumbnails();
+    void grouped_lastGroupFolded_itsHeaderCanBeScrolledTo();
+    void grouped_headerMenu_expandOnlySelectAndOpen();
+    void grouped_newSearch_unfoldedComingBackAsLeft();
+    void grouped_itemsInTheView_notDraggedOrDroppedThere();
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
@@ -462,6 +474,9 @@ void TestThumbnailPanel::UseSubfolderSearch()
 {
     search_ = std::make_unique<SubfolderSearch>(*vfs_);
     panel_->SetSubfolderSearch(search_.get());
+    // The results as a list, the folder under each name; the tests of the
+    // groups (docs/milestones/M29-search-covers-sort.md, 設計重點 2.5) group.
+    panel_->SetSearchGrouping(SearchGrouping{false, false});
 }
 
 void TestThumbnailPanel::SearchSubfolders(const QString& text)
@@ -1785,6 +1800,229 @@ void TestThumbnailPanel::subfolderSearch_renamedWhileLeft_selectedByTheNewNameCo
     QVERIFY(panel_->IsShowingSubfolderResults());
     QCOMPARE(panel_->GetCurrentNode()->path, renamed);
     QCOMPARE(panel_->GetSelectedNodes().size(), 1);
+}
+
+void TestThumbnailPanel::grouped_aGroupForEachFolderInTheTreesOrder()
+{
+    // The location's first, then the tree's order; in each, the results'
+    // order; no folder under the names (the headers say it).
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    const int height = List()->gridSize().height();
+    SearchSubfolders(QStringLiteral("extra"));
+    QVERIFY(panel_->IsGrouped());
+    QCOMPARE(panel_->GetGroupCount(), 4);
+    QCOMPARE(panel_->GetGroupFolder(0), (VfsPath{series_, QString()}));
+    QCOMPARE(panel_->GetGroupFolder(1), (VfsPath{series_ + QStringLiteral("/Vol 1"), QString()}));
+    QCOMPARE(panel_->GetGroupFolder(2),
+             (VfsPath{series_ + QStringLiteral("/Vol 1/extra"), QString()}));
+    QCOMPARE(panel_->GetGroupFolder(3), (VfsPath{series_ + QStringLiteral("/Vol 2"), QString()}));
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extras.zip", "extra", "extra 01.jpg", "extra 02.jpg", "extra 03.jpg"}));
+    QCOMPARE(List()->gridSize().height(), height);
+    // Each header above its items, the next group below them.
+    for (int group = 0; group < 4; ++group) {
+        QVERIFY(!panel_->GetGroupHeaderRect(group).isEmpty());
+    }
+    QVERIFY(panel_->GetGroupHeaderRect(0).bottom() <= List()->visualRect(Model()->index(0)).top());
+    QVERIFY(List()->visualRect(Model()->index(0)).bottom() < panel_->GetGroupHeaderRect(1).top());
+    QVERIFY(panel_->GetGroupHeaderRect(1).bottom() <= List()->visualRect(Model()->index(1)).top());
+    QCOMPARE(List()->visualRect(Model()->index(1)).top(),
+             List()->visualRect(Model()->index(2)).top());  // a row, side by side
+    QCOMPARE(List()->indexAt(panel_->GetGroupHeaderRect(1).center()), QModelIndex());
+    QCOMPARE(List()->indexAt(List()->visualRect(Model()->index(3)).center()).row(), 3);
+    // Not grouped: the list, as before.
+    panel_->SetSearchGrouping(SearchGrouping{false, false});
+    QVERIFY(!panel_->IsGrouped());
+    QCOMPARE(panel_->GetGroupCount(), 0);
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra", "extras.zip", "extra 01.jpg", "extra 02.jpg", "extra 03.jpg"}));
+}
+
+void TestThumbnailPanel::grouped_descending_theGroupsReversed()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{true, true});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    QCOMPARE(panel_->GetGroupFolder(0), (VfsPath{series_ + QStringLiteral("/Vol 2"), QString()}));
+    QCOMPARE(panel_->GetGroupFolder(3), (VfsPath{series_, QString()}));
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra 03.jpg", "extra 02.jpg", "extra", "extra 01.jpg", "extras.zip"}));
+}
+
+void TestThumbnailPanel::grouped_headerClicked_foldsAndUnfolds()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const int next = panel_->GetGroupHeaderRect(2).top();
+    QSignalSpy selection_changed(panel_.get(), &ThumbnailPanel::SelectionChanged);
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {},
+                      panel_->GetGroupHeaderRect(1).center());
+    QVERIFY(panel_->IsGroupFolded(1));
+    QVERIFY(List()->isRowHidden(1));
+    QVERIFY(List()->isRowHidden(2));
+    QVERIFY(!List()->isRowHidden(3));
+    QVERIFY(panel_->GetGroupHeaderRect(2).top() < next);  // moved up
+    QVERIFY(selection_changed.count() >= 1);
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {},
+                      panel_->GetGroupHeaderRect(1).center());
+    QVERIFY(!panel_->IsGroupFolded(1));
+    QVERIFY(!List()->isRowHidden(1));
+    QCOMPARE(panel_->GetGroupHeaderRect(2).top(), next);
+    QVERIFY(panel_->GetSelectedNodes().isEmpty());  // a header is not an item
+}
+
+void TestThumbnailPanel::grouped_folded_arrowKeysSelectAllAndRangesPassItBy()
+{
+    // 設計重點 2.5: what cannot be seen is not deleted or moved with the rest.
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    ActivatePanel();
+    panel_->SetGroupFolded(1, true);             // extra, extra 01.jpg
+    List()->setCurrentIndex(Model()->index(0));  // extras.zip
+    QTest::keyClick(List(), Qt::Key_Down);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("extra 02.jpg"));
+    panel_->SelectAll();
+    QCOMPARE(Names(panel_->GetSelectedNodes()),
+             (QStringList{"extras.zip", "extra 02.jpg", "extra 03.jpg"}));
+    // A range over the folded group, as Shift with a click makes it.
+    List()->selectionModel()->select(QItemSelection(Model()->index(0), Model()->index(4)),
+                                     QItemSelectionModel::ClearAndSelect);
+    QCOMPARE(Names(panel_->GetSelectedNodes()),
+             (QStringList{"extras.zip", "extra 02.jpg", "extra 03.jpg"}));
+    // Folded while selected: not any more.
+    panel_->SetGroupFolded(2, true);
+    QCOMPARE(Names(panel_->GetSelectedNodes()), (QStringList{"extras.zip", "extra 03.jpg"}));
+}
+
+void TestThumbnailPanel::grouped_folded_notWantedForThumbnails()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    QCOMPARE(Names(panel_->GetWantedNodes()).size(), 5);
+    panel_->SetGroupFolded(1, true);
+    QCOMPARE(Names(panel_->GetWantedNodes()),
+             (QStringList{"extras.zip", "extra 02.jpg", "extra 03.jpg"}));
+}
+
+void TestThumbnailPanel::grouped_lastGroupFolded_itsHeaderCanBeScrolledTo()
+{
+    // The view taller than its items: the last headers count too.
+    QList<FakeBackend::Entry> pages;
+    for (int i = 1; i <= 40; ++i) {
+        pages.append({QStringLiteral("x%1.jpg").arg(i, 3, 10, QLatin1Char('0'))});
+    }
+    backend_->AddFolder(QStringLiteral("D:/c/two"), {{QStringLiteral("A"), NodeKind::Folder},
+                                                     {QStringLiteral("B"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/two/A"), pages);
+    backend_->AddFolder(QStringLiteral("D:/c/two/B"), pages);
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(QStringLiteral("D:/c/two"));
+    SearchSubfolders(QStringLiteral("x"));
+    QCOMPARE(panel_->GetGroupCount(), 2);
+    panel_->SetGroupFolded(1, true);
+    List()->verticalScrollBar()->setValue(List()->verticalScrollBar()->maximum());
+    const QRect last = panel_->GetGroupHeaderRect(1);
+    QVERIFY(List()->viewport()->rect().contains(last));
+}
+
+void TestThumbnailPanel::grouped_headerMenu_expandOnlySelectAndOpen()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const auto trigger = [this](int group, const char* name) {
+        const std::unique_ptr<QMenu> menu(panel_->CreateGroupMenu(group, panel_.get()));
+        auto* action = menu->findChild<QAction*>(QLatin1String(name));
+        QVERIFY2(action != nullptr, name);
+        action->trigger();
+    };
+    {
+        const std::unique_ptr<QMenu> menu(panel_->CreateGroupMenu(1, panel_.get()));
+        QStringList names;
+        for (const QAction* action : menu->actions()) {
+            names << (action->isSeparator() ? QStringLiteral("|") : action->objectName());
+        }
+        QCOMPARE(names, (QStringList{"actionExpandOnlyGroup", "actionExpandAllGroups",
+                                     "actionCollapseAllGroups", "|", "actionSelectGroup",
+                                     "actionOpenGroupFolder"}));
+    }
+    trigger(1, "actionCollapseAllGroups");
+    for (int group = 0; group < 4; ++group) {
+        QVERIFY(panel_->IsGroupFolded(group));
+    }
+    trigger(2, "actionExpandOnlyGroup");
+    QVERIFY(panel_->IsGroupFolded(1));
+    QVERIFY(!panel_->IsGroupFolded(2));
+    trigger(0, "actionExpandAllGroups");
+    QVERIFY(!panel_->IsGroupFolded(1));
+    panel_->SetGroupFolded(1, true);
+    trigger(1, "actionSelectGroup");  // unfolded first
+    QVERIFY(!panel_->IsGroupFolded(1));
+    QCOMPARE(Names(panel_->GetSelectedNodes()), (QStringList{"extra", "extra 01.jpg"}));
+    // Its folder, the search kept for coming back; the location's own, the
+    // search closed.
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    trigger(3, "actionOpenGroupFolder");
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), (VfsPath{series_ + QStringLiteral("/Vol 2"), QString()}));
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(panel_->IsGrouped());
+    trigger(0, "actionOpenGroupFolder");
+    QVERIFY(!panel_->IsSearchOpen());
+    QCOMPARE(navigator_->GetLocation(), (VfsPath{series_, QString()}));
+}
+
+void TestThumbnailPanel::grouped_newSearch_unfoldedComingBackAsLeft()
+{
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    panel_->SetGroupFolded(1, true);
+    NavigateAndWait(series_ + QStringLiteral("/Vol 2"));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QVERIFY(panel_->IsGroupFolded(1));  // as left
+    QVERIFY(!panel_->IsGroupFolded(0));
+    panel_->CloseSearch();
+    SearchSubfolders(QStringLiteral("extra"));
+    QVERIFY(!panel_->IsGroupFolded(1));  // a new search
+}
+
+void TestThumbnailPanel::grouped_itemsInTheView_notDraggedOrDroppedThere()
+{
+    // Free movement lets QListView drag items and take drops: the panel's
+    // drags are its own (M18.3).
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    QCOMPARE(List()->movement(), QListView::Free);
+    QVERIFY(!List()->dragEnabled());
+    QVERIFY(!List()->viewport()->acceptDrops());
+    panel_->CloseSearch();
+    QCOMPARE(List()->movement(), QListView::Static);
 }
 
 // The cells as many in a row as fit at their size, the width left shared

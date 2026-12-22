@@ -9,9 +9,11 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QStackedLayout>
@@ -82,6 +84,18 @@ constexpr int kResultsCostShare = 3;
 // While a drag is near the top or bottom edge of the thumbnails, a step is
 // scrolled this often (M18.3).
 constexpr int kDragScrollInterval = 50;  // milliseconds
+
+// A group of the results of a search of the subfolders as the view lays it
+// out (docs/milestones/M29-search-covers-sort.md, 設計重點 2.5): its rows in
+// the model one after another, under a header.
+struct GroupLayout {
+    QString title;  // the header's: the folder and how many
+    int first = 0;  // its first row
+    int count = 0;
+    bool folded = false;  // the rows hidden
+};
+// Around a header's text, above and below, and on its left.
+constexpr int kHeaderPadding = 6;
 // The drag's image is at most this large, the cell scaled down.
 constexpr int kLargestDragImage = 160;  // logical pixels
 
@@ -103,6 +117,113 @@ public:
 
     // Opens the editor of the name of index; false when none opened.
     bool EditName(const QModelIndex& index) { return edit(index, AllEditTriggers, nullptr); }
+
+    // Grouped (docs/milestones/M29-search-covers-sort.md, 設計重點 2.5): each
+    // group's rows under its header, the folded groups' rows hidden; the
+    // items placed by hand (Free movement), again after each of QListView's
+    // own layouts (resized, a font, a size), whose grid they keep. None: the
+    // grid of QListView, as before.
+    void SetGroups(QList<GroupLayout> groups)
+    {
+        if (groups.isEmpty() && groups_.isEmpty()) {
+            return;
+        }
+        const bool grouped = !groups.isEmpty();
+        // Shown again: what was hidden, from the rows before.
+        for (const GroupLayout& group : std::as_const(groups_)) {
+            if (group.folded) {
+                for (int row = group.first; row < group.first + group.count; ++row) {
+                    setRowHidden(row, false);
+                }
+            }
+        }
+        groups_ = std::move(groups);
+        if (grouped != (movement() == Free)) {
+            setMovement(grouped ? Free : Static);
+            // Free lets the items be dragged in the view and takes drops:
+            // the panel drags its own way (M18.3).
+            setDragEnabled(false);
+            viewport()->setAcceptDrops(false);
+        }
+        // Hidden before they are laid out: hiding lays them out again later,
+        // which would undo the places set (Qt 6.12).
+        for (const GroupLayout& group : std::as_const(groups_)) {
+            if (group.folded) {
+                for (int row = group.first; row < group.first + group.count; ++row) {
+                    setRowHidden(row, true);
+                }
+            }
+        }
+        hovered_ = -1;
+        doItemsLayout();
+        viewport()->update();
+    }
+    bool IsGrouped() const { return !groups_.isEmpty(); }
+    const QList<GroupLayout>& GetGroups() const { return groups_; }
+
+    // A group's header, in the viewport; empty when there is none.
+    QRect HeaderRect(int group) const
+    {
+        return headers_.value(group).translated(-horizontalOffset(), -verticalOffset());
+    }
+    // The group whose header is at pos (in the viewport); -1 when none.
+    int HeaderAt(const QPoint& pos) const
+    {
+        for (int group = 0; group < int(headers_.size()); ++group) {
+            if (HeaderRect(group).contains(pos)) {
+                return group;
+            }
+        }
+        return -1;
+    }
+    // The header the mouse is over, drawn so.
+    void SetHoveredHeader(int group)
+    {
+        if (group == hovered_) {
+            return;
+        }
+        viewport()->update(HeaderRect(hovered_));
+        hovered_ = group;
+        viewport()->update(HeaderRect(hovered_));
+    }
+    // Grouped: the first and the last row with items between top and bottom
+    // (in the viewport), as laid out; the folded groups' rows between them
+    // are hidden. first > last when none.
+    std::pair<int, int> GroupedRowsIn(int top, int bottom) const
+    {
+        const QSize cell = gridSize();
+        int first = -1;
+        int last = -2;
+        top += verticalOffset();
+        bottom += verticalOffset();
+        for (int group = 0; group < int(groups_.size()); ++group) {
+            const GroupLayout& layout = groups_.at(group);
+            if (layout.folded || layout.count == 0 || cell.height() <= 0) {
+                continue;
+            }
+            const int rows = (layout.count + columns_ - 1) / columns_;
+            const int items_top = items_tops_.at(group);
+            const int lowest = std::max(0, (top - items_top) / cell.height());
+            const int highest = std::min(rows - 1, (bottom - items_top) / cell.height());
+            if (bottom < items_top || top >= items_top + rows * cell.height() || lowest > highest) {
+                continue;
+            }
+            const int from = layout.first + lowest * columns_;
+            const int to =
+                std::min(layout.first + (highest + 1) * columns_, layout.first + layout.count) - 1;
+            first = first < 0 ? from : std::min(first, from);
+            last = std::max(last, to);
+        }
+        return {first < 0 ? 0 : first, first < 0 ? -1 : last};
+    }
+
+    void doItemsLayout() override
+    {
+        QListView::doItemsLayout();
+        if (!groups_.isEmpty()) {
+            LayOutGroups();
+        }
+    }
 
     // The width QListView lays its items out in, as Qt 6.12's
     // QListViewPrivate::prepareItemsLayout() takes it: the viewport's largest,
@@ -136,6 +257,102 @@ protected:
         }
         QListView::keyPressEvent(event);
     }
+
+    void paintEvent(QPaintEvent* event) override
+    {
+        QListView::paintEvent(event);
+        if (!groups_.isEmpty()) {
+            PaintHeaders(event->rect());
+        }
+    }
+
+private:
+    int HeaderHeight() const { return fontMetrics().height() + 2 * kHeaderPadding; }
+
+    // The headers and the items under them, a group after another; the rows
+    // of a group as many in a row as the grid has (the panel's cells).
+    void LayOutGroups()
+    {
+        const QSize cell = gridSize();
+        const int width = std::max(1, GetLayoutWidth() - 1);
+        columns_ = std::max(1, width / std::max(1, cell.width()));
+        const int header = HeaderHeight();
+        headers_.clear();
+        items_tops_.clear();
+        int y = 0;
+        for (const GroupLayout& group : std::as_const(groups_)) {
+            headers_.append(QRect(0, y, width, header));
+            y += header;
+            items_tops_.append(y);
+            if (group.folded) {
+                continue;
+            }
+            for (int i = 0; i < group.count; ++i) {
+                setPositionForIndex(
+                    QPoint((i % columns_) * cell.width(), y + (i / columns_) * cell.height()),
+                    model()->index(group.first + i, 0));
+            }
+            y += (group.count + columns_ - 1) / columns_ * cell.height();
+        }
+        // The last headers too, though no item is below them.
+        resizeContents(width, y);
+        updateGeometries();
+    }
+
+    // A header: the arrow (down unfolded, right folded), the folder and how
+    // many, and a line to the right edge, as File Explorer's groups.
+    void PaintHeaders(const QRect& area)
+    {
+        const ThemeColors& theme = CurrentTheme();
+        QPainter painter(viewport());
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QFontMetrics metrics = fontMetrics();
+        const int arrow = std::max(6, metrics.height() / 3);  // its size
+        for (int group = 0; group < int(headers_.size()); ++group) {
+            const QRect rect = HeaderRect(group);
+            if (!rect.intersects(area)) {
+                continue;
+            }
+            if (group == hovered_) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(theme.list_hover);
+                painter.drawRoundedRect(QRectF(rect).adjusted(1, 1, -1, -1), 4, 4);
+            }
+            const QPointF center(rect.left() + kHeaderPadding + arrow / 2.0,
+                                 rect.center().y() + 0.5);
+            QPainterPath path;
+            if (groups_.at(group).folded) {
+                path.moveTo(center + QPointF(-arrow / 4.0, -arrow / 2.0));
+                path.lineTo(center + QPointF(arrow / 4.0, 0));
+                path.lineTo(center + QPointF(-arrow / 4.0, arrow / 2.0));
+            } else {
+                path.moveTo(center + QPointF(-arrow / 2.0, -arrow / 4.0));
+                path.lineTo(center + QPointF(0, arrow / 4.0));
+                path.lineTo(center + QPointF(arrow / 2.0, -arrow / 4.0));
+            }
+            painter.setPen(QPen(theme.text, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawPath(path);
+            const int text_left = rect.left() + 2 * kHeaderPadding + arrow;
+            const int room = std::max(0, rect.right() - kHeaderPadding - text_left);
+            const QString text = metrics.elidedText(groups_.at(group).title, Qt::ElideMiddle, room);
+            painter.setPen(theme.text);
+            painter.drawText(QRect(text_left, rect.top(), room, rect.height()),
+                             Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
+            const int line_left = text_left + metrics.horizontalAdvance(text) + kHeaderPadding;
+            if (line_left < rect.right() - kHeaderPadding) {
+                painter.setPen(QPen(theme.border, 1));
+                const qreal y = rect.center().y() + 0.5;
+                painter.drawLine(QPointF(line_left, y), QPointF(rect.right() - kHeaderPadding, y));
+            }
+        }
+    }
+
+    QList<GroupLayout> groups_;
+    QList<QRect> headers_;   // in the content's coordinates
+    QList<int> items_tops_;  // each group's first row of items, the same
+    int columns_ = 1;
+    int hovered_ = -1;  // SetHoveredHeader()
 };
 
 ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, QWidget* parent)
@@ -224,8 +441,10 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
             &ThumbnailPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ThumbnailPanel::OnItemsReady);
     connect(list_, &QAbstractItemView::doubleClicked, this, &ThumbnailPanel::ActivateCurrent);
-    connect(list_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
-            &ThumbnailPanel::SelectionChanged);
+    connect(list_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
+        DropHiddenSelection();
+        emit SelectionChanged();
+    });
     connect(list_->selectionModel(), &QItemSelectionModel::currentChanged, this,
             &ThumbnailPanel::SelectionChanged);
     connect(list_->verticalScrollBar(), &QScrollBar::valueChanged, this,
@@ -350,7 +569,9 @@ QList<VfsNode> ThumbnailPanel::GetWantedNodes() const
     const int page = last - first + 1;
     QList<VfsNode> nodes;
     const auto add = [this, &nodes](int row) {
-        nodes.append(*model_->GetNode(row));
+        if (!list_->isRowHidden(row)) {  // a folded group's (設計重點 2.5)
+            nodes.append(*model_->GetNode(row));
+        }
     };
     for (int row = first; row <= last; ++row) {
         add(row);
@@ -384,6 +605,9 @@ void ThumbnailPanel::RequestThumbnails()
         // The first screen: what is in view once the location is listed.
         const auto [first, last] = VisibleRows();
         for (int row = first; row <= last; ++row) {
+            if (list_->isRowHidden(row)) {
+                continue;  // a folded group's
+            }
             if (ThumbnailService::HasThumbnail(*model_->GetNode(row))) {
                 first_screen_.append(*model_->GetNode(row));
             }
@@ -529,6 +753,12 @@ void ThumbnailPanel::OnContextMenu(const QContextMenuEvent& event)
         pos = list_->viewport()->rect().intersects(current) ? current.center() : QPoint();
     } else {
         pos = event.pos();
+        // A group's header: its own menu.
+        if (const int group = list_->IsGrouped() ? list_->HeaderAt(pos) : -1; group >= 0) {
+            const std::unique_ptr<QMenu> menu(CreateGroupMenu(group, this));
+            menu->exec(list_->viewport()->mapToGlobal(pos));
+            return;
+        }
         const QModelIndex index = list_->indexAt(pos);
         if (!index.isValid()) {
             selection->clearSelection();
@@ -907,6 +1137,40 @@ QPixmap ThumbnailPanel::DragImageOf(const QModelIndex& pressed, qsizetype count)
 
 bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
 {
+    // A group's header (docs/milestones/M29-search-covers-sort.md, 設計重點
+    // 2.5): a click folds or unfolds it; the mouse over it shown.
+    if (watched == list_->viewport() && list_->IsGrouped()) {
+        switch (event->type()) {
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseButtonDblClick: {
+                const auto* mouse = static_cast<QMouseEvent*>(event);
+                const int group = list_->HeaderAt(mouse->position().toPoint());
+                if (group >= 0 && mouse->button() == Qt::LeftButton) {
+                    header_pressed_ = true;
+                    SetGroupFolded(group, !IsGroupFolded(group));
+                    return true;
+                }
+                break;
+            }
+            case QEvent::MouseButtonRelease:
+                if (std::exchange(header_pressed_, false)) {
+                    return true;
+                }
+                break;
+            case QEvent::MouseMove: {
+                const auto* mouse = static_cast<QMouseEvent*>(event);
+                list_->SetHoveredHeader(mouse->buttons() == Qt::NoButton
+                                            ? list_->HeaderAt(mouse->position().toPoint())
+                                            : -1);
+                break;
+            }
+            case QEvent::Leave:
+                list_->SetHoveredHeader(-1);
+                break;
+            default:
+                break;
+        }
+    }
     if (watched == list_->viewport() &&
         (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove ||
          event->type() == QEvent::MouseButtonRelease) &&
@@ -974,6 +1238,7 @@ void ThumbnailPanel::OnLocationChanged()
         // Empty until listed: the window's loading indicator shows the wait
         // (docs/milestones/M16.5-loading-and-reading-animation.md; "Loading…"
         // here before).
+        ClearGroups();
         model_->SetNodes({});
         ShowList();
         emit SelectionChanged();
@@ -1052,6 +1317,7 @@ void ThumbnailPanel::OnItemsReady()
     // first listing, whose selection was not asked for (code review): a
     // search typed meanwhile shows its first item then.
     const std::optional<VfsPath> selection = navigator_.GetSelection();
+    ClearGroups();
     QList<VfsNode> shown = Filter(items);
     bool dropped = false;
     if (selection && !new_location && shown.size() < items.size() && !Holds(shown, *selection) &&
@@ -1168,6 +1434,7 @@ void ThumbnailPanel::StartSubfolderSearch()
     searching_subfolders_ = true;
     search_tag_ = tag;
     walk_tag_ = tag;
+    folded_.clear();  // a new search: every group unfolded
     subfolder_search_->Start(navigator_.GetLocation(), search_levels_, navigator_.GetSortOptions());
 }
 
@@ -1204,6 +1471,181 @@ void ThumbnailPanel::RefreshSubfolderSearch()
     emit FilterChanged();  // walking
 }
 
+void ThumbnailPanel::SetSearchGrouping(const SearchGrouping& grouping)
+{
+    if (grouping == grouping_) {
+        return;
+    }
+    grouping_ = grouping;
+    if (IsShowingSubfolderResults()) {
+        UpdateResults(ResultsUpdate::Now);
+    }
+}
+
+VfsPath ThumbnailPanel::GetGroupFolder(int group) const
+{
+    return group >= 0 && group < int(groups_.size()) ? groups_.at(group).folder : VfsPath();
+}
+
+bool ThumbnailPanel::IsGroupFolded(int group) const
+{
+    return group >= 0 && group < int(groups_.size()) && folded_.contains(groups_.at(group).folder);
+}
+
+QRect ThumbnailPanel::GetGroupHeaderRect(int group) const
+{
+    return list_->HeaderRect(group);
+}
+
+void ThumbnailPanel::SetGroupFolded(int group, bool folded)
+{
+    if (group < 0 || group >= int(groups_.size()) || folded == IsGroupFolded(group)) {
+        return;
+    }
+    if (folded) {
+        folded_.insert(groups_.at(group).folder);
+    } else {
+        folded_.remove(groups_.at(group).folder);
+    }
+    ApplyGroupLayouts();
+}
+
+void ThumbnailPanel::ExpandAllGroups()
+{
+    if (groups_.isEmpty()) {
+        return;
+    }
+    folded_.clear();
+    ApplyGroupLayouts();
+}
+
+void ThumbnailPanel::CollapseAllGroups()
+{
+    if (groups_.isEmpty()) {
+        return;
+    }
+    for (const ResultGroup& group : std::as_const(groups_)) {
+        folded_.insert(group.folder);
+    }
+    ApplyGroupLayouts();
+}
+
+void ThumbnailPanel::ExpandOnlyGroup(int group)
+{
+    if (group < 0 || group >= int(groups_.size())) {
+        return;
+    }
+    for (const ResultGroup& other : std::as_const(groups_)) {
+        folded_.insert(other.folder);
+    }
+    folded_.remove(groups_.at(group).folder);
+    ApplyGroupLayouts();
+    list_->verticalScrollBar()->setValue(list_->HeaderRect(group).top() +
+                                         list_->verticalScrollBar()->value());
+}
+
+void ThumbnailPanel::SelectGroup(int group)
+{
+    if (group < 0 || group >= int(groups_.size())) {
+        return;
+    }
+    SetGroupFolded(group, false);
+    const ResultGroup& selected = groups_.at(group);
+    QItemSelectionModel* selection = list_->selectionModel();
+    selection->setCurrentIndex(model_->index(selected.first), QItemSelectionModel::NoUpdate);
+    selection->select(QItemSelection(model_->index(selected.first),
+                                     model_->index(selected.first + selected.count - 1)),
+                      QItemSelectionModel::ClearAndSelect);
+    list_->scrollTo(model_->index(selected.first));
+}
+
+void ThumbnailPanel::OpenGroupFolder(int group)
+{
+    const VfsPath folder = GetGroupFolder(group);
+    if (folder.host.isEmpty()) {
+        return;
+    }
+    if (IsSameLocation(folder, navigator_.GetLocation())) {
+        CloseSearch();  // the location's own items
+        return;
+    }
+    navigator_.Navigate(folder);  // the search kept for coming back
+}
+
+QMenu* ThumbnailPanel::CreateGroupMenu(int group, QWidget* parent)
+{
+    auto* menu = new QMenu(parent);
+    const auto add = [this, menu](const char* name, const QString& text, auto handler) {
+        QAction* action = menu->addAction(text);
+        action->setObjectName(QLatin1String(name));
+        connect(action, &QAction::triggered, this, handler);
+        return action;
+    };
+    add("actionExpandOnlyGroup", tr("&Expand Only This Group"),
+        [this, group] { ExpandOnlyGroup(group); });
+    add("actionExpandAllGroups", tr("E&xpand All"), [this] { ExpandAllGroups(); });
+    add("actionCollapseAllGroups", tr("&Collapse All"), [this] { CollapseAllGroups(); });
+    menu->addSeparator();
+    add("actionSelectGroup", tr("&Select This Group"), [this, group] { SelectGroup(group); });
+    add("actionOpenGroupFolder", tr("&Open This Folder"),
+        [this, group] { OpenGroupFolder(group); });
+    return menu;
+}
+
+void ThumbnailPanel::ApplyGroupLayouts()
+{
+    QList<GroupLayout> layouts;
+    layouts.reserve(groups_.size());
+    for (const ResultGroup& group : std::as_const(groups_)) {
+        layouts.append(
+            GroupLayout{group.title, group.first, group.count, folded_.contains(group.folder)});
+    }
+    // The header clicked where it was: what is above it does not move.
+    const int scroll = list_->verticalScrollBar()->value();
+    list_->SetGroups(layouts);
+    list_->verticalScrollBar()->setValue(scroll);
+    DropHiddenSelection();
+    if (const QModelIndex current = list_->currentIndex();
+        current.isValid() && list_->isRowHidden(current.row())) {
+        // Folded: the current item the first one shown, not selected.
+        for (int row = 0; row < model_->rowCount(); ++row) {
+            if (!list_->isRowHidden(row)) {
+                list_->selectionModel()->setCurrentIndex(model_->index(row),
+                                                         QItemSelectionModel::NoUpdate);
+                break;
+            }
+        }
+    }
+    emit SelectionChanged();
+    ScheduleRequests();
+}
+
+void ThumbnailPanel::ClearGroups()
+{
+    groups_.clear();
+    list_->SetGroups({});
+}
+
+void ThumbnailPanel::DropHiddenSelection()
+{
+    if (dropping_hidden_ || !list_->IsGrouped() || folded_.isEmpty()) {
+        return;
+    }
+    QItemSelection hidden;
+    for (const QItemSelectionRange& range : list_->selectionModel()->selection()) {
+        for (int row = range.top(); row <= range.bottom(); ++row) {
+            if (list_->isRowHidden(row)) {
+                hidden.select(model_->index(row), model_->index(row));
+            }
+        }
+    }
+    if (!hidden.isEmpty()) {
+        dropping_hidden_ = true;
+        list_->selectionModel()->select(hidden, QItemSelectionModel::Deselect);
+        dropping_hidden_ = false;
+    }
+}
+
 void ThumbnailPanel::RenamePaths(const QString& from, const QString& to)
 {
     if (searching_subfolders_) {
@@ -1230,6 +1672,7 @@ ThumbnailPanel::ParkedSearch ThumbnailPanel::SearchAsItIs() const
         search.current = node->path;
     }
     search.scroll = list_->verticalScrollBar()->value();
+    search.folded = folded_;
     return search;
 }
 
@@ -1261,6 +1704,7 @@ void ThumbnailPanel::RestoreSubfolderSearch(quint64 tag, const ParkedSearch& par
     filter_ = NameFilter(parked.text);
     searching_subfolders_ = true;
     search_tag_ = tag;
+    folded_ = parked.folded;  // as left
     if (!parked.text.isEmpty()) {
         results_view_ = parked;
     }
@@ -1288,6 +1732,7 @@ bool ThumbnailPanel::DropSubfolderSearch()
     }
     // Not kept for coming back either.
     searching_subfolders_ = false;
+    folded_.clear();
     parked_.remove(search_tag_);
     walk_tag_ = 0;
     subfolder_search_->Clear();
@@ -1409,8 +1854,9 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     }
     std::optional<std::pair<VfsPath, int>> top;  // the item, how far above the view's top
     if (keep_view && pages_->currentWidget() == list_ && list_->verticalScrollBar()->value() > 0) {
-        if (const VfsNode* node = model_->GetNode(list_->indexAt(QPoint(0, 0)).row())) {
-            top = std::pair(node->path, -list_->visualRect(list_->indexAt(QPoint(0, 0))).top());
+        const int first = VisibleRows().first;
+        if (const VfsNode* node = model_->GetNode(first)) {
+            top = std::pair(node->path, -list_->visualRect(model_->index(first)).top());
         }
     }
 
@@ -1418,11 +1864,43 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     const QList<SubfolderSearch::Folder>& walked = subfolder_search_->GetFolders();
     // Those in the location itself say its name (設計重點 2.4).
     const QString location_name = subfolder_search_->GetRoot().GetName();
+    const auto folder_name = [&location_name](const SubfolderSearch::Folder& folder) {
+        return folder.relative.isEmpty() ? location_name : folder.relative;
+    };
+    // Grouped (設計重點 2.5): a group for each folder, in the order of the
+    // tree (reversed when descending), the results' order in each.
+    QList<int> shown = matches;
+    groups_.clear();
+    const bool grouped = grouping_.by_folder;
+    if (grouped) {
+        QList<QList<int>> in_folder(walked.size());
+        for (const int index : matches) {
+            in_folder[items.at(index).folder].append(index);
+        }
+        QList<int> folder_order = subfolder_search_->GetFolderOrder();
+        if (grouping_.descending) {
+            std::reverse(folder_order.begin(), folder_order.end());
+        }
+        shown.clear();
+        shown.reserve(matches.size());
+        for (const int folder : std::as_const(folder_order)) {
+            const QList<int>& found = in_folder.at(folder);
+            if (found.isEmpty()) {
+                continue;
+            }
+            groups_.append(
+                ResultGroup{walked.at(folder).path,
+                            tr("%1 (%2)", "a group's header: its folder, how many")
+                                .arg(folder_name(walked.at(folder)), QString::number(found.size())),
+                            int(shown.size()), int(found.size())});
+            shown += found;
+        }
+    }
     QList<VfsNode> nodes;
     QStringList folders;
-    nodes.reserve(matches.size());
-    folders.reserve(matches.size());
-    for (const int index : matches) {
+    nodes.reserve(shown.size());
+    folders.reserve(shown.size());
+    for (const int index : std::as_const(shown)) {
         const SubfolderSearch::Item& item = items.at(index);
         const SubfolderSearch::Folder& folder = walked.at(item.folder);
         VfsNode node;
@@ -1433,10 +1911,18 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
         node.modified = item.modified;
         node.hidden = item.hidden;
         nodes.append(std::move(node));
-        folders.append(folder.relative.isEmpty() ? location_name : folder.relative);
+        folders.append(folder_name(folder));
     }
-    SetResultsLayout(true);
+    // The folders under the names when not grouped: the headers say them.
+    SetResultsLayout(!grouped);
     model_->SetNodes(std::move(nodes), std::move(folders));
+    QList<GroupLayout> layouts;
+    layouts.reserve(groups_.size());
+    for (const ResultGroup& group : std::as_const(groups_)) {
+        layouts.append(
+            GroupLayout{group.title, group.first, group.count, folded_.contains(group.folder)});
+    }
+    list_->SetGroups(layouts);
     if (model_->rowCount() == 0) {
         if (subfolder_search_->IsRunning()) {
             ShowMessage(tr("Searching…"));
@@ -1455,22 +1941,34 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     ShowList();
     QItemSelection selection;
     for (int row = 0; row < model_->rowCount(); ++row) {
-        if (selected.contains(model_->GetNode(row)->path)) {
+        if (!list_->isRowHidden(row) && selected.contains(model_->GetNode(row)->path)) {
             selection.select(model_->index(row), model_->index(row));
         }
     }
     int current_row = current ? model_->FindRow(*current) : -1;
-    if (changed && current && current_row < 0 && current_row_before >= 0) {
+    if (current_row >= 0 && list_->isRowHidden(current_row)) {
+        current_row = -1;  // in a folded group
+    }
+    if (changed && current && current_row < 0 && current_row_before >= 0 &&
+        !list_->isRowHidden(std::min(current_row_before, model_->rowCount() - 1))) {
         // Gone by a file operation (deleted, moved away): the one in its
         // place.
         current_row = std::min(current_row_before, model_->rowCount() - 1);
         selection.select(model_->index(current_row), model_->index(current_row));
     }
+    for (int row = 0; row < model_->rowCount() && current_row < 0; ++row) {
+        if (!list_->isRowHidden(row)) {
+            current_row = row;  // the first shown, not selected
+        }
+    }
     QItemSelectionModel* selection_model = list_->selectionModel();
     selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
                                      QItemSelectionModel::NoUpdate);
     selection_model->select(selection, QItemSelectionModel::ClearAndSelect);
-    const int top_row = top ? model_->FindRow(top->first) : -1;
+    int top_row = top ? model_->FindRow(top->first) : -1;
+    if (top_row >= 0 && list_->isRowHidden(top_row)) {
+        top_row = -1;
+    }
     if (view) {
         // As left (laid out first, for the scroll bar's range).
         list_->doItemsLayout();
@@ -1542,6 +2040,7 @@ void ThumbnailPanel::ApplyFilter()
     }
     results_timer_.stop();
     SetResultsLayout(false);
+    ClearGroups();
     const QList<VfsNode> items = navigator_.GetItems();
     if (items.isEmpty()) {
         return;  // not listed yet, empty or failed: their own messages stay
@@ -1781,6 +2280,10 @@ std::pair<int, int> ThumbnailPanel::VisibleRows() const
     const int count = model_->rowCount();
     if (count == 0 || pages_->currentWidget() != list_ || !list_->isVisible()) {
         return {0, -1};
+    }
+    // Grouped: from the groups' places (a folded group's rows are hidden).
+    if (list_->IsGrouped()) {
+        return list_->GroupedRowsIn(0, list_->viewport()->height() - 1);
     }
     // Laid out left to right and top to bottom: the cells' tops and bottoms
     // grow with the row, so the rows in view are found by halving.

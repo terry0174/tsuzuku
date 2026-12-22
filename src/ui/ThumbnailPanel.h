@@ -26,6 +26,7 @@
 class QAction;
 class QContextMenuEvent;
 class QLabel;
+class QMenu;
 class QLineEdit;
 class QMouseEvent;
 class QStackedLayout;
@@ -210,6 +211,39 @@ public:
     // selection in the results follows it once what was found does (設計重點
     // 2.7); so do the searches kept for going back.
     void RenamePaths(const QString& from, const QString& to);
+
+    // The results of a search of the subfolders grouped (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.5): a group for each folder,
+    // under a header with the folder and how many, in the order of the tree
+    // of the folders (the location's first), reversed when descending; in
+    // each, the order of the results. A header clicked folds or unfolds its
+    // group, whose items are hidden then: the arrow keys, Select All and the
+    // rubber band pass them by, and what was selected in it is not any more.
+    // Folded groups are kept with the search (going back), not for the next.
+    void SetSearchGrouping(const SearchGrouping& grouping);
+    SearchGrouping GetSearchGrouping() const { return grouping_; }
+    // The results shown in groups.
+    bool IsGrouped() const { return IsShowingSubfolderResults() && grouping_.by_folder; }
+    // The groups shown, in their order.
+    int GetGroupCount() const { return int(groups_.size()); }
+    VfsPath GetGroupFolder(int group) const;
+    bool IsGroupFolded(int group) const;
+    void SetGroupFolded(int group, bool folded);
+    void ExpandAllGroups();
+    void CollapseAllGroups();
+    // Unfolds group alone, its header at the top.
+    void ExpandOnlyGroup(int group);
+    // Unfolds group and selects its items.
+    void SelectGroup(int group);
+    // Its folder, the search kept for coming back; the location's own, the
+    // search closed.
+    void OpenGroupFolder(int group);
+    // The menu of group's header: "actionExpandOnlyGroup",
+    // "actionExpandAllGroups", "actionCollapseAllGroups", "actionSelectGroup",
+    // "actionOpenGroupFolder".
+    QMenu* CreateGroupMenu(int group, QWidget* parent);
+    // A group's header, in the viewport of the list (for tests).
+    QRect GetGroupHeaderRect(int group) const;
     // The walk of the subfolders is this search's (started for it).
     bool IsSearchingSubfolders() const { return searching_subfolders_; }
     // The items shown are what was found in the subfolders.
@@ -373,6 +407,13 @@ private:
     // The cells with a line more under the names, for the folders of the
     // results (ThumbnailDelegate::SetShowFolders()).
     void SetResultsLayout(bool results);
+    // The groups shown laid out again, folded or not (folded_), the view
+    // where it is; what is hidden no longer selected.
+    void ApplyGroupLayouts();
+    // Deselects what a folded group hides (a range selected with Shift).
+    void DropHiddenSelection();
+    // Not grouped any more: the location's items, or no results.
+    void ClearGroups();
     // A search of the subfolders, as left (and as shown again).
     struct ParkedSearch {
         VfsPath root;
@@ -381,6 +422,7 @@ private:
         QList<VfsPath> selected;
         std::optional<VfsPath> current;
         int scroll = 0;
+        QSet<VfsPath> folded;
     };
     // The search shown, as it is now.
     ParkedSearch SearchAsItIs() const;
@@ -485,6 +527,18 @@ private:
     std::optional<ParkedSearch> results_view_;
     // RenamePaths(), until the results change.
     QList<std::pair<QString, QString>> renamed_;
+    SearchGrouping grouping_;  // SetSearchGrouping()
+    // A group of the results shown.
+    struct ResultGroup {
+        VfsPath folder;
+        QString title;
+        int first = 0;  // its first row
+        int count = 0;
+    };
+    QList<ResultGroup> groups_;     // shown, in order; none when not grouped
+    QSet<VfsPath> folded_;          // the groups folded, by their folders
+    bool dropping_hidden_ = false;  // DropHiddenSelection() deselecting
+    bool header_pressed_ = false;   // a header took the press: its release too
     // From a new location until it is listed: what the navigator selects
     // then (the folder left, going up or back) was not asked for, and does
     // not end a search typed meanwhile.

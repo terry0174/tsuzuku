@@ -18,4 +18,13 @@ struct SearchOptions {
     friend bool operator==(const SearchOptions&, const SearchOptions&) = default;
 };
 
+// How the results of a search of the subfolders are grouped (viewer.search;
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.5).
+struct SearchGrouping {
+    bool by_folder = true;    // a group for each folder, under its header
+    bool descending = false;  // the groups in the reverse order
+
+    friend bool operator==(const SearchGrouping&, const SearchGrouping&) = default;
+};
+
 }  // namespace tsuzuku
