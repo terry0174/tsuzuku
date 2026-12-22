@@ -81,8 +81,11 @@ public:
     SiblingResult PreviousSibling(const VfsPath& location, const SortOptions& sort = {});
 
     // The cover of a folder or archive (docs/project_plan.md, 縮圖模式): its
-    // first image in natural order of the names, whatever the sort order;
-    // when it has no images, the cover of its first subfolder or archive
+    // image named cover, or else folder (the name before the extension, in
+    // any case; docs/milestones/M29-search-covers-sort.md, 設計重點 3), or
+    // else its first image; the first in natural order of the names where
+    // several are, whatever the sort order. When it has no images, the cover
+    // of its first subfolder or archive
     // (both in one order), at most kCoverDepth levels down, an archive being
     // a level. Nothing when there is none, or a folder on the way cannot be
     // listed; *error (when given) says why when folder itself cannot be, or

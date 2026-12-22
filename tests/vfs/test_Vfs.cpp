@@ -61,6 +61,14 @@ private slots:
     void readHead_file_returnsTheStartOfTheBackendsBytes();
     void readHead_insideArchiveWithoutArchiveBackend_isUnsupported();
     void findCover_folderWithImages_isTheFirstImageInNaturalOrder();
+    void findCover_coverImage_isTakenFirst();
+    void findCover_folderImage_isTakenFirst();
+    void findCover_coverAndFolderImages_takesCover();
+    void findCover_coverNames_inAnyCaseAndExtension();
+    void findCover_severalCoverImages_takesTheFirstByName();
+    void findCover_namesOnlyLikeCover_areNotCovers();
+    void findCover_coverImageALevelDown_isTakenThere();
+    void findCover_folderNamedCover_isNotACover();
     void findCover_noImagesHere_searchesTheFirstSubfolderTwoLevelsDown();
     void findCover_imagesThreeLevelsDown_isNotFound();
     void findCover_firstSubfolderHasNone_doesNotTryTheNext();
@@ -83,6 +91,7 @@ private slots:
     void parseTyped_relativeInsideArchive_isFromTheFolderThere();
     void nextSibling_insideArchive_isTheNextFolderThere();
     void findCover_archive_isItsFirstImage();
+    void findCover_coverImageInAnArchive_isTakenFirst();
     void findCover_archiveWithOneFolder_looksInside();
     void findCover_folderWithArchivesOnly_isTheFirstArchivesCover();
     void findCover_foldersAndArchives_takesTheFirstByName();
@@ -474,6 +483,106 @@ void TestVfs::findCover_folderWithImages_isTheFirstImageInNaturalOrder()
     QCOMPARE(backend_->GetListCount(), 1);  // the subfolder is not looked into
 }
 
+// An image named cover or folder (docs/milestones/M29-search-covers-sort.md,
+// 設計重點 3): cover first, then folder, then the first image.
+void TestVfs::findCover_coverImage_isTakenFirst()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/vol"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image},
+                         {QStringLiteral("002.jpg"), NodeKind::Image},
+                         {QStringLiteral("cover.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/vol"))),
+             std::optional(Host(QStringLiteral("D:/c/vol/cover.jpg"))));
+}
+
+void TestVfs::findCover_folderImage_isTakenFirst()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/vol"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image},
+                         {QStringLiteral("folder.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/vol"))),
+             std::optional(Host(QStringLiteral("D:/c/vol/folder.jpg"))));
+}
+
+void TestVfs::findCover_coverAndFolderImages_takesCover()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/vol"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image},
+                         {QStringLiteral("folder.jpg"), NodeKind::Image},
+                         {QStringLiteral("cover.png"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/vol"))),
+             std::optional(Host(QStringLiteral("D:/c/vol/cover.png"))));
+}
+
+void TestVfs::findCover_coverNames_inAnyCaseAndExtension()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/a"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image},
+                         {QStringLiteral("Cover.WEBP"), NodeKind::Image}});
+    backend_->AddFolder(QStringLiteral("D:/c/b"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image},
+                         {QStringLiteral("FOLDER.avif"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/a"))),
+             std::optional(Host(QStringLiteral("D:/c/a/Cover.WEBP"))));
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/b"))),
+             std::optional(Host(QStringLiteral("D:/c/b/FOLDER.avif"))));
+}
+
+void TestVfs::findCover_severalCoverImages_takesTheFirstByName()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/vol"), {{QStringLiteral("cover.png"), NodeKind::Image},
+                                                     {QStringLiteral("cover.jpg"), NodeKind::Image},
+                                                     {QStringLiteral("001.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/vol"))),
+             std::optional(Host(QStringLiteral("D:/c/vol/cover.jpg"))));
+}
+
+void TestVfs::findCover_namesOnlyLikeCover_areNotCovers()
+{
+    // Only the whole name before the extension counts.
+    backend_->AddFolder(QStringLiteral("D:/c/vol"),
+                        {{QStringLiteral("cover 2.jpg"), NodeKind::Image},
+                         {QStringLiteral("covers.jpg"), NodeKind::Image},
+                         {QStringLiteral("back cover.jpg"), NodeKind::Image},
+                         {QStringLiteral("cover.final.jpg"), NodeKind::Image},
+                         {QStringLiteral("folder2.jpg"), NodeKind::Image},
+                         {QStringLiteral("001.jpg"), NodeKind::Image},
+                         {QStringLiteral("cover.txt"), NodeKind::Other}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/vol"))),
+             std::optional(Host(QStringLiteral("D:/c/vol/001.jpg"))));
+}
+
+void TestVfs::findCover_coverImageALevelDown_isTakenThere()
+{
+    backend_->AddFolder(
+        QStringLiteral("D:/c/series"),
+        {{QStringLiteral("Vol 1"), NodeKind::Folder}, {QStringLiteral("Vol 2"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/series/Vol 1"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image},
+                         {QStringLiteral("folder.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/series"))),
+             std::optional(Host(QStringLiteral("D:/c/series/Vol 1/folder.jpg"))));
+}
+
+void TestVfs::findCover_folderNamedCover_isNotACover()
+{
+    // Images only: a folder named cover is a folder like the others.
+    backend_->AddFolder(QStringLiteral("D:/c/vol"), {{QStringLiteral("cover"), NodeKind::Folder},
+                                                     {QStringLiteral("001.jpg"), NodeKind::Image}});
+    backend_->AddFolder(QStringLiteral("D:/c/vol/cover"),
+                        {{QStringLiteral("a.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/vol"))),
+             std::optional(Host(QStringLiteral("D:/c/vol/001.jpg"))));
+}
+
 void TestVfs::findCover_noImagesHere_searchesTheFirstSubfolderTwoLevelsDown()
 {
     backend_->AddFolder(QStringLiteral("D:/c/series"),
@@ -718,6 +827,16 @@ void TestVfs::findCover_archive_isItsFirstImage()
                                             {QStringLiteral("notes.txt"), NodeKind::Other}});
     Vfs vfs(*backend_, *archives_);
     QCOMPARE(vfs.FindCover(Host(zip)), std::optional(VfsPath{zip, QStringLiteral("2.jpg")}));
+}
+
+void TestVfs::findCover_coverImageInAnArchive_isTakenFirst()
+{
+    const QString zip = work_ + QStringLiteral("/第01卷.zip");
+    archives_->AddArchiveFolder(
+        Host(zip),
+        {{QStringLiteral("001.jpg")}, {QStringLiteral("002.jpg")}, {QStringLiteral("Cover.jpg")}});
+    Vfs vfs(*backend_, *archives_);
+    QCOMPARE(vfs.FindCover(Host(zip)), std::optional(VfsPath{zip, QStringLiteral("Cover.jpg")}));
 }
 
 void TestVfs::findCover_archiveWithOneFolder_looksInside()

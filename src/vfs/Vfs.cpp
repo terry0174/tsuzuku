@@ -175,6 +175,20 @@ SiblingResult Vfs::PreviousSibling(const VfsPath& location, const SortOptions& s
     return Sibling(location, sort, -1);
 }
 
+namespace {
+
+// The image is named name: before its extension, in any case (docs/
+// milestones/M29-search-covers-sort.md, 設計重點 3).
+bool IsNamed(const QString& image, QLatin1StringView name)
+{
+    const qsizetype dot = image.lastIndexOf(u'.');
+    return QStringView(image)
+               .left(dot >= 0 ? dot : image.size())
+               .compare(name, Qt::CaseInsensitive) == 0;
+}
+
+}  // namespace
+
 std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsError>* error,
                                       const IVfsBackend::StopRequested& stop,
                                       bool* only_in_the_cloud)
@@ -197,21 +211,28 @@ std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsEr
             }
             return std::nullopt;
         }
+        const VfsNode* cover = nullptr;         // an image named cover
+        const VfsNode* folder_image = nullptr;  // one named folder
         const VfsNode* image = nullptr;
         const VfsNode* container = nullptr;
         for (const VfsNode& node : listing.nodes) {
             const bool is_container = node.kind == NodeKind::Folder ||
                                       (node.kind == NodeKind::Archive && archives_ != nullptr);
-            const VfsNode** first = node.kind == NodeKind::Image ? &image
-                                    : is_container               ? &container
-                                                                 : nullptr;
+            const bool is_image = node.kind == NodeKind::Image;
+            const VfsNode** first = !is_image ? (is_container ? &container : nullptr)
+                                    : IsNamed(node.name, QLatin1StringView("cover")) ? &cover
+                                    : IsNamed(node.name, QLatin1StringView("folder"))
+                                        ? &folder_image
+                                        : &image;
             if (first != nullptr &&
                 (*first == nullptr || collator.Compare(node.name, (*first)->name) < 0)) {
                 *first = &node;
             }
         }
-        if (image != nullptr) {
-            return image->path;
+        for (const VfsNode* taken : {cover, folder_image, image}) {
+            if (taken != nullptr) {
+                return taken->path;
+            }
         }
         if (container == nullptr) {
             return std::nullopt;
