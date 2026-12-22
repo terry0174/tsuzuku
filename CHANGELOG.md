@@ -10,9 +10,11 @@ Searching the subfolders, covers and sorting. / 搜尋子資料夾、封面與�
 
 ### English
 
-- **Search the subfolders**: the search bar (Ctrl+F) has three buttons beside the text: the subfolders too, only pictures, only folders and archives (they are remembered). With the subfolders, the items found anywhere below show as you type, as far down as Settings → Advanced says (5 levels at first; at most 100,000 items are looked at, and the status bar says when the search stopped there). Archives are matched by their names, not opened
+- **Search conditions**: the ⋯ button beside the text of the search bar (Ctrl+F) shows the conditions: the kind (all, pictures, folders and archives), the subfolders too, and leaving out the folders without pictures of their own (those with subfolders, archives or cover pictures only). They are remembered; hidden, the ⋯ is lit while one is changed
+- **Search the subfolders**: with the subfolders, the items found anywhere below show as you type, as far down as Settings → Advanced says (5 levels at first; at most 100,000 items are looked at, and the status bar says when the search stopped there). Archives are matched by their names, not opened
 - **Results grouped by folder**: a header for each folder, with how many were found in it; click it to fold or unfold, right-click it to unfold only this group, select it or open the folder. View → Group By (or the empty space's context menu) groups them or not, and reverses the groups; Expand All and Collapse All can have keys (Settings → Keyboard Shortcuts). Not grouped, the folder shows under each name
 - **Opening a result and coming back**: a picture opens with the pages of its folder, and Esc or Alt+← returns to the results; Back returns to the results as you left them, without searching again (F5 searches again). Open Containing Folder in a result's context menu goes to its folder. Renaming, deleting or moving results shows at once; pasting and new folders are off in the results
+- **Going through the results**: once a folder or archive is opened from the results (of the folder alone too), the next and previous folder (Alt+↓, Alt+↑, the Go menu, past the last page, the next book at the end of the reading mode) are the next and previous result. A tag at the left of the location field says which ("特典 2 / 15"): click it to return to the results, or its × to go back to the folders beside
 - **Search history**: ↑ and ↓ in the search bar bring back the texts searched for before (Enter or opening a result keeps them; Settings → Advanced clears them). Down no longer goes back to the items: Enter does
 - **Covers**: a picture named `cover` (or else `folder`), whatever its extension, is the cover of its folder or archive
 - **The cells fill the width**: the thumbnails share the width of the window, with no gap left at the right
@@ -35,9 +37,11 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 
 ### 正體中文
 
-- **搜尋子資料夾**：搜尋列（Ctrl+F）的文字右邊有三個按鈕：包含子資料夾、只找圖片、只找資料夾與壓縮檔（都會記住）。包含子資料夾時，邊打字邊顯示下層各處找到的項目，往下的層數照「設定 → 進階」（一開始是 5 層；最多找 10 萬個項目，在那裡停止時狀態列會說明）。壓縮檔只比對名稱，不打開
+- **搜尋的條件**：按搜尋列（Ctrl+F）文字右邊的「⋯」顯示條件：種類（全部、圖片、資料夾與壓縮檔）、包含子資料夾、排除沒有圖片的資料夾（只有子資料夾、壓縮檔或封面圖片的不算有圖片）。都會記住；條件收起時改過的話「⋯」會亮著
+- **搜尋子資料夾**：包含子資料夾時，邊打字邊顯示下層各處找到的項目，往下的層數照「設定 → 進階」（一開始是 5 層；最多找 10 萬個項目，在那裡停止時狀態列會說明）。壓縮檔只比對名稱，不打開
 - **結果按資料夾分組**：每個資料夾一個標題，寫著找到幾個；點標題摺疊或展開，按右鍵可以只展開這一組、選取這一組或開啟這個資料夾。「檢視 → 分組方式」（或空白處的右鍵選單）可以不分組、讓組的順序反過來；全部展開、全部摺疊可以設快速鍵（「設定 → 快速鍵」）。不分組時，名稱下面寫著所在的資料夾
 - **開啟結果與返回**：開啟圖片時頁是它的資料夾的全部圖片，Esc 或 Alt+← 回到結果；返回時照剛才的樣子，不重新找（F5 重新找）。結果的右鍵選單「開啟所在的資料夾」前往它的資料夾。在結果中改名、刪除、移動，立刻跟著改變；結果中不能貼上、新增資料夾
+- **依序看搜尋結果**：從結果（只找這一層的也可以）開啟資料夾或壓縮檔之後，上一個、下一個資料夾（Alt+↑、Alt+↓、「前往」選單、翻過最後一頁、閱讀模式結尾的下一本）是上一個、下一個結果。路徑欄左邊的標籤寫著第幾個（「特典 2 / 15」）：按它回到結果，按它的 × 改回同一層的資料夾
 - **搜尋記錄**：在搜尋列按 ↑、↓ 換成之前搜尋過的文字（按 Enter 或開啟結果時記下，「設定 → 進階」可以清除）。↓ 不再回到項目，請按 Enter
 - **封面**：名稱是 `cover`（沒有時是 `folder`）的圖片，不論副檔名，就是資料夾或壓縮檔的封面
 - **格子填滿寬度**：縮圖平均分配視窗的寬度，右邊不再留空
