@@ -48,10 +48,29 @@ SearchBar::SearchBar(QWidget* parent) : QWidget(parent)
     setObjectName(QStringLiteral("searchBar"));
     field_ = new QLineEdit(this);
     field_->setObjectName(QStringLiteral("searchField"));
-    field_->setPlaceholderText(tr("Search this folder"));
     field_->installEventFilter(this);
     // As typed: an input method's composition is not the text until chosen.
     connect(field_, &QLineEdit::textChanged, this, &SearchBar::TextChanged);
+    subfolders_ = AddToggle("searchSubfoldersButton", QStringLiteral("folder-tree"),
+                            tr("Include Subfolders"));
+    images_ = AddToggle("searchImagesButton", QStringLiteral("image"), tr("Images Only"));
+    folders_ =
+        AddToggle("searchFoldersButton", QStringLiteral("folder"), tr("Folders and Archives Only"));
+    connect(subfolders_, &QToolButton::toggled, this, [this] {
+        UpdatePrompt();
+        emit OptionsChanged();
+    });
+    // At most one kind: the other one off first, without a change of its own.
+    for (QToolButton* kind : {images_, folders_}) {
+        QToolButton* other = kind == images_ ? folders_ : images_;
+        connect(kind, &QToolButton::toggled, this, [this, other](bool on) {
+            if (on && other->isChecked()) {
+                const QSignalBlocker blocker(other);
+                other->setChecked(false);
+            }
+            emit OptionsChanged();
+        });
+    }
     close_ = new QToolButton(this);
     close_->setObjectName(QStringLiteral("searchCloseButton"));
     close_->setAutoRaise(true);
@@ -63,9 +82,55 @@ SearchBar::SearchBar(QWidget* parent) : QWidget(parent)
     layout->setContentsMargins(kPadding, kPadding, kPadding, kPadding);
     layout->setSpacing(kPadding);
     layout->addWidget(field_, 1);
+    for (QToolButton* toggle : {subfolders_, images_, folders_}) {
+        layout->addWidget(toggle);
+    }
     layout->addWidget(close_);
     UpdateIconSize();
+    UpdatePrompt();
     hide();
+}
+
+QToolButton* SearchBar::AddToggle(const char* name, const QString& icon, const QString& tip)
+{
+    auto* toggle = new QToolButton(this);
+    toggle->setObjectName(QLatin1String(name));
+    toggle->setAutoRaise(true);
+    toggle->setCheckable(true);
+    toggle->setFocusPolicy(Qt::NoFocus);  // the keys stay in the field
+    toggle->setIcon(ThemedIcon(icon));
+    toggle->setToolTip(tip);
+    return toggle;
+}
+
+void SearchBar::UpdatePrompt()
+{
+    field_->setPlaceholderText(subfolders_->isChecked()
+                                   ? tr("Search this folder and its subfolders")
+                                   : tr("Search this folder"));
+}
+
+SearchOptions SearchBar::GetOptions() const
+{
+    SearchOptions options;
+    options.subfolders = subfolders_->isChecked();
+    if (images_->isChecked()) {
+        options.kind = SearchKind::Images;
+    } else if (folders_->isChecked()) {
+        options.kind = SearchKind::FoldersAndArchives;
+    }
+    return options;
+}
+
+void SearchBar::SetOptions(const SearchOptions& options)
+{
+    for (QToolButton* toggle : {subfolders_, images_, folders_}) {
+        const QSignalBlocker blocker(toggle);
+        toggle->setChecked(toggle == subfolders_ ? options.subfolders
+                           : toggle == images_   ? options.kind == SearchKind::Images
+                                                 : options.kind == SearchKind::FoldersAndArchives);
+    }
+    UpdatePrompt();
 }
 
 void SearchBar::changeEvent(QEvent* event)
@@ -79,7 +144,9 @@ void SearchBar::changeEvent(QEvent* event)
 void SearchBar::UpdateIconSize()
 {
     const int side = ToolBarIconSide(font());
-    close_->setIconSize(QSize(side, side));
+    for (QToolButton* button : {subfolders_, images_, folders_, close_}) {
+        button->setIconSize(QSize(side, side));
+    }
 }
 
 QString SearchBar::GetText() const
@@ -112,7 +179,11 @@ int SearchBar::GetPreferredWidth() const
     // The field's frame and margins beside its text: its width for no text.
     const int frame = field_->minimumSizeHint().width();
     const int text = QFontMetrics(field_->font()).averageCharWidth() * kFieldChars;
-    return kPadding + frame + text + kPadding + close_->sizeHint().width() + kPadding;
+    int buttons = 0;
+    for (const QToolButton* button : {subfolders_, images_, folders_, close_}) {
+        buttons += button->sizeHint().width() + kPadding;
+    }
+    return kPadding + frame + text + kPadding + buttons;
 }
 
 bool SearchBar::eventFilter(QObject* watched, QEvent* event)

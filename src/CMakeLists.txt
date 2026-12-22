@@ -61,6 +61,7 @@ qt_add_library(tsuzuku_core STATIC
     core/ReadingLayout.cpp
     core/ReadingLayout.h
     core/ReadingDirection.h
+    core/SearchOptions.h
     core/SettingSteps.cpp
     core/SettingSteps.h
     core/Settings.cpp

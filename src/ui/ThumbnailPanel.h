@@ -16,6 +16,7 @@
 
 #include "core/KeyAction.h"
 #include "core/NameFilter.h"
+#include "core/SearchOptions.h"
 #include "diagnostics/LoadError.h"
 #include "library/ReadingHistory.h"
 #include "ui/DropTarget.h"
@@ -171,6 +172,11 @@ public:
     // by it (SelectItems(), the navigator's selection), so that it is seen.
     void SetFilterText(const QString& text);
     const QString& GetFilterText() const { return filter_text_; }
+    // The search bar's toggles (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2.1): set from outside (the settings) without
+    // SearchOptionsChanged(). The kind filters the search, with a text only.
+    void SetSearchOptions(const SearchOptions& options);
+    SearchOptions GetSearchOptions() const { return search_options_; }
     bool IsFiltered() const { return !filter_.IsEmpty(); }
     // The items shown: the location's, or those the search lets through.
     const QList<VfsNode>& GetShownNodes() const;
@@ -237,6 +243,8 @@ signals:
     // The text of the search changed, or the search was dropped; the items
     // shown follow it already.
     void FilterChanged();
+    // A toggle of the search bar was pressed: to be saved.
+    void SearchOptionsChanged();
     // An item was pressed and moved far enough (M18.3): a drag of nodes,
     // the selected items in the order of the view (the one pressed, when it
     // was not selected, is selected alone first), is to start, image beside
@@ -363,6 +371,7 @@ private:
     SearchBar* search_bar_ = nullptr;
     QString filter_text_;  // as typed
     NameFilter filter_;
+    SearchOptions search_options_;  // SetSearchOptions()
     // From a new location until it is listed: what the navigator selects
     // then (the folder left, going up or back) was not asked for, and does
     // not end a search typed meanwhile.

@@ -260,6 +260,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             });
     thumbnails_->SetShortcuts(shortcuts_);
     thumbnails_->SetShowFilenames(settings_.GetShowFilenames());
+    thumbnails_->SetSearchOptions(settings_.GetSearchOptions());
     UpdateLastRead();
     connect(&history_, &ReadingHistory::Changed, this, &MainWindow::UpdateLastRead);
     connect(&bookmarks_, &BookmarkStore::Changed, this, &MainWindow::UpdateBookmarkStar);
@@ -497,6 +498,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // The items counted are those the search shows (M16.6). Its field is
     // only compared with in eventFilter(), which sees the views deleted.
     connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateItemCounts);
+    connect(thumbnails_, &ThumbnailPanel::SearchOptionsChanged, this, [this] {
+        settings_.SetSearchOptions(thumbnails_->GetSearchOptions());
+        ScheduleSave();
+    });
     search_field_ = thumbnails_->GetSearchField();
     save_timer_.setSingleShot(true);
     save_timer_.setInterval(kSaveDelayMs);

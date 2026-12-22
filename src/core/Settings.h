@@ -17,6 +17,7 @@
 #include "core/MouseInput.h"
 #include "core/PageBackground.h"
 #include "core/ReadingDirection.h"
+#include "core/SearchOptions.h"
 #include "core/ThemePreference.h"
 #include "core/ViewMode.h"
 #include "core/WindowLayout.h"
@@ -293,6 +294,15 @@ public:
     // (M14-07).
     ViewMode GetOpenFolderMode() const;
     void SetOpenFolderMode(ViewMode mode);
+    // viewer.search: subfolders (default false) and kind ("all", the
+    // default, "images" or "folders_and_archives"), the search bar's toggles
+    // (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1)
+    SearchOptions GetSearchOptions() const;
+    void SetSearchOptions(const SearchOptions& options);
+    // viewer.search.levels: how far below the location a search of the
+    // subfolders goes, 1 to 20, default 5 (設計重點 2.3)
+    int GetSearchLevels() const;
+    void SetSearchLevels(int levels);
     // viewer.show_hidden_items: the hidden files and folders listed too, in
     // the thumbnails, the folder tree and the pages, drawn faint; default
     // false (docs/milestones/M29-search-covers-sort.md, 設計重點 6).

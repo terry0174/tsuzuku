@@ -485,6 +485,7 @@ private slots:
     void sortMenu_changed_isSavedWithoutClosing();
     void sortMenu_numbersByValueOff_sortsCharacterByCharacter();
     void showHiddenItems_turnedOnAndOff_listsThemOrNot();
+    void searchOptions_toggled_savedAndShownAgain();
     void showHiddenItemsOff_hiddenImageOpened_isShown();
     void showHiddenItemsTurnedOff_onAHiddenPage_showsThePageInItsPlace();
     void shortcuts_changedInSettings_areApplied();
@@ -8519,6 +8520,24 @@ void TestMainWindow::sortMenu_numbersByValueOff_sortsCharacterByCharacter()
                                    QStringLiteral("2.jpg")}));
     QVERIFY(!settings_->GetSortOptions().natural);
     QTRY_VERIFY(!SavedSettings()->GetSortOptions().natural);
+}
+
+// viewer.search (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1):
+// the search bar's toggles saved as they change, and shown again.
+void TestMainWindow::searchOptions_toggled_savedAndShownAgain()
+{
+    {
+        MainWindow window(*settings_, paths_);
+        NavigateAndWait(window, Data(QStringLiteral("作品A")));
+        Action(window, "action_thumbnail_mode_search")->trigger();
+        auto* images = window.findChild<QToolButton*>(QStringLiteral("searchImagesButton"));
+        QVERIFY(images != nullptr);
+        QTest::mouseClick(images, Qt::LeftButton);
+        QCOMPARE(settings_->GetSearchOptions().kind, SearchKind::Images);
+        QTRY_COMPARE(SavedSettings()->GetSearchOptions().kind, SearchKind::Images);
+    }
+    MainWindow window(*settings_, paths_);
+    QVERIFY(window.findChild<QToolButton*>(QStringLiteral("searchImagesButton"))->isChecked());
 }
 
 // viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計

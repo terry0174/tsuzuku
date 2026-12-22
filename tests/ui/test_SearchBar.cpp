@@ -28,12 +28,21 @@ private slots:
     void closeButton_closeRequested();
     void closeButton_largerFont_iconAsLargeAsTheToolBars();
     void close_hidesAndClearsWithoutTextChanged();
+    void toggles_threeIconsBesideTheFieldWithoutTheKeys();
+    void subfolders_toggled_optionsChangedAndThePromptSaysSo();
+    void kinds_toggled_atMostOneOfTheTwo();
+    void setOptions_showsThemWithoutOptionsChanged();
+    void preferredWidth_hasRoomForTheToggles();
 
 private:
     QLineEdit* Field() const { return bar_->GetField(); }
     QToolButton* CloseButton() const
     {
         return bar_->findChild<QToolButton*>(QStringLiteral("searchCloseButton"));
+    }
+    QToolButton* Button(const char* name) const
+    {
+        return bar_->findChild<QToolButton*>(QLatin1String(name));
     }
     // An action of the window with keys, as the thumbnail view's.
     QAction* AddAction(const QList<QKeySequence>& keys, Qt::ShortcutContext context)
@@ -160,6 +169,81 @@ void TestSearchBar::close_hidesAndClearsWithoutTextChanged()
     QVERIFY(!bar_->isVisible());
     QVERIFY(Field()->text().isEmpty());
     QCOMPARE(changed.count(), 0);
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.1, 圖 1: between the
+// field and the close button, icons that are lit when on, as VS Code's find
+// widget has them; the keys stay in the field.
+void TestSearchBar::toggles_threeIconsBesideTheFieldWithoutTheKeys()
+{
+    const QList<QToolButton*> toggles{Button("searchSubfoldersButton"),
+                                      Button("searchImagesButton"), Button("searchFoldersButton")};
+    const QStringList tips{QStringLiteral("Include Subfolders"), QStringLiteral("Images Only"),
+                           QStringLiteral("Folders and Archives Only")};
+    bar_->Open();
+    int left = Field()->geometry().right();
+    for (int i = 0; i < toggles.size(); ++i) {
+        QToolButton* toggle = toggles.at(i);
+        QVERIFY(toggle != nullptr);
+        QVERIFY(toggle->isCheckable());
+        QVERIFY(!toggle->isChecked());
+        QVERIFY(!toggle->icon().isNull());
+        QCOMPARE(toggle->toolTip(), tips.at(i));
+        QCOMPARE(toggle->focusPolicy(), Qt::NoFocus);
+        QCOMPARE(toggle->iconSize(), CloseButton()->iconSize());
+        QVERIFY(toggle->geometry().left() > left);  // in this order
+        left = toggle->geometry().right();
+    }
+    QVERIFY(CloseButton()->geometry().left() > left);
+}
+
+void TestSearchBar::subfolders_toggled_optionsChangedAndThePromptSaysSo()
+{
+    QSignalSpy changed(bar_, &SearchBar::OptionsChanged);
+    QTest::mouseClick(Button("searchSubfoldersButton"), Qt::LeftButton);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(bar_->GetOptions(), (SearchOptions{true, SearchKind::All}));
+    QCOMPARE(Field()->placeholderText(), QStringLiteral("Search this folder and its subfolders"));
+    QTest::mouseClick(Button("searchSubfoldersButton"), Qt::LeftButton);
+    QCOMPARE(changed.count(), 2);
+    QCOMPARE(bar_->GetOptions(), SearchOptions{});
+    QCOMPARE(Field()->placeholderText(), QStringLiteral("Search this folder"));
+}
+
+void TestSearchBar::kinds_toggled_atMostOneOfTheTwo()
+{
+    // Neither: every kind. One lit turns the other off.
+    QSignalSpy changed(bar_, &SearchBar::OptionsChanged);
+    QTest::mouseClick(Button("searchImagesButton"), Qt::LeftButton);
+    QCOMPARE(bar_->GetOptions().kind, SearchKind::Images);
+    QTest::mouseClick(Button("searchFoldersButton"), Qt::LeftButton);
+    QCOMPARE(bar_->GetOptions().kind, SearchKind::FoldersAndArchives);
+    QVERIFY(!Button("searchImagesButton")->isChecked());
+    QTest::mouseClick(Button("searchFoldersButton"), Qt::LeftButton);
+    QCOMPARE(bar_->GetOptions().kind, SearchKind::All);
+    QVERIFY(!Button("searchImagesButton")->isChecked());
+    QCOMPARE(changed.count(), 3);
+}
+
+void TestSearchBar::setOptions_showsThemWithoutOptionsChanged()
+{
+    QSignalSpy changed(bar_, &SearchBar::OptionsChanged);
+    bar_->SetOptions(SearchOptions{true, SearchKind::Images});
+    QVERIFY(Button("searchSubfoldersButton")->isChecked());
+    QVERIFY(Button("searchImagesButton")->isChecked());
+    QVERIFY(!Button("searchFoldersButton")->isChecked());
+    QCOMPARE(Field()->placeholderText(), QStringLiteral("Search this folder and its subfolders"));
+    QCOMPARE(bar_->GetOptions(), (SearchOptions{true, SearchKind::Images}));
+    QCOMPARE(changed.count(), 0);
+}
+
+void TestSearchBar::preferredWidth_hasRoomForTheToggles()
+{
+    // The field as wide as before (about 20 characters), the toggles beside it.
+    bar_->Open();
+    bar_->setFixedWidth(bar_->GetPreferredWidth());
+    QTRY_VERIFY(Field()->width() >= QFontMetrics(Field()->font()).averageCharWidth() * 20);
+    QVERIFY(CloseButton()->geometry().right() < bar_->width());
 }
 
 }  // namespace tsuzuku

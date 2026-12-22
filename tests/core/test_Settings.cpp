@@ -477,6 +477,8 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(settings.GetLastLocation().host.isEmpty());
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
     QVERIFY(!settings.GetShowHiddenItems());  // M29
+    QCOMPARE(settings.GetSearchOptions(), SearchOptions{});
+    QCOMPARE(settings.GetSearchLevels(), 5);
 }
 
 void TestSettings::save_thenLoad_keepsValues()
@@ -489,6 +491,8 @@ void TestSettings::save_thenLoad_keepsValues()
         settings.SetWindowGeometry(geometry);
         settings.SetSortOptions(SortOptions{SortKey::Modified, true, false});
         settings.SetShowHiddenItems(true);
+        settings.SetSearchOptions(SearchOptions{true, SearchKind::FoldersAndArchives});
+        settings.SetSearchLevels(8);
         settings.SetLastLocation(VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()});
         QString error;
         QVERIFY2(settings.Save(&error), qPrintable(error));
@@ -501,6 +505,8 @@ void TestSettings::save_thenLoad_keepsValues()
     QCOMPARE(settings.GetWindowGeometry(), geometry);
     QCOMPARE(settings.GetSortOptions(), (SortOptions{SortKey::Modified, true, false}));
     QVERIFY(settings.GetShowHiddenItems());
+    QCOMPARE(settings.GetSearchOptions(), (SearchOptions{true, SearchKind::FoldersAndArchives}));
+    QCOMPARE(settings.GetSearchLevels(), 8);
     QCOMPARE(settings.GetLastLocation(), (VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()}));
 }
 
@@ -1054,6 +1060,10 @@ void TestSettings::save_writesEveryKnownKey()
     }
     const QJsonObject viewer = root.value(QStringLiteral("viewer")).toObject();
     QCOMPARE(viewer.value(QStringLiteral("show_hidden_items")), QJsonValue(false));
+    const QJsonObject search = viewer.value(QStringLiteral("search")).toObject();
+    QCOMPARE(search.value(QStringLiteral("subfolders")), QJsonValue(false));
+    QCOMPARE(search.value(QStringLiteral("kind")).toString(), QStringLiteral("all"));
+    QCOMPARE(search.value(QStringLiteral("levels")).toInt(), 5);
     const QJsonObject sort = viewer.value(QStringLiteral("sort")).toObject();
     QCOMPARE(sort.value(QStringLiteral("key")).toString(), QStringLiteral("name"));
     QCOMPARE(sort.value(QStringLiteral("descending")), QJsonValue(false));
@@ -1329,6 +1339,7 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
         "viewer": {
             "sort": { "key": "colour", "descending": "yes", "natural": "no" },
             "show_hidden_items": "yes",
+            "search": { "subfolders": 1, "kind": "pictures", "levels": 21 },
             "last_location": { "host": 5, "inner": [] },
             "thumbnail_mode": { "thumbnail_size": 1000 },
             "preview_mode": {
@@ -1350,6 +1361,8 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     QCOMPARE(settings.GetTheme(), ThemePreference::Dark);
     QCOMPARE(settings.GetSortOptions(), SortOptions{});
     QVERIFY(!settings.GetShowHiddenItems());
+    QCOMPARE(settings.GetSearchOptions(), SearchOptions{});
+    QCOMPARE(settings.GetSearchLevels(), 5);
     QVERIFY(settings.GetLastLocation().host.isEmpty());
     QCOMPARE(settings.GetThumbnailSize(), 200);
     QVERIFY(settings.GetSliderThumbnails());
@@ -1364,15 +1377,28 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
 
     const QString warnings = result.warnings.join(QLatin1Char('\n'));
-    QCOMPARE(result.warnings.size(), 18);
-    for (const char* key :
-         {"ui.font_size", "ui.theme", "ui.layout.top_bar", "ui.layout.bottom_bar",
-          "viewer.sort.key", "viewer.sort.descending", "viewer.sort.natural",
-          "viewer.show_hidden_items", "viewer.last_location.host", "viewer.last_location.inner",
-          "viewer.thumbnail_mode.thumbnail_size", "viewer.preview_mode.slider_thumbnails",
-          "viewer.preview_mode.display_mode", "viewer.preview_mode.at_last_page",
-          "viewer.reading_direction", "mouse.preview_wheel", "mouse.preview_click_to_turn",
-          "keyboard_shortcuts"}) {
+    QCOMPARE(result.warnings.size(), 21);
+    for (const char* key : {"ui.font_size",
+                            "ui.theme",
+                            "ui.layout.top_bar",
+                            "ui.layout.bottom_bar",
+                            "viewer.sort.key",
+                            "viewer.sort.descending",
+                            "viewer.sort.natural",
+                            "viewer.show_hidden_items",
+                            "viewer.search.subfolders",
+                            "viewer.search.kind",
+                            "viewer.search.levels",
+                            "viewer.last_location.host",
+                            "viewer.last_location.inner",
+                            "viewer.thumbnail_mode.thumbnail_size",
+                            "viewer.preview_mode.slider_thumbnails",
+                            "viewer.preview_mode.display_mode",
+                            "viewer.preview_mode.at_last_page",
+                            "viewer.reading_direction",
+                            "mouse.preview_wheel",
+                            "mouse.preview_click_to_turn",
+                            "keyboard_shortcuts"}) {
         QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
     }
 }

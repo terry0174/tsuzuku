@@ -2528,6 +2528,21 @@ QWidget* SettingsDialog::CreateAdvancedPage()
                                     "cannot tell, always used without it."),
                                  page)}));
 
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 2.3 (圖 7).
+    AddSection(form, tr("Search"));
+    auto* search_levels = new StepSlider(
+        QStringLiteral("searchLevels"), kSearchLevelsSteps, settings_.GetSearchLevels(),
+        [](int levels) {
+            return levels == 1 ? SettingsDialog::tr("1 level")
+                               : SettingsDialog::tr("%1 levels").arg(levels);
+        },
+        [this](int levels) {
+            settings_.SetSearchLevels(levels);
+            Changed("viewer.search.levels");
+        },
+        page);
+    AddRow(form, tr("Search su&bfolders down:"), search_levels, search_levels);
+
     AddSection(form, tr("Diagnostics"));
     auto* level = new QComboBox(page);
     level->setObjectName(QStringLiteral("logLevelCombo"));
@@ -2583,13 +2598,14 @@ QWidget* SettingsDialog::CreateAdvancedPage()
 
     // The names in archives too (M15: left out since M9).
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [read, decode, detect, encoding, level, logs, dumps, overlay] {
+            [read, decode, detect, encoding, search_levels, level, logs, dumps, overlay] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 read->SetValue(defaults.GetReadThreadCount());
                 decode->SetValue(defaults.GetThreadCount());
                 detect->setChecked(defaults.GetDetectFilenameEncoding());
                 encoding->setCurrentIndex(
                     std::max(encoding->findData(int(defaults.GetFallbackFilenameEncoding())), 0));
+                search_levels->SetValue(defaults.GetSearchLevels());
                 level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
                 logs->SetValue(defaults.GetMaxLogFiles());
                 if (dumps != nullptr) {

@@ -2,6 +2,8 @@
 
 #include <QWidget>
 
+#include "core/SearchOptions.h"
+
 class QLineEdit;
 class QToolButton;
 
@@ -14,6 +16,11 @@ namespace tsuzuku {
 // The text is what is searched for (TextChanged()). Enter and Down go back to
 // the items (Accepted()); Esc and × close the bar (CloseRequested()). The keys
 // that the field edits with are its own, not the window's shortcuts.
+//
+// Between the field and ×, three toggles, icons lit when on (docs/milestones/
+// M29-search-covers-sort.md, 設計重點 2.1, 圖 1): the subfolders too; images
+// only; folders and archives only, at most one of the last two
+// (OptionsChanged()).
 class SearchBar : public QWidget {
     Q_OBJECT
 
@@ -24,6 +31,10 @@ public:
     QString GetText() const;
     // The text set from outside, without TextChanged().
     void SetText(const QString& text);
+
+    // What the toggles say; set from outside without OptionsChanged().
+    SearchOptions GetOptions() const;
+    void SetOptions(const SearchOptions& options);
 
     // Shown, the keys in the field, its text selected.
     void Open();
@@ -41,6 +52,8 @@ signals:
     void Accepted();
     // Esc in the field, or the close button.
     void CloseRequested();
+    // A toggle was pressed.
+    void OptionsChanged();
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -48,10 +61,17 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
-    // The close button's icon as large as the toolbar's for the font.
+    // The buttons' icons as large as the toolbar's for the font.
     void UpdateIconSize();
+    // The prompt in the empty field, as wide as the search goes.
+    void UpdatePrompt();
+    // A toggle of the bar (OptionsChanged()), its icon and tooltip.
+    QToolButton* AddToggle(const char* name, const QString& icon, const QString& tip);
 
     QLineEdit* field_ = nullptr;
+    QToolButton* subfolders_ = nullptr;
+    QToolButton* images_ = nullptr;
+    QToolButton* folders_ = nullptr;
     QToolButton* close_ = nullptr;
 };
 

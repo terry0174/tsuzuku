@@ -87,8 +87,11 @@ const QString kReadingSmoothScrolling = QStringLiteral("viewer.reading_mode.smoo
 const QString kOpenImageMode = QStringLiteral("viewer.open_image_mode");  // M14-08
 // Its place before (true: the reading mode), taken over on loading.
 const QString kReadingOpenImages = QStringLiteral("viewer.reading_mode.open_images");
-const QString kOpenFolderMode = QStringLiteral("viewer.open_folder_mode");    // M14-07
-const QString kShowHiddenItems = QStringLiteral("viewer.show_hidden_items");  // M29
+const QString kOpenFolderMode = QStringLiteral("viewer.open_folder_mode");     // M14-07
+const QString kShowHiddenItems = QStringLiteral("viewer.show_hidden_items");   // M29
+const QString kSearchSubfolders = QStringLiteral("viewer.search.subfolders");  // M29
+const QString kSearchKind = QStringLiteral("viewer.search.kind");
+const QString kSearchLevels = QStringLiteral("viewer.search.levels");
 // 1.3.0's, as the preview mode's (kAutoHideTopBar).
 const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
 const QString kReadingAutoHideBottomBar =
@@ -213,6 +216,8 @@ const QString kKeyboardShortcuts = QStringLiteral("keyboard_shortcuts");
 
 constexpr int kDefaultMaxLogFiles = 10;
 constexpr int kLargestMaxLogFiles = 100;
+constexpr int kDefaultSearchLevels = 5;  // M29
+constexpr int kLargestSearchLevels = 20;
 constexpr int kSmallestFontSize = 8;
 constexpr int kLargestFontSize = 32;
 constexpr int kDefaultThumbnailSize = 200;
@@ -348,6 +353,16 @@ bool IsPreloadPages(const QJsonValue& value)
 bool IsSortKey(const QJsonValue& value)
 {
     return IsOneOf(value, {"name", "modified", "size"});
+}
+
+bool IsSearchKind(const QJsonValue& value)
+{
+    return IsOneOf(value, {"all", "images", "folders_and_archives"});
+}
+
+bool IsSearchLevels(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 1, kLargestSearchLevels);
 }
 
 bool IsDisplayMode(const QJsonValue& value)
@@ -639,6 +654,9 @@ QList<KnownKey> MakeKnownKeys()
         {kOpenImageMode, QStringLiteral("preview"), IsOpenImageMode},
         {kOpenFolderMode, QStringLiteral("preview"), IsViewMode},
         {kShowHiddenItems, false, IsBool},
+        {kSearchSubfolders, false, IsBool},
+        {kSearchKind, QStringLiteral("all"), IsSearchKind},
+        {kSearchLevels, kDefaultSearchLevels, IsSearchLevels},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kPreviewClickLayout, QStringLiteral("by_reading_direction"), IsClickLayout},
@@ -1042,6 +1060,41 @@ bool Settings::GetShowBookmarksBar() const
 void Settings::SetShowBookmarksBar(bool show)
 {
     SetValueAt(root_, kShowBookmarksBar, show);
+}
+
+SearchOptions Settings::GetSearchOptions() const
+{
+    SearchOptions options;
+    options.subfolders = ValidValue(root_, kSearchSubfolders).toBool();
+    const QString kind = ValidValue(root_, kSearchKind).toString();
+    if (kind == QLatin1String("images")) {
+        options.kind = SearchKind::Images;
+    } else if (kind == QLatin1String("folders_and_archives")) {
+        options.kind = SearchKind::FoldersAndArchives;
+    }
+    return options;
+}
+
+void Settings::SetSearchOptions(const SearchOptions& options)
+{
+    SetValueAt(root_, kSearchSubfolders, options.subfolders);
+    QString kind = QStringLiteral("all");
+    if (options.kind == SearchKind::Images) {
+        kind = QStringLiteral("images");
+    } else if (options.kind == SearchKind::FoldersAndArchives) {
+        kind = QStringLiteral("folders_and_archives");
+    }
+    SetValueAt(root_, kSearchKind, kind);
+}
+
+int Settings::GetSearchLevels() const
+{
+    return ValidValue(root_, kSearchLevels).toInt();
+}
+
+void Settings::SetSearchLevels(int levels)
+{
+    SetValueAt(root_, kSearchLevels, std::clamp(levels, 1, kLargestSearchLevels));
 }
 
 bool Settings::GetShowHiddenItems() const

@@ -97,6 +97,7 @@ private slots:
     void setThumbnailSize_smaller_shrinksCells();
     void setFont_larger_makesCellsTaller();
     void fitCellsToWidth_widthLeft_isSharedAmongTheCells();
+    void searchKind_imagesOrFolders_filtersTheFolderSearched();
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
@@ -1171,6 +1172,39 @@ void TestThumbnailPanel::setFont_larger_makesCellsTaller()
     QCOMPARE(after.width(), before.width());  // the width depends on the thumbnail size only
     QVERIFY(after.height() > before.height());
     QCOMPARE(List()->gridSize().height(), after.height());
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.1: the kinds when the
+// subfolders are not searched too; only with a text, as the search itself.
+void TestThumbnailPanel::searchKind_imagesOrFolders_filtersTheFolderSearched()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/kinds"),
+                        {{QStringLiteral("特典"), NodeKind::Folder},
+                         {QStringLiteral("特典.zip"), NodeKind::Archive},
+                         {QStringLiteral("特典.jpg"), NodeKind::Image},
+                         {QStringLiteral("特典.txt"), NodeKind::Other},
+                         {QStringLiteral("001.jpg"), NodeKind::Image}});
+    NavigateAndWait(QStringLiteral("D:/c/kinds"));
+    QSignalSpy changed(panel_.get(), &ThumbnailPanel::SearchOptionsChanged);
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("特典"));
+    QCOMPARE(Names(Model()->GetNodes()).size(), 4);
+    auto* images = panel_->findChild<QToolButton*>(QStringLiteral("searchImagesButton"));
+    auto* folders = panel_->findChild<QToolButton*>(QStringLiteral("searchFoldersButton"));
+    QTest::mouseClick(images, Qt::LeftButton);
+    QCOMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("特典.jpg")});
+    QCOMPARE(panel_->GetSearchOptions().kind, SearchKind::Images);
+    QTest::mouseClick(folders, Qt::LeftButton);
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{QStringLiteral("特典"), QStringLiteral("特典.zip")}));
+    QCOMPARE(changed.count(), 2);
+    // No text: everything, whatever the kind.
+    panel_->SetFilterText(QString());
+    QCOMPARE(Model()->rowCount(), 5);
+    // Set from outside (the settings): shown, without a change to save.
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::Images});
+    QVERIFY(images->isChecked());
+    QCOMPARE(changed.count(), 2);
 }
 
 // The cells as many in a row as fit at their size, the width left shared

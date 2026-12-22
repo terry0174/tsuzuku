@@ -126,6 +126,7 @@ private slots:
     void changes_eachSetting_loggedInTheWordsOfTheSettingsFile();
     void advanced_filenameEncoding_showsAndWritesTheSetting();
     void advanced_crashDump_isWrittenAndRestored();
+    void advanced_searchLevels_isWrittenAndRestored();
     void memory_estimate_followsTheSliders();
     void memory_mostOverTheComputersMemory_warns();
     void memory_newSliders_writeTheSettings();
@@ -1028,6 +1029,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
             {QStringLiteral("A&dvanced"),
              {{QStringLiteral("Performance"), {"readThreadsSlider", "decodeThreadsSlider"}},
               {QStringLiteral("Archives"), {"detectEncodingCheck", "filenameEncodingCombo"}},
+              {QStringLiteral("Search"), {"searchLevelsSlider"}},
               {QStringLiteral("Diagnostics"),
 #ifdef Q_OS_WIN
                {"logLevelCombo", "maxLogFilesSlider", "crashDumpCheck", "debugOverlayCheck"}}}},
@@ -4026,6 +4028,24 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
     Find<QCheckBox>(dialog, "debugOverlayCheck")->setChecked(true);
     QVERIFY(settings_->GetShowDebugOverlay());
     QCOMPARE(changed.count(), 7);
+}
+
+// viewer.search.levels (docs/milestones/M29-search-covers-sort.md, 設計重點
+// 2.3, 圖 7): how far down a search of the subfolders goes.
+void TestSettingsDialog::advanced_searchLevels_isWrittenAndRestored()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* levels = Find<QSlider>(dialog, "searchLevelsSlider");
+    QCOMPARE(Find<QLabel>(dialog, "searchLevelsValue")->text(), QStringLiteral("5 levels"));
+    levels->setValue(0);
+    QCOMPARE(settings_->GetSearchLevels(), 1);
+    QCOMPARE(Find<QLabel>(dialog, "searchLevelsValue")->text(), QStringLiteral("1 level"));
+    levels->setValue(levels->maximum());
+    QCOMPARE(settings_->GetSearchLevels(), 20);
+    QCOMPARE(changed.count(), 2);
+    Find<QPushButton>(dialog, "advancedDefaults")->click();
+    QCOMPARE(settings_->GetSearchLevels(), 5);
 }
 
 void TestSettingsDialog::changes_eachSetting_loggedInTheWordsOfTheSettingsFile()

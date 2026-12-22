@@ -178,6 +178,14 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     connect(search_bar_, &SearchBar::TextChanged, this, &ThumbnailPanel::SetFilterText);
     connect(search_bar_, &SearchBar::Accepted, this, &ThumbnailPanel::OnSearchAccepted);
     connect(search_bar_, &SearchBar::CloseRequested, this, &ThumbnailPanel::CloseSearch);
+    connect(search_bar_, &SearchBar::OptionsChanged, this, [this] {
+        search_options_ = search_bar_->GetOptions();
+        if (IsFiltered()) {
+            ApplyFilter();
+            emit FilterChanged();
+        }
+        emit SearchOptionsChanged();
+    });
 
     request_timer_.setSingleShot(true);
     request_timer_.setInterval(0);
@@ -1040,6 +1048,19 @@ void ThumbnailPanel::SetFilterText(const QString& text)
     emit FilterChanged();
 }
 
+void ThumbnailPanel::SetSearchOptions(const SearchOptions& options)
+{
+    search_bar_->SetOptions(options);
+    if (options == search_options_) {
+        return;
+    }
+    search_options_ = options;
+    if (IsFiltered()) {
+        ApplyFilter();
+        emit FilterChanged();
+    }
+}
+
 const QList<VfsNode>& ThumbnailPanel::GetShownNodes() const
 {
     return model_->GetNodes();
@@ -1061,9 +1082,21 @@ QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
             normalized_names_.append(NameFilter::Normalize(node.name));
         }
     }
+    // The kind, as the search bar's toggles say (設計重點 2.1).
+    const auto is_kind = [kind = search_options_.kind](const VfsNode& node) {
+        switch (kind) {
+            case SearchKind::Images:
+                return node.kind == NodeKind::Image;
+            case SearchKind::FoldersAndArchives:
+                return node.IsContainer();
+            case SearchKind::All:
+                break;
+        }
+        return true;
+    };
     QList<VfsNode> shown;
     for (qsizetype i = 0; i < items.size(); ++i) {
-        if (filter_.MatchesNormalized(normalized_names_.at(i))) {
+        if (is_kind(items.at(i)) && filter_.MatchesNormalized(normalized_names_.at(i))) {
             shown.append(items.at(i));
         }
     }
