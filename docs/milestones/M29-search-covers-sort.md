@@ -546,6 +546,39 @@ M28.5 驗收時放到 M29 的另外四項（跳頁時按縮圖、在資料夾樹
    - 「分組方式」只在縮圖模式的「檢視」選單（同「排序方式」的下面），預覽、閱讀模式不顯示：只跟縮圖的搜尋結果有關。「反向排序」只在分組時可以按
    - 快速鍵頁簽的縮圖模式組多了「展開全部的組」「摺疊全部的組」（在「搜尋」之後），選單上的文字是「全部展開」「全部摺疊」
 
+## 驗收說明
+
+**第一次交付（2026-12-22）**：
+
+- **完成**：工作項目 1～9；工作項目 10 的本機檢查（CI 與以發布流程試跑在介面定稿之後）
+- **要驗收的檔案**：本機的 `build\dev-release\tsuzuku.exe`（`14ea684` 的程式）；測試資料 `build\scratch\m29-acceptance`：
+  - `系列`：5 卷，`特典` 在幾個資料夾中（含 `第3卷\附錄`）與壓縮檔 `特典集.cbz`，用於搜尋子資料夾、分組、開啟與返回、檔案操作
+  - `封面`：資料夾有 `cover`、有 `folder`、兩個都有（`Cover.JPG` 與 `folder.jpg`）、都沒有，與壓縮檔裡有 `cover.jpg` 的
+  - `數字`：`1`、`2`、`10` 的圖片與資料夾
+  - `隱藏`：隱藏的圖片與資料夾，與同時有系統屬性的 `系統檔.jpg`（一律不列出）
+  - `很多`：30 個資料夾、12,000 個檔案（不是圖片，縮圖是錯誤的圖示），用於超過 1 萬個結果
+  - 很大的資料夾：可以用磁碟機的根，或 `build\scratch\m29-bench\images`（2,101 個資料夾、10 萬 7 千個檔案，超過 10 萬個時停止）
+- **要驗收的**：驗收清單第 1～15 項
+- **測試與檢查**（`14ea684`）：Windows 全部 116 個測試通過（多了 `test_SubfolderSearch`、`test_SearchHistory`），Debug、Release 建置沒有警告，格式與 clang-check（266 個檔案）通過；WSL 的 Debug、Release 建置沒有警告，測試見下面
+- **設定對話框**：「通用」的「開啟」組多一列（系統的字體 788×638 → 788×682、英文 972×656 → 972×700），「進階」多「搜尋」組（兩列，大小不變）；32 點照舊是螢幕的大小並捲動。截圖看過系統的字體、32 點與英文的介面，深色與淺色：搜尋列、結果（不分組、分組）、右鍵選單的「分組方式」、隱藏的項目
+- **程式碼審查**（high，`main...eadca68`）：4 項，都修正（`14ea684`），每項都先寫了修正前會失敗的測試：找到上限之後的檔案操作不再誤刪結果、改「數字照大小排序」時結果中的封面也重新找、返回用的搜尋照離開的先後丟掉最舊的、不分組的結果開啟資料夾之後格子的高度。另外 Linux 的 GCC 與 clang-check 抓到一個警告（只初始化一部分欄位），已修正
+- **改了的既有測試**（照新的行為改，不放寬）：
+  - `test_ThumbnailPanel`：`setShowFilenames_false_makesCellsSquare`、`setThumbnailSize_smaller_shrinksCells`、`setFilenameFontSize_larger_makesCellsTallerAtOnce`、`setFont_larger_makesCellsTaller` 只比格子的高度（寬度改為填滿，工作項目 3）；`searchBar_enterOrDown_firstItemFoundGetsTheKeys` 改為 `searchBar_enter_firstItemFoundGetsTheKeys`（↓ 改給搜尋記錄，按鍵留在搜尋列；工作項目 7）
+  - `test_SearchBar`：`returnOrDown_accepted_notTheWindowsShortcuts` 改為 `return_accepted_upAndDownNotTheWindowsShortcuts`（工作項目 7）
+  - `test_SettingsDialog`：`groups_eachTab_theSettingsOfTable1InOrder`（「開啟」組的隱藏的項目、「進階」的「搜尋」組）、`general_layout_firstOfViewingABoxForEachBarWrittenAtOnce` 與 `general_interpolation_isListedWithSpeedAndQualityAndApplies`（「開啟」組的最後一列改為隱藏的項目）、`shortcuts_showAll_theBasicActionsOrAllInOrder`（縮圖模式組多了全部展開、全部摺疊）
+  - `test_MainWindow`：`menus_thumbnailMode_showItsItemsOnly`（排序方式之後是分組方式）
+  - `test_KeyboardShortcutManager`：縮圖模式的動作數與清單（多兩個動作）
+  - `test_Settings`、`test_SettingSteps`：新設定的預設、不合法的值的警告數與鍵（`viewer.sort.natural`、`viewer.show_hidden_items`、`viewer.search.*`），往下的層數的級距
+- **請負責人確認**：
+  - 實作時的決定 6：「包含子資料夾」按掉時，找到的不保留，再按亮時重新找；找的期間還沒有符合的時顯示「搜尋中…」
+  - 決定 6：名稱相同時照資料夾樹的順序（反向排序時這一層不另外反過來）
+  - 決定 6：從結果開啟直接在目前位置中的圖片時，位置不變，Esc 回到仍然顯示著的結果
+  - 決定 8：「分組方式」只在縮圖模式的「檢視」選單，預覽、閱讀模式不顯示；「反向排序」只在分組時可以按
+  - 決定 7：在最舊的記錄按 ↑、在輸入的文字按 ↓ 不動
+- **已知的限制**：
+  - 32 點時狀態列的「搜尋結果…（在「系列」與往下 5 層的子資料夾中）」放不下，右邊被切掉（現在的「共 N 個項目」也是）
+  - 其他程式做的改變，要按 F5 才看得到（照計畫）
+
 ## 工作紀錄
 
 ### 2026-12-22
@@ -561,6 +594,13 @@ M28.5 驗收時放到 M29 的另外四項（跳頁時按縮圖、在資料夾樹
   - 已做：`viewer.show_hidden_items` 的設定與設定對話框的一列（截圖確認過：系統的字體時對話框高 638 → 682 像素，英文 656 → 700，32 點時照舊捲動）；列出隱藏的項目並標記，系統的與 macOS 的檔案一律不列出；縮圖畫淡並在左上角加上標記（新的圖示 `hidden.svg`），提示多一行；資料夾樹畫淡；封面不算隱藏的；設定改變時重新列出，正在看的隱藏的頁換成它位置上的那一頁；設定關閉時以路徑開啟的隱藏的項目照樣列出（測試先確認了之前的結果：顯示資料夾的第一頁）
   - 相關的測試都通過（test_FileSystemBackend、test_ContentNavigator、test_Vfs、test_Settings、test_ThumbnailModel、test_ThumbnailDelegate、test_FolderTreeModel、test_Icons、test_SettingsDialog，test_MainWindow 的 3 個新測試）；設定對話框的 2 個既有測試照新的一列修改（「開啟」組的最後一列改為隱藏的項目）
   - 下一步：跑全部的測試；以真的隱藏的檔案截圖確認縮圖的畫淡與標記；寫實作時的決定 5、勾選工作項目 5、commit；之後是工作項目 6（搜尋子資料夾）
+- 繼續：工作項目 5 完成（`f7d96f5`）；以真的隱藏的檔案截圖確認畫淡與標記，剪下的沒有標記
+- 工作項目 6 分五步：背景的尋找（`e25aa22`）；搜尋列的切換按鈕與往下的層數（`7976b2b`）；縮圖中的結果（`6aae0c0`；動手前量了排序：10 萬個名稱照名稱排序約 0.5 秒，改在找的執行緒中排好）；開啟與返回（`6ddf899`；寫測試時抓到一個會當掉的錯誤：開啟子資料夾的圖片時，換位置之後才讀取那一項的路徑）；檔案操作之後（`c2a12cc`）
+- 工作項目 7 搜尋記錄（`5b82650`；新按鈕的助記鍵與「閱讀模式(R)」頁簽重複，改為 A）
+- 工作項目 8 分組：先以小程式試 Qt 的自由擺放（`build\scratch\free_layout.exe`）：方向鍵與全選照新的位置，但要先隱藏再排列，最後一組摺疊時捲動的範圍要自己加；之後是分組的排列（`a71d177`）、選單與設定與快速鍵（`d4321b5`）
+- 工作項目 9 文件（`eadca68`）；README 的截圖另外 commit
+- 工作項目 10：程式碼審查（high）4 項，修正（`14ea684`）；clang-check、WSL 的建置與測試。WSL 的 Debug 第一次全部的測試時 `test_MainWindow` 的 `modeSwitch_betweenPreviewAndReading_noEmptyFrameBetween` 失敗一次（同時在建置 Windows 的 Release，負載很高）；單獨重跑 5 次、整個 `test_MainWindow` 重跑都通過，是既有的測試在負載下不穩定，記下來
+- 驗收用的測試資料：`build\scratch\m29-acceptance`
 
 ## 驗收紀錄
 
