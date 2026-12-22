@@ -601,6 +601,34 @@ M28.5 驗收時放到 M29 的另外四項（跳頁時按縮圖、在資料夾樹
   - 32 點時狀態列的「搜尋結果…（在「系列」與往下 5 層的子資料夾中）」放不下，右邊被切掉（現在的「共 N 個項目」也是）
   - 其他程式做的改變，要按 F5 才看得到（照計畫）
 
+**第二次交付（2026-12-23）**：
+
+- **完成**：驗收紀錄 M29-01（搜尋的條件列、排除沒有圖片的資料夾）、M29-02（依序看搜尋結果、路徑欄左邊的標籤）；本機檢查（CI 與以發布流程試跑在介面定稿之後）
+- **要驗收的檔案**：本機的 `build\dev-release\tsuzuku.exe`（`8a9e879` 的程式）；測試資料同第一次交付，另外加上 `build\scratch\m29-acceptance\排除`：
+  - `航海王`：裡面只有 `航海王_第一卷`、`航海王_第二卷`（有圖片）與 `航海王_第三卷`（只有文字檔）
+  - `航海王_封面`（只有 `cover.jpg`）、`航海王_壓縮檔`（只有一個 cbz）、`航海王 番外`（有圖片）、`航海王 特典.cbz`
+  - 搜尋「航海王」並排除沒有圖片的資料夾：只找這一層時是 `航海王 番外` 與 `航海王 特典.cbz`；包含子資料夾時再加上第一卷、第二卷
+- **要驗收的**：驗收清單第 16～18 項（第 1～15 項照第一次交付）
+- **截圖**（本機的 `build\scratch\m29-impl7`）：條件列 `cond-*.png`（系統的字體、32 點、英文，深色、淺色；`-bar` 是搜尋列的部分）、收起時「⋯」亮著 `condoff-dark-zh-bar.png`、標籤 `browse2-*.png`（第 2 個結果；`-bar` 是工具列）
+- **大小**：搜尋列打開條件時，系統的字體 424×62 像素、英文 540×62；32 點時條件一個在另一個下面（994×268，縮圖的寬度）。設定對話框沒有改變
+- **測試與檢查**（`8a9e879`）：Windows 全部 117 個測試通過（多了 `test_FolderImagesCheck`），Debug 建置沒有警告；格式與 clang-check（269 個檔案）通過；WSL 的 Debug、Release 建置沒有警告，各 116 個測試通過。WSL 的 Release 第一次建置時 GCC 報 `-Wmaybe-uninitialized`（`std::optional<bool>` 的三元運算），改寫後通過（`8a9e879`）
+- **程式碼審查**（high，`59d6cd9..62503b7`）：4 項，都修正（`319ca72`），每項都先寫了修正前會失敗的測試：F5、檔案操作之後選取的資料夾一度被當成看不到而關閉搜尋（改為重新檢查，期間照之前的結果顯示）；檔案操作改變的子資料夾要按 F5 才出現；只找這一層的搜尋在依序看時返回再前進之後就不再記住；開啟結果時還在檢查的資料夾不會加進依序看的結果
+- **改了的既有測試**（照新的行為改，不放寬）：
+  - `test_SearchBar`：搜尋列的三個切換按鈕改為「⋯」的條件列（M29-01），`toggles_threeIconsBesideTheFieldWithoutTheKeys`、`subfolders_toggled_optionsChangedAndThePromptSaysSo`、`kinds_toggled_atMostOneOfTheTwo`、`setOptions_showsThemWithoutOptionsChanged`、`preferredWidth_hasRoomForTheToggles` 改寫為條件列的版本
+  - `test_ThumbnailPanel`：`searchKind_imagesOrFolders_filtersTheFolderSearched`、`subfolderSearch_kind_filtersTheResults`、`subfolderSearch_toggleLitWithTheBarOpen_walksAndPutOutDropsIt` 改按下拉選單、勾選
+  - `test_MainWindow`：`searchOptions_toggled_savedAndShownAgain` 改按下拉選單與「排除…」
+  - `test_Settings`：新設定的預設與不合法的值（警告 23 → 25 個）
+  - `test_Icons`：工具列的圖示多 `more`、`search`
+  - 這次新增、程式碼審查時改的：`keepSearchForBrowsing_folderSearch_shownAgainComingBack`（還原之後再離開，改為照舊記下）；`FolderImagesCheck` 的 Forget 的測試改為 Recheck 的兩個
+- **請負責人確認**：
+  - 實作時的決定 9：「⋯」只在收起時亮（開著時條件看得到）；亮著時的提示多幾行，說明改過的條件
+  - 決定 9：其他程式在資料夾中放進或拿走圖片，要按 F5 或重新搜尋才反映到「排除沒有圖片的資料夾」（同搜尋子資料夾）
+  - 決定 10：「前往」選單的「下一個／上一個搜尋結果」的英文助記鍵是 X、V（中文照英文，同其他項目）
+  - 決定 10：按標籤回到結果時選取剛才看的結果；按 Alt+← 一步一步返回時照離開時的選取
+  - 決定 10：只找這一層的搜尋，開啟過結果之後，離開時都記下、返回時還原（之前只在搜尋子資料夾時）
+- **已知的限制**：
+  - 32 點時標籤較寬，路徑欄跟著變窄
+
 ## 工作紀錄
 
 ### 2026-12-22
@@ -623,6 +651,15 @@ M28.5 驗收時放到 M29 的另外四項（跳頁時按縮圖、在資料夾樹
 - 工作項目 9 文件（`eadca68`）；README 的截圖另外 commit
 - 工作項目 10：程式碼審查（high）4 項，修正（`14ea684`）；clang-check、WSL 的建置與測試。WSL 的 Debug 第一次全部的測試時 `test_MainWindow` 的 `modeSwitch_betweenPreviewAndReading_noEmptyFrameBetween` 失敗一次（同時在建置 Windows 的 Release，負載很高）；單獨重跑 5 次、整個 `test_MainWindow` 重跑都通過，是既有的測試在負載下不穩定，記下來
 - 驗收用的測試資料：`build\scratch\m29-acceptance`
+
+### 2026-12-23
+
+- 負責人驗收第一次交付時提出兩項需求變更，討論細節（兩輪，程式沒有改）後決定：M29-01（搜尋的條件列、排除沒有圖片的資料夾）、M29-02（依序看搜尋結果、路徑欄左邊的標籤；每次移動增加瀏覽記錄的一步）。記在驗收紀錄
+- M29-01（`bb71df4`）：`SubfolderSearch` 在找的時候記下每個資料夾有沒有自己的圖片；新的 `FolderImagesCheck` 在背景檢查其他符合的資料夾；搜尋列改為「⋯」的條件列。全部的測試時主視窗的兩個新測試寫錯（按了停用的勾選、在沒有顯示的視窗看可不可見），修正後通過。commit 前把「檢查過的何時清除」從換位置改為開始搜尋時，返回與依序看時不重新檢查
+- M29-02（`122a2e5`）：`ContentNavigator::OpenResult()` 與依序看的結果、面板開啟結果時的清單與只找這一層的搜尋的記下、標籤 `ResultsTag`。文件（`62503b7`）
+- 程式碼審查（high）4 項，先寫了 5 個會失敗的測試，修正（`319ca72`）
+- clang-check 通過；WSL 的 Release 建置時 GCC 的 `-Wmaybe-uninitialized`，改寫（`8a9e879`）；WSL 的 Debug、Release 各 116 個測試通過；Windows 的 Release 建置
+- 第二次交付（驗收說明的「第二次交付」）；測試資料加上 `排除`（產生的小程式在 `build\scratch\m29-harness\make_exclude.py`）
 
 ## 驗收紀錄
 
