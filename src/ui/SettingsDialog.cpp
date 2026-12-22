@@ -2542,6 +2542,23 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         },
         page);
     AddRow(form, tr("Search su&bfolders down:"), search_levels, search_levels);
+    // The texts searched for (設計重點 2.6): kept until cleared here.
+    clear_search_history_ = new QPushButton(tr("Cle&ar"), page);
+    clear_search_history_->setObjectName(QStringLiteral("clearSearchHistoryButton"));
+    clear_search_history_->setEnabled(false);  // SetSearchHistoryClear()
+    connect(clear_search_history_, &QPushButton::clicked, this, [this] {
+        if (clear_search_history_action_) {
+            clear_search_history_action_();
+        }
+        clear_search_history_->setEnabled(false);
+    });
+    auto* history_row = new QWidget(page);
+    history_row->setFocusProxy(clear_search_history_);
+    auto* history_layout = new QHBoxLayout(history_row);
+    history_layout->setContentsMargins(0, 0, 0, 0);
+    history_layout->addWidget(clear_search_history_);
+    history_layout->addStretch();
+    AddRow(form, tr("Search history:"), clear_search_history_, history_row);
 
     AddSection(form, tr("Diagnostics"));
     auto* level = new QComboBox(page);
@@ -2760,6 +2777,12 @@ bool SettingsDialog::AskRestoreAll()
     box.setDefaultButton(box.addButton(QMessageBox::Cancel));  // not by Enter
     box.exec();
     return box.clickedButton() == restore;
+}
+
+void SettingsDialog::SetSearchHistoryClear(bool has_entries, std::function<void()> clear)
+{
+    clear_search_history_action_ = std::move(clear);
+    clear_search_history_->setEnabled(has_entries && clear_search_history_action_);
 }
 
 void SettingsDialog::done(int result)

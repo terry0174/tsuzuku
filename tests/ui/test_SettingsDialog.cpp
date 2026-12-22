@@ -127,6 +127,7 @@ private slots:
     void advanced_filenameEncoding_showsAndWritesTheSetting();
     void advanced_crashDump_isWrittenAndRestored();
     void advanced_searchLevels_isWrittenAndRestored();
+    void advanced_searchHistoryClear_clearsWhenThereIsOne();
     void memory_estimate_followsTheSliders();
     void memory_mostOverTheComputersMemory_warns();
     void memory_newSliders_writeTheSettings();
@@ -4032,6 +4033,30 @@ void TestSettingsDialog::advanced_changes_areWrittenAndSignalled()
 
 // viewer.search.levels (docs/milestones/M29-search-covers-sort.md, 設計重點
 // 2.3, 圖 7): how far down a search of the subfolders goes.
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.6 (圖 7).
+void TestSettingsDialog::advanced_searchHistoryClear_clearsWhenThereIsOne()
+{
+    {
+        SettingsDialog dialog(*settings_, QStringLiteral("en"));
+        auto* clear = dialog.findChild<QPushButton*>(QStringLiteral("clearSearchHistoryButton"));
+        QVERIFY(clear != nullptr);
+        QVERIFY(!clear->isEnabled());  // not set
+        QCOMPARE(clear->text(), QStringLiteral("Cle&ar"));
+    }
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    int cleared = 0;
+    dialog.SetSearchHistoryClear(false, [&cleared] { ++cleared; });
+    auto* clear = dialog.findChild<QPushButton*>(QStringLiteral("clearSearchHistoryButton"));
+    QVERIFY(!clear->isEnabled());  // empty
+    dialog.SetSearchHistoryClear(true, [&cleared] { ++cleared; });
+    QVERIFY(clear->isEnabled());
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    clear->click();
+    QCOMPARE(cleared, 1);
+    QVERIFY(!clear->isEnabled());
+    QCOMPARE(changed.count(), 0);  // not a setting
+}
+
 void TestSettingsDialog::advanced_searchLevels_isWrittenAndRestored()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("en"));

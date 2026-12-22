@@ -141,6 +141,8 @@ qt_add_library(tsuzuku_core STATIC
     library/BookmarkStore.h
     library/ReadingHistory.cpp
     library/ReadingHistory.h
+    library/SearchHistory.cpp
+    library/SearchHistory.h
     utils/NaturalSort.cpp
     utils/NaturalSort.h
     utils/Paths.h

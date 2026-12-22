@@ -13,9 +13,11 @@ namespace tsuzuku {
 // 搜尋列; 圖 1): a field and a close button (×) on the toasts' background,
 // floating over the thumbnails at their top right. Hidden until Open() (Ctrl+F).
 //
-// The text is what is searched for (TextChanged()). Enter and Down go back to
-// the items (Accepted()); Esc and × close the bar (CloseRequested()). The keys
-// that the field edits with are its own, not the window's shortcuts.
+// The text is what is searched for (TextChanged()). Enter goes back to the
+// items (Accepted()); Esc and × close the bar (CloseRequested()). Up and
+// Down go through the texts searched for before (SetHistory(); docs/
+// milestones/M29-search-covers-sort.md, 設計重點 2.6). The keys that the
+// field edits with are its own, not the window's shortcuts.
 //
 // Between the field and ×, three toggles, icons lit when on (docs/milestones/
 // M29-search-covers-sort.md, 設計重點 2.1, 圖 1): the subfolders too; images
@@ -36,6 +38,12 @@ public:
     SearchOptions GetOptions() const;
     void SetOptions(const SearchOptions& options);
 
+    // The texts searched for, newest first (SearchHistory): in the field,
+    // Up puts the next older one in place of the text, Down the next newer,
+    // and past the newest the text typed before going up, as typed
+    // (TextChanged()). Typing starts from the newest again.
+    void SetHistory(const QStringList& entries);
+
     // Shown, the keys in the field, its text selected.
     void Open();
     // Hidden, the text cleared without TextChanged().
@@ -48,7 +56,7 @@ public:
 signals:
     // The text changed as typed: not while an input method composes it.
     void TextChanged(const QString& text);
-    // Enter or Down in the field.
+    // Enter in the field.
     void Accepted();
     // Esc in the field, or the close button.
     void CloseRequested();
@@ -67,12 +75,17 @@ private:
     void UpdatePrompt();
     // A toggle of the bar (OptionsChanged()), its icon and tooltip.
     QToolButton* AddToggle(const char* name, const QString& icon, const QString& tip);
+    // Up (steps 1) or Down (-1) through the history.
+    void StepHistory(int steps);
 
     QLineEdit* field_ = nullptr;
     QToolButton* subfolders_ = nullptr;
     QToolButton* images_ = nullptr;
     QToolButton* folders_ = nullptr;
     QToolButton* close_ = nullptr;
+    QStringList history_;     // SetHistory()
+    int history_index_ = -1;  // the entry in the field; -1, the text typed
+    QString typed_;           // the text typed, while going through the history
 };
 
 }  // namespace tsuzuku

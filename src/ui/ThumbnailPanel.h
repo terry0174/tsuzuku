@@ -218,8 +218,12 @@ public:
     // The search bar (docs/milestones/M16.6-thumbnail-search.md, 搜尋列):
     // shown over the thumbnails at their top right, the keys in it, its text
     // selected (Ctrl+F, Edit → Search). Its text is the search
-    // (SetFilterText()); Enter and Down go to the first item found.
+    // (SetFilterText()); Enter goes to the first item found.
     void OpenSearch();
+    // The texts searched for, newest first, for Up and Down in the bar
+    // (SearchBar::SetHistory(); docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2.6).
+    void SetSearchHistory(const QStringList& entries);
     // Closes it, showing every item again; the keys go to the items (Esc and
     // its ×). Also when the search is dropped (SetFilterText()).
     void CloseSearch();
@@ -279,6 +283,9 @@ signals:
     void FilterChanged();
     // A toggle of the search bar was pressed: to be saved.
     void SearchOptionsChanged();
+    // The text searched for was used, to be kept in the history (設計重點
+    // 2.6): Enter in the bar, or an item opened while it shows them.
+    void SearchUsed(const QString& text);
     // An item was pressed and moved far enough (M18.3): a drag of nodes,
     // the selected items in the order of the view (the one pressed, when it
     // was not selected, is selected alone first), is to start, image beside
@@ -391,7 +398,7 @@ private:
     // Over the thumbnails (or the message in their place) at the top right,
     // left of the scroll bar, as far from the edges as the toasts.
     void PlaceSearchBar();
-    // Enter or Down in the search bar: the keys to the first item found.
+    // Enter in the search bar: the keys to the first item found.
     void OnSearchAccepted();
     // The keys to the items: the list, or the message in its place.
     void FocusItems();

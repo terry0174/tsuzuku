@@ -22,8 +22,8 @@ constexpr int kPadding = 4;      // around the field and the button, and between
 constexpr int kFieldChars = 20;  // the width of the field, in average characters
 
 // The keys the bar takes from the window's shortcuts while the field has
-// them: going back to the items, closing, and Up, which does nothing in one
-// line (the thumbnail view moves its selection with the arrows).
+// them: going back to the items, closing, and Up and Down, which go through
+// the history (the thumbnail view moves its selection with the arrows).
 bool IsBarKey(const QKeyEvent& key)
 {
     if ((key.modifiers() & ~Qt::KeypadModifier) != Qt::NoModifier) {
@@ -51,6 +51,8 @@ SearchBar::SearchBar(QWidget* parent) : QWidget(parent)
     field_->installEventFilter(this);
     // As typed: an input method's composition is not the text until chosen.
     connect(field_, &QLineEdit::textChanged, this, &SearchBar::TextChanged);
+    // Typed: the history from the newest again.
+    connect(field_, &QLineEdit::textEdited, this, [this] { history_index_ = -1; });
     subfolders_ = AddToggle("searchSubfoldersButton", QStringLiteral("folder-tree"),
                             tr("Include Subfolders"));
     images_ = AddToggle("searchImagesButton", QStringLiteral("image"), tr("Images Only"));
@@ -160,6 +162,25 @@ void SearchBar::SetText(const QString& text)
     field_->setText(text);
 }
 
+void SearchBar::SetHistory(const QStringList& entries)
+{
+    history_ = entries;
+    history_index_ = -1;
+}
+
+void SearchBar::StepHistory(int steps)
+{
+    const int index = history_index_ + steps;
+    if (index < -1 || index >= int(history_.size())) {
+        return;  // past the oldest; or the text typed already
+    }
+    if (history_index_ == -1) {
+        typed_ = field_->text();
+    }
+    history_index_ = index;
+    field_->setText(index == -1 ? typed_ : history_.at(index));  // TextChanged()
+}
+
 void SearchBar::Open()
 {
     show();
@@ -201,6 +222,10 @@ bool SearchBar::eventFilter(QObject* watched, QEvent* event)
                     emit CloseRequested();
                     break;
                 case Qt::Key_Up:
+                    StepHistory(1);
+                    break;
+                case Qt::Key_Down:
+                    StepHistory(-1);
                     break;
                 default:
                     emit Accepted();

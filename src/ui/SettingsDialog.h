@@ -53,6 +53,12 @@ public:
         color_picker_ = std::move(pick);
     }
 
+    // The search history's Clear button (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.6, 圖 7): enabled while it has
+    // entries; pressed, clear empties it, and the button is disabled. Off
+    // unless set.
+    void SetSearchHistoryClear(bool has_entries, std::function<void()> clear);
+
     // The title bar's × drops what is being typed and not yet applied (the
     // font size, the numbers, the program): its setting stays (M23-01, the
     // owner; it applied before). Close applies it, as leaving the field
@@ -125,6 +131,8 @@ private:
     QLabel* debug_overlay_note_ = nullptr;
     QCheckBox* confirm_trash_ = nullptr;
     QLineEdit* external_program_ = nullptr;
+    QPushButton* clear_search_history_ = nullptr;  // SetSearchHistoryClear()
+    std::function<void()> clear_search_history_action_;
     // Give the values of the sliders of each page the same width, again
     // when the dialog's font changes.
     QList<std::function<void()>> align_values_;

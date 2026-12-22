@@ -184,6 +184,7 @@ int main(int argc, char* argv[])
         // are the bookmarks changed.
         window.GetReadingHistory().SetSaveEnabled(false);
         window.GetBookmarks().SetSaveEnabled(false);
+        window.GetSearchHistory().SetSaveEnabled(false);
     }
     if (!application.GetSettingsBackupFile().isEmpty()) {
         window.ShowSettingsResetNotice(application.GetSettingsBackupFile());

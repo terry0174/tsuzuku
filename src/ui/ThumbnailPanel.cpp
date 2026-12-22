@@ -1661,8 +1661,16 @@ void ThumbnailPanel::PlaceSearchBar()
     search_bar_->raise();
 }
 
+void ThumbnailPanel::SetSearchHistory(const QStringList& entries)
+{
+    search_bar_->SetHistory(entries);
+}
+
 void ThumbnailPanel::OnSearchAccepted()
 {
+    if (IsFiltered()) {
+        emit SearchUsed(filter_text_);
+    }
     if (pages_->currentWidget() != list_ || model_->rowCount() == 0) {
         return;  // nothing found: the keys stay in the bar
     }
@@ -1761,6 +1769,9 @@ void ThumbnailPanel::FitCellsToWidth()
 void ThumbnailPanel::ActivateCurrent()
 {
     if (const VfsNode* node = model_->GetNode(list_->currentIndex().row())) {
+        if (IsFiltered()) {
+            emit SearchUsed(filter_text_);  // a result opened
+        }
         emit ItemActivated(*node);
     }
 }

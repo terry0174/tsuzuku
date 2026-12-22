@@ -23,7 +23,10 @@ private slots:
     void construct_hiddenWithAPromptAndACloseButton();
     void open_showsItWithTheTextSelected();
     void typing_textChangedWithTheText();
-    void returnOrDown_accepted_notTheWindowsShortcuts();
+    void return_accepted_upAndDownNotTheWindowsShortcuts();
+    void history_upAndDown_goThroughItBackToTheTextTyped();
+    void history_typing_startsFromTheNewestAgain();
+    void history_none_upAndDownDoNothing();
     void escape_closeRequested_notTheWindowsShortcut();
     void closeButton_closeRequested();
     void closeButton_largerFont_iconAsLargeAsTheToolBars();
@@ -106,7 +109,7 @@ void TestSearchBar::typing_textChangedWithTheText()
     QCOMPARE(changed.last().at(0).toString(), QStringLiteral("vol 巻"));
 }
 
-void TestSearchBar::returnOrDown_accepted_notTheWindowsShortcuts()
+void TestSearchBar::return_accepted_upAndDownNotTheWindowsShortcuts()
 {
     // The thumbnail view opens with Return and moves with the arrows: not
     // while the field has the keys (docs/milestones/M16.6-thumbnail-search.md,
@@ -120,10 +123,70 @@ void TestSearchBar::returnOrDown_accepted_notTheWindowsShortcuts()
     QSignalSpy accepted(bar_, &SearchBar::Accepted);
     QTest::keyClick(Field(), Qt::Key_Return);
     QTest::keyClick(Field(), Qt::Key_Enter, Qt::KeypadModifier);
+    // The history's (docs/milestones/M29-search-covers-sort.md, 設計重點
+    // 2.6): Down no longer goes back to the items.
     QTest::keyClick(Field(), Qt::Key_Down);
-    QTest::keyClick(Field(), Qt::Key_Up);  // nothing in one line
-    QCOMPARE(accepted.count(), 3);
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(accepted.count(), 2);
     QCOMPARE(triggered.count(), 0);
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.6: as VS Code's find.
+void TestSearchBar::history_upAndDown_goThroughItBackToTheTextTyped()
+{
+    bar_->SetHistory({QStringLiteral("特典"), QStringLiteral("001"), QStringLiteral("vol")});
+    bar_->Open();
+    QTest::keyClicks(Field(), QStringLiteral("ex"));
+    QSignalSpy changed(bar_, &SearchBar::TextChanged);
+    QSignalSpy accepted(bar_, &SearchBar::Accepted);
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("特典"));
+    QCOMPARE(changed.last().at(0).toString(), QStringLiteral("特典"));  // searched for
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("vol"));
+    QTest::keyClick(Field(), Qt::Key_Up);  // the oldest: stays
+    QCOMPARE(Field()->text(), QStringLiteral("vol"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("001"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("ex"));  // as typed
+    QCOMPARE(changed.last().at(0).toString(), QStringLiteral("ex"));
+    QTest::keyClick(Field(), Qt::Key_Down);  // the text typed: stays
+    QCOMPARE(Field()->text(), QStringLiteral("ex"));
+    QCOMPARE(accepted.count(), 0);
+}
+
+void TestSearchBar::history_typing_startsFromTheNewestAgain()
+{
+    bar_->SetHistory({QStringLiteral("特典"), QStringLiteral("001")});
+    bar_->Open();
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("001"));
+    QTest::keyClicks(Field(), QStringLiteral("2"));
+    QCOMPARE(Field()->text(), QStringLiteral("0012"));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("特典"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("0012"));
+    // A new history: from the newest too.
+    QTest::keyClick(Field(), Qt::Key_Up);
+    bar_->SetHistory({QStringLiteral("0012"), QStringLiteral("特典")});
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("0012"));
+}
+
+void TestSearchBar::history_none_upAndDownDoNothing()
+{
+    bar_->Open();
+    QTest::keyClicks(Field(), QStringLiteral("ex"));
+    QSignalSpy changed(bar_, &SearchBar::TextChanged);
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("ex"));
+    QCOMPARE(changed.count(), 0);
 }
 
 void TestSearchBar::escape_closeRequested_notTheWindowsShortcut()

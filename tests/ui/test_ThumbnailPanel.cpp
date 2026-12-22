@@ -163,7 +163,8 @@ private slots:
     void selectItems_shownBySearch_keepsTheSearch();
     void searchAction_ctrlF_opensTheBarAtTheTopRight();
     void searchBar_typed_filtersTheItems();
-    void searchBar_enterOrDown_firstItemFoundGetsTheKeys();
+    void searchBar_enter_firstItemFoundGetsTheKeys();
+    void searchUsed_enterOrAnItemOpened_toldWithTheText();
     void searchBar_enterWithNothingFound_keysStayInTheBar();
     void searchBar_escapeOrCloseButton_closesItAndShowsEveryItem();
     void searchBar_openedAgain_hasItsTextSelected();
@@ -2330,7 +2331,7 @@ void TestThumbnailPanel::searchBar_typed_filtersTheItems()
     QCOMPARE(Model()->rowCount(), 13);
 }
 
-void TestThumbnailPanel::searchBar_enterOrDown_firstItemFoundGetsTheKeys()
+void TestThumbnailPanel::searchBar_enter_firstItemFoundGetsTheKeys()
 {
     // docs/milestones/M16.6-thumbnail-search.md, 搜尋列中的按鍵: Enter opens
     // nothing from the bar; the next one opens the item.
@@ -2346,14 +2347,44 @@ void TestThumbnailPanel::searchBar_enterOrDown_firstItemFoundGetsTheKeys()
     QVERIFY(panel_->IsSearchOpen());  // the bar stays, and the search
     QVERIFY(panel_->IsFiltered());
     QCOMPARE(activated.count(), 0);
-    // Down the same, from another item.
+    // Down is the history's (docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 2.6): the keys stay in the bar.
     List()->setCurrentIndex(Model()->index(3));
     panel_->OpenSearch();
     QTRY_VERIFY(SearchField()->hasFocus());
     QTest::keyClick(SearchField(), Qt::Key_Down);
-    QTRY_VERIFY(List()->hasFocus());
-    QCOMPARE(List()->currentIndex().row(), 0);
+    QVERIFY(SearchField()->hasFocus());
+    QCOMPARE(List()->currentIndex().row(), 3);
     QCOMPARE(activated.count(), 0);
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.6: what goes in the
+// search history.
+void TestThumbnailPanel::searchUsed_enterOrAnItemOpened_toldWithTheText()
+{
+    NavigateAndWait(many_);
+    ActivatePanel();
+    QSignalSpy used(panel_.get(), &ThumbnailPanel::SearchUsed);
+    panel_->OpenSearch();
+    QTest::keyClick(SearchField(), Qt::Key_Return);  // no text: nothing
+    QCOMPARE(used.count(), 0);
+    QTest::keyClicks(SearchField(), QStringLiteral("25"));
+    QCOMPARE(used.count(), 0);  // typing: not yet
+    QTest::keyClick(SearchField(), Qt::Key_Return);
+    QCOMPARE(used.count(), 1);
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("25"));
+    panel_->ActivateCurrent();  // a result opened
+    QCOMPARE(used.count(), 2);
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("25"));
+    // Nothing searched for: opening tells nothing.
+    panel_->CloseSearch();
+    panel_->ActivateCurrent();
+    QCOMPARE(used.count(), 2);
+    // The bar's history set from outside.
+    panel_->SetSearchHistory({QStringLiteral("25"), QStringLiteral("1")});
+    panel_->OpenSearch();
+    QTest::keyClick(SearchField(), Qt::Key_Up);
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("25"));
 }
 
 void TestThumbnailPanel::searchBar_enterWithNothingFound_keysStayInTheBar()

@@ -496,6 +496,7 @@ private slots:
     void subfolderSearch_openContainingFolder_goesThereSelectingIt();
     void subfolderSearch_refresh_walksAgain();
     void subfolderSearch_renamedInTheResults_followsSelected();
+    void searchHistory_enterOrAResultOpened_keptForTheNextTime();
     void showHiddenItemsOff_hiddenImageOpened_isShown();
     void showHiddenItemsTurnedOff_onAHiddenPage_showsThePageInItsPlace();
     void shortcuts_changedInSettings_areApplied();
@@ -8826,6 +8827,40 @@ void TestMainWindow::subfolderSearch_renamedInTheResults_followsSelected()
     }
     QVERIFY(names.contains(QStringLiteral("010.jpg")));
     QCOMPARE(names.count(QStringLiteral("001.jpg")), 1);  // the one in 作品A
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 2.6: kept when the
+// program is closed, in the data folder.
+void TestMainWindow::searchHistory_enterOrAResultOpened_keptForTheNextTime()
+{
+    {
+        MainWindow window(*settings_, paths_);
+        NavigateAndWait(window, Data(QStringLiteral("作品A")));
+        ShowWithFocusInList(window);
+        auto* panel = window.findChild<ThumbnailPanel*>();
+        Action(window, "action_thumbnail_mode_search")->trigger();
+        QTRY_VERIFY(panel->GetSearchField()->hasFocus());
+        QTest::keyClicks(panel->GetSearchField(), QStringLiteral("jpg"));
+        QTest::keyClick(panel->GetSearchField(), Qt::Key_Return);
+        QCOMPARE(window.GetSearchHistory().GetEntries(), QStringList{QStringLiteral("jpg")});
+        panel->SetFilterText(QStringLiteral("第"));
+        panel->ActivateCurrent();  // a result opened
+        QCOMPARE(window.GetSearchHistory().GetEntries(),
+                 (QStringList{QStringLiteral("第"), QStringLiteral("jpg")}));
+    }
+    // Written when the window went; Up in the bar the next time.
+    QVERIFY(QFileInfo::exists(
+        QDir(paths_.GetDataDir()).filePath(QStringLiteral("search_history.json"))));
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    QTRY_VERIFY(panel->GetSearchField()->hasFocus());
+    QTest::keyClick(panel->GetSearchField(), Qt::Key_Up);
+    QCOMPARE(panel->GetFilterText(), QStringLiteral("第"));
+    QTest::keyClick(panel->GetSearchField(), Qt::Key_Up);
+    QCOMPARE(panel->GetFilterText(), QStringLiteral("jpg"));
 }
 
 void TestMainWindow::searchOptions_toggled_savedAndShownAgain()

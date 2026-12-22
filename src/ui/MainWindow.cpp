@@ -204,7 +204,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
       settings_(settings),
       paths_(paths),
       history_(QDir(paths.GetDataDir()).filePath(QStringLiteral("history.json"))),
-      bookmarks_(QDir(paths.GetDataDir()).filePath(QStringLiteral("bookmarks.json")))
+      bookmarks_(QDir(paths.GetDataDir()).filePath(QStringLiteral("bookmarks.json"))),
+      search_history_(QDir(paths.GetDataDir()).filePath(QStringLiteral("search_history.json")))
 {
     setWindowTitle(QStringLiteral("Tsuzuku"));
     setAcceptDrops(true);
@@ -214,6 +215,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     }
     for (const QString& warning : bookmarks_.Load().warnings) {
         qCWarning(lcLibrary).noquote() << "Bookmarks:" << warning;
+    }
+    for (const QString& warning : search_history_.Load().warnings) {
+        qCWarning(lcLibrary).noquote() << "Search history:" << warning;
     }
 
     // Those of an earlier version converted (M26.5, docs/milestones/
@@ -263,6 +267,12 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     thumbnails_->SetSearchOptions(settings_.GetSearchOptions());
     thumbnails_->SetSubfolderSearch(&subfolder_search_);
     thumbnails_->SetSearchLevels(settings_.GetSearchLevels());
+    // The texts searched for, for Up and Down in the search bar (docs/
+    // milestones/M29-search-covers-sort.md, 設計重點 2.6).
+    thumbnails_->SetSearchHistory(search_history_.GetEntries());
+    connect(thumbnails_, &ThumbnailPanel::SearchUsed, &search_history_, &SearchHistory::Add);
+    connect(&search_history_, &SearchHistory::Changed, this,
+            [this] { thumbnails_->SetSearchHistory(search_history_.GetEntries()); });
     // Stopped at the limit (設計重點 2.3): said until read.
     connect(&subfolder_search_, &SubfolderSearch::Finished, this, [this](bool partial) {
         if (partial && thumbnails_->IsSearchingSubfolders()) {
@@ -4706,6 +4716,8 @@ void MainWindow::OnSettings()
 {
     SettingsDialog dialog(settings_, startup_language_, &shortcuts_, this);
     connect(&dialog, &SettingsDialog::SettingsChanged, this, &MainWindow::ApplySettings);
+    dialog.SetSearchHistoryClear(!search_history_.GetEntries().isEmpty(),
+                                 [this] { search_history_.Clear(); });
     const QString language_before = settings_.GetLanguage();
     const int log_files_before = settings_.GetMaxLogFiles();
     settings_open_ = true;

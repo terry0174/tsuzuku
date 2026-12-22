@@ -21,6 +21,7 @@
 #include "image/ImageLoader.h"
 #include "library/BookmarkStore.h"
 #include "library/ReadingHistory.h"
+#include "library/SearchHistory.h"
 #include "ui/FolderTreeModel.h"
 #include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
@@ -119,6 +120,9 @@ public:
 
     // The bookmarks (docs/milestones/M18-bookmarks.md).
     BookmarkStore& GetBookmarks() { return bookmarks_; }
+    // The texts searched for in the thumbnails (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.6).
+    SearchHistory& GetSearchHistory() { return search_history_; }
 
     // From opening a location until it is listed and the thumbnails in view
     // are made, or in the preview mode until the page is shown too
@@ -715,6 +719,7 @@ private:
     ErrorCenter errors_;
     ReadingHistory history_;
     BookmarkStore bookmarks_;
+    SearchHistory search_history_;
     KeyboardShortcutManager shortcuts_;
 
     QStackedWidget* views_ = nullptr;
