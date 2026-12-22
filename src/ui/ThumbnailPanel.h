@@ -502,6 +502,10 @@ private:
     // The folders to look into (M29-01): unknown, the search shown's; none
     // shown, those of the results browsed (M29-02).
     void RequestFolderImages(const QList<VfsPath>& unknown);
+    // Whether folder was looked into (M29-01): then *holds_images, and
+    // *stale when it is to be looked into again; false before, or without
+    // the folders looked into.
+    bool LookedInto(const VfsPath& folder, bool* holds_images, bool* stale) const;
     // Shows Filter() of the navigator's items, keeping the selection;
     // keep_view keeps the item at the top of the view there (more found:
     // the folders looked into), else the current one is scrolled to.

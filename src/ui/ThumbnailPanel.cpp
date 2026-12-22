@@ -1875,12 +1875,12 @@ void ThumbnailPanel::UpdateBrowsedResults()
         // A search of the location alone: those matched as they are known.
         for (const VfsNode& node : std::as_const(browsed_folders_.candidates)) {
             if (browsed_folders_.exclude && node.kind == NodeKind::Folder) {
-                const std::optional<bool> known =
-                    folder_images_ != nullptr ? folder_images_->Get(node.path) : std::nullopt;
-                if (!known || folder_images_->IsStale(node.path)) {
+                bool holds_images = false;
+                bool stale = false;
+                if (!LookedInto(node.path, &holds_images, &stale) || stale) {
                     browsed_unknown_.append(node.path);
                 }
-                if (!known.value_or(false)) {
+                if (!holds_images) {
                     continue;
                 }
             }
@@ -1893,6 +1893,22 @@ void ThumbnailPanel::UpdateBrowsedResults()
     if (!IsFiltered()) {
         RequestFolderImages({});  // the results browsed's, no search shown
     }
+}
+
+bool ThumbnailPanel::LookedInto(const VfsPath& folder, bool* holds_images, bool* stale) const
+{
+    *holds_images = false;
+    *stale = false;
+    if (folder_images_ == nullptr) {
+        return false;
+    }
+    const std::optional<bool> found = folder_images_->Get(folder);
+    if (!found) {
+        return false;
+    }
+    *holds_images = *found;
+    *stale = folder_images_->IsStale(folder);
+    return true;
 }
 
 void ThumbnailPanel::RequestFolderImages(const QList<VfsPath>& unknown)
@@ -2127,22 +2143,22 @@ QList<int> ThumbnailPanel::MatchItems(const NameFilter& filter, const SearchOpti
         if (exclude && item.kind == NodeKind::Folder) {
             // Known by the walk, listed (M29-01); or as the walk gets there;
             // else looked into, shown once it holds images.
-            std::optional<bool> known;
-            if (item.walked >= 0 && item.walked < holds.size()) {
-                known = holds.at(item.walked);
-                if (!known && subfolder_search_->IsRunning()) {
-                    continue;
-                }
+            const bool walked = item.walked >= 0 && item.walked < holds.size();
+            bool known = walked && holds.at(item.walked).has_value();
+            bool holds_images = known && *holds.at(item.walked);
+            if (!known && walked && subfolder_search_->IsRunning()) {
+                continue;
             }
             if (!known) {
                 const VfsPath path = SubfolderSearch::PathOf(folders.at(item.folder), item.name);
-                known = folder_images_ != nullptr ? folder_images_->Get(path) : std::nullopt;
+                bool stale = false;
+                known = LookedInto(path, &holds_images, &stale);
                 // Stale (rechecked): shown as it was until looked into again.
-                if (unknown != nullptr && (!known || folder_images_->IsStale(path))) {
+                if (unknown != nullptr && (!known || stale)) {
                     unknown->append(path);
                 }
             }
-            if (!known.value_or(false)) {
+            if (!holds_images) {
                 continue;
             }
         }
@@ -2386,12 +2402,12 @@ QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
             continue;
         }
         if (exclude && node.kind == NodeKind::Folder) {
-            const std::optional<bool> known =
-                folder_images_ != nullptr ? folder_images_->Get(node.path) : std::nullopt;
-            if (!known || folder_images_->IsStale(node.path)) {
+            bool holds_images = false;
+            bool stale = false;
+            if (!LookedInto(node.path, &holds_images, &stale) || stale) {
                 unknown.append(node.path);
             }
-            if (!known.value_or(false)) {
+            if (!holds_images) {
                 continue;
             }
         }
