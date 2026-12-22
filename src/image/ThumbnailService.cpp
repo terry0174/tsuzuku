@@ -242,6 +242,22 @@ void ThumbnailService::ForgetFailures(LoadError::Reason reason)
     }
 }
 
+void ThumbnailService::SetNumbersByValue(bool numbers_by_value)
+{
+    if (numbers_by_value == numbers_by_value_) {
+        return;
+    }
+    numbers_by_value_ = numbers_by_value;
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 5.3.
+    for (const Key& key : cache_.keys()) {
+        if (const Thumbnail* thumbnail = cache_.object(key);
+            thumbnail != nullptr && !thumbnail->cover.host.isEmpty()) {
+            cache_.remove(key);
+        }
+    }
+    failed_.removeIf([this](const Key& key) { return !cache_.contains(key); });
+}
+
 void ThumbnailService::Forget(const QList<VfsNode>& nodes)
 {
     QSet<VfsPath> paths;
@@ -298,7 +314,7 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
     scheduler_.Submit(
         TaskScheduler::Lane::Read, priority,
         [&vfs = vfs_, &loader = loader_, &scheduler = scheduler_, receiver = receiver_, job, key,
-         node, priority](const TaskToken& token) {
+         node, priority, numbers_by_value = numbers_by_value_](const TaskToken& token) {
             job->stage = JobStage::Reading;
             if (token.IsCancelled()) {
                 return;
@@ -330,7 +346,7 @@ void ThumbnailService::Start(const VfsNode& node, const Key& key, TaskScheduler:
                     // listing would keep a reading thread from the pages.
                     const std::optional<VfsPath> cover = vfs.FindCover(
                         node.path, &cannot_list, [&token] { return token.IsCancelled(); },
-                        &cover_in_the_cloud);
+                        &cover_in_the_cloud, numbers_by_value);
                     if (token.IsCancelled()) {
                         return;
                     }

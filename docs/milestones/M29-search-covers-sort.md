@@ -372,7 +372,7 @@ M28.5 驗收時放到 M29 的另外四項（跳頁時按縮圖、在資料夾樹
 - [x] 1. 正在讀取的圖片可以移動、改名、刪除（設計重點 7）。要加的測試：`test_FileSystemBackend`（Windows：讀取中的檔案可以改名、刪除）；`test_FileTransfer`（複製的來源）；`test_MainWindow` 的拖曳測試在完整的測試中不再停住
 - [x] 2. 封面（設計重點 3）。要加的測試：`test_Vfs`（`cover`、`folder`、兩個都有、大小寫、副檔名、在下一層與壓縮檔裡、讀不出來時）
 - [x] 3. 格子填滿寬度（設計重點 4）。要加的測試：`test_ThumbnailPanel`（寬度改變時格子的寬度、捲軸出現時、縮圖的大小不變）；改了的既有測試：格子的寬度只跟縮圖大小有關的檢查
-- [ ] 4. 自然排序的選擇（設計重點 5）。要加的測試：`test_NaturalSort`（不照數字時）、`test_Sorting`、`test_Settings`（`viewer.sort.natural`）、`test_MainWindow`（選單、縮圖與樹與頁跟著改變）
+- [x] 4. 自然排序的選擇（設計重點 5）。要加的測試：`test_NaturalSort`（不照數字時）、`test_Sorting`、`test_Settings`（`viewer.sort.natural`）、`test_MainWindow`（選單、縮圖與樹與頁跟著改變）
 - [ ] 5. 顯示隱藏的檔案與資料夾（設計重點 6）。要加的測試：`test_FileSystemBackend`（列出隱藏的、系統屬性的照舊不列出、`.DS_Store` 與 `._` 開頭的）、`test_Settings`、`test_SettingsDialog`、`test_ThumbnailDelegate` 或 `test_ThumbnailPanel`（畫淡與標記、提示）、`test_MainWindow`（打開、關閉時縮圖、樹、頁跟著改變；直接開啟隱藏的圖片）
 - [ ] 6. 搜尋子資料夾：背景的尋找（由淺到深、層數、項目的上限、停止、種類、捷徑與隱藏的）、搜尋列的切換按鈕、何時開始與連續輸入、不分組的結果與狀態列、快取、開啟結果與返回、檔案操作（設計重點 2.1～2.4、2.7～2.10）。要加的測試：新的背景尋找的類別、`test_SearchBar`（切換按鈕）、`test_ThumbnailPanel`（結果、名稱下面的資料夾、種類）、`test_MainWindow`（開啟結果、返回時還原與不重新找、F5、檔案操作之後的結果、預覽模式的 Esc 與 Backspace、開啟所在的資料夾）、`test_Settings`、`test_SettingsDialog`（往下的層數）
 - [ ] 7. 搜尋記錄（設計重點 2.6）。要加的測試：`test_SearchBar`（↑↓、回到輸入到一半的文字、Enter）、記錄的類別（記下的時機、重複的、上限、存檔與讀檔）、`test_SettingsDialog`（清除）；改了的既有測試：↓ 回到結果的檢查
@@ -512,6 +512,7 @@ M28.5 驗收時放到 M29 的另外四項（跳頁時按縮圖、在資料夾樹
 1. **一般的檔案的開啟**（工作項目 1）：新的 `OpenSharedForReading()`（`archive/SharedFile`）把 QFile 開啟為讀取：Windows 上以 `OpenSharedFile()` 的 HANDLE（允許讀、寫、刪除）做成 C runtime 的描述子交給 QFile，關閉 QFile 時一起關閉；其他平台同之前以名稱開啟。`FileSystemBackend::Read()`、`ReadHead()` 與複製的來源都用它；開不了時，`FileSystemBackend` 照舊以 `OpenFailureKind()` 判斷種類。複製時來源的修改時間與權限在開啟之前取得：讀取中可能被改名、刪除
 2. **封面的名稱**（工作項目 2）：「名稱（不含副檔名）」是最後一個 `.` 之前的部分，所以 `cover.final.jpg`、`cover 2.jpg`、`covers.jpg` 不算；只看圖片，名稱是 `cover` 的資料夾照一般的資料夾
 3. **格子填滿的寬度**（工作項目 3）：一列分給格子的寬度是縮圖清單（`QListView`）排列項目用的寬度減 1：Qt 6.12 的 `QListView` 一律為垂直捲軸留位置（不論捲軸有沒有出現，避免它一下出現一下消失；有的樣式另外扣掉內容周圍的框），項目碰到那個寬度就換列。所以捲軸出現、消失時格子不變，右邊照舊留著捲軸的寬度（約 10～17 像素）。delegate 的大小（`sizeHint`）跟著格子變寬，選取與滑鼠移到上面的框、名稱都用整格的寬度
+4. **不照數字的大小排序**（工作項目 4）：`NaturalCollator` 多一個選項，不照數字時整個名稱交給系統的排序規則（`QCollator`，不分大小寫）比較，相同的再照字元碼，所以只有完全相同的名稱相等。`SortOptions` 多了 `natural`，所有的排序（縮圖、頁、上一個與下一個資料夾、資料夾樹、壓縮檔裡）都跟著；封面的「第一張」由縮圖的服務傳給 `Vfs::FindCover()`。切換時，縮圖的服務忘掉照另一個順序找的封面（成功與失敗的都是），目前位置的封面立刻重新找；其他位置的封面回到那裡時重新找。選單中的順序照圖 4：「數字照大小排序」在「反向排序」之前
 
 ## 工作紀錄
 

@@ -18,10 +18,15 @@ namespace tsuzuku {
 // Numbers are compared here instead of with QCollator's numeric mode, which
 // behaves differently on each platform.
 //
+// Without numbers by value (viewer.sort.natural off; docs/milestones/
+// M29-search-covers-sort.md, 設計重點 5), names compare character by
+// character by the rules of the locale, digits as text (10 before 2),
+// ignoring case; equal ones by their code units as above.
+//
 // Not thread-safe, like QCollator: use one instance per thread.
 class NaturalCollator {
 public:
-    explicit NaturalCollator(const QLocale& locale = QLocale());
+    explicit NaturalCollator(bool numbers_by_value = true, const QLocale& locale = QLocale());
 
     // Negative, zero or positive, like QString::compare(); zero only for
     // identical names.
@@ -29,6 +34,7 @@ public:
 
 private:
     QCollator collator_;
+    bool numbers_by_value_ = true;
 };
 
 }  // namespace tsuzuku

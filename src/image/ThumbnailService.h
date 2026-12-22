@@ -135,6 +135,11 @@ public:
     // (cache.thumbnail_memory_limit_mb); a smaller limit drops the least
     // recently used at once.
     void SetMaxCacheBytes(qint64 bytes) { cache_.setMaxCost(bytes); }
+    // The order of the names a cover is the first of (viewer.sort.natural,
+    // Vfs::FindCover()), for the jobs started from now on. Changed, the
+    // covers made (and failed) in the other order are forgotten: found again
+    // when asked for. The jobs running are the caller's to forget (Forget()).
+    void SetNumbersByValue(bool numbers_by_value);
     // Memory low (MemoryWatch; docs/milestones/M19-linux-cross-platform.md,
     // 系統記憶體不足時): the thumbnails not asked for by the last Request()
     // (out of view) go, at once and at each request until it is not low,
@@ -238,6 +243,7 @@ private:
     QSet<Key> in_the_cloud_;
     QSet<Key> wanted_;  // by the last Request(): in view
     bool low_memory_ = false;
+    bool numbers_by_value_ = true;  // SetNumbersByValue()
     int check_done_ = 0;
     int check_total_ = 0;
     std::shared_ptr<Receiver> receiver_;

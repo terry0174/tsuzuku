@@ -483,6 +483,7 @@ private slots:
     void previewSettings_animationTooSlow_isAppliedAtStartAndOnceChanged();
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void sortMenu_changed_isSavedWithoutClosing();
+    void sortMenu_numbersByValueOff_sortsCharacterByCharacter();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
     void mouseSideButtons_overListAndLocation_moveBackAndForward();
@@ -1137,8 +1138,8 @@ void TestMainWindow::construct_default_hasMenusToolBarViewsAndStatusBar()
     for (const char* name :
          {"action_global_quit", "action_global_go_back", "action_global_go_forward",
           "action_global_go_up", "action_global_refresh", "actionSortByName",
-          "actionSortByModified", "actionSortBySize", "actionSortDescending", "actionOpenLogFolder",
-          "actionAbout"}) {
+          "actionSortByModified", "actionSortBySize", "actionSortDescending",
+          "actionSortNumbersByValue", "actionOpenLogFolder", "actionAbout"}) {
         QVERIFY2(Action(window, name) != nullptr, name);
     }
     QVERIFY(window.findChild<QToolBar*>(QStringLiteral("navigationToolBar")) != nullptr);
@@ -8466,6 +8467,38 @@ void TestMainWindow::sortMenu_savedOrder_isCheckedAndChangesOrder()
     QCOMPARE(settings_->GetSortOptions(), (SortOptions{SortKey::Name, true}));
     QCOMPARE(list->model()->index(2, 0).data().toString(), QStringLiteral("notes.txt"));
     QCOMPARE(list->model()->index(4, 0).data().toString(), QStringLiteral("001.jpg"));
+}
+
+// viewer.sort.natural (docs/milestones/M29-search-covers-sort.md, 設計重點
+// 5): checked at first; off, names compare character by character, saved at
+// once.
+void TestMainWindow::sortMenu_numbersByValueOff_sortsCharacterByCharacter()
+{
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("數字")));
+    for (const char* name : {"1.jpg", "2.jpg", "10.jpg"}) {
+        CreateFile(Data(QStringLiteral("數字/") + QLatin1String(name)));
+    }
+    MainWindow window(*settings_, paths_);
+    QAction* natural = Action(window, "actionSortNumbersByValue");
+    QVERIFY(natural->isCheckable());
+    QVERIFY(natural->isChecked());
+    NavigateAndWait(window, Data(QStringLiteral("數字")));
+    QListView* list = List(window);
+    const auto names = [list] {
+        QStringList shown;
+        for (int row = 0; row < list->model()->rowCount(); ++row) {
+            shown << list->model()->index(row, 0).data().toString();
+        }
+        return shown;
+    };
+    QCOMPARE(names(), (QStringList{QStringLiteral("1.jpg"), QStringLiteral("2.jpg"),
+                                   QStringLiteral("10.jpg")}));
+
+    natural->trigger();
+    QCOMPARE(names(), (QStringList{QStringLiteral("1.jpg"), QStringLiteral("10.jpg"),
+                                   QStringLiteral("2.jpg")}));
+    QVERIFY(!settings_->GetSortOptions().natural);
+    QTRY_VERIFY(!SavedSettings()->GetSortOptions().natural);
 }
 
 void TestMainWindow::sortMenu_changed_isSavedWithoutClosing()

@@ -45,6 +45,7 @@ const QString kLeftPanelOpen = QStringLiteral("ui.left_panel.open");
 const QString kLeftPanelWidth = QStringLiteral("ui.left_panel.width");
 const QString kSortKey = QStringLiteral("viewer.sort.key");
 const QString kSortDescending = QStringLiteral("viewer.sort.descending");
+const QString kSortNatural = QStringLiteral("viewer.sort.natural");  // M29
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
 const QString kLastLocationInner = QStringLiteral("viewer.last_location.inner");
 const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_size");
@@ -602,6 +603,7 @@ QList<KnownKey> MakeKnownKeys()
         {kLeftPanelWidth, 0, IsLeftPanelWidth},
         {kSortKey, QStringLiteral("name"), IsSortKey},
         {kSortDescending, false, IsBool},
+        {kSortNatural, true, IsBool},
         {kLastLocationHost, QString(), IsString},
         {kLastLocationInner, QString(), IsString},
         {kThumbnailSize, kDefaultThumbnailSize, IsThumbnailSize},
@@ -990,6 +992,7 @@ SortOptions Settings::GetSortOptions() const
         sort.key = SortKey::Size;
     }
     sort.descending = ValidValue(root_, kSortDescending).toBool();
+    sort.natural = ValidValue(root_, kSortNatural).toBool();
     return sort;
 }
 
@@ -1003,6 +1006,7 @@ void Settings::SetSortOptions(const SortOptions& sort)
     }
     SetValueAt(root_, kSortKey, key);
     SetValueAt(root_, kSortDescending, sort.descending);
+    SetValueAt(root_, kSortNatural, sort.natural);
 }
 
 VfsPath Settings::GetLastLocation() const

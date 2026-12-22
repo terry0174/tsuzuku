@@ -863,6 +863,7 @@ private:
     QAction* sort_by_modified_ = nullptr;
     QAction* sort_by_size_ = nullptr;
     QAction* sort_descending_ = nullptr;
+    QAction* sort_natural_ = nullptr;          // 數字照大小排序 (M29)
     QActionGroup* thumbnail_sizes_ = nullptr;  // the steps, with their size as data
     QAction* show_filenames_ = nullptr;
     QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode

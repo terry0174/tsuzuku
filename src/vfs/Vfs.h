@@ -84,7 +84,8 @@ public:
     // image named cover, or else folder (the name before the extension, in
     // any case; docs/milestones/M29-search-covers-sort.md, 設計重點 3), or
     // else its first image; the first in natural order of the names where
-    // several are, whatever the sort order. When it has no images, the cover
+    // several are (character by character without numbers_by_value,
+    // viewer.sort.natural), whatever the sort order. When it has no images, the cover
     // of its first subfolder or archive
     // (both in one order), at most kCoverDepth levels down, an archive being
     // a level. Nothing when there is none, or a folder on the way cannot be
@@ -103,7 +104,8 @@ public:
     std::optional<VfsPath> FindCover(const VfsPath& folder,
                                      std::optional<VfsError>* error = nullptr,
                                      const IVfsBackend::StopRequested& stop = {},
-                                     bool* only_in_the_cloud = nullptr);
+                                     bool* only_in_the_cloud = nullptr,
+                                     bool numbers_by_value = true);
 
 private:
     // The backend's listing of container, unsorted; with names_only, its

@@ -79,7 +79,7 @@ NodeKind KindFromFileName(QStringView name)
 
 void SortNodes(QList<VfsNode>& nodes, const SortOptions& options)
 {
-    const NaturalCollator collator;
+    const NaturalCollator collator(options.natural);
     std::sort(nodes.begin(), nodes.end(), [&](const VfsNode& a, const VfsNode& b) {
         if (a.IsContainer() != b.IsContainer()) {
             return a.IsContainer();

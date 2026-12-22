@@ -16,6 +16,7 @@ private slots:
     void sortNodes_descending_reversesEachGroupContainersStayFirst();
     void sortNodes_descendingByName_isReverseOfAscending();
     void sortNodes_empty_staysEmpty();
+    void sortNodes_numbersNotByValue_characterByCharacterContainersFirst();
 };
 
 namespace {
@@ -163,6 +164,25 @@ void TestSorting::sortNodes_empty_staysEmpty()
     QList<VfsNode> nodes;
     SortNodes(nodes, SortOptions{});
     QVERIFY(nodes.isEmpty());
+}
+
+// viewer.sort.natural off (docs/milestones/M29-search-covers-sort.md, 設計
+// 重點 5): the names character by character, folders and archives still
+// first.
+void TestSorting::sortNodes_numbersNotByValue_characterByCharacterContainersFirst()
+{
+    QList<VfsNode> nodes{
+        Node(QStringLiteral("2.jpg"), NodeKind::Image),
+        Node(QStringLiteral("第2卷"), NodeKind::Folder),
+        Node(QStringLiteral("10.jpg"), NodeKind::Image),
+        Node(QStringLiteral("第10卷"), NodeKind::Folder),
+        Node(QStringLiteral("1.jpg"), NodeKind::Image),
+    };
+    SortNodes(nodes, SortOptions{SortKey::Name, false, false});
+    const QStringList expected{QStringLiteral("第10卷"), QStringLiteral("第2卷"),
+                               QStringLiteral("1.jpg"), QStringLiteral("10.jpg"),
+                               QStringLiteral("2.jpg")};
+    QCOMPARE(Names(nodes), expected);
 }
 
 }  // namespace tsuzuku

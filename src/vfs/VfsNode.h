@@ -48,14 +48,18 @@ enum class SortKey {
 struct SortOptions {
     SortKey key = SortKey::Name;
     bool descending = false;
+    // Numbers in names by value (viewer.sort.natural); off, character by
+    // character (NaturalCollator; docs/milestones/M29-search-covers-sort.md,
+    // 設計重點 5).
+    bool natural = true;
 
     friend bool operator==(const SortOptions&, const SortOptions&) = default;
 };
 
 // Sorts items for display (docs/project_plan.md, 縮圖模式, 排序): folders and
 // archives first, then the other files, each group by options.key; equal values
-// are ordered by name in natural order. descending reverses the order inside
-// each group: folders and archives stay first.
+// are ordered by name in natural order (or not: options.natural). descending reverses the order
+// inside each group: folders and archives stay first.
 void SortNodes(QList<VfsNode>& nodes, const SortOptions& options);
 
 }  // namespace tsuzuku

@@ -90,6 +90,7 @@ private slots:
     void request_image_keepsItsSizeUpright();
     void request_folder_usesItsCover();
     void request_folderWithoutImages_hasNoCover();
+    void setNumbersByValue_changed_findsTheCoversAgain();
     void request_folderWithBrokenCover_keepsTheCoversError();
     void request_folderLeftWhileFindingItsCover_stopsTheListing();
     void request_brokenImage_keepsTheError();
@@ -534,6 +535,37 @@ void TestThumbnailService::request_folder_usesItsCover()
     QVERIFY(thumbnail != nullptr);
     QCOMPARE(thumbnail->image.size(), QSize(32, 24));
     QCOMPARE(thumbnail->cover, (VfsPath{JoinPath(kFolder, QStringLiteral("Vol 1/001.webp")), {}}));
+}
+
+// viewer.sort.natural (docs/milestones/M29-search-covers-sort.md, 設計重點
+// 5.3): a cover is the first image by name in the order chosen; the covers
+// made in the other order are forgotten, the images' thumbnails kept.
+void TestThumbnailService::setNumbersByValue_changed_findsTheCoversAgain()
+{
+    const QString numbers = JoinPath(kFolder, QStringLiteral("Numbers"));
+    backend_->AddFolder(numbers, {{QStringLiteral("2.webp"), NodeKind::Image},
+                                  {QStringLiteral("10.webp"), NodeKind::Image}});
+    for (const char* name : {"2.webp", "10.webp"}) {
+        backend_->AddFile(JoinPath(numbers, QLatin1String(name)),
+                          ReadTestImage(QStringLiteral("webp/lossy.webp")));
+    }
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode folder = Node(QStringLiteral("Numbers"), NodeKind::Folder);
+    const VfsNode image = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    service.Request({folder, image}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(folder, kBox) != nullptr);
+    QCOMPARE(service.Find(folder, kBox)->cover,
+             (VfsPath{JoinPath(numbers, QStringLiteral("2.webp")), {}}));
+
+    service.SetNumbersByValue(false);
+    QVERIFY(service.Find(folder, kBox) == nullptr);
+    QVERIFY(service.Find(image, kBox) != nullptr);
+    service.Request({folder}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(folder, kBox) != nullptr);
+    QCOMPARE(service.Find(folder, kBox)->cover,
+             (VfsPath{JoinPath(numbers, QStringLiteral("10.webp")), {}}));
 }
 
 void TestThumbnailService::request_folderWithoutImages_hasNoCover()

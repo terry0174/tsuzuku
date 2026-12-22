@@ -191,12 +191,12 @@ bool IsNamed(const QString& image, QLatin1StringView name)
 
 std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsError>* error,
                                       const IVfsBackend::StopRequested& stop,
-                                      bool* only_in_the_cloud)
+                                      bool* only_in_the_cloud, bool numbers_by_value)
 {
     // The first image and container by name, found in one pass over the
     // unsorted listing: a large folder is not sorted just for its cover. Names
     // and kinds are enough (M20-R3, docs/milestones/M21-post-1.0-fixes.md).
-    const NaturalCollator collator;
+    const NaturalCollator collator(numbers_by_value);
     VfsPath current = folder;
     for (int depth = 0; depth <= kCoverDepth; ++depth) {
         const VfsListing listing = ListUnsorted(current, true, stop);

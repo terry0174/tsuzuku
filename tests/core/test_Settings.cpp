@@ -486,7 +486,7 @@ void TestSettings::save_thenLoad_keepsValues()
         settings.Load();
         settings.SetLanguage(QStringLiteral("en"));
         settings.SetWindowGeometry(geometry);
-        settings.SetSortOptions(SortOptions{SortKey::Modified, true});
+        settings.SetSortOptions(SortOptions{SortKey::Modified, true, false});
         settings.SetLastLocation(VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()});
         QString error;
         QVERIFY2(settings.Save(&error), qPrintable(error));
@@ -497,7 +497,7 @@ void TestSettings::save_thenLoad_keepsValues()
     QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QLatin1Char('\n'))));
     QCOMPARE(settings.GetLanguage(), QStringLiteral("en"));
     QCOMPARE(settings.GetWindowGeometry(), geometry);
-    QCOMPARE(settings.GetSortOptions(), (SortOptions{SortKey::Modified, true}));
+    QCOMPARE(settings.GetSortOptions(), (SortOptions{SortKey::Modified, true, false}));
     QCOMPARE(settings.GetLastLocation(), (VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()}));
 }
 
@@ -1053,6 +1053,7 @@ void TestSettings::save_writesEveryKnownKey()
     const QJsonObject sort = viewer.value(QStringLiteral("sort")).toObject();
     QCOMPARE(sort.value(QStringLiteral("key")).toString(), QStringLiteral("name"));
     QCOMPARE(sort.value(QStringLiteral("descending")), QJsonValue(false));
+    QCOMPARE(sort.value(QStringLiteral("natural")), QJsonValue(true));
     const QJsonObject last = viewer.value(QStringLiteral("last_location")).toObject();
     QCOMPARE(last.value(QStringLiteral("host")), QJsonValue(QString()));
     QCOMPARE(last.value(QStringLiteral("inner")), QJsonValue(QString()));
@@ -1322,7 +1323,7 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
         "ui": { "font_size": "big", "theme": "blue",
                 "layout": { "top_bar": "hide", "bottom_bar": true } },
         "viewer": {
-            "sort": { "key": "colour", "descending": "yes" },
+            "sort": { "key": "colour", "descending": "yes", "natural": "no" },
             "last_location": { "host": 5, "inner": [] },
             "thumbnail_mode": { "thumbnail_size": 1000 },
             "preview_mode": {
@@ -1357,14 +1358,15 @@ void TestSettings::load_viewerAndUiInvalidValues_useDefaults()
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
 
     const QString warnings = result.warnings.join(QLatin1Char('\n'));
-    QCOMPARE(result.warnings.size(), 16);
+    QCOMPARE(result.warnings.size(), 17);
     for (const char* key :
          {"ui.font_size", "ui.theme", "ui.layout.top_bar", "ui.layout.bottom_bar",
-          "viewer.sort.key", "viewer.sort.descending", "viewer.last_location.host",
-          "viewer.last_location.inner", "viewer.thumbnail_mode.thumbnail_size",
-          "viewer.preview_mode.slider_thumbnails", "viewer.preview_mode.display_mode",
-          "viewer.preview_mode.at_last_page", "viewer.reading_direction", "mouse.preview_wheel",
-          "mouse.preview_click_to_turn", "keyboard_shortcuts"}) {
+          "viewer.sort.key", "viewer.sort.descending", "viewer.sort.natural",
+          "viewer.last_location.host", "viewer.last_location.inner",
+          "viewer.thumbnail_mode.thumbnail_size", "viewer.preview_mode.slider_thumbnails",
+          "viewer.preview_mode.display_mode", "viewer.preview_mode.at_last_page",
+          "viewer.reading_direction", "mouse.preview_wheel", "mouse.preview_click_to_turn",
+          "keyboard_shortcuts"}) {
         QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
     }
 }

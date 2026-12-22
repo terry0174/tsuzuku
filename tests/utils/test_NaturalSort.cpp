@@ -25,6 +25,7 @@ private slots:
     void compare_textAgainstNumbers_sameSideOfEveryNumber();
     void compare_usualNames_onTheSameSideOfTheNumbersAsBefore();
     void sort_mangaNames_naturalOrder();
+    void compare_numbersNotByValue_characterByCharacter();
 };
 
 namespace {
@@ -259,6 +260,21 @@ void TestNaturalSort::sort_mangaNames_naturalOrder()
         QStringLiteral("第10話"), QStringLiteral("第11話"),
     };
     QCOMPARE(names, expected);
+}
+
+// viewer.sort.natural off (docs/milestones/M29-search-covers-sort.md, 設計
+// 重點 5): digits are text, compared character by character by the rules of
+// the system; case is still ignored but for the tie.
+void TestNaturalSort::compare_numbersNotByValue_characterByCharacter()
+{
+    const NaturalCollator collator(false);
+    QVERIFY(collator.Compare(u"10.jpg", u"2.jpg") < 0);
+    QVERIFY(collator.Compare(u"第10話", u"第2話") < 0);
+    QVERIFY(collator.Compare(u"Vol 10", u"Vol 9") < 0);
+    QVERIFY(collator.Compare(u"a.jpg", u"B.jpg") < 0);
+    QVERIFY(collator.Compare(u"A.jpg", u"a.jpg") != 0);
+    QCOMPARE(collator.Compare(u"A.jpg", u"a.jpg"), -collator.Compare(u"a.jpg", u"A.jpg"));
+    QCOMPARE(collator.Compare(u"same", u"same"), 0);
 }
 
 }  // namespace tsuzuku

@@ -61,6 +61,7 @@ private slots:
     void readHead_file_returnsTheStartOfTheBackendsBytes();
     void readHead_insideArchiveWithoutArchiveBackend_isUnsupported();
     void findCover_folderWithImages_isTheFirstImageInNaturalOrder();
+    void findCover_numbersNotByValue_isTheFirstCharacterByCharacter();
     void findCover_coverImage_isTakenFirst();
     void findCover_folderImage_isTakenFirst();
     void findCover_coverAndFolderImages_takesCover();
@@ -581,6 +582,20 @@ void TestVfs::findCover_folderNamedCover_isNotACover()
     Vfs vfs(*backend_);
     QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/vol"))),
              std::optional(Host(QStringLiteral("D:/c/vol/001.jpg"))));
+}
+
+// viewer.sort.natural off: the first image character by character (docs/
+// milestones/M29-search-covers-sort.md, 設計重點 5.3).
+void TestVfs::findCover_numbersNotByValue_isTheFirstCharacterByCharacter()
+{
+    backend_->AddFolder(
+        QStringLiteral("D:/c/images"),
+        {{QStringLiteral("2.jpg"), NodeKind::Image}, {QStringLiteral("10.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/images")), nullptr, {}, nullptr, false),
+             std::optional(Host(QStringLiteral("D:/c/images/10.jpg"))));
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/images"))),
+             std::optional(Host(QStringLiteral("D:/c/images/2.jpg"))));
 }
 
 void TestVfs::findCover_noImagesHere_searchesTheFirstSubfolderTwoLevelsDown()

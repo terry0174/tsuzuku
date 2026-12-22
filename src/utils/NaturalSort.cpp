@@ -46,13 +46,18 @@ int CompareNumbers(QStringView a, QStringView b)
 
 }  // namespace
 
-NaturalCollator::NaturalCollator(const QLocale& locale) : collator_(locale)
+NaturalCollator::NaturalCollator(bool numbers_by_value, const QLocale& locale)
+    : collator_(locale), numbers_by_value_(numbers_by_value)
 {
     collator_.setCaseSensitivity(Qt::CaseInsensitive);
 }
 
 int NaturalCollator::Compare(QStringView a, QStringView b) const
 {
+    if (!numbers_by_value_) {
+        const int result = Sign(collator_.compare(a, b));
+        return result != 0 ? result : Sign(a.compare(b, Qt::CaseSensitive));
+    }
     qsizetype index_a = 0;
     qsizetype index_b = 0;
     while (index_a < a.size() && index_b < b.size()) {

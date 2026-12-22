@@ -1378,6 +1378,11 @@ void MainWindow::CreateActions()
     sort_descending_->setObjectName(QStringLiteral("actionSortDescending"));
     sort_descending_->setCheckable(true);
     connect(sort_descending_, &QAction::triggered, this, &MainWindow::OnSortChanged);
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 5.
+    sort_natural_ = new QAction(tr("Numbers by &Value"), this);
+    sort_natural_->setObjectName(QStringLiteral("actionSortNumbersByValue"));
+    sort_natural_->setCheckable(true);
+    connect(sort_natural_, &QAction::triggered, this, &MainWindow::OnSortChanged);
 
     const SortOptions sort = navigator_.GetSortOptions();
     switch (sort.key) {
@@ -1392,6 +1397,8 @@ void MainWindow::CreateActions()
             break;
     }
     sort_descending_->setChecked(sort.descending);
+    sort_natural_->setChecked(sort.natural);
+    thumbnail_service_->SetNumbersByValue(sort.natural);
 
     // The steps of the thumbnail size; none is checked for a size between
     // them (settings.json).
@@ -1601,6 +1608,7 @@ void MainWindow::CreateMenus()
     sort_menu->setObjectName(QStringLiteral("menuSort"));
     sort_menu->addActions(sort_keys_->actions());
     sort_menu->addSeparator();
+    sort_menu->addAction(sort_natural_);
     sort_menu->addAction(sort_descending_);
     view_menu->addSeparator();
     view_menu->addAction(error_list_action_);  // docs/milestones/M10-progress-diagnostics.md, 圖 4
@@ -4115,10 +4123,24 @@ void MainWindow::OnSortChanged()
         sort.key = SortKey::Size;
     }
     sort.descending = sort_descending_->isChecked();
+    sort.natural = sort_natural_->isChecked();
+    const bool natural_changed = sort.natural != navigator_.GetSortOptions().natural;
     settings_.SetSortOptions(sort);
     navigator_.SetSortOptions(sort, GetCurrentPath());
     folder_model_->SetSortOptions(sort);  // the tree's order (設計重點 4.3)
-    ScheduleSave();                       // not only when the window closes (M23)
+    if (natural_changed) {
+        // The covers, the first image by name (docs/milestones/
+        // M29-search-covers-sort.md, 設計重點 5.3): found again.
+        thumbnail_service_->SetNumbersByValue(sort.natural);
+        QList<VfsNode> containers;
+        for (const VfsNode& node : navigator_.GetItems()) {
+            if (node.IsContainer()) {
+                containers.append(node);
+            }
+        }
+        thumbnails_->RefreshThumbnails(containers);
+    }
+    ScheduleSave();  // not only when the window closes (M23)
 }
 
 QMenu* MainWindow::CreateContextMenu(bool on_item)
@@ -4160,6 +4182,7 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     QMenu* sort = menu->addMenu(tr("&Sort By"));
     sort->addActions(sort_keys_->actions());
     sort->addSeparator();
+    sort->addAction(sort_natural_);
     sort->addAction(sort_descending_);
     menu->addSeparator();
     // In an archive: the encoding of its names. Not in a folder named like
