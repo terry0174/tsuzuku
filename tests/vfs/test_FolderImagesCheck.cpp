@@ -32,7 +32,8 @@ private slots:
     void request_cannotBeListed_withoutImages();
     void checked_batched_atOnceWhenNoneIsLeft();
     void clear_forgetsAndDropsTheOneLookedInto();
-    void forget_hosts_theFoldersAtAndInThemOnly();
+    void recheck_hosts_theFoldersAtAndDirectlyInThemKeptUntilLookedInto();
+    void recheckAll_everyFolder_checkedOnce();
     void request_inAnArchive_lookedIntoThere();
 
 private:
@@ -169,20 +170,55 @@ void TestFolderImagesCheck::clear_forgetsAndDropsTheOneLookedInto()
     backend_->Unblock(QStringLiteral("D:/s/c"));
 }
 
-void TestFolderImagesCheck::forget_hosts_theFoldersAtAndInThemOnly()
+void TestFolderImagesCheck::recheck_hosts_theFoldersAtAndDirectlyInThemKeptUntilLookedInto()
 {
+    // A file operation changed the items of D:/s/b: it and its own folders
+    // are looked into again when asked for; until then, what was found
+    // stays (a search does not lose them meanwhile).
     FolderImagesCheck check(*vfs_);
     backend_->AddFolder(QStringLiteral("D:/t"), {{QStringLiteral("001.jpg")}});
-    RequestAndWait(check, {Host(QStringLiteral("D:/s/a")), Host(QStringLiteral("D:/s/b")),
-                           Host(QStringLiteral("D:/s/b/v1")), Host(QStringLiteral("D:/t"))});
-    check.Forget({QStringLiteral("D:/s/b")});
+    backend_->AddFolder(QStringLiteral("D:/s/b/v1/w"), {{QStringLiteral("001.jpg")}});
+    const QList<VfsPath> folders{Host(QStringLiteral("D:/s/a")), Host(QStringLiteral("D:/s/b")),
+                                 Host(QStringLiteral("D:/s/b/v1")),
+                                 Host(QStringLiteral("D:/s/b/v1/w")), Host(QStringLiteral("D:/t"))};
+    RequestAndWait(check, folders);
+    QSignalSpy checked(&check, &FolderImagesCheck::Checked);
+    check.Recheck({QStringLiteral("D:/s/b")});
+    QCOMPARE(checked.count(), 1);  // to be asked for again
+    QVERIFY(!check.IsLooking());
+    for (const VfsPath& folder : folders) {
+        QVERIFY(check.Get(folder).has_value());
+    }
+    QVERIFY(!check.IsStale(Host(QStringLiteral("D:/s/a"))));
+    QVERIFY(check.IsStale(Host(QStringLiteral("D:/s/b"))));
+    QVERIFY(check.IsStale(Host(QStringLiteral("D:/s/b/v1"))));
+    QVERIFY(!check.IsStale(Host(QStringLiteral("D:/s/b/v1/w"))));
+    QVERIFY(!check.IsStale(Host(QStringLiteral("D:/t"))));
+    // Pictures put in b: looked into again, as asked for.
+    backend_->AddFolder(QStringLiteral("D:/s/b"), {{QStringLiteral("002.jpg")}});
+    const int listed = backend_->GetNamesListCount();
+    RequestAndWait(check, folders);
+    QCOMPARE(backend_->GetNamesListCount(), listed + 2);  // b, v1
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b"))), std::optional(true));
+    QVERIFY(!check.IsStale(Host(QStringLiteral("D:/s/b"))));
+    // Again: nothing new to look into, nothing told.
+    check.Recheck({QStringLiteral("D:/elsewhere")});
+    QCOMPARE(checked.count(), 2);  // the one RequestAndWait() waited for
+}
+
+void TestFolderImagesCheck::recheckAll_everyFolder_checkedOnce()
+{
+    // F5, the hidden items shown or not.
+    FolderImagesCheck check(*vfs_);
+    RequestAndWait(check, {Host(QStringLiteral("D:/s/a")), Host(QStringLiteral("D:/s/b"))});
+    QSignalSpy checked(&check, &FolderImagesCheck::Checked);
+    check.RecheckAll();
+    QCOMPARE(checked.count(), 1);
+    QVERIFY(check.IsStale(Host(QStringLiteral("D:/s/a"))));
+    QVERIFY(check.IsStale(Host(QStringLiteral("D:/s/b"))));
     QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::optional(true));
-    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b"))), std::nullopt);
-    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/b/v1"))), std::nullopt);
-    // A drive's root: everything on it.
-    check.Forget({QStringLiteral("D:/")});
-    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::nullopt);
-    QCOMPARE(check.Get(Host(QStringLiteral("D:/t"))), std::nullopt);
+    check.RecheckAll();
+    QCOMPARE(checked.count(), 1);  // stale already
 }
 
 void TestFolderImagesCheck::request_inAnArchive_lookedIntoThere()

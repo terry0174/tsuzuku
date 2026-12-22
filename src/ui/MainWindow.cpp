@@ -452,7 +452,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
                 // milestones/M29-search-covers-sort.md, 設計重點 2.7); so does
                 // whether the folders hold images (M29-01).
                 subfolder_search_.Relist(folders);
-                folder_images_check_.Forget(folders);
+                folder_images_check_.Recheck(folders);
             });
     connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
         if (IsReadingMode()) {
@@ -1343,7 +1343,7 @@ void MainWindow::CreateActions()
         // and the page shown; the folders looked into for a search (docs/
         // milestones/M29-search-covers-sort.md, M29-01).
         thumbnails_->RefreshThumbnails();
-        folder_images_check_.Clear();
+        folder_images_check_.RecheckAll();
         errors_.Clear();
         reported_pages_.clear();
         // The folder tree's other folders listed (設計重點 5.5).
@@ -3048,7 +3048,7 @@ void MainWindow::OnPathMoved(const QString& from, const QString& to)
     if (const std::optional<VfsPath> folder = VfsPath{new_path, QString()}.GetParent()) {
         subfolder_search_.Relist({folder->host});
         // An image renamed cover, or from it (M29-01).
-        folder_images_check_.Forget({folder->host});
+        folder_images_check_.Recheck({folder->host});
     }
 }
 
@@ -4926,7 +4926,7 @@ void MainWindow::ApplySettings()
         file_system_.SetShowHidden(settings_.GetShowHiddenItems());
         folder_model_->RefreshListed(navigator_.GetLocation());
         thumbnails_->RefreshSubfolderSearch();  // what it found, walked again
-        folder_images_check_.Clear();           // the hidden images count or not (M29-01)
+        folder_images_check_.RecheckAll();      // the hidden images count or not (M29-01)
         // A hidden item selected, or the page shown, not kept listed as one
         // to select is (ContentNavigator): the one in its place (M28.5 文件
         // 的設計重點 13.5); the pages find it by their own path.

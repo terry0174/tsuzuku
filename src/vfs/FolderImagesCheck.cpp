@@ -29,7 +29,13 @@ FolderImagesCheck::~FolderImagesCheck()
 std::optional<bool> FolderImagesCheck::Get(const VfsPath& folder) const
 {
     const auto found = known_.constFind(folder);
-    return found != known_.cend() ? std::optional(*found) : std::nullopt;
+    return found != known_.cend() ? std::optional(found->holds) : std::nullopt;
+}
+
+bool FolderImagesCheck::IsStale(const VfsPath& folder) const
+{
+    const auto found = known_.constFind(folder);
+    return found != known_.cend() && found->stale;
 }
 
 void FolderImagesCheck::Request(const QList<VfsPath>& folders)
@@ -37,7 +43,9 @@ void FolderImagesCheck::Request(const QList<VfsPath>& folders)
     queue_.clear();
     QSet<VfsPath> queued;
     for (const VfsPath& folder : folders) {
-        if (!known_.contains(folder) && folder != looking_ && !queued.contains(folder)) {
+        const auto found = known_.constFind(folder);
+        if ((found == known_.cend() || found->stale) && folder != looking_ &&
+            !queued.contains(folder)) {
             queue_.append(folder);
             queued.insert(folder);
         }
@@ -55,14 +63,36 @@ void FolderImagesCheck::Clear()
     batch_timer_.stop();
 }
 
-void FolderImagesCheck::Forget(const QStringList& hosts)
+void FolderImagesCheck::Recheck(const QStringList& hosts)
 {
-    for (auto it = known_.begin(); it != known_.end();) {
+    bool any = false;
+    for (auto it = known_.begin(); it != known_.end(); ++it) {
         const VfsPath& path = it.key();
-        const bool changed =
-            std::any_of(hosts.cbegin(), hosts.cend(),
-                        [&path](const QString& host) { return IsAtOrIn(path, host); });
-        it = changed ? known_.erase(it) : std::next(it);
+        const std::optional<VfsPath> parent = path.GetParent();
+        const bool changed = std::any_of(hosts.cbegin(), hosts.cend(), [&](const QString& host) {
+            const VfsPath folder{host, QString()};
+            return IsSameLocation(path, folder) || (parent && IsSameLocation(*parent, folder)) ||
+                   (!path.inner.isEmpty() && IsAtOrIn(path, host));
+        });
+        if (changed && !it->stale) {
+            it->stale = true;
+            any = true;
+        }
+    }
+    if (any) {
+        emit Checked();  // to be asked for again
+    }
+}
+
+void FolderImagesCheck::RecheckAll()
+{
+    bool any = false;
+    for (Known& known : known_) {
+        any = any || !known.stale;
+        known.stale = true;
+    }
+    if (any) {
+        emit Checked();
     }
 }
 
@@ -106,7 +136,7 @@ void FolderImagesCheck::OnLookedInto(const std::shared_ptr<std::atomic<bool>>& s
     }
     looking_.reset();
     if (holds) {
-        known_.insert(folder, *holds);
+        known_.insert(folder, Known{*holds, false});
     }
     LookIntoNext();
     // Once none is left, at once: the search shows it has ended.

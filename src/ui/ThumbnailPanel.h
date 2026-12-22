@@ -209,8 +209,11 @@ public:
     // M29-search-covers-sort.md, M29-01): the location's own, and those of a
     // search of the subfolders below its levels. The window keeps it; set
     // once. What it found is kept until a search begins (the bar opened),
-    // also for a search shown again coming back; forgotten as F5 lists the
-    // location again, and a file operation's folders as their items change.
+    // also for a search shown again coming back; looked into again, shown as
+    // it was meanwhile, as F5 lists the location again, and a file
+    // operation's folders as their items change (FolderImagesCheck::
+    // Recheck()). While the results of a search are browsed and no search
+    // is shown, their folders not known yet are looked into (M29-02).
     void SetFolderImagesCheck(FolderImagesCheck* check);
     // Folders found are being looked into for the search (the folders
     // without images left out): the search goes on.
@@ -491,9 +494,14 @@ private:
     // The folders and archives of matches, in the order shown, the groups'
     // in folded left out (M29-02).
     QList<VfsPath> StopsOf(const QList<int>& matches, const QSet<VfsPath>& folded) const;
-    // The results browsed follow what the walk found (M29-02): the search
-    // browsed being the one walked, kept for coming back.
+    // The results browsed follow what the walk found and the folders looked
+    // into (M29-02): the search browsed kept for coming back, the latest
+    // walk's; and asks for its folders not known yet while no search is
+    // shown.
     void UpdateBrowsedResults();
+    // The folders to look into (M29-01): unknown, the search shown's; none
+    // shown, those of the results browsed (M29-02).
+    void RequestFolderImages(const QList<VfsPath>& unknown);
     // Shows Filter() of the navigator's items, keeping the selection;
     // keep_view keeps the item at the top of the view there (more found:
     // the folders looked into), else the current one is scrolled to.
@@ -595,9 +603,20 @@ private:
     quint64 last_parked_ = 0;  // ParkedSearch::left given so far
     // Back at a place with a search parked: shown once listed.
     std::optional<std::pair<quint64, ParkedSearch>> restoring_;
-    // A search of the location alone kept for browsing its results, as the
-    // location changes (KeepSearchForBrowsing()).
-    std::optional<std::pair<quint64, ParkedSearch>> keeping_;
+    // A search of the location alone kept for browsing its results
+    // (KeepSearchForBrowsing()): its place's tag, 0 when none, and the
+    // location, to keep it as it is left.
+    quint64 folder_search_tag_ = 0;
+    VfsPath folder_search_root_;
+    // Its folders and archives matched, those of browsed (M29-02).
+    struct BrowsedFolderSearch {
+        quint64 tag = 0;
+        bool exclude = false;  // the folders without images left out
+        QList<VfsNode> candidates;
+    };
+    BrowsedFolderSearch browsed_folders_;
+    // The folders of the results browsed not known to hold images yet.
+    QList<VfsPath> browsed_unknown_;
     std::optional<VfsPath> select_on_return_;  // SelectOnReturn()
     // The selection and the scroll to show the results with once walked
     // (shown again, or walked again).

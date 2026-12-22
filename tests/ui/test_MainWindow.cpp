@@ -497,6 +497,9 @@ private slots:
     void browseResults_tagClosed_theFoldersBesideAgain();
     void browseResults_folderSearchedAlone_keptAndShownAgainComingBack();
     void browseResults_previewMode_nextFolderIsTheNextResult();
+    // Code review (high) of M29-01, M29-02.
+    void searchExclude_refreshWithAFolderSelected_searchStays();
+    void searchExclude_subfolderChanged_lookedIntoAgain();
     void subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked();
     void subfolderSearch_folderOpened_backShowsTheResults();
     void subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResults();
@@ -8729,6 +8732,47 @@ void TestMainWindow::browseResults_previewMode_nextFolderIsTheNextResult()
     Preview(window)->GetAction(KeyAction::NextFolder)->trigger();
     QTRY_VERIFY(
         Preview(window)->GetNotice().contains(QStringLiteral("This is the last search result")));
+}
+
+void TestMainWindow::searchExclude_refreshWithAFolderSelected_searchStays()
+{
+    // F5 looks into the folders again: the folder selected, shown before,
+    // does not close the search as one hidden by it would (code review).
+    settings_->SetSearchOptions(SearchOptions{false, SearchKind::All, true});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("第"));
+    QTRY_VERIFY(!panel->IsLookingIntoFolders());
+    const VfsPath folder{Data(QStringLiteral("作品A/第1話")), QString()};
+    QCOMPARE(panel->GetShownNodes().size(), 2);  // 第1話, 第2卷.zip
+    panel->SelectItems(QList<VfsPath>{folder});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    Action(window, "action_global_refresh")->trigger();
+    QVERIFY(ready.wait());
+    QVERIFY(panel->IsSearchOpen());
+    QCOMPARE(panel->GetFilterText(), QStringLiteral("第"));
+    QCOMPARE(panel->GetShownNodes().size(), 2);
+    QCOMPARE(panel->GetCurrentNode()->path, folder);
+}
+
+void TestMainWindow::searchExclude_subfolderChanged_lookedIntoAgain()
+{
+    // Pictures put in a folder left out by a file operation: shown once
+    // looked into again (code review).
+    QVERIFY(QDir(data_->path()).mkpath(QStringLiteral("作品A/第3話")));
+    settings_->SetSearchOptions(SearchOptions{false, SearchKind::All, true});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("話"));
+    QTRY_VERIFY(!panel->IsLookingIntoFolders());
+    QCOMPARE(panel->GetShownNodes().size(), 1);  // 第1話
+    CreateFile(Data(QStringLiteral("作品A/第3話/001.jpg")));
+    emit window.GetFileActions().FoldersChanged({Data(QStringLiteral("作品A/第3話"))});
+    QTRY_COMPARE(panel->GetShownNodes().size(), 2);
 }
 
 // docs/milestones/M29-search-covers-sort.md, 設計重點 2.4: the results of a

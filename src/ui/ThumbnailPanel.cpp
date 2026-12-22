@@ -1250,11 +1250,14 @@ void ThumbnailPanel::OnLocationChanged()
     select_on_return_.reset();
     if (searching_subfolders_) {
         ParkSubfolderSearch();
-    } else if (keeping_ && IsFiltered()) {
-        // A search of the location alone, a result opened (M29-02).
-        Park(keeping_->first, keeping_->second);
+    } else if (folder_search_tag_ != 0 && IsFiltered()) {
+        // A search of the location alone kept for browsing (M29-02): as it
+        // is left, each time.
+        ParkedSearch parked = SearchAsItIs();
+        parked.root = folder_search_root_;
+        Park(folder_search_tag_, parked);
     }
-    keeping_.reset();
+    folder_search_tag_ = 0;
     const bool dropped = DropSearch();
     restoring_.reset();
     if (const quint64 tag = navigator_.GetHistoryTag(); tag != 0) {
@@ -1276,6 +1279,9 @@ void ThumbnailPanel::OnLocationChanged()
         ShowList();
         emit SelectionChanged();
     }
+    // The results browsed from here on, as the walk and the folders looked
+    // into find them (M29-02).
+    UpdateBrowsedResults();
     if (dropped) {
         emit FilterChanged();
     }
@@ -1461,6 +1467,7 @@ void ThumbnailPanel::SetFolderImagesCheck(FolderImagesCheck* check)
     // More folders known (M29-01): shown as found, the view kept; and that
     // the search has ended.
     connect(check, &FolderImagesCheck::Checked, this, [this] {
+        UpdateBrowsedResults();  // the results browsed follow them (M29-02)
         if (!IsFiltered() || !ExcludesFoldersWithoutImages()) {
             return;
         }
@@ -1822,14 +1829,25 @@ quint64 ThumbnailPanel::KeepSearchForBrowsing()
     if (searching_subfolders_) {
         return search_tag_;  // parked as the location changes
     }
-    // A search of the location alone (M29-02): kept as it is now, before
-    // the location changes.
+    // A search of the location alone (M29-02): kept as the location changes
+    // (OnLocationChanged()); its folders and archives matched, those not
+    // known to hold images too, to be browsed as they are looked into.
     quint64 tag = navigator_.GetHistoryTag();
     if (tag == 0) {
         tag = ++last_tag_;
         navigator_.SetHistoryTag(tag);
     }
-    keeping_ = std::pair(tag, SearchAsItIs());
+    folder_search_tag_ = tag;
+    folder_search_root_ = navigator_.GetLocation();
+    browsed_folders_.tag = tag;
+    browsed_folders_.exclude = ExcludesFoldersWithoutImages();
+    browsed_folders_.candidates.clear();
+    for (const VfsNode& node : navigator_.GetItems()) {
+        if (node.IsContainer() && IsOfKind(node.kind, search_options_.kind) &&
+            filter_.MatchesNormalized(NameFilter::Normalize(node.name))) {
+            browsed_folders_.candidates.append(node);
+        }
+    }
     return tag;
 }
 
@@ -1840,17 +1858,51 @@ void ThumbnailPanel::SelectOnReturn(const VfsPath& path)
 
 void ThumbnailPanel::UpdateBrowsedResults()
 {
+    browsed_unknown_.clear();
     const quint64 tag = navigator_.GetResultsTag();
-    if (tag == 0 || tag != walk_tag_ || subfolder_search_ == nullptr) {
+    const auto parked = parked_.constFind(tag);
+    if (tag == 0 || parked == parked_.cend()) {
+        return;  // not browsing a search left
+    }
+    QList<VfsPath> stops;
+    if (parked->options.subfolders) {
+        if (tag != walk_tag_ || subfolder_search_ == nullptr) {
+            return;  // not the latest walk's
+        }
+        stops = StopsOf(MatchItems(NameFilter(parked->text), parked->options, &browsed_unknown_),
+                        parked->folded);
+    } else if (tag == browsed_folders_.tag) {
+        // A search of the location alone: those matched as they are known.
+        for (const VfsNode& node : std::as_const(browsed_folders_.candidates)) {
+            if (browsed_folders_.exclude && node.kind == NodeKind::Folder) {
+                const std::optional<bool> known =
+                    folder_images_ != nullptr ? folder_images_->Get(node.path) : std::nullopt;
+                if (!known || folder_images_->IsStale(node.path)) {
+                    browsed_unknown_.append(node.path);
+                }
+                if (!known.value_or(false)) {
+                    continue;
+                }
+            }
+            stops.append(node.path);
+        }
+    } else {
         return;
     }
-    const auto parked = parked_.constFind(tag);
-    if (parked == parked_.cend() || !parked->options.subfolders) {
-        return;  // shown, not left; or not this walk's
+    navigator_.SetResults(tag, stops);
+    if (!IsFiltered()) {
+        RequestFolderImages({});  // the results browsed's, no search shown
     }
-    navigator_.SetResults(
-        tag,
-        StopsOf(MatchItems(NameFilter(parked->text), parked->options, nullptr), parked->folded));
+}
+
+void ThumbnailPanel::RequestFolderImages(const QList<VfsPath>& unknown)
+{
+    if (folder_images_ == nullptr) {
+        return;
+    }
+    // A search shown: its own; none, those of the results browsed, still
+    // looked into while they are (M29-02).
+    folder_images_->Request(IsFiltered() ? unknown : browsed_unknown_);
 }
 
 QList<VfsPath> ThumbnailPanel::StopsOf(const QList<int>& matches, const QSet<VfsPath>& folded) const
@@ -1930,7 +1982,9 @@ void ThumbnailPanel::RestoreSubfolderSearch(quint64 tag, const ParkedSearch& par
 
 void ThumbnailPanel::RestoreFolderSearch(quint64 tag, const ParkedSearch& parked)
 {
-    parked_.remove(tag);  // kept again when a result is opened again
+    parked_.remove(tag);  // kept again as it is left
+    folder_search_tag_ = tag;
+    folder_search_root_ = parked.root;
     search_options_ = parked.options;
     search_bar_->SetOptions(parked.options);
     search_bar_->SetText(parked.text);
@@ -2052,9 +2106,7 @@ QList<int> ThumbnailPanel::MatchResults()
 {
     QList<VfsPath> unknown;  // folders matched, whether they hold images to look into
     const QList<int> matches = MatchItems(filter_, search_options_, &unknown);
-    if (folder_images_ != nullptr) {
-        folder_images_->Request(unknown);  // none: those asked for before not wanted
-    }
+    RequestFolderImages(unknown);
     return matches;
 }
 
@@ -2085,7 +2137,8 @@ QList<int> ThumbnailPanel::MatchItems(const NameFilter& filter, const SearchOpti
             if (!known) {
                 const VfsPath path = SubfolderSearch::PathOf(folders.at(item.folder), item.name);
                 known = folder_images_ != nullptr ? folder_images_->Get(path) : std::nullopt;
-                if (!known && unknown != nullptr) {
+                // Stale (rechecked): shown as it was until looked into again.
+                if (unknown != nullptr && (!known || folder_images_->IsStale(path))) {
                     unknown->append(path);
                 }
             }
@@ -2306,9 +2359,7 @@ const QList<VfsNode>& ThumbnailPanel::GetShownNodes() const
 QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
 {
     if (filter_.IsEmpty()) {
-        if (folder_images_ != nullptr) {
-            folder_images_->Request({});  // those asked for not wanted
-        }
+        RequestFolderImages({});  // those asked for not wanted
         return items;
     }
     // Normalized once per listing (or order): the names of another list are
@@ -2337,7 +2388,7 @@ QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
         if (exclude && node.kind == NodeKind::Folder) {
             const std::optional<bool> known =
                 folder_images_ != nullptr ? folder_images_->Get(node.path) : std::nullopt;
-            if (!known) {
+            if (!known || folder_images_->IsStale(node.path)) {
                 unknown.append(node.path);
             }
             if (!known.value_or(false)) {
@@ -2346,9 +2397,7 @@ QList<VfsNode> ThumbnailPanel::Filter(const QList<VfsNode>& items)
         }
         shown.append(node);
     }
-    if (folder_images_ != nullptr) {
-        folder_images_->Request(unknown);  // none: those asked for before not wanted
-    }
+    RequestFolderImages(unknown);
     return shown;
 }
 
@@ -2438,9 +2487,8 @@ bool ThumbnailPanel::DropSearch()
     // The walk of the subfolders stops with it (設計重點 2.3); the folders
     // asked for are not looked into (M29-01).
     const bool walked = DropSubfolderSearch();
-    if (folder_images_ != nullptr) {
-        folder_images_->Request({});
-    }
+    folder_search_tag_ = 0;  // closed: not kept
+    RequestFolderImages({});
     if (filter_text_.isEmpty()) {
         return walked;
     }
