@@ -94,12 +94,14 @@ Press 1, 2 and 3 to switch: **1** the thumbnail mode, **2** the preview mode, **
 
 ### Thumbnail mode
 
-Browse as in a file manager: folders and archives show their covers (their first picture), and the one you read last shows the page you reached.
+Browse as in a file manager: folders and archives show their covers (a picture named `cover`, or else `folder`, or else their first picture), and the one you read last shows the page you reached. The cells share the width of the window among them.
 
 - Double-click or Enter opens; Backspace goes up a level; Alt+← and Alt+→ go back and forward
 - Thumbnail size: Ctrl+=, Ctrl+- or Ctrl+wheel
-- Sort: View → Sort By: name (in natural order: 1, 2, 10), date modified or size, also reversed
-- Search: Ctrl+F shows only the items whose names match (ignoring case, and full-width against half-width characters)
+- Sort: View → Sort By: name (in natural order: 1, 2, 10; with Numbers by Value off, character by character: 10 before 2), date modified or size, also reversed. Names compare by the rules of the system, so Windows and Linux may order punctuation and full-width characters differently
+- Search: Ctrl+F shows only the items whose names match (ignoring case, and full-width against half-width characters). Enter goes back to the items; ↑ and ↓ in the search bar bring back the texts searched for before (Settings → Advanced clears them). The buttons beside the text search the subfolders too, only pictures, or only folders and archives
+- Searching the subfolders: the items found anywhere below, as far down as Settings → Advanced says (5 levels at first; at most 100,000 items are looked at). Archives are matched by their names, not opened. The results are grouped by folder: click a header to fold or unfold its group, right-click it for more; View → Group By (or the empty space's context menu) groups them or not. Opening a picture shows the pages of its folder; Esc or Alt+← returns to the results. Back returns to the results as you left them; F5 searches again
+- Hidden files and folders: listed, drawn faint with a mark, when Settings → General → Hidden items says so
 - Alt+↓ and Alt+↑ go to the next and previous folder or archive beside this one
 - Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
 
@@ -180,7 +182,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | H, V | Flip horizontally, vertically |
 | I | Switch the interpolation |
 | P | Play, pause an animation |
-| Ctrl+F | Search (thumbnail mode) |
+| Ctrl+F | Search (thumbnail mode); ↑ ↓ in the search bar, the texts searched for before |
 | Ctrl+D | Bookmark |
 | Ctrl+O, Ctrl+Shift+O | Open a file, a folder |
 | Ctrl+I, Ctrl+E | Image information, error list |
@@ -204,14 +206,14 @@ Settings → Mouse changes them for each mode: the double-click and the middle, 
 
 File → Settings (Ctrl+,):
 
-- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, which bars hide in the preview and the reading mode (Layout: above, below, at the left), interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
+- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, whether hidden files and folders are listed, which bars hide in the preview and the reading mode (Layout: above, below, at the left), interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
 - **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, auto-rotate, the gap between pages
 - **Animation**: playback speed, autoplay, looping
 - **File Operations**: whether to ask before deleting, an external program
 - **Keyboard Shortcuts**: the keys of each action, up to three; Show All lists every action
 - **Mouse**: what the mouse does in the preview and the reading mode (see [The mouse](#the-mouse))
 - **Memory**: the size of the caches of pages and thumbnails
-- **Advanced**: the log files, crash dumps
+- **Advanced**: how far down a search of the subfolders goes, clearing the search history, the log files, crash dumps
 
 ## Where the data is kept
 
@@ -220,7 +222,7 @@ Help → About Tsuzuku lists the actual places. Usually:
 | | Windows | Linux |
 |---|---------|-------|
 | Settings (`settings.json`) | `%LOCALAPPDATA%\Tsuzuku` | `~/.config/Tsuzuku` |
-| Bookmarks, reading history | `%APPDATA%\Tsuzuku` | `~/.local/share/Tsuzuku` |
+| Bookmarks, reading history, search history | `%APPDATA%\Tsuzuku` | `~/.local/share/Tsuzuku` |
 | Log files | `%LOCALAPPDATA%\Tsuzuku\logs` | `~/.local/share/Tsuzuku/logs` |
 
 The portable version (Windows) keeps them all in the `data` folder beside `tsuzuku.exe`. After uninstalling, delete these folders if you do not need them any more.

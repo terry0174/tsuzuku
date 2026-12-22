@@ -4,6 +4,60 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.5.0
+
+Searching the subfolders, covers and sorting. / 搜尋子資料夾、封面與排序。
+
+### English
+
+- **Search the subfolders**: the search bar (Ctrl+F) has three buttons beside the text: the subfolders too, only pictures, only folders and archives (they are remembered). With the subfolders, the items found anywhere below show as you type, as far down as Settings → Advanced says (5 levels at first; at most 100,000 items are looked at, and the status bar says when the search stopped there). Archives are matched by their names, not opened
+- **Results grouped by folder**: a header for each folder, with how many were found in it; click it to fold or unfold, right-click it to unfold only this group, select it or open the folder. View → Group By (or the empty space's context menu) groups them or not, and reverses the groups; Expand All and Collapse All can have keys (Settings → Keyboard Shortcuts). Not grouped, the folder shows under each name
+- **Opening a result and coming back**: a picture opens with the pages of its folder, and Esc or Alt+← returns to the results; Back returns to the results as you left them, without searching again (F5 searches again). Open Containing Folder in a result's context menu goes to its folder. Renaming, deleting or moving results shows at once; pasting and new folders are off in the results
+- **Search history**: ↑ and ↓ in the search bar bring back the texts searched for before (Enter or opening a result keeps them; Settings → Advanced clears them). Down no longer goes back to the items: Enter does
+- **Covers**: a picture named `cover` (or else `folder`), whatever its extension, is the cover of its folder or archive
+- **The cells fill the width**: the thumbnails share the width of the window, with no gap left at the right
+- **Numbers by Value**: View → Sort By can sort names character by character (10 before 2), as File Explorer does with numerical sorting off
+- **Hidden files and folders**: Settings → General → Hidden items lists them, drawn faint with a mark; system files stay unlisted
+- **Pictures being read**: a picture being viewed, made a thumbnail of or copied can be moved, renamed or deleted meanwhile (Windows)
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.5.0-windows-x64-setup.exe` (the installer), `Tsuzuku-1.5.0-windows-x64-portable.zip` (the portable version). Installed over 1.4.0 or an earlier version, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.5.0-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+
+### 正體中文
+
+- **搜尋子資料夾**：搜尋列（Ctrl+F）的文字右邊有三個按鈕：包含子資料夾、只找圖片、只找資料夾與壓縮檔（都會記住）。包含子資料夾時，邊打字邊顯示下層各處找到的項目，往下的層數照「設定 → 進階」（一開始是 5 層；最多找 10 萬個項目，在那裡停止時狀態列會說明）。壓縮檔只比對名稱，不打開
+- **結果按資料夾分組**：每個資料夾一個標題，寫著找到幾個；點標題摺疊或展開，按右鍵可以只展開這一組、選取這一組或開啟這個資料夾。「檢視 → 分組方式」（或空白處的右鍵選單）可以不分組、讓組的順序反過來；全部展開、全部摺疊可以設快速鍵（「設定 → 快速鍵」）。不分組時，名稱下面寫著所在的資料夾
+- **開啟結果與返回**：開啟圖片時頁是它的資料夾的全部圖片，Esc 或 Alt+← 回到結果；返回時照剛才的樣子，不重新找（F5 重新找）。結果的右鍵選單「開啟所在的資料夾」前往它的資料夾。在結果中改名、刪除、移動，立刻跟著改變；結果中不能貼上、新增資料夾
+- **搜尋記錄**：在搜尋列按 ↑、↓ 換成之前搜尋過的文字（按 Enter 或開啟結果時記下，「設定 → 進階」可以清除）。↓ 不再回到項目，請按 Enter
+- **封面**：名稱是 `cover`（沒有時是 `folder`）的圖片，不論副檔名，就是資料夾或壓縮檔的封面
+- **格子填滿寬度**：縮圖平均分配視窗的寬度，右邊不再留空
+- **數字照大小排序**：「檢視 → 排序方式」可以改為逐字比較名稱（10 在 2 之前），同檔案總管關閉數字排序時
+- **隱藏的檔案與資料夾**：「設定 → 通用 → 隱藏的項目」打開時列出，畫淡並加上標記；系統檔照舊不列出
+- **正在讀取的圖片**：正在看、產生縮圖或複製中的圖片，也可以同時移動、改名、刪除（Windows）
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.5.0-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.5.0-windows-x64-portable.zip`（可攜版）。安裝在 1.4.0 或更早的版本上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.5.0-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+
 ## 1.4.0
 
 Layout, the folder tree and immersive mode. / 版面、資料夾樹與沉浸模式。
