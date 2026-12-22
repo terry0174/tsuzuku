@@ -111,6 +111,7 @@ private slots:
     void relist_sizeChanged_orderedAgain();
     void relist_whileWalking_onceWalked();
     void relist_folderNotWalked_nothingChanges();
+    void relist_atTheLimit_theItemsStillThereKept();
 
 private:
     // Adds D:/s: the same name in several folders, in the tree's order root,
@@ -666,6 +667,29 @@ void TestSubfolderSearch::relist_folderNotWalked_nothingChanges()
     QCoreApplication::processEvents();
     QCOMPARE(changed.count(), 0);
     QCOMPARE(Ordered(search), before);
+}
+
+void TestSubfolderSearch::relist_atTheLimit_theItemsStillThereKept()
+{
+    // Stopped at the limit: a new item is not found, and those after it in
+    // the listing are still there, not gone (code review).
+    backend_->AddFolder(
+        QStringLiteral("D:/lim"),
+        {{QStringLiteral("a.jpg")}, {QStringLiteral("c.jpg")}, {QStringLiteral("d.jpg")}});
+    SubfolderSearch search(*vfs_);
+    search.SetMaxItems(3);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/lim")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    backend_->AddFolder(QStringLiteral("D:/lim"), {{QStringLiteral("a.jpg")},
+                                                   {QStringLiteral("b.jpg")},
+                                                   {QStringLiteral("c.jpg")},
+                                                   {QStringLiteral("d.jpg")}});
+    search.Relist({QStringLiteral("D:/lim")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Ordered(search), (QStringList{"a.jpg", "c.jpg", "d.jpg"}));
+    QVERIFY(search.IsPartial());
 }
 
 }  // namespace tsuzuku

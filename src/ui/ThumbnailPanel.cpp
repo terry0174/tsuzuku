@@ -655,6 +655,21 @@ void ThumbnailPanel::OnThumbnailHeldOff(const VfsPath& path)
     }
 }
 
+void ThumbnailPanel::RefreshContainerThumbnails()
+{
+    QList<VfsNode> containers;
+    QSet<VfsPath> seen;
+    for (const QList<VfsNode>& nodes : {navigator_.GetItems(), model_->GetNodes()}) {
+        for (const VfsNode& node : nodes) {
+            if (node.IsContainer() && !seen.contains(node.path)) {
+                seen.insert(node.path);
+                containers.append(node);
+            }
+        }
+    }
+    RefreshThumbnails(containers);
+}
+
 void ThumbnailPanel::RefreshThumbnails(const QList<VfsNode>& nodes)
 {
     if (service_) {
@@ -1244,8 +1259,9 @@ void ThumbnailPanel::OnLocationChanged()
     } else {
         // Empty until listed: the window's loading indicator shows the wait
         // (docs/milestones/M16.5-loading-and-reading-animation.md; "Loading…"
-        // here before).
+        // here before). Not the results' cells either (code review).
         ClearGroups();
+        SetResultsLayout(false);
         model_->SetNodes({});
         ShowList();
         emit SelectionChanged();
@@ -1325,6 +1341,7 @@ void ThumbnailPanel::OnItemsReady()
     // search typed meanwhile shows its first item then.
     const std::optional<VfsPath> selection = navigator_.GetSelection();
     ClearGroups();
+    SetResultsLayout(false);
     QList<VfsNode> shown = Filter(items);
     bool dropped = false;
     if (selection && !new_location && shown.size() < items.size() && !Holds(shown, *selection) &&
@@ -1685,7 +1702,10 @@ void ThumbnailPanel::RenamePaths(const QString& from, const QString& to)
 
 ThumbnailPanel::ParkedSearch ThumbnailPanel::SearchAsItIs() const
 {
-    ParkedSearch search{subfolder_search_->GetRoot(), filter_text_, search_options_};
+    ParkedSearch search;
+    search.root = subfolder_search_->GetRoot();
+    search.text = filter_text_;
+    search.options = search_options_;
     for (const VfsNode& node : GetSelectedNodes()) {
         search.selected.append(node.path);
     }
@@ -1700,11 +1720,17 @@ ThumbnailPanel::ParkedSearch ThumbnailPanel::SearchAsItIs() const
 void ThumbnailPanel::ParkSubfolderSearch()
 {
     results_timer_.stop();
-    parked_.insert(search_tag_, results_view_.value_or(SearchAsItIs()));
+    ParkedSearch parked = results_view_.value_or(SearchAsItIs());
+    parked.left = ++last_parked_;
+    parked_.insert(search_tag_, parked);
     results_view_.reset();
     if (parked_.size() > kMaxParked) {
-        // The oldest: the smallest tag.
-        parked_.remove(*std::min_element(parked_.keyBegin(), parked_.keyEnd()));
+        // The one left longest ago (not the one started first: one shown
+        // again and left again is the latest).
+        const auto oldest = std::min_element(
+            parked_.cbegin(), parked_.cend(),
+            [](const ParkedSearch& a, const ParkedSearch& b) { return a.left < b.left; });
+        parked_.remove(oldest.key());
     }
     // Its walk goes on, for coming back; nothing shown meanwhile.
     searching_subfolders_ = false;

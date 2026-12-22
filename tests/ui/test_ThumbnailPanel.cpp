@@ -137,6 +137,9 @@ private slots:
     void grouped_newSearch_unfoldedComingBackAsLeft();
     void grouped_itemsInTheView_notDraggedOrDroppedThere();
     void groupActions_onlyWhileGrouped();
+    void subfolderSearch_leftNotGrouped_theNextFoldersCellsWithoutTheLine();
+    void subfolderSearch_restoredAndLeftAgain_keptAsTheLatest();
+    void refreshContainerThumbnails_resultsCovers_madeAgainInTheNewOrder();
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
@@ -2053,6 +2056,96 @@ void TestThumbnailPanel::groupActions_onlyWhileGrouped()
     panel_->SetFilterText(QString());  // the location's items
     QVERIFY(!expand->isEnabled());
     QVERIFY(!collapse->isEnabled());
+}
+
+void TestThumbnailPanel::subfolderSearch_leftNotGrouped_theNextFoldersCellsWithoutTheLine()
+{
+    // The folder line of the results not grouped stays with them (code
+    // review): elsewhere, the cells as tall as before.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    const int height = List()->gridSize().height();
+    SearchSubfolders(QStringLiteral("extra"));
+    QVERIFY(List()->gridSize().height() > height);
+    NavigateAndWait(series_ + QStringLiteral("/Vol 1"));  // a result opened
+    QCOMPARE(List()->gridSize().height(), height);
+}
+
+void TestThumbnailPanel::subfolderSearch_restoredAndLeftAgain_keptAsTheLatest()
+{
+    // The searches kept for going back go by when they were left, the
+    // oldest first, not by when they were started (code review).
+    QList<FakeBackend::Entry> places;
+    for (int i = 0; i <= 21; ++i) {
+        const QString name = QStringLiteral("P%1").arg(i, 2, 10, QLatin1Char('0'));
+        places.append({name, NodeKind::Folder});
+        backend_->AddFolder(QStringLiteral("D:/p/") + name, {{QStringLiteral("x.jpg")}});
+    }
+    backend_->AddFolder(QStringLiteral("D:/p"), places);
+    UseSubfolderSearch();
+    // 21 searches, each kept when left: the first one dropped.
+    for (int i = 0; i <= 20; ++i) {
+        NavigateAndWait(QStringLiteral("D:/p/P%1").arg(i, 2, 10, QLatin1Char('0')));
+        SearchSubfolders(QStringLiteral("x"));
+    }
+    NavigateAndWait(QStringLiteral("D:/p/P21"));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    // Back to P01 (each shown and kept again on the way), then on to P02:
+    // P01 left last of all.
+    for (int i = 0; i < 20; ++i) {
+        QVERIFY(navigator_->GoBack());
+        QVERIFY(ready.wait());
+    }
+    QCOMPARE(navigator_->GetLocation(), (VfsPath{QStringLiteral("D:/p/P01"), QString()}));
+    QVERIFY(panel_->IsSearchingSubfolders());
+    QVERIFY(navigator_->GoForward());
+    QVERIFY(ready.wait());
+    // One more search: the oldest left goes (P21's way back, not P01).
+    NavigateAndWait(QStringLiteral("D:/p"));
+    SearchSubfolders(QStringLiteral("x"));
+    NavigateAndWait(QStringLiteral("D:/p/P00"));
+    for (int i = 0; i < 2; ++i) {
+        QVERIFY(navigator_->GoBack());
+        QVERIFY(ready.wait());
+    }
+    // D:/p, then P02: back to P01 shows its search.
+    QVERIFY(navigator_->GoBack());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), (VfsPath{QStringLiteral("D:/p/P01"), QString()}));
+    QVERIFY(panel_->IsSearchingSubfolders());
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("x"));
+}
+
+void TestThumbnailPanel::refreshContainerThumbnails_resultsCovers_madeAgainInTheNewOrder()
+{
+    // Numbers by value changed while a result's cover is being found: found
+    // again in the new order, not kept from the old (code review).
+    backend_->AddFolder(QStringLiteral("D:/c/nat"), {{QStringLiteral("sub"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/nat/sub"), {{QStringLiteral("F"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/nat/sub/F"),
+                        {{QStringLiteral("10.jpg")}, {QStringLiteral("2.jpg")}});
+    backend_->Block(QStringLiteral("D:/c/nat/sub/F"));
+    UseSubfolderSearch();
+    UseThumbnails();
+    NavigateAndWait(QStringLiteral("D:/c/nat"));
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("F"));
+    backend_->Unblock(QStringLiteral("D:/c/nat/sub/F"));
+    QVERIFY(finished.wait());
+    // The cover's folder listed for the walk; now held for the cover's job.
+    backend_->Block(QStringLiteral("D:/c/nat/sub/F"));
+    QTRY_COMPARE(Names(Model()->GetNodes()), QStringList{QStringLiteral("F")});
+    const VfsNode folder = Model()->GetNodes().first();
+    QTRY_COMPARE(service_->GetJobStage(folder, panel_->GetThumbnailBox()),
+                 ThumbnailService::JobStage::Reading);
+    service_->SetNumbersByValue(false);  // 10.jpg first now
+    panel_->RefreshContainerThumbnails();
+    QSignalSpy changed(service_.get(), &ThumbnailService::ThumbnailChanged);
+    backend_->Unblock(QStringLiteral("D:/c/nat/sub/F"));
+    QTRY_VERIFY(backend_->GetReadCount(QStringLiteral("D:/c/nat/sub/F/10.jpg")) >= 1);
 }
 
 // The cells as many in a row as fit at their size, the width left shared

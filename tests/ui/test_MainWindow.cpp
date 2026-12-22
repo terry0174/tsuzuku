@@ -8537,8 +8537,6 @@ void TestMainWindow::sortMenu_numbersByValueOff_sortsCharacterByCharacter()
     QTRY_VERIFY(!SavedSettings()->GetSortOptions().natural);
 }
 
-// viewer.search (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1):
-// the search bar's toggles saved as they change, and shown again.
 // docs/milestones/M29-search-covers-sort.md, 設計重點 2.4: the results of a
 // search of the subfolders counted, and where they were found.
 void TestMainWindow::subfolderSearch_statusBar_saysWhereTheyWereFound()
@@ -8948,6 +8946,8 @@ void TestMainWindow::groupMenu_toggled_groupsTheResultsAndIsSaved()
              (SearchGrouping{false, true}));
 }
 
+// viewer.search (docs/milestones/M29-search-covers-sort.md, 設計重點 2.1):
+// the search bar's toggles saved as they change, and shown again.
 void TestMainWindow::searchOptions_toggled_savedAndShownAgain()
 {
     {

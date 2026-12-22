@@ -294,6 +294,7 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
             continue;  // as it was: its parent says whether it is gone
         }
         QHash<QString, int>& names = here[folder];
+        bool full = false;  // at the limit: nothing more found, what is there still there
         for (const VfsNode& node : listing.nodes) {
             if (const auto known = names.constFind(node.name); known != names.cend()) {
                 Item& item = items[*known];
@@ -308,8 +309,8 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
                 names.erase(known);
                 continue;
             }
-            if (!add(node, folder)) {
-                break;
+            if (!full && !add(node, folder)) {
+                full = true;
             }
         }
         for (const int gone : std::as_const(names)) {

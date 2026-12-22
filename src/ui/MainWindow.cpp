@@ -4223,13 +4223,9 @@ void MainWindow::OnSortChanged()
         // The covers, the first image by name (docs/milestones/
         // M29-search-covers-sort.md, 設計重點 5.3): found again.
         thumbnail_service_->SetNumbersByValue(sort.natural);
-        QList<VfsNode> containers;
-        for (const VfsNode& node : navigator_.GetItems()) {
-            if (node.IsContainer()) {
-                containers.append(node);
-            }
-        }
-        thumbnails_->RefreshThumbnails(containers);
+        // Those shown as the results of a search of the subfolders too (code
+        // review).
+        thumbnails_->RefreshContainerThumbnails();
     }
     ScheduleSave();  // not only when the window closes (M23)
 }

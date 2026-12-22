@@ -113,6 +113,10 @@ public:
     // The same for nodes only, by their paths: made again once shown (an
     // archive's cover, after another encoding of its names).
     void RefreshThumbnails(const QList<VfsNode>& nodes);
+    // The covers of the folders and archives listed here and shown (the
+    // results of a search of the subfolders too) made again: another order
+    // of the names (docs/milestones/M29-search-covers-sort.md, 設計重點 5).
+    void RefreshContainerThumbnails();
     // Asks again for the thumbnails in view not made yet: those a file
     // operation held off (FileActions::HoldEnded(); docs/milestones/
     // M25-fixes-and-release.md). Not while the folder is being listed again:
@@ -425,6 +429,7 @@ private:
         std::optional<VfsPath> current;
         int scroll = 0;
         QSet<VfsPath> folded;
+        quint64 left = 0;  // when it was left, the order of being kept
     };
     // The search shown, as it is now.
     ParkedSearch SearchAsItIs() const;
@@ -519,9 +524,10 @@ private:
     // latest kMaxParked.
     static constexpr int kMaxParked = 20;
     QHash<quint64, ParkedSearch> parked_;
-    quint64 search_tag_ = 0;  // the place of the search shown
-    quint64 walk_tag_ = 0;    // the place whose walk the search object holds
-    quint64 last_tag_ = 0;    // the tags given so far
+    quint64 search_tag_ = 0;   // the place of the search shown
+    quint64 walk_tag_ = 0;     // the place whose walk the search object holds
+    quint64 last_tag_ = 0;     // the tags given so far
+    quint64 last_parked_ = 0;  // ParkedSearch::left given so far
     // Back at a place with a search parked: shown once listed.
     std::optional<std::pair<quint64, ParkedSearch>> restoring_;
     // The selection and the scroll to show the results with once walked
