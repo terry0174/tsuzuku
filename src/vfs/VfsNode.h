@@ -33,6 +33,11 @@ struct VfsNode {
     // undecodable bytes are U+FFFD in name. Empty otherwise.
     QByteArray undecoded_name;
     QString name_encoding;
+    // Hidden on the file system (the attribute on Windows, a name starting
+    // with "." elsewhere), listed as viewer.show_hidden_items shows them
+    // (docs/milestones/M29-search-covers-sort.md, 設計重點 6). Never in an
+    // archive.
+    bool hidden = false;
 
     // Folders and archives: they can be entered.
     bool IsContainer() const { return kind == NodeKind::Folder || kind == NodeKind::Archive; }

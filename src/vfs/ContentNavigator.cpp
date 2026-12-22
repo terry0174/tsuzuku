@@ -43,6 +43,31 @@ VfsListing ListCaught(Vfs* vfs, const VfsPath& location, const SortOptions& sort
     }
 }
 
+// The item to select when the hidden items are not shown, hidden (opened by
+// its path, from File Explorer or the command line): listed with the others
+// while it is selected (docs/milestones/M29-search-covers-sort.md, 設計重點
+// 6), as the folder tree lists a hidden folder on the way to the location.
+void AddHiddenToSelect(Vfs* vfs, const VfsPath& location, const std::optional<VfsPath>& select,
+                       const SortOptions& sort, VfsListing& listing)
+{
+    if (!select || listing.error) {
+        return;
+    }
+    const std::optional<VfsPath> parent = select->GetParent();
+    if (!parent || !IsSameLocation(*parent, location)) {
+        return;
+    }
+    for (const VfsNode& node : listing.nodes) {
+        if (IsSameLocation(node.path, *select)) {
+            return;
+        }
+    }
+    if (std::optional<VfsNode> hidden = vfs->HiddenItem(*select)) {
+        listing.nodes.append(std::move(*hidden));
+        SortNodes(listing.nodes, sort);
+    }
+}
+
 // The folder or archive step away from location; its parent not listed when
 // listing it threw.
 SiblingResult FindSiblingCaught(Vfs* vfs, const VfsPath& location, const SortOptions& sort,
@@ -348,8 +373,9 @@ void ContentNavigator::StartListing(const std::optional<VfsPath>& select)
     UpdateBusy();
     emit ListingStarts(location);  // before the backend is asked
     Vfs* vfs = &vfs_;
-    pool_.start([this, vfs, location, sort, request] {
+    pool_.start([this, vfs, location, sort, request, select] {
         VfsListing listing = ListCaught(vfs, location, sort);
+        AddHiddenToSelect(vfs, location, select, sort, listing);
         QMetaObject::invokeMethod(
             this,
             [this, request, sort, listing = std::move(listing)]() mutable {

@@ -91,6 +91,7 @@ private slots:
     void tabs_eachSettingIsOnTheTabOfWhatItIsFor();
     void general_openImageMode_thePreviewOrTheReadingMode();
     void general_openFolderMode_theThreeModes();
+    void general_showHiddenItems_isAppliedAtOnce();
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
@@ -987,7 +988,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
     {
         {QStringLiteral("&General"),
          {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
-          {QStringLiteral("Opening"), {"openFolderModeCombo", "openImageModeCombo"}},
+          {QStringLiteral("Opening"),
+           {"openFolderModeCombo", "openImageModeCombo", "showHiddenItemsCheck"}},
           // M28-01: the layout's bars first.
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
            {"layoutTopBarCheck", "layoutBottomBarCheck", "interpolationCombo", "shrinkOnlyCheck",
@@ -2865,6 +2867,22 @@ void TestSettingsDialog::general_openFolderMode_theThreeModes()
     QVERIFY(FormRow(form, mode) < FormRow(form, Find<QComboBox>(dialog, "openImageModeCombo")));
 }
 
+// viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計
+// 重點 6; 圖 6): in the Opening group after the images', off at first,
+// applied at once.
+void TestSettingsDialog::general_showHiddenItems_isAppliedAtOnce()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* box = Find<QCheckBox>(dialog, "showHiddenItemsCheck");
+    QVERIFY(!box->isChecked());
+    box->setChecked(true);
+    QVERIFY(settings_->GetShowHiddenItems());
+    box->setChecked(false);
+    QVERIFY(!settings_->GetShowHiddenItems());
+    QCOMPARE(changed.count(), 2);
+}
+
 void TestSettingsDialog::controls_showTheSettings()
 {
     settings_->SetLanguage(QStringLiteral("en"));
@@ -3071,8 +3089,9 @@ void TestSettingsDialog::general_layout_firstOfViewingABoxForEachBarWrittenAtOnc
         QCOMPARE(bottom->x(), top->x());
         QCOMPARE(left->x(), top->x());
     }
-    // Tab as they are laid out: after opening, before the interpolation.
-    Find<QComboBox>(dialog, "openImageModeCombo")->setFocus();
+    // Tab as they are laid out: after opening (its last, the hidden items
+    // since M29), before the interpolation.
+    Find<QCheckBox>(dialog, "showHiddenItemsCheck")->setFocus();
     QStringList order;
     for (int step = 0; step < 4; ++step) {
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
@@ -3125,7 +3144,7 @@ void TestSettingsDialog::general_interpolation_isListedWithSpeedAndQualityAndApp
     QCOMPARE(GroupOf(interpolation), QStringLiteral("Viewing (Preview and Reading Modes)"));
     const QFormLayout* form = FormOf(interpolation);
     QCOMPARE(FormRow(form, Find<QCheckBox>(dialog, "layoutTopBarCheck")),
-             FormRow(form, Find<QComboBox>(dialog, "openImageModeCombo")) + 2);  // its title
+             FormRow(form, Find<QCheckBox>(dialog, "showHiddenItemsCheck")) + 2);  // its title
     QCOMPARE(FormRow(form, interpolation),
              FormRow(form, Find<QCheckBox>(dialog, "layoutTopBarCheck")) + 1);
     // Its note right under it, in its row.

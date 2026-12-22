@@ -56,6 +56,11 @@ public:
     // thread.
     bool IsOnlyInTheCloud(const VfsPath& path);
 
+    // A hidden item on the disk its folder does not list
+    // (IVfsBackend::HiddenItem()); nothing inside archives. Call it from a
+    // background thread.
+    std::optional<VfsNode> HiddenItem(const VfsPath& path);
+
     // A location from a path given by the user (command line, drag and drop,
     // a file:// URL), made absolute and clean; nothing for a blank text. A
     // path that does not exist on the file system may be inside an archive,
@@ -85,7 +90,8 @@ public:
     // any case; docs/milestones/M29-search-covers-sort.md, 設計重點 3), or
     // else its first image; the first in natural order of the names where
     // several are (character by character without numbers_by_value,
-    // viewer.sort.natural), whatever the sort order. When it has no images, the cover
+    // viewer.sort.natural), whatever the sort order; hidden items not
+    // counted, also when listed (viewer.show_hidden_items). When it has no images, the cover
     // of its first subfolder or archive
     // (both in one order), at most kCoverDepth levels down, an archive being
     // a level. Nothing when there is none, or a folder on the way cannot be

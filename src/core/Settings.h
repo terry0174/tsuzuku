@@ -293,6 +293,11 @@ public:
     // (M14-07).
     ViewMode GetOpenFolderMode() const;
     void SetOpenFolderMode(ViewMode mode);
+    // viewer.show_hidden_items: the hidden files and folders listed too, in
+    // the thumbnails, the folder tree and the pages, drawn faint; default
+    // false (docs/milestones/M29-search-covers-sort.md, 設計重點 6).
+    bool GetShowHiddenItems() const;
+    void SetShowHiddenItems(bool show);
 
     // mouse.preview_wheel: what the wheel does in the preview mode,
     // "turn_page" (the default) or "zoom"; Ctrl+wheel does the other

@@ -101,24 +101,55 @@ VfsError::Kind OpenFailureKind(const QString& path)
 #endif
 }
 
+// What macOS leaves on other file systems, never listed, also where it is
+// not hidden (Windows): .DS_Store, and the ._ files of the resource forks
+// (docs/milestones/M29-search-covers-sort.md, 設計重點 6).
+bool IsNeverListed(const QString& name)
+{
+    return name == QLatin1String(".DS_Store") || name.startsWith(QLatin1String("._"));
+}
+
+#ifdef Q_OS_WIN
+// A hidden item that is the system's too (desktop.ini, Thumbs.db, the
+// recycle bin): not listed when the hidden ones are.
+bool IsSystemItem(const QString& path)
+{
+    const DWORD attributes = GetFileAttributesW(WindowsPath(path).c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_SYSTEM) != 0;
+}
+#endif
+
 // The items of container. With details, their sizes and dates too: on Linux
 // that asks the file system about each item (stat), which is slow on network
 // drives and WSL's /mnt/c; their names and kinds come with the listing
-// (docs/milestones/M21-post-1.0-fixes.md). stop is asked before each item.
-VfsListing ListFolder(const VfsPath& container, bool details,
+// (docs/milestones/M21-post-1.0-fixes.md). With hidden, the hidden items
+// too, marked. stop is asked before each item.
+VfsListing ListFolder(const VfsPath& container, bool details, bool hidden,
                       const IVfsBackend::StopRequested& stop)
 {
     VfsListing listing;
-    // Hidden files and "." and ".." are left out by default; ExcludeOther also
+    // Hidden files only when asked for; "." and ".." never; ExcludeOther also
     // leaves out devices, pipes and sockets.
-    for (const QDirListing::DirEntry& entry :
-         QDirListing(container.host, QDirListing::IteratorFlag::ExcludeOther)) {
+    QDirListing::IteratorFlags flags = QDirListing::IteratorFlag::ExcludeOther;
+    if (hidden) {
+        flags |= QDirListing::IteratorFlag::IncludeHidden;
+    }
+    for (const QDirListing::DirEntry& entry : QDirListing(container.host, flags)) {
         if (stop && stop()) {
             return listing;  // incomplete: the caller asks stop as well
         }
         VfsNode node;
         node.name = entry.fileName();
+        if (IsNeverListed(node.name)) {
+            continue;
+        }
         node.path = VfsPath{JoinPath(container.host, node.name), QString()};
+        node.hidden = hidden && entry.isHidden();
+#ifdef Q_OS_WIN
+        if (node.hidden && IsSystemItem(node.path.host)) {
+            continue;
+        }
+#endif
         if (entry.isDir()) {
             node.kind = NodeKind::Folder;
         } else {
@@ -190,12 +221,40 @@ VfsData FileSystemBackend::ReadHead(const VfsPath& path, qint64 size)
 
 VfsListing FileSystemBackend::List(const VfsPath& container)
 {
-    return ListFolder(container, true, {});
+    return ListFolder(container, true, show_hidden_, {});
 }
 
 VfsListing FileSystemBackend::ListNames(const VfsPath& container, const StopRequested& stop)
 {
-    return ListFolder(container, false, stop);
+    return ListFolder(container, false, show_hidden_, stop);
+}
+
+std::optional<VfsNode> FileSystemBackend::HiddenItem(const VfsPath& path)
+{
+    if (show_hidden_ || !path.inner.isEmpty()) {
+        return std::nullopt;  // listed as the others, or not on the disk
+    }
+    const QFileInfo info(path.host);
+    if (!info.exists() || !info.isHidden() || IsNeverListed(info.fileName())) {
+        return std::nullopt;
+    }
+#ifdef Q_OS_WIN
+    if (IsSystemItem(path.host)) {
+        return std::nullopt;
+    }
+#endif
+    VfsNode node;
+    node.path = VfsPath{path.host, QString()};
+    node.name = info.fileName();
+    node.hidden = true;
+    if (info.isDir()) {
+        node.kind = NodeKind::Folder;
+    } else {
+        node.kind = KindFromFileName(node.name);
+        node.size = info.size();
+    }
+    node.modified = info.lastModified(QTimeZone::UTC);
+    return node;
 }
 
 bool FileSystemBackend::IsOnlyInTheCloud(const VfsPath& path)

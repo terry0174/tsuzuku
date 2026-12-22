@@ -218,8 +218,11 @@ QVariant FolderTreeModel::data(const QModelIndex& index, int role) const
                     const QString name = node->kind == Node::Kind::Folder
                                              ? QStringLiteral("folder")
                                              : QStringLiteral("archive");
-                    // A hidden one on the way to the location, faint (設計重點 4.2).
-                    return node->hidden ? FaintThemedIcon(name) : ThemedIcon(name);
+                    // A hidden one on the way to the location, faint (設計重點 4.2);
+                    // a hidden one listed (viewer.show_hidden_items, docs/
+                    // milestones/M29-search-covers-sort.md, 設計重點 6), too.
+                    return node->hidden || node->item.hidden ? FaintThemedIcon(name)
+                                                             : ThemedIcon(name);
                 }
                 case Node::Kind::Loading:
                     break;

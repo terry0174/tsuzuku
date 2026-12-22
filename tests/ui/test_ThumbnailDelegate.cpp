@@ -196,6 +196,7 @@ private slots:
     void paint_systemIcon_looksAsTheIconDrawsItself();
     void paint_manySystemIcons_keepsTheirImagesWithinABound();
     void paint_cutItem_isFaint();
+    void paint_hiddenItem_isFaintWithAMarkOnTheTopLeft();
     void paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCover();
     void paint_bookReadLastOnASmallCover_drawsTheLabelAlone();
     void paint_bookReadLast_labelGrowsWithTheThumbnailsAsTheMarkDoes();
@@ -392,6 +393,34 @@ void TestThumbnailDelegate::paint_cutItem_isFaint()
     QVERIFY2(qAbs(faint.green() - content.green() / 2) <= 2, qPrintable(faint.name()));
     QVERIFY2(qAbs(faint.blue() - content.blue() / 2) <= 2, qPrintable(faint.name()));
     QVERIFY(AllOf(cut, QRect(6, 14, 64, 48), faint));
+}
+
+// Shown (docs/milestones/M29-search-covers-sort.md, 設計重點 6): faint as a
+// cut item is, and with a mark on the image's top left corner, which a cut
+// item has not.
+void TestThumbnailDelegate::paint_hiddenItem_isFaintWithAMarkOnTheTopLeft()
+{
+    ApplyTheme(ThemePreference::Light);
+    const QMap<int, QVariant> image =
+        Roles(NodeKind::Image, State::Ready, Filled(QSize(64, 48), Qt::black));
+    QMap<int, QVariant> cut = image;
+    cut.insert(ThumbnailModel::CutRole, true);
+    QMap<int, QVariant> hidden = image;
+    hidden.insert(ThumbnailModel::HiddenRole, true);
+    const QImage cut_item = PaintItem(cut);
+    const QImage hidden_item = PaintItem(hidden);
+    QCOMPARE(hidden_item.size(), cut_item.size());
+    const QRect corner(6, 14, 24, 24);  // the image's top left
+    int different = 0;
+    for (int y = 0; y < hidden_item.height(); ++y) {
+        for (int x = 0; x < hidden_item.width(); ++x) {
+            if (hidden_item.pixel(x, y) != cut_item.pixel(x, y)) {
+                QVERIFY2(corner.contains(x, y), qPrintable(QStringLiteral("%1, %2").arg(x).arg(y)));
+                ++different;
+            }
+        }
+    }
+    QVERIFY(different > 20);
 }
 
 void TestThumbnailDelegate::paint_readyImageOnHighDpiScreen_isDrawnPixelForPixel()

@@ -70,6 +70,7 @@ private slots:
     void findCover_namesOnlyLikeCover_areNotCovers();
     void findCover_coverImageALevelDown_isTakenThere();
     void findCover_folderNamedCover_isNotACover();
+    void findCover_hiddenItems_areNotCovers();
     void findCover_noImagesHere_searchesTheFirstSubfolderTwoLevelsDown();
     void findCover_imagesThreeLevelsDown_isNotFound();
     void findCover_firstSubfolderHasNone_doesNotTryTheNext();
@@ -596,6 +597,29 @@ void TestVfs::findCover_numbersNotByValue_isTheFirstCharacterByCharacter()
              std::optional(Host(QStringLiteral("D:/c/images/10.jpg"))));
     QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/images"))),
              std::optional(Host(QStringLiteral("D:/c/images/2.jpg"))));
+}
+
+// Hidden items listed (viewer.show_hidden_items) do not count (docs/
+// milestones/M29-search-covers-sort.md, 設計重點 3.4): the covers are the
+// same whether they are shown or not.
+void TestVfs::findCover_hiddenItems_areNotCovers()
+{
+    backend_->AddFolder(QStringLiteral("D:/c/vol"),
+                        {{QStringLiteral("cover.jpg"), NodeKind::Image, 0, 1, true},
+                         {QStringLiteral("002.jpg"), NodeKind::Image},
+                         {QStringLiteral("001.jpg"), NodeKind::Image, 0, 1, true}});
+    backend_->AddFolder(QStringLiteral("D:/c/series"),
+                        {{QStringLiteral(".extras"), NodeKind::Folder, 0, 1, true},
+                         {QStringLiteral("Vol 1"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/series/.extras"),
+                        {{QStringLiteral("a.jpg"), NodeKind::Image}});
+    backend_->AddFolder(QStringLiteral("D:/c/series/Vol 1"),
+                        {{QStringLiteral("001.jpg"), NodeKind::Image}});
+    Vfs vfs(*backend_);
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/vol"))),
+             std::optional(Host(QStringLiteral("D:/c/vol/002.jpg"))));
+    QCOMPARE(vfs.FindCover(Host(QStringLiteral("D:/c/series"))),
+             std::optional(Host(QStringLiteral("D:/c/series/Vol 1/001.jpg"))));
 }
 
 void TestVfs::findCover_noImagesHere_searchesTheFirstSubfolderTwoLevelsDown()

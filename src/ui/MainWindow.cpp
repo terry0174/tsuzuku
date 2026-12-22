@@ -238,6 +238,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     applied_log_level_ = settings_.GetLogLevel();
     applied_write_crash_dump_ = settings_.GetWriteCrashDump();
     navigator_.SetSortOptions(settings_.GetSortOptions());
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 6: before anything
+    // is listed.
+    file_system_.SetShowHidden(settings_.GetShowHiddenItems());
     image_loader_.SetMaxPixels(qint64(settings_.GetMaxImageMegapixels()) * 1'000'000);
     scheduler_ =
         std::make_unique<TaskScheduler>(settings_.GetThreadCount(), settings_.GetReadThreadCount());
@@ -4676,6 +4679,32 @@ void MainWindow::ApplySettings()
             LeaveViewer();
         }
         navigator_.ResetPathsInArchives();
+    }
+    if (settings_.GetShowHiddenItems() != file_system_.GetShowHidden()) {
+        // Listed again, with the hidden items or without (docs/milestones/
+        // M29-search-covers-sort.md, 設計重點 6): the items or the pages, the
+        // page shown kept or the one in its place; the folder tree's folders.
+        file_system_.SetShowHidden(settings_.GetShowHiddenItems());
+        folder_model_->RefreshListed(navigator_.GetLocation());
+        // A hidden item selected, or the page shown, not kept listed as one
+        // to select is (ContentNavigator): the one in its place (M28.5 文件
+        // 的設計重點 13.5); the pages find it by their own path.
+        const auto unless_hidden =
+            [this](const std::optional<VfsPath>& path) -> std::optional<VfsPath> {
+            for (const VfsNode& node : navigator_.GetItems()) {
+                if (path && node.path == *path && node.hidden) {
+                    return std::nullopt;
+                }
+            }
+            return path;
+        };
+        if (IsPreviewMode()) {
+            navigator_.Refresh(unless_hidden(preview_->GetPagePath()));
+        } else if (IsReadingMode()) {
+            navigator_.Refresh(unless_hidden(reading_->GetCurrentPath()));
+        } else {
+            navigator_.Refresh(unless_hidden(GetCurrentPath()));
+        }
     }
     ApplyPreviewSettings();
     ApplyReadingSettings();

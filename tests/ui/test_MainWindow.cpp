@@ -484,6 +484,9 @@ private slots:
     void sortMenu_savedOrder_isCheckedAndChangesOrder();
     void sortMenu_changed_isSavedWithoutClosing();
     void sortMenu_numbersByValueOff_sortsCharacterByCharacter();
+    void showHiddenItems_turnedOnAndOff_listsThemOrNot();
+    void showHiddenItemsOff_hiddenImageOpened_isShown();
+    void showHiddenItemsTurnedOff_onAHiddenPage_showsThePageInItsPlace();
     void shortcuts_changedInSettings_areApplied();
     void mouseSideButtons_overStatusBar_moveBackAndForward();
     void mouseSideButtons_overListAndLocation_moveBackAndForward();
@@ -1075,6 +1078,23 @@ void CreateFile(const QString& path, qint64 size = 1)
     QFile file(path);
     QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(path));
     file.write(QByteArray(size, 'x'));
+}
+
+// A hidden image made in folder, its path, named to be the first page: on
+// Windows hidden by its attribute; elsewhere by its name, starting with '.'.
+QString MakeHiddenImage(const QString& folder)
+{
+#ifdef Q_OS_WIN
+    const QString path = folder + QStringLiteral("/000.jpg");
+    CreateFile(path);
+    constexpr unsigned long kHidden = 0x2;  // FILE_ATTRIBUTE_HIDDEN
+    SetFileAttributesW(reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(path).utf16()),
+                       kHidden);
+#else
+    const QString path = folder + QStringLiteral("/.000.jpg");
+    CreateFile(path);
+#endif
+    return path;
 }
 
 // "表紙.jpg" in Shift-JIS, without ZIP's UTF-8 flag: its encoding is detected.
@@ -8499,6 +8519,64 @@ void TestMainWindow::sortMenu_numbersByValueOff_sortsCharacterByCharacter()
                                    QStringLiteral("2.jpg")}));
     QVERIFY(!settings_->GetSortOptions().natural);
     QTRY_VERIFY(!SavedSettings()->GetSortOptions().natural);
+}
+
+// viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計
+// 重點 6): listed again as it is turned on and off, the hidden ones marked.
+void TestMainWindow::showHiddenItems_turnedOnAndOff_listsThemOrNot()
+{
+    const QString hidden = MakeHiddenFolder(Data(QStringLiteral("作品A")));
+    const QString name = QFileInfo(hidden).fileName();
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QListView* list = List(window);
+    const auto row_of = [list, &name] {
+        for (int row = 0; row < list->model()->rowCount(); ++row) {
+            if (list->model()->index(row, 0).data().toString() == name) {
+                return row;
+            }
+        }
+        return -1;
+    };
+    QCOMPARE(row_of(), -1);
+
+    settings_->SetShowHiddenItems(true);
+    window.ApplySettings();
+    QTRY_VERIFY(row_of() >= 0);
+    QVERIFY(list->model()->index(row_of(), 0).data(ThumbnailModel::HiddenRole).toBool());
+
+    settings_->SetShowHiddenItems(false);
+    window.ApplySettings();
+    QTRY_COMPARE(row_of(), -1);
+}
+
+// Opened by its path (from File Explorer, the command line) while the hidden
+// items are not shown: shown all the same, as 1.0 did (M28.5 文件的設計重點
+// 13.6).
+void TestMainWindow::showHiddenItemsOff_hiddenImageOpened_isShown()
+{
+    const QString image = MakeHiddenImage(Data(QStringLiteral("作品A")));
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {image});
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().host, image);
+}
+
+// Turned off while a hidden page is shown: the page in its place, as when it
+// is deleted elsewhere (M28.5 文件的設計重點 13.5).
+void TestMainWindow::showHiddenItemsTurnedOff_onAHiddenPage_showsThePageInItsPlace()
+{
+    settings_->SetShowHiddenItems(true);
+    const QString image = MakeHiddenImage(Data(QStringLiteral("作品A")));
+    MainWindow window(*settings_, paths_);
+    OpenAndWait(window, {image});
+    QCOMPARE(Preview(window)->GetPagePath().host, image);
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+
+    settings_->SetShowHiddenItems(false);
+    window.ApplySettings();
+    QTRY_COMPARE(Preview(window)->GetPagePath().host, Data(QStringLiteral("作品A/001.jpg")));
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
 }
 
 void TestMainWindow::sortMenu_changed_isSavedWithoutClosing()

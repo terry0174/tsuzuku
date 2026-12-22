@@ -1357,6 +1357,18 @@ QWidget* SettingsDialog::CreateGeneralPage()
         Changed("viewer.open_image_mode");
     });
     AddRow(form, tr("Open &images in:"), open_image, open_image);
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 6 (圖 6).
+    auto* show_hidden = new QCheckBox(tr("Sho&w hidden files and folders"), page);
+    show_hidden->setObjectName(QStringLiteral("showHiddenItemsCheck"));
+    show_hidden->setChecked(settings_.GetShowHiddenItems());
+    connect(show_hidden, &QCheckBox::toggled, this, [this](bool shown) {
+        settings_.SetShowHiddenItems(shown);
+        Changed("viewer.show_hidden_items");
+    });
+    AddRow(form, tr("Hidden items:"), show_hidden,
+           Stack({show_hidden, Note(tr("Listed in the thumbnails, the folder tree and the pages, "
+                                       "drawn faint; the system's files stay unlisted"),
+                                    page)}));
 
     // What the preview and the reading modes share (M15: on the Preview tab
     // before). The interpolation as the menu names them (docs/milestones/
@@ -1534,7 +1546,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, open_folder, open_image, top_bar, bottom_bar, left_bar,
+        [language, theme, font, open_folder, open_image, show_hidden, top_bar, bottom_bar, left_bar,
          interpolation, shrink_only, set_background, at_last_page, previous_folder_page,
          thumbnails] {
             const Settings defaults{QString()};  // never loaded: every value is the default
@@ -1545,6 +1557,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
                 open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
             open_image->setCurrentIndex(
                 open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
+            show_hidden->setChecked(defaults.GetShowHiddenItems());
             top_bar->setChecked(defaults.GetBarMode(LayoutBar::Top) == BarMode::Shown);
             bottom_bar->setChecked(defaults.GetBarMode(LayoutBar::Bottom) == BarMode::Shown);
             left_bar->setChecked(defaults.GetBarMode(LayoutBar::Left) == BarMode::Shown);

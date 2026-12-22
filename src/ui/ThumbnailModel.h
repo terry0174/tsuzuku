@@ -52,6 +52,9 @@ public:
         // bool: the folder where items dragged would go (SetDropTargetRow(),
         // M18.3), drawn framed.
         DropTargetRole,
+        // bool: a hidden item, shown (VfsNode::hidden; docs/milestones/
+        // M29-search-covers-sort.md, 設計重點 6): drawn faint and marked.
+        HiddenRole,
     };
 
     // The items dragged (M18.3): their paths, as this format, and back. With

@@ -27,6 +27,14 @@ private slots:
     void list_folder_returnsFilesAndFolders();
     void list_unicodeNames_keepsNames();
     void list_hiddenFiles_areSkipped();
+    void list_showHidden_listsHiddenItemsMarked();
+    void listNames_showHidden_listsHiddenItemsMarked();
+    void list_appleFiles_areNeverListed();
+    void hiddenItem_hiddenAndNotShown_isItsNode();
+    void hiddenItem_shownOrNotHidden_isNothing();
+#ifdef Q_OS_WIN
+    void list_showHidden_systemItemsStayUnlisted();
+#endif
     void list_emptyFolder_returnsNoItemsAndNoError();
     void list_missingFolder_returnsNotFound();
     void list_file_returnsNotAFolder();
@@ -79,6 +87,18 @@ const VfsNode* Find(const QList<VfsNode>& nodes, const QString& name)
     const auto it = std::find_if(nodes.begin(), nodes.end(),
                                  [&](const VfsNode& node) { return node.name == name; });
     return it == nodes.end() ? nullptr : &*it;
+}
+
+// Makes the item at path hidden: with the attribute on Windows; elsewhere,
+// by its name starting with ".".
+void MakeHidden(const QString& path)
+{
+#ifdef Q_OS_WIN
+    QVERIFY(SetFileAttributesW(QDir::toNativeSeparators(path).toStdWString().c_str(),
+                               FILE_ATTRIBUTE_HIDDEN));
+#else
+    QVERIFY(QFileInfo(path).fileName().startsWith(u'.'));
+#endif
 }
 
 QStringList SortedNames(const QList<VfsNode>& nodes)
@@ -240,6 +260,139 @@ void TestFileSystemBackend::list_hiddenFiles_areSkipped()
     QVERIFY(!listing.error.has_value());
     QCOMPARE(SortedNames(listing.nodes), QStringList{QStringLiteral("visible.jpg")});
 }
+
+// viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計
+// 重點 6): the hidden items listed too when shown, marked as hidden.
+void TestFileSystemBackend::list_showHidden_listsHiddenItemsMarked()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    CreateFile(dir.filePath(QStringLiteral("visible.jpg")), 1);
+    const QString file = dir.filePath(QStringLiteral(".hidden.jpg"));
+    CreateFile(file, 1);
+    MakeHidden(file);
+    const QString folder = dir.filePath(QStringLiteral(".隱藏的資料夾"));
+    QVERIFY(QDir().mkpath(folder));
+    MakeHidden(folder);
+
+    FileSystemBackend backend;
+    QVERIFY(!backend.GetShowHidden());
+    QCOMPARE(SortedNames(backend.List(VfsPath{dir.path(), QString()}).nodes),
+             QStringList{QStringLiteral("visible.jpg")});
+
+    backend.SetShowHidden(true);
+    const VfsListing listing = backend.List(VfsPath{dir.path(), QString()});
+    QVERIFY(!listing.error.has_value());
+    QCOMPARE(SortedNames(listing.nodes),
+             (QStringList{QStringLiteral(".hidden.jpg"), QStringLiteral(".隱藏的資料夾"),
+                          QStringLiteral("visible.jpg")}));
+    for (const VfsNode& node : listing.nodes) {
+        QCOMPARE(node.hidden, node.name.startsWith(u'.'));
+    }
+}
+
+void TestFileSystemBackend::listNames_showHidden_listsHiddenItemsMarked()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.filePath(QStringLiteral(".隱藏的資料夾"));
+    QVERIFY(QDir().mkpath(folder));
+    MakeHidden(folder);
+    QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("第1卷"))));
+
+    FileSystemBackend backend;
+    backend.SetShowHidden(true);
+    const VfsListing listing = backend.ListNames(VfsPath{dir.path(), QString()}, {});
+    QCOMPARE(SortedNames(listing.nodes),
+             (QStringList{QStringLiteral(".隱藏的資料夾"), QStringLiteral("第1卷")}));
+    for (const VfsNode& node : listing.nodes) {
+        QCOMPARE(node.hidden, node.name.startsWith(u'.'));
+    }
+}
+
+// Opened by its path while the hidden items are not shown (docs/milestones/
+// M29-search-covers-sort.md, 設計重點 6): its node, to be listed all the same.
+void TestFileSystemBackend::hiddenItem_hiddenAndNotShown_isItsNode()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral(".hidden.jpg"));
+    CreateFile(file, 3);
+    MakeHidden(file);
+    FileSystemBackend backend;
+    const std::optional<VfsNode> node = backend.HiddenItem(VfsPath{file, QString()});
+    QVERIFY(node.has_value());
+    QCOMPARE(node->path, (VfsPath{file, QString()}));
+    QCOMPARE(node->name, QStringLiteral(".hidden.jpg"));
+    QCOMPARE(node->kind, NodeKind::Image);
+    QCOMPARE(node->size, qint64(3));
+    QVERIFY(node->hidden);
+}
+
+void TestFileSystemBackend::hiddenItem_shownOrNotHidden_isNothing()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString hidden = dir.filePath(QStringLiteral(".hidden.jpg"));
+    CreateFile(hidden, 1);
+    MakeHidden(hidden);
+    const QString visible = dir.filePath(QStringLiteral("visible.jpg"));
+    CreateFile(visible, 1);
+    FileSystemBackend backend;
+    QVERIFY(!backend.HiddenItem(VfsPath{visible, QString()}).has_value());
+    QVERIFY(!backend.HiddenItem(VfsPath{dir.filePath(QStringLiteral("missing.jpg")), QString()})
+                 .has_value());
+    backend.SetShowHidden(true);  // listed as the others then
+    QVERIFY(!backend.HiddenItem(VfsPath{hidden, QString()}).has_value());
+}
+
+// What macOS leaves on other file systems, not hidden on Windows: never
+// listed (docs/milestones/M29-search-covers-sort.md, 設計重點 6).
+void TestFileSystemBackend::list_appleFiles_areNeverListed()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    CreateFile(dir.filePath(QStringLiteral("001.jpg")), 1);
+    CreateFile(dir.filePath(QStringLiteral(".DS_Store")), 1);
+    CreateFile(dir.filePath(QStringLiteral("._001.jpg")), 1);
+
+    FileSystemBackend backend;
+    for (const bool shown : {false, true}) {
+        backend.SetShowHidden(shown);
+        const VfsPath container{dir.path(), QString()};
+        QCOMPARE(SortedNames(backend.List(container).nodes),
+                 QStringList{QStringLiteral("001.jpg")});
+        QCOMPARE(SortedNames(backend.ListNames(container, {}).nodes),
+                 QStringList{QStringLiteral("001.jpg")});
+    }
+}
+
+#ifdef Q_OS_WIN
+// Hidden and the system's (desktop.ini, Thumbs.db, the folder.jpg Windows
+// Media Player leaves): not listed when the hidden ones are. A folder with
+// the system's attribute only, as a customized one has, is listed as ever.
+void TestFileSystemBackend::list_showHidden_systemItemsStayUnlisted()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    CreateFile(dir.filePath(QStringLiteral("visible.jpg")), 1);
+    for (const char* name : {"Thumbs.db", "folder.jpg"}) {
+        const QString path = dir.filePath(QLatin1String(name));
+        CreateFile(path, 1);
+        QVERIFY(SetFileAttributesW(QDir::toNativeSeparators(path).toStdWString().c_str(),
+                                   FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM));
+    }
+    const QString customized = dir.filePath(QStringLiteral("自訂"));
+    QVERIFY(QDir().mkpath(customized));
+    QVERIFY(SetFileAttributesW(QDir::toNativeSeparators(customized).toStdWString().c_str(),
+                               FILE_ATTRIBUTE_SYSTEM));
+
+    FileSystemBackend backend;
+    backend.SetShowHidden(true);
+    QCOMPARE(SortedNames(backend.List(VfsPath{dir.path(), QString()}).nodes),
+             (QStringList{QStringLiteral("visible.jpg"), QStringLiteral("自訂")}));
+}
+#endif
 
 void TestFileSystemBackend::list_emptyFolder_returnsNoItemsAndNoError()
 {

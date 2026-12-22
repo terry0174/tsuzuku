@@ -234,6 +234,8 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
                                      : QString();
         case DropTargetRole:
             return index.row() == drop_target_row_;
+        case HiddenRole:
+            return node->hidden;
         case CutRole:  // items in the file system only (not inside archives)
             return node->path.inner.isEmpty() && !cut_.isEmpty() &&
                    cut_.contains(CutKey(node->path.host));
@@ -349,6 +351,9 @@ ThumbnailModel::ThumbnailState ThumbnailModel::StateOf(const VfsNode& node,
 QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnail) const
 {
     QStringList lines{node.name};
+    if (node.hidden) {
+        lines << tr("Hidden item");  // what its mark says (設計重點 6)
+    }
     if (IsLastRead(node)) {
         lines << tr("Last read to page %1 of %2")
                      .arg(last_read_->page_index + 1)

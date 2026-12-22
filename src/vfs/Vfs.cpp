@@ -56,6 +56,14 @@ bool Vfs::IsOnlyInTheCloud(const VfsPath& path)
     return file_system_.IsOnlyInTheCloud(VfsPath{path.host, QString()});
 }
 
+std::optional<VfsNode> Vfs::HiddenItem(const VfsPath& path)
+{
+    if (!path.inner.isEmpty()) {
+        return std::nullopt;  // archives list everything they hold
+    }
+    return file_system_.HiddenItem(path);
+}
+
 VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
 {
     QElapsedTimer timer;
@@ -216,6 +224,9 @@ std::optional<VfsPath> Vfs::FindCover(const VfsPath& folder, std::optional<VfsEr
         const VfsNode* image = nullptr;
         const VfsNode* container = nullptr;
         for (const VfsNode& node : listing.nodes) {
+            if (node.hidden) {
+                continue;  // the same covers whether they are shown or not (設計重點 3.4)
+            }
             const bool is_container = node.kind == NodeKind::Folder ||
                                       (node.kind == NodeKind::Archive && archives_ != nullptr);
             const bool is_image = node.kind == NodeKind::Image;

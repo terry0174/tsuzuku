@@ -210,6 +210,20 @@ void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& tex
     painter->restore();
 }
 
+// The mark of a hidden item (docs/milestones/M29-search-covers-sort.md, 設計
+// 重點 6) on the top left corner of its cover: as high as the label of the
+// book read last at the other corner, in proportion to the mark at the
+// bottom left (mark, its side).
+void DrawHiddenMark(QPainter* painter, const QRectF& cover, int mark, const QIcon& icon)
+{
+    constexpr int kSmallestSide = 14;
+    const int side = std::max(kSmallestSide, mark / 2);
+    const double margin = std::max(3, mark / 8);  // from the cover's edges
+    icon.paint(painter,
+               QRect(qRound(cover.left() + margin), qRound(cover.top() + margin), side, side),
+               Qt::AlignCenter, QIcon::Normal);
+}
+
 // Draws name centred in rect in at most kNameLines lines, wrapping at word
 // boundaries (or anywhere, for long words and names without spaces) and
 // cutting the last line with "…" when the name is longer.
@@ -305,7 +319,8 @@ ThumbnailDelegate::ThumbnailDelegate(QObject* parent)
       unsupported_icon_(ThemedIcon(QStringLiteral("unsupported"))),
       too_large_icon_(ThemedIcon(QStringLiteral("too-large"))),
       archive_icon_(ThemedIcon(QStringLiteral("archive"))),
-      cloud_icon_(ThemedIcon(QStringLiteral("cloud")))
+      cloud_icon_(ThemedIcon(QStringLiteral("cloud"))),
+      hidden_icon_(ThemedIcon(QStringLiteral("hidden")))
 {
     icon_images_.setMaxCost(kIconImagesBytes / 1024);
 }
@@ -357,7 +372,10 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     const auto state = State(index.data(ThumbnailModel::ThumbnailStateRole).toInt());
     const QImage thumbnail = index.data(ThumbnailModel::ThumbnailRole).value<QImage>();
     painter->save();
-    if (index.data(ThumbnailModel::CutRole).toBool()) {
+    // Cut and not pasted yet, or hidden and shown (設計重點 6): faint, as File
+    // Explorer draws both; a hidden one marked as well, below.
+    const bool hidden = index.data(ThumbnailModel::HiddenRole).toBool();
+    if (hidden || index.data(ThumbnailModel::CutRole).toBool()) {
         painter->setOpacity(kCutOpacity);
     }
     std::optional<QRectF> cover;  // the thumbnail drawn
@@ -399,6 +417,13 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
                          reading, name_font, layout.small_icon);
     }
     painter->restore();
+    if (hidden) {
+        // Not faint: told from a cut item by it.
+        DrawHiddenMark(painter,
+                       cover.value_or(QRectF(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter,
+                                                                 layout.icon, square))),
+                       layout.small_icon, hidden_icon_);
+    }
 
     if (!show_names_) {
         return;  // the name is in the tooltip

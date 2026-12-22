@@ -75,6 +75,17 @@ public:
         static_cast<void>(path);
         return false;
     }
+
+    // The item at path when it is hidden and its folder does not list it
+    // (the hidden items not shown): its node, marked hidden, for the one
+    // opened by its path to be listed all the same (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 6). Nothing otherwise, and by
+    // default. Thread-safe; call it from a background thread.
+    virtual std::optional<VfsNode> HiddenItem(const VfsPath& path)
+    {
+        static_cast<void>(path);
+        return std::nullopt;
+    }
 };
 
 }  // namespace tsuzuku

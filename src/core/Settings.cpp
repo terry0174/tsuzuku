@@ -87,7 +87,8 @@ const QString kReadingSmoothScrolling = QStringLiteral("viewer.reading_mode.smoo
 const QString kOpenImageMode = QStringLiteral("viewer.open_image_mode");  // M14-08
 // Its place before (true: the reading mode), taken over on loading.
 const QString kReadingOpenImages = QStringLiteral("viewer.reading_mode.open_images");
-const QString kOpenFolderMode = QStringLiteral("viewer.open_folder_mode");  // M14-07
+const QString kOpenFolderMode = QStringLiteral("viewer.open_folder_mode");    // M14-07
+const QString kShowHiddenItems = QStringLiteral("viewer.show_hidden_items");  // M29
 // 1.3.0's, as the preview mode's (kAutoHideTopBar).
 const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
 const QString kReadingAutoHideBottomBar =
@@ -637,6 +638,7 @@ QList<KnownKey> MakeKnownKeys()
         {kReadingSmoothScrolling, true, IsBool},
         {kOpenImageMode, QStringLiteral("preview"), IsOpenImageMode},
         {kOpenFolderMode, QStringLiteral("preview"), IsViewMode},
+        {kShowHiddenItems, false, IsBool},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kPreviewClickLayout, QStringLiteral("by_reading_direction"), IsClickLayout},
@@ -1040,6 +1042,16 @@ bool Settings::GetShowBookmarksBar() const
 void Settings::SetShowBookmarksBar(bool show)
 {
     SetValueAt(root_, kShowBookmarksBar, show);
+}
+
+bool Settings::GetShowHiddenItems() const
+{
+    return ValidValue(root_, kShowHiddenItems).toBool();
+}
+
+void Settings::SetShowHiddenItems(bool show)
+{
+    SetValueAt(root_, kShowHiddenItems, show);
 }
 
 bool Settings::GetShowFilenames() const

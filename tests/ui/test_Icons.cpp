@@ -73,6 +73,7 @@ private slots:
     void pixmap_accentColourDisabled_isTheDisabledTextColour();
     void appIcon_eitherTheme_keepsItsOwnColours();
     void appIcon_eachSize_isDrawnAtThatSize();
+    void themedIcon_hiddenMark_isTheSameInEitherTheme();
 };
 
 void TestIcons::themedIcon_everyToolBarIcon_exists_data()
@@ -210,6 +211,22 @@ void TestIcons::appIcon_eachSize_isDrawnAtThatSize()
         QCOMPARE(image.size(), QSize(side, side));
         QCOMPARE(qAlpha(image.pixel(side / 2, side / 4)), 255);  // covered: the tile
     }
+}
+
+// The mark of a hidden item on a cover (docs/milestones/
+// M29-search-covers-sort.md, 設計重點 6): colours of its own, which show on
+// any cover, not the theme's.
+void TestIcons::themedIcon_hiddenMark_isTheSameInEitherTheme()
+{
+    const QIcon icon = ThemedIcon(QStringLiteral("hidden"));
+    QVERIFY(!icon.isNull());
+    ApplyTheme(ThemePreference::Dark);
+    const QImage dark = icon.pixmap(kLargeSize).toImage();
+    ApplyTheme(ThemePreference::Light);
+    const QImage light = icon.pixmap(kLargeSize).toImage();
+    ApplyTheme(ThemePreference::Dark);
+    QCOMPARE(dark, light);
+    QVERIFY(SolidColors(icon.pixmap(kLargeSize)).size() >= 2);  // the disc and the eye
 }
 
 }  // namespace tsuzuku

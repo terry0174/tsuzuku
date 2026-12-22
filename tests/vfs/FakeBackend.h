@@ -22,7 +22,8 @@ public:
         QString name;
         NodeKind kind = NodeKind::Image;
         qint64 size = 0;
-        int day = 1;  // modified on that day of January 2026
+        int day = 1;          // modified on that day of January 2026
+        bool hidden = false;  // VfsNode::hidden
     };
 
     // Adds folder (absolute, '/' separators) with its entries.
@@ -258,6 +259,21 @@ public:
         return in_the_cloud_.contains(path);
     }
 
+    // node, hidden, what HiddenItem() gives for its path.
+    void AddHiddenItem(VfsNode node)
+    {
+        node.hidden = true;
+        const QMutexLocker lock(&mutex_);
+        hidden_items_.insert(node.path, node);
+    }
+
+    std::optional<VfsNode> HiddenItem(const VfsPath& path) override
+    {
+        const QMutexLocker lock(&mutex_);
+        const auto found = hidden_items_.constFind(path);
+        return found != hidden_items_.cend() ? std::optional(*found) : std::nullopt;
+    }
+
     int GetListCount() const
     {
         const QMutexLocker lock(&mutex_);
@@ -353,6 +369,7 @@ private:
             node.kind = entry.kind;
             node.size = entry.size;
             node.modified = QDateTime(QDate(2026, 1, entry.day), QTime(12, 0), QTimeZone::UTC);
+            node.hidden = entry.hidden;
             nodes.append(node);
         }
         const QMutexLocker lock(&mutex_);
@@ -385,6 +402,7 @@ private:
     QSet<VfsPath> throwing_;
     QSet<VfsPath> throwing_lists_;
     QSet<VfsPath> in_the_cloud_;
+    QHash<VfsPath, VfsNode> hidden_items_;  // AddHiddenItem()
     QSet<QString> blocked_;
     QHash<QString, int> passes_;  // listings let through before blocking
     QWaitCondition unblocked_;

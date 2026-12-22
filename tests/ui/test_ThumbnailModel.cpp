@@ -46,6 +46,7 @@ private slots:
     void toolTip_folderWithBrokenCover_namesTheCover();
     void toolTip_warnings_areListed();
     void toolTip_undecodableName_listsItsBytes();
+    void data_hiddenItem_hasTheRoleAndALineInItsTooltip();
     void setThumbnailBox_otherBox_isLoadingAgainInEveryRow();
     void setCutPaths_marksThoseItems();
     void setLastRead_listedItem_hasItsPageAndALineInItsTooltip();
@@ -326,6 +327,20 @@ void TestThumbnailModel::toolTip_longName_isFullName()
         QStringLiteral("[作者名] とても長いタイトルの漫画 第01巻 (完全版) 特装版.zip");
     model.SetNodes({Node(long_name, NodeKind::Archive)});
     QCOMPARE(model.data(model.index(0), Qt::ToolTipRole).toString(), long_name);
+}
+
+// docs/milestones/M29-search-covers-sort.md, 設計重點 6: a hidden item shown.
+void TestThumbnailModel::data_hiddenItem_hasTheRoleAndALineInItsTooltip()
+{
+    ThumbnailModel model;
+    VfsNode hidden = Node(QStringLiteral("草稿"), NodeKind::Folder);
+    hidden.hidden = true;
+    model.SetNodes({Node(QStringLiteral("第1卷"), NodeKind::Folder), hidden});
+    QVERIFY(!model.data(model.index(0), ThumbnailModel::HiddenRole).toBool());
+    QVERIFY(model.data(model.index(1), ThumbnailModel::HiddenRole).toBool());
+    QCOMPARE(model.data(model.index(0), Qt::ToolTipRole).toString(), QStringLiteral("第1卷"));
+    QCOMPARE(model.data(model.index(1), Qt::ToolTipRole).toString(),
+             QStringLiteral("草稿\nHidden item"));
 }
 
 void TestThumbnailModel::getNode_outOfRange_returnsNull()

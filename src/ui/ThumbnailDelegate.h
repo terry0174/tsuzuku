@@ -125,6 +125,7 @@ private:
     QIcon too_large_icon_;    // failed on a limit (M25-02)
     QIcon archive_icon_;      // on an archive's cover
     QIcon cloud_icon_;        // on the icon of an item only in the cloud (M25)
+    QIcon hidden_icon_;       // on a hidden item's cover or icon (M29)
 };
 
 }  // namespace tsuzuku

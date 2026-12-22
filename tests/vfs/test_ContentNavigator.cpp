@@ -30,6 +30,7 @@ private slots:
     void construct_beforeNavigate_hasNoLocation();
     void navigate_folder_emitsLocationChangedThenItemsReady();
     void navigate_select_isReportedWhenReady();
+    void navigate_hiddenItemToSelect_isListedWithTheOthers();
     void navigate_child_thenGoBack_selectsChild();
     void goUp_fromSubfolder_selectsFolderLeft();
     void goUp_atRoot_returnsFalse();
@@ -177,6 +178,30 @@ void TestContentNavigator::navigate_select_isReportedWhenReady()
     // For example an image opened from the command line: its folder opens with it selected.
     NavigateAndWait(Host(work_), Host(work_ + QStringLiteral("/cover.jpg")));
     QCOMPARE(navigator_->GetSelection(), std::optional(Host(work_ + QStringLiteral("/cover.jpg"))));
+}
+
+// Opened by its path while the hidden items are not shown (docs/milestones/
+// M29-search-covers-sort.md, 設計重點 6): listed with the others while it is
+// the one to select, in its place; not when another is.
+void TestContentNavigator::navigate_hiddenItemToSelect_isListedWithTheOthers()
+{
+    VfsNode hidden;
+    hidden.path = Host(work_ + QStringLiteral("/000.jpg"));
+    hidden.name = QStringLiteral("000.jpg");
+    hidden.kind = NodeKind::Image;
+    backend_->AddHiddenItem(hidden);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(Host(work_), hidden.path);
+    QVERIFY(ready.wait());
+    QCOMPARE(Names(navigator_->GetItems()),
+             (QStringList{QStringLiteral("第01卷.zip"), QStringLiteral("第02卷.zip"),
+                          QStringLiteral("第03卷"), QStringLiteral("000.jpg"),
+                          QStringLiteral("cover.jpg"), QStringLiteral("notes.txt")}));
+    QVERIFY(navigator_->GetItems().at(3).hidden);
+
+    navigator_->Refresh(Host(work_ + QStringLiteral("/cover.jpg")));
+    QVERIFY(ready.wait());
+    QVERIFY(!Names(navigator_->GetItems()).contains(QStringLiteral("000.jpg")));
 }
 
 void TestContentNavigator::navigate_child_thenGoBack_selectsChild()

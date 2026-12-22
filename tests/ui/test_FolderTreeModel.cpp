@@ -53,6 +53,7 @@ private slots:
     void hiddenOnTheWay_listedFaintWhileTheLocationIsInIt();
     void hiddenOnTheWay_itsFolderListedBefore_lookedUpWhenAsked();
     void hiddenOnTheWay_listedAgainSortedOrShown_keptOrNotFaint();
+    void hiddenShown_listedByItsFolder_isFaint();
     void everyChange_reportedAsTheTesterOfModelsChecks();
 
 private:
@@ -556,6 +557,23 @@ void TestFolderTreeModel::setNetworkRoot_lastWhileTheLocationIsInIt()
     QCOMPARE(model_->ChainTo(VfsPath{QStringLiteral("//server/share/books"), QString()}).size(), 2);
     model_->SetNetworkRoot(std::nullopt);
     QCOMPARE(model_->rowCount(), 2);
+}
+
+// viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計
+// 重點 6): a hidden folder its folder lists, faint as one on the way is.
+void TestFolderTreeModel::hiddenShown_listedByItsFolder_isFaint()
+{
+    backend_->AddFolder(QStringLiteral("D:/Comics"),
+                        {Entry{QStringLiteral("series"), NodeKind::Folder},
+                         Entry{QStringLiteral("Novels"), NodeKind::Folder},
+                         Entry{QStringLiteral("Drafts"), NodeKind::Folder, 0, 1, true}});
+    backend_->AddFolder(QStringLiteral("D:/Comics/Drafts"), {});
+    MakeModel();
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    QCOMPARE(Names(Find(QStringLiteral("D:/Comics"))), (QStringList{"Drafts", "Novels", "series"}));
+    QVERIFY(IsFaint(Find(QStringLiteral("D:/Comics/Drafts"))));
+    QVERIFY(!IsFaint(Find(QStringLiteral("D:/Comics/series"))));
 }
 
 void TestFolderTreeModel::hiddenOnTheWay_listedFaintWhileTheLocationIsInIt()
