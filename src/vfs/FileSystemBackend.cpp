@@ -11,6 +11,7 @@
 #include <system_error>
 #include <utility>
 
+#include "archive/SharedFile.h"
 #include "utils/Paths.h"
 
 #ifdef Q_OS_WIN
@@ -145,11 +146,14 @@ VfsData FileSystemBackend::Read(const VfsPath& path, qint64 max_size)
     if (info.isDir()) {
         return VfsData{{}, VfsError{VfsError::Kind::NotAFile, path, QString()}};
     }
-    QFile file(path.host);
-    if (!file.open(QIODevice::ReadOnly)) {
+    // Others may still rename, move and delete it while it is read (docs/
+    // milestones/M29-search-covers-sort.md, 設計重點 7).
+    QFile file;
+    VfsError error;
+    if (!OpenSharedForReading(file, path.host, &error)) {
         const VfsError::Kind kind =
             info.exists() ? OpenFailureKind(path.host) : VfsError::Kind::NotFound;
-        return VfsData{{}, VfsError{kind, path, file.errorString()}};
+        return VfsData{{}, VfsError{kind, path, error.detail}};
     }
     const qint64 size = file.size();
     if (size > max_size) {
@@ -170,11 +174,12 @@ VfsData FileSystemBackend::ReadHead(const VfsPath& path, qint64 size)
     if (info.isDir()) {
         return VfsData{{}, VfsError{VfsError::Kind::NotAFile, path, QString()}};
     }
-    QFile file(path.host);
-    if (!file.open(QIODevice::ReadOnly)) {
+    QFile file;  // as Read() opens it
+    VfsError error;
+    if (!OpenSharedForReading(file, path.host, &error)) {
         const VfsError::Kind kind =
             info.exists() ? OpenFailureKind(path.host) : VfsError::Kind::NotFound;
-        return VfsData{{}, VfsError{kind, path, file.errorString()}};
+        return VfsData{{}, VfsError{kind, path, error.detail}};
     }
     QByteArray bytes = file.read(std::max<qint64>(size, 0));
     if (file.error() != QFileDevice::NoError) {

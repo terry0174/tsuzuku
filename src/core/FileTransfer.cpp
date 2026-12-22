@@ -15,6 +15,7 @@
 #include <system_error>
 #include <utility>
 
+#include "archive/SharedFile.h"
 #include "core/FileJob.h"
 #include "core/FileOperations.h"
 #include "diagnostics/LogCategories.h"
@@ -528,9 +529,16 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
 Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString* reason,
                                  bool* made)
 {
-    QFile in(from);
-    if (!in.open(QIODevice::ReadOnly)) {
-        *reason = in.errorString();
+    // Others may still rename, move and delete it while it is read (docs/
+    // milestones/M29-search-covers-sort.md, 設計重點 7): its time and
+    // permissions taken first.
+    const QFileInfo source(from);
+    const QDateTime modified = source.lastModified();
+    const QFile::Permissions permissions = source.permissions();
+    QFile in;
+    VfsError error;
+    if (!OpenSharedForReading(in, from, &error)) {
+        *reason = error.detail;
         return Outcome::Failed;
     }
     QFile out(to);
@@ -566,7 +574,6 @@ Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString
         out.remove();
         return Outcome::Failed;
     }
-    const QDateTime modified = in.fileTime(QFileDevice::FileModificationTime);
     if (modified.isValid() && !out.setFileTime(modified, QFileDevice::FileModificationTime)) {
         qCDebug(lcVfs).noquote() << "Cannot keep the time of" << Native(to);
     }
@@ -577,7 +584,7 @@ Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString
         return Outcome::Failed;
     }
     // A read-only original gives a read-only copy, as in Explorer.
-    QFile::setPermissions(to, in.permissions());
+    QFile::setPermissions(to, permissions);
     return Outcome::Done;
 }
 

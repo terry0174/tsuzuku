@@ -8,8 +8,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 
+#include <cstdint>
 #include <string>
 #endif
 
@@ -54,6 +57,30 @@ std::optional<QByteArray> ReadFileStart(const QString& path, qint64 max_size, Vf
     return bytes;
 }
 
+bool OpenSharedForReading(QFile& file, const QString& path, VfsError* error)
+{
+    const std::optional<void*> handle = OpenSharedFile(path, error);
+    if (!handle) {
+        return false;
+    }
+    // QFile takes a descriptor of the C runtime: made from the handle, which
+    // closing the descriptor closes too.
+    const int descriptor = _open_osfhandle(reinterpret_cast<std::intptr_t>(*handle), _O_RDONLY);
+    if (descriptor == -1) {
+        CloseHandle(*handle);
+        error->kind = VfsError::Kind::Other;
+        error->detail = QStringLiteral("No descriptor for the file's handle");
+        return false;
+    }
+    if (!file.open(descriptor, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        error->kind = VfsError::Kind::Other;
+        error->detail = file.errorString();
+        _close(descriptor);
+        return false;
+    }
+    return true;
+}
+
 #else
 
 std::optional<QByteArray> ReadFileStart(const QString& path, qint64 max_size, VfsError* error)
@@ -67,6 +94,19 @@ std::optional<QByteArray> ReadFileStart(const QString& path, qint64 max_size, Vf
         return std::nullopt;
     }
     return file.read(max_size);
+}
+
+bool OpenSharedForReading(QFile& file, const QString& path, VfsError* error)
+{
+    file.setFileName(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        error->kind = !file.exists()                                  ? VfsError::Kind::NotFound
+                      : file.error() == QFileDevice::PermissionsError ? VfsError::Kind::AccessDenied
+                                                                      : VfsError::Kind::Other;
+        error->detail = file.errorString();
+        return false;
+    }
+    return true;
 }
 
 #endif

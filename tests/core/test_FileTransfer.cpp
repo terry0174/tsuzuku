@@ -212,6 +212,8 @@ private slots:
     void run_cancelDuringAFile_deletesThePartCopied();
     void run_cancelDuringAFolder_keepsTheFilesCopied();
     void run_cancelDuringAMoveToAnotherVolume_leavesTheItem();
+    void run_sourceRenamedOrDeletedWhileCopied_isCopiedWhole_data();
+    void run_sourceRenamedOrDeletedWhileCopied_isCopiedWhole();
     void run_folderLink_isNotFollowed();
     void run_nameTakenWhileMoving_leavesTheOtherItem();
     void run_folderTakenWhileCopying_isNotCountedAsCopied();
@@ -900,6 +902,45 @@ void TestFileTransfer::run_cancelDuringAMoveToAnotherVolume_leavesTheItem()
     // All of it where it was, none of it at the target.
     QCOMPARE(Tree(Path(QStringLiteral("a/第1卷"))), folder_tree);
     QVERIFY(!Exists(Path(QStringLiteral("b/第1卷"))));
+}
+
+void TestFileTransfer::run_sourceRenamedOrDeletedWhileCopied_isCopiedWhole_data()
+{
+    QTest::addColumn<bool>("deleted");
+    QTest::newRow("renamed") << false;
+    QTest::newRow("deleted") << true;
+}
+
+// Others may rename, move and delete a file while it is copied (docs/
+// milestones/M29-search-covers-sort.md, 設計重點 7): the copy goes on with
+// the file opened, and is whole.
+void TestFileTransfer::run_sourceRenamedOrDeletedWhileCopied_isCopiedWhole()
+{
+    QFETCH(bool, deleted);
+    const QString source = Path(QStringLiteral("a/第1卷.zip"));
+    constexpr qint64 kSize = 3 * 1024 * 1024;
+    CreateFile(source, kSize);
+    const TransferPlan plan =
+        FileTransfer::Plan({source}, Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    bool changed = false;
+    control.cancel_when = [&](const FileProgress& progress) {
+        // Within the file: it is open.
+        if (!changed && progress.done_bytes > 0 && progress.done_bytes < kSize) {
+            changed = deleted ? QFile::remove(source)
+                              : QFile::rename(source, Path(QStringLiteral("a/第2卷.zip")));
+        }
+        return false;
+    };
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Copied.*第1卷\\.zip")));
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(changed);
+    QVERIFY(!result.canceled);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(QFileInfo(Path(QStringLiteral("b/第1卷.zip"))).size(), kSize);
 }
 
 void TestFileTransfer::run_folderLink_isNotFollowed()

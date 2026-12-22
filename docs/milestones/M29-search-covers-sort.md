@@ -369,7 +369,7 @@ M28.5 驗收時放到 M29 的另外四項（跳頁時按縮圖、在資料夾樹
 
 ## 工作項目
 
-- [ ] 1. 正在讀取的圖片可以移動、改名、刪除（設計重點 7）。要加的測試：`test_FileSystemBackend`（Windows：讀取中的檔案可以改名、刪除）；`test_FileTransfer`（複製的來源）；`test_MainWindow` 的拖曳測試在完整的測試中不再停住
+- [x] 1. 正在讀取的圖片可以移動、改名、刪除（設計重點 7）。要加的測試：`test_FileSystemBackend`（Windows：讀取中的檔案可以改名、刪除）；`test_FileTransfer`（複製的來源）；`test_MainWindow` 的拖曳測試在完整的測試中不再停住
 - [ ] 2. 封面（設計重點 3）。要加的測試：`test_Vfs`（`cover`、`folder`、兩個都有、大小寫、副檔名、在下一層與壓縮檔裡、讀不出來時）
 - [ ] 3. 格子填滿寬度（設計重點 4）。要加的測試：`test_ThumbnailPanel`（寬度改變時格子的寬度、捲軸出現時、縮圖的大小不變）；改了的既有測試：格子的寬度只跟縮圖大小有關的檢查
 - [ ] 4. 自然排序的選擇（設計重點 5）。要加的測試：`test_NaturalSort`（不照數字時）、`test_Sorting`、`test_Settings`（`viewer.sort.natural`）、`test_MainWindow`（選單、縮圖與樹與頁跟著改變）
@@ -508,6 +508,8 @@ M28.5 驗收時放到 M29 的另外四項（跳頁時按縮圖、在資料夾樹
 負責人（2026-12-22）：27 A。計畫定案。
 
 ## 實作時的決定
+
+1. **一般的檔案的開啟**（工作項目 1）：新的 `OpenSharedForReading()`（`archive/SharedFile`）把 QFile 開啟為讀取：Windows 上以 `OpenSharedFile()` 的 HANDLE（允許讀、寫、刪除）做成 C runtime 的描述子交給 QFile，關閉 QFile 時一起關閉；其他平台同之前以名稱開啟。`FileSystemBackend::Read()`、`ReadHead()` 與複製的來源都用它；開不了時，`FileSystemBackend` 照舊以 `OpenFailureKind()` 判斷種類。複製時來源的修改時間與權限在開啟之前取得：讀取中可能被改名、刪除
 
 ## 工作紀錄
 
