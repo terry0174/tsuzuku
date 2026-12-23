@@ -204,7 +204,7 @@ private:
         // browsing them or from such a place: up into it browses them again
         // (GoUp()).
         quint64 within = 0;
-        VfsPath within_root;
+        VfsPath within_root{};
     };
 
     // Navigate(), the place reached browsing the results of tag results (0:
