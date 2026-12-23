@@ -2507,9 +2507,9 @@ class TaskScheduler {
 | libjxl | 0.13.0 | JPEG XL 解碼 | BSD-3-Clause |
 | stb_image_resize2 | 2.51（`third_party/`，M11 加入） | 雙三次與 Lanczos 縮放 | public domain 或 MIT |
 | libzip | 1.12.1 | ZIP 壓縮檔 | BSD-3-Clause |
-| libarchive | 3.8.11 | RAR、7z、TAR 壓縮檔 | BSD-2-Clause |
+| libarchive | 3.8.12 | RAR、7z、TAR 壓縮檔 | BSD-2-Clause |
 
-除了 Qt 與 stb_image_resize2，版本都由 vcpkg 的 `builtin-baseline` 固定，表中是目前的版本；libzip、libarchive 例外，由 overlay port 固定（見「相依套件管理」）。TIFF 需要 Qt Image Formats 模組。
+除了 Qt 與 stb_image_resize2，版本都由 vcpkg 的 `builtin-baseline` 固定，表中是目前的版本；libzip、libarchive 與 liblzma（5.8.5，M29.5，版本基準有了就拿掉）例外，由 overlay port 固定（見「相依套件管理」）。TIFF 需要 Qt Image Formats 模組。
 
 處理不受信任資料的函式庫（上表與它們用到的 zlib、bzip2、liblzma、zstd、brotli、lcms2、libyuv），更新版本基準時比對上游的最新版本與安全公告（M18.4，2026-11-27：表中的版本沒有影響它們的安全公告；libyuv 的 3 個 CVE 在我們的用法中不會發生、lcms2 2.20 的修正我們用不到，等 vcpkg 更新；詳見 [M18.4-dependency-update.md](milestones/M18.4-dependency-update.md)）。
 
