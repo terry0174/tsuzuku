@@ -908,7 +908,7 @@ private:
     QAction* sort_by_modified_ = nullptr;
     QAction* sort_by_size_ = nullptr;
     QAction* sort_descending_ = nullptr;
-    QAction* sort_natural_ = nullptr;  // 數字照大小排序 (M29)
+    QAction* sort_natural_ = nullptr;  // 自然排序 (M29, M29-11)
     // 分組方式 (docs/milestones/M29-search-covers-sort.md, 設計重點 2.5).
     QAction* group_by_folder_ = nullptr;
     QAction* group_descending_ = nullptr;

@@ -8529,6 +8529,7 @@ void TestMainWindow::sortMenu_numbersByValueOff_sortsCharacterByCharacter()
     }
     MainWindow window(*settings_, paths_);
     QAction* natural = Action(window, "actionSortNumbersByValue");
+    QCOMPARE(natural->text(), QStringLiteral("Na&tural Sort"));  // named so since M29-11
     QVERIFY(natural->isCheckable());
     QVERIFY(natural->isChecked());
     NavigateAndWait(window, Data(QStringLiteral("數字")));

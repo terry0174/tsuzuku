@@ -18,7 +18,7 @@ Searching the subfolders, covers and sorting. / 搜尋子資料夾、封面與�
 - **Search history**: ↑ and ↓ in the search bar bring back the texts searched for before (Enter or opening a result keeps them; Settings → Advanced clears them). Down no longer goes back to the items: Enter does
 - **Covers**: a picture named `cover` (or else `folder`), whatever its extension, is the cover of its folder or archive
 - **The cells fill the width**: the thumbnails share the width of the window, with no gap left at the right
-- **Numbers by Value**: View → Sort By can sort names character by character (10 before 2), as File Explorer does with numerical sorting off
+- **Natural Sort**: View → Sort By can sort names character by character (10 before 2) with Natural Sort off, as File Explorer does with numerical sorting off
 - **Hidden files and folders**: Settings → General → Hidden items lists them, drawn faint with a mark; system files stay unlisted
 - **Pictures being read**: a picture being viewed, made a thumbnail of or copied can be moved, renamed or deleted meanwhile (Windows)
 
@@ -45,7 +45,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **搜尋記錄**：在搜尋列按 ↑、↓ 換成之前搜尋過的文字（按 Enter 或開啟結果時記下，「設定 → 進階」可以清除）。↓ 不再回到項目，請按 Enter
 - **封面**：名稱是 `cover`（沒有時是 `folder`）的圖片，不論副檔名，就是資料夾或壓縮檔的封面
 - **格子填滿寬度**：縮圖平均分配視窗的寬度，右邊不再留空
-- **數字照大小排序**：「檢視 → 排序方式」可以改為逐字比較名稱（10 在 2 之前），同檔案總管關閉數字排序時
+- **自然排序**：「檢視 → 排序方式」取消「自然排序」時，名稱逐字比較（10 在 2 之前），同檔案總管關閉數字排序時
 - **隱藏的檔案與資料夾**：「設定 → 通用 → 隱藏的項目」打開時列出，畫淡並加上標記；系統檔照舊不列出
 - **正在讀取的圖片**：正在看、產生縮圖或複製中的圖片，也可以同時移動、改名、刪除（Windows）
 

@@ -1427,8 +1427,9 @@ void MainWindow::CreateActions()
     sort_descending_->setObjectName(QStringLiteral("actionSortDescending"));
     sort_descending_->setCheckable(true);
     connect(sort_descending_, &QAction::triggered, this, &MainWindow::OnSortChanged);
-    // docs/milestones/M29-search-covers-sort.md, 設計重點 5.
-    sort_natural_ = new QAction(tr("Numbers by &Value"), this);
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 5; named so since
+    // M29-11.
+    sort_natural_ = new QAction(tr("Na&tural Sort"), this);
     sort_natural_->setObjectName(QStringLiteral("actionSortNumbersByValue"));
     sort_natural_->setCheckable(true);
     connect(sort_natural_, &QAction::triggered, this, &MainWindow::OnSortChanged);
