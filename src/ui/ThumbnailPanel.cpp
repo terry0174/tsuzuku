@@ -437,6 +437,9 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     keep_timer_.setInterval(kKeepSearchMs);
     connect(&keep_timer_, &QTimer::timeout, this, [this] { KeepSearchText(false); });
     connect(search_bar_->GetField(), &QLineEdit::textEdited, this, [this] { keep_timer_.start(); });
+    // Up or Down soon after typing: an entry of the history shown is not kept
+    // for the pause, which would put it first and start the history over.
+    connect(search_bar_, &SearchBar::HistoryStepped, this, [this] { keep_timer_.stop(); });
     connect(search_bar_, &SearchBar::FocusLeft, this, [this] {
         if (!dropping_ && IsSearchOpen()) {
             KeepSearchText(false);
@@ -2640,6 +2643,11 @@ void ThumbnailPanel::KeepSearchText(bool always)
         }
         kept_new_ = !history_entries_.contains(text);
         kept_ = text;
+    }
+    // Searched with Enter, or a result opened: it stays in the history, not
+    // given way to the text typed on from it (code review).
+    if (always) {
+        kept_new_ = false;
     }
     emit SearchUsed(text, replacing);
 }

@@ -32,6 +32,7 @@ private slots:
     void history_upAndDown_goThroughItBackToTheTextTyped();
     void history_typing_startsFromTheNewestAgain();
     void history_none_upAndDownDoNothing();
+    void historyStepped_upAndDown_toldOnlyWhenStepped();
     void escape_closeRequested_notTheWindowsShortcut();
     void closeButton_closeRequested();
     void closeButton_largerFont_iconAsLargeAsTheToolBars();
@@ -218,6 +219,26 @@ void TestSearchBar::history_none_upAndDownDoNothing()
     QTest::keyClick(Field(), Qt::Key_Down);
     QCOMPARE(Field()->text(), QStringLiteral("ex"));
     QCOMPARE(changed.count(), 0);
+}
+
+void TestSearchBar::historyStepped_upAndDown_toldOnlyWhenStepped()
+{
+    // Code review: the panel keeps a text typed as typing pauses; not one of
+    // the history shown with Up or Down.
+    bar_->SetHistory({QStringLiteral("特典")});
+    bar_->Open();
+    QTest::keyClicks(Field(), QStringLiteral("ex"));
+    QSignalSpy stepped(bar_, &SearchBar::HistoryStepped);
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(stepped.count(), 1);
+    QTest::keyClick(Field(), Qt::Key_Up);  // the oldest: stays
+    QCOMPARE(stepped.count(), 1);
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("ex"));
+    QCOMPARE(stepped.count(), 2);
+    QTest::keyClick(Field(), Qt::Key_Down);  // the text typed: stays
+    QTest::keyClicks(Field(), QStringLiteral("t"));
+    QCOMPARE(stepped.count(), 2);
 }
 
 void TestSearchBar::escape_closeRequested_notTheWindowsShortcut()

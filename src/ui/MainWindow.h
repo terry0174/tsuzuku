@@ -257,8 +257,9 @@ private:
     // (docs/milestones/M29-search-covers-sort.md, 設計重點 2.3, M29-10).
     static QString LimitNotice();
     // The tag clicked: back to the results, in the thumbnails, the one left
-    // selected.
-    void BackToResults();
+    // selected. False when not browsing them, or their place is gone: not
+    // browsing them any more then.
+    bool BackToResults();
     // The preview mode (docs/milestones/M7-preview-mode.md, 進入與離開預覽模式):
     // shows the image at path of the current location; the reading mode
     // leaves.

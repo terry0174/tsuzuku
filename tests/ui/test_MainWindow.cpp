@@ -498,6 +498,7 @@ private slots:
     void browseResults_folderSearchedAlone_keptAndShownAgainComingBack();
     void browseResults_previewMode_nextFolderIsTheNextResult();
     void browseResults_up_backToTheResultsFromAResultOnly();
+    void browseResults_upWithTheirPlaceGone_upAsUsual();
     // Code review (high) of M29-01, M29-02.
     void searchExclude_refreshWithAFolderSelected_searchStays();
     void searchExclude_subfolderChanged_lookedIntoAgain();
@@ -8791,6 +8792,24 @@ void TestMainWindow::browseResults_up_backToTheResultsFromAResultOnly()
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation(), location);
     QVERIFY(panel->IsShowingSubfolderResults());
+}
+
+void TestMainWindow::browseResults_upWithTheirPlaceGone_upAsUsual()
+{
+    // Code review: browsing results whose place is no longer in the history:
+    // up goes up, as before, no longer browsing them.
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    const VfsPath folder{Data(QStringLiteral("作品A/第1話")), QString()};
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.GetNavigator().OpenResult(999, QStringLiteral("x"), {folder}, folder);
+    QVERIFY(ready.wait());
+    QVERIFY(window.GetNavigator().IsBrowsingResults());
+    Action(window, "action_global_go_up")->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(!window.GetNavigator().IsBrowsingResults());
 }
 
 void TestMainWindow::searchExclude_refreshWithAFolderSelected_searchStays()

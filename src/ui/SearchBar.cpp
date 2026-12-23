@@ -271,6 +271,7 @@ void SearchBar::StepHistory(int steps)
     }
     history_index_ = index;
     field_->setText(index == -1 ? typed_ : history_.at(index));  // TextChanged()
+    emit HistoryStepped();
 }
 
 void SearchBar::Open()

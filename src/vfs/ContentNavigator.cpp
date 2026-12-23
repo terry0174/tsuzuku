@@ -20,6 +20,18 @@ bool IsChildOf(const VfsPath& location, const VfsPath& folder)
     return parent && IsSameLocation(*parent, folder);
 }
 
+// location is in folder, at any depth; not folder itself.
+bool IsInside(const VfsPath& location, const VfsPath& folder)
+{
+    for (std::optional<VfsPath> parent = location.GetParent(); parent;
+         parent = parent->GetParent()) {
+        if (IsSameLocation(*parent, folder)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The error of a listing of path that threw: memory that ran out (an
 // archive's tree), or anything else. Let out of a task of the pool, it would
 // end the program (docs/milestones/M22-critical-fixes.md).
@@ -111,6 +123,7 @@ void ContentNavigator::Navigate(const VfsPath& location, const std::optional<Vfs
 void ContentNavigator::NavigateTo(const VfsPath& location, const std::optional<VfsPath>& select,
                                   quint64 results)
 {
+    HistoryEntry entry{location, select, 0, results};
     if (history_index_ >= 0) {
         HistoryEntry& current = history_[history_index_];
         if (IsSameLocation(location, current.location)) {
@@ -125,9 +138,21 @@ void ContentNavigator::NavigateTo(const VfsPath& location, const std::optional<V
         if (IsChildOf(location, current.location)) {
             current.selection = location;
         }
+        // Into a folder in a result browsed, from it or from a folder in it
+        // reached so: up from there browses them again (GoUp(); not from a
+        // folder in it reached otherwise, code review).
+        if (results_tag_ != 0) {
+            if (IsBrowsingResults() && IsInside(location, current.location)) {
+                entry.within = results_tag_;
+                entry.within_root = current.location;
+            } else if (current.within == results_tag_ && IsInside(location, current.within_root)) {
+                entry.within = results_tag_;
+                entry.within_root = current.within_root;
+            }
+        }
         history_.resize(history_index_ + 1);  // a new step drops the forward history
     }
-    history_.append(HistoryEntry{location, select, 0, results});
+    history_.append(entry);
     EnterHistoryEntry(history_.size() - 1);
 }
 
@@ -174,16 +199,25 @@ int ContentNavigator::GetResultIndex() const
 
 bool ContentNavigator::GoBackToResults()
 {
-    if (!IsBrowsingResults()) {
+    const qsizetype index = FindResultsPlace();
+    if (index < 0) {
         return false;
+    }
+    EnterHistoryEntry(index);
+    return true;
+}
+
+qsizetype ContentNavigator::FindResultsPlace() const
+{
+    if (!IsBrowsingResults()) {
+        return -1;
     }
     for (qsizetype index = history_index_ - 1; index >= 0; --index) {
         if (history_[index].tag == results_tag_) {
-            EnterHistoryEntry(index);
-            return true;
+            return index;
         }
     }
-    return false;
+    return -1;
 }
 
 SiblingResult ContentNavigator::ResultBeside(int step) const
@@ -261,6 +295,7 @@ void ContentNavigator::RenamePaths(const QString& from, const QString& to)
         if (entry.selection) {
             entry.selection = RenamedPath(*entry.selection, from, to);
         }
+        entry.within_root = RenamedPath(entry.within_root, from, to);
     }
     if (selection_) {
         selection_ = RenamedPath(*selection_, from, to);
@@ -290,13 +325,13 @@ bool ContentNavigator::GoUp()
     }
     const VfsPath left = GetLocation();
     const VfsPath parent = *left.GetParent();
-    // Up into one of the results browsed, from a folder in it (docs/
-    // milestones/M29-search-covers-sort.md, M29-07): browsing them there
-    // again, the next up back to them.
-    const bool result = results_tag_ != 0 && std::any_of(results_.cbegin(), results_.cend(),
-                                                         [&parent](const VfsPath& r) {
-                                                             return IsSameLocation(r, parent);
-                                                         });
+    // Up into one of the results browsed, from a folder in it reached from
+    // there (docs/milestones/M29-search-covers-sort.md, M29-07): browsing
+    // them there again, the next up back to them.
+    const bool result =
+        results_tag_ != 0 && history_[history_index_].within == results_tag_ &&
+        std::any_of(results_.cbegin(), results_.cend(),
+                    [&parent](const VfsPath& r) { return IsSameLocation(r, parent); });
     NavigateTo(parent, left, result ? results_tag_ : 0);
     return true;
 }

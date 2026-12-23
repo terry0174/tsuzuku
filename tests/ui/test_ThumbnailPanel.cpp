@@ -206,6 +206,8 @@ private slots:
     void searchUsed_enterOrAnItemOpened_toldWithTheText();
     void searchUsed_typingPaused_keptTypedOnInItsPlace();
     void searchUsed_fieldLeftOrClosed_keptAtOnceOrNot();
+    void searchUsed_enterThenTypedOn_notReplaced();
+    void searchUsed_historySteppedSoonAfterTyping_notKept();
     void searchBar_enterWithNothingFound_keysStayInTheBar();
     void searchBar_escapeOrCloseButton_closesItAndShowsEveryItem();
     void searchBar_openedAgain_hasItsTextSelected();
@@ -3289,6 +3291,56 @@ void TestThumbnailPanel::searchUsed_fieldLeftOrClosed_keptAtOnceOrNot()
     QVERIFY(!panel_->IsSearchOpen());
     QVERIFY(!used.wait(1500));
     QCOMPARE(used.count(), 1);
+}
+
+void TestThumbnailPanel::searchUsed_enterThenTypedOn_notReplaced()
+{
+    // Code review: a text searched with Enter (or by opening a result) is
+    // kept as it is; only one kept as typing paused gives way.
+    NavigateAndWait(many_);
+    ActivatePanel();
+    QSignalSpy used(panel_.get(), &ThumbnailPanel::SearchUsed);
+    panel_->OpenSearch();
+    QTest::keyClicks(SearchField(), QStringLiteral("2"));
+    QTest::keyClick(SearchField(), Qt::Key_Return);
+    QCOMPARE(used.count(), 1);
+    panel_->SetSearchHistory({QStringLiteral("2")});
+    SearchField()->setFocus();
+    QTest::keyClicks(SearchField(), QStringLiteral("5"));
+    QVERIFY(used.wait(5000));
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("25"));
+    QCOMPARE(used.last().at(1).toString(), QString());
+    // Kept as typing paused, then with Enter: kept as it is too.
+    QTest::keyClicks(SearchField(), QStringLiteral("3"));
+    QVERIFY(used.wait(5000));
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("253"));
+    QTest::keyClick(SearchField(), Qt::Key_Return);
+    SearchField()->setFocus();
+    QTest::keyClicks(SearchField(), QStringLiteral("4"));
+    QVERIFY(used.wait(5000));
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("2534"));
+    QCOMPARE(used.last().at(1).toString(), QString());
+}
+
+void TestThumbnailPanel::searchUsed_historySteppedSoonAfterTyping_notKept()
+{
+    // Code review: Up within the second after typing goes through the
+    // history; the entry shown is not kept for the pause, which would put it
+    // first and start the history over.
+    NavigateAndWait(many_);
+    ActivatePanel();
+    panel_->SetSearchHistory({QStringLiteral("9"), QStringLiteral("1")});
+    QSignalSpy used(panel_.get(), &ThumbnailPanel::SearchUsed);
+    panel_->OpenSearch();
+    QTest::keyClicks(SearchField(), QStringLiteral("25"));
+    QTest::keyClick(SearchField(), Qt::Key_Up);
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("9"));
+    QVERIFY(!used.wait(1500));
+    QTest::keyClick(SearchField(), Qt::Key_Up);
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("1"));
+    QTest::keyClick(SearchField(), Qt::Key_Down);
+    QTest::keyClick(SearchField(), Qt::Key_Down);
+    QCOMPARE(panel_->GetFilterText(), QStringLiteral("25"));
 }
 
 void TestThumbnailPanel::searchBar_enterWithNothingFound_keysStayInTheBar()

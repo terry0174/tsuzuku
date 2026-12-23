@@ -82,6 +82,7 @@ private slots:
     void renamePaths_results_followTheNewNames();
     void openResult_anotherSearch_endsTheFirst();
     void goUp_intoAResultBrowsed_browsingThemAgain();
+    void goUp_intoAResultFromElsewhere_notBrowsingThem();
 
 private:
     // At manga_, tagged 9, opens volume3_ of results (volume3_, volume1_,
@@ -1177,6 +1178,21 @@ void TestContentNavigator::goUp_intoAResultBrowsed_browsingThemAgain()
     QVERIFY(navigator_->GoUp());
     QVERIFY(ready.wait());
     QCOMPARE(navigator_->GetLocation(), Host(work_));
+    QVERIFY(!navigator_->IsBrowsingResults());
+}
+
+void TestContentNavigator::goUp_intoAResultFromElsewhere_notBrowsingThem()
+{
+    // Code review: a folder in a result not reached from it (a path typed,
+    // the folder tree): up into the result is not browsing them.
+    backend_->AddFolder(volume3_ + QStringLiteral("/extra"), {{QStringLiteral("001.jpg")}});
+    OpenResultAndWait({Host(volume3_), Host(volume1_)}, Host(volume3_));
+    NavigateAndWait(Host(work_));
+    NavigateAndWait(Host(volume3_ + QStringLiteral("/extra")));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoUp());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
     QVERIFY(!navigator_->IsBrowsingResults());
 }
 

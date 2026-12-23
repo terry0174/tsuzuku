@@ -1317,9 +1317,7 @@ void MainWindow::CreateActions()
         // tag. A folder's pages go to its thumbnails first, as anywhere.
         if (IsViewerMode()) {
             LeaveViewerBack();
-        } else if (navigator_.IsBrowsingResults()) {
-            BackToResults();
-        } else {
+        } else if (!navigator_.IsBrowsingResults() || !BackToResults()) {
             navigator_.GoUp();
         }
     });
@@ -3486,18 +3484,24 @@ void MainWindow::UpdateResultsBrowsing()
     }
 }
 
-void MainWindow::BackToResults()
+bool MainWindow::BackToResults()
 {
     if (!navigator_.IsBrowsingResults()) {
-        return;
+        return false;
+    }
+    if (!navigator_.CanGoBackToResults()) {
+        // Their place no longer in the history (code review): not browsing
+        // them any more, the folders beside again.
+        navigator_.StopBrowsingResults();
+        return false;
     }
     const VfsPath left = navigator_.GetLocation();
     if (IsViewerMode()) {
         LeaveViewer();  // the results are the thumbnails'
     }
-    if (navigator_.GoBackToResults()) {
-        thumbnails_->SelectOnReturn(left);
-    }
+    navigator_.GoBackToResults();
+    thumbnails_->SelectOnReturn(left);
+    return true;
 }
 
 void MainWindow::EnterPreview(const VfsPath& path)

@@ -143,6 +143,8 @@ public:
     // Back to the place that shows the results browsed, as GoBack() goes
     // back: false when not browsing them, or that place is gone.
     bool GoBackToResults();
+    // GoBackToResults() would go back.
+    bool CanGoBackToResults() const { return FindResultsPlace() >= 0; }
 
     // The history of locations, like a web browser's.
     bool CanGoBack() const;
@@ -198,6 +200,11 @@ private:
         std::optional<VfsPath> selection;  // what to select when arriving here
         quint64 tag = 0;                   // SetHistoryTag()
         quint64 results = 0;               // reached browsing the results of this tag
+        // In within_root, one of the results of this tag, reached from it
+        // browsing them or from such a place: up into it browses them again
+        // (GoUp()).
+        quint64 within = 0;
+        VfsPath within_root;
     };
 
     // Navigate(), the place reached browsing the results of tag results (0:
@@ -207,6 +214,9 @@ private:
     void EnterHistoryEntry(qsizetype index);
     // The next (step 1) or previous result, or that there is none (AtEnd).
     SiblingResult ResultBeside(int step) const;
+    // The place in the history before the location that shows the results
+    // browsed; -1 when not browsing them, or that place is gone.
+    qsizetype FindResultsPlace() const;
     // ResultsBrowsingChanged() when browsing is not as told last.
     void UpdateBrowsing();
     void StartListing(const std::optional<VfsPath>& select);
