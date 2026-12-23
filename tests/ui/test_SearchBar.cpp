@@ -33,6 +33,7 @@ private slots:
     void history_typing_startsFromTheNewestAgain();
     void history_none_upAndDownDoNothing();
     void historyStepped_upAndDown_toldOnlyWhenStepped();
+    void history_entryAsTheTextShown_skipped();
     void escape_closeRequested_notTheWindowsShortcut();
     void closeButton_closeRequested();
     void closeButton_largerFont_iconAsLargeAsTheToolBars();
@@ -239,6 +240,37 @@ void TestSearchBar::historyStepped_upAndDown_toldOnlyWhenStepped()
     QTest::keyClick(Field(), Qt::Key_Down);  // the text typed: stays
     QTest::keyClicks(Field(), QStringLiteral("t"));
     QCOMPARE(stepped.count(), 2);
+}
+
+void TestSearchBar::history_entryAsTheTextShown_skipped()
+{
+    // M29-19, as VS Code's find: an entry the field shows already (the text
+    // typed, kept as typing paused) is passed by, Up showing the one before
+    // it at once.
+    bar_->SetHistory({QStringLiteral("ab"), QStringLiteral("cd"), QStringLiteral("ef")});
+    bar_->Open();
+    QTest::keyClicks(Field(), QStringLiteral("ab"));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("cd"));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("ef"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("cd"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("ab"));
+    QTest::keyClick(Field(), Qt::Key_Down);  // the text typed, the same: stays
+    QCOMPARE(Field()->text(), QStringLiteral("ab"));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("cd"));
+    // The spaces around it not compared: kept without them.
+    bar_->SetHistory({QStringLiteral("gh"), QStringLiteral("ab")});
+    Field()->clear();
+    QTest::keyClicks(Field(), QStringLiteral("gh "));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("ab"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("gh"));  // the newest; the text typed is the same
 }
 
 void TestSearchBar::escape_closeRequested_notTheWindowsShortcut()

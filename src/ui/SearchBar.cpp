@@ -262,10 +262,18 @@ void SearchBar::SetHistory(const QStringList& entries)
 
 void SearchBar::StepHistory(int steps)
 {
-    const int index = history_index_ + steps;
-    if (index < -1 || index >= int(history_.size())) {
-        return;  // past the oldest; or the text typed already
-    }
+    // An entry as the text shown is passed by (M29-19, as VS Code's find):
+    // the text typed is often the newest, kept as typing paused (M29-06).
+    // Compared without the spaces around, as kept.
+    const QString shown = field_->text().trimmed();
+    const QString typed = history_index_ == -1 ? field_->text() : typed_;
+    int index = history_index_;
+    do {
+        index += steps;
+        if (index < -1 || index >= int(history_.size())) {
+            return;  // past the oldest; or the text typed already
+        }
+    } while ((index == -1 ? typed.trimmed() : history_.at(index)) == shown);
     if (history_index_ == -1) {
         typed_ = field_->text();
     }
