@@ -278,6 +278,13 @@ private:
         const QSize cell = gridSize();
         const int width = std::max(1, GetLayoutWidth() - 1);
         columns_ = std::max(1, width / std::max(1, cell.width()));
+        // Each item in the middle of its cell, as the list's own layout
+        // places them (M29-04).
+        const int item =
+            model()->rowCount() > 0
+                ? std::min(cell.width(), sizeHintForIndex(model()->index(0, 0)).width())
+                : cell.width();
+        const int inset = (cell.width() - item) / 2;
         const int header = HeaderHeight();
         headers_.clear();
         items_tops_.clear();
@@ -290,9 +297,9 @@ private:
                 continue;
             }
             for (int i = 0; i < group.count; ++i) {
-                setPositionForIndex(
-                    QPoint((i % columns_) * cell.width(), y + (i / columns_) * cell.height()),
-                    model()->index(group.first + i, 0));
+                setPositionForIndex(QPoint((i % columns_) * cell.width() + inset,
+                                           y + (i / columns_) * cell.height()),
+                                    model()->index(group.first + i, 0));
             }
             y += (group.count + columns_ - 1) / columns_ * cell.height();
         }
@@ -2753,8 +2760,9 @@ void ThumbnailPanel::FitCellsToWidth()
     const int columns = std::max(1, width / cell_.width());
     const QSize grid(std::max(cell_.width(), width / columns), cell_.height());
     if (list_->gridSize() != grid) {
-        // The items as large as the grid's cells: laid out again with it.
-        delegate_->SetCellWidth(grid.width());
+        // The items as wide as they are, each in the middle of its cell as
+        // the list places them (Qt 6.12's QIconModeViewBase::doDynamicLayout());
+        // beside them is empty space (M29-04).
         list_->setGridSize(grid);
     }
 }

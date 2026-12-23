@@ -558,11 +558,9 @@ void ThumbnailDelegate::updateEditorGeometry(QWidget* editor, const QStyleOption
 QSize ThumbnailDelegate::sizeHint(const QStyleOptionViewItem& option,
                                   const QModelIndex& /*index*/) const
 {
-    QSize cell = ComputeLayout(thumbnail_size_, QFontMetrics(NameFont(option.font)), show_names_,
-                               show_folders_)
-                     .cell;
-    cell.setWidth(std::max(cell.width(), cell_width_));
-    return cell;
+    return ComputeLayout(thumbnail_size_, QFontMetrics(NameFont(option.font)), show_names_,
+                         show_folders_)
+        .cell;
 }
 
 }  // namespace tsuzuku

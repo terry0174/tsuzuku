@@ -81,10 +81,6 @@ public:
     // The folders of the results of a search of the subfolders under the
     // names (ThumbnailModel::FolderRole), dim, cut in the middle when long.
     void SetShowFolders(bool show) { show_folders_ = show; }
-    // The width of a cell when the width of a row is shared among its cells
-    // (ThumbnailPanel::FitCellsToWidth()): sizeHint() as wide, the thumbnail
-    // and the name centred in it. 0, or less than ComputeLayout()'s: that.
-    void SetCellWidth(int width) { cell_width_ = width; }
     // The size of the names in points (viewer.thumbnail_mode.filename_font_size);
     // 0: the view's font, which is the interface's.
     void SetNameFontSize(int point_size) { name_font_size_ = point_size; }
@@ -123,7 +119,6 @@ private:
     int thumbnail_size_ = 200;
     bool show_names_ = true;
     bool show_folders_ = false;  // SetShowFolders()
-    int cell_width_ = 0;         // SetCellWidth()
     int name_font_size_ = 0;
     mutable QCache<QString, QPixmap> icon_images_;  // costs in KiB
     QIcon loading_icon_;

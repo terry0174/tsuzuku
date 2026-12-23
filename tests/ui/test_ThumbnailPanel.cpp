@@ -165,6 +165,9 @@ private slots:
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
+    void fitCellsToWidth_items_asWideAsBeforeInTheMiddle();
+    void contextMenu_besideAnItem_isTheEmptySpaces();
+    void grouped_items_inTheMiddleOfTheirCells();
     void setFilenameFontSize_larger_makesCellsTallerAtOnce();
     void computeLayout_size200_squareThumbnailAndTwoLines();
     void construct_default_listHasNoFrame();
@@ -1188,7 +1191,10 @@ void TestThumbnailPanel::sizeShortcuts_currentItem_staysInView()
 void TestThumbnailPanel::ctrlWheel_itemUnderTheMouse_staysUnderTheMouse()
 {
     NavigateAndWait(many_, VfsPath{many_ + QStringLiteral("/150.jpg"), QString()});
-    const QPoint mouse = List()->viewport()->rect().center();
+    // At the middle of the view's height, on an item: beside the items is
+    // empty space (M29-04).
+    QPoint mouse = List()->viewport()->rect().center();
+    mouse.setX(List()->visualRect(Model()->index(0)).center().x());
     const QModelIndex under = List()->indexAt(mouse);
     QVERIFY(under.isValid());
     Wheel(-120, Qt::ControlModifier, mouse);
@@ -1986,7 +1992,10 @@ void TestThumbnailPanel::subfolderSearch_moreFoundWhileScrolled_keepsTheItemAtTh
     QTRY_COMPARE(Model()->rowCount(), 120);  // A's
     List()->scrollTo(Model()->index(60), QAbstractItemView::PositionAtTop);
     List()->verticalScrollBar()->setValue(List()->verticalScrollBar()->value() + 7);
-    const QModelIndex top = List()->indexAt(QPoint(0, 0));
+    // The first column's at the top: beside the items is empty space (M29-04).
+    const QModelIndex top =
+        List()->indexAt(QPoint(List()->visualRect(Model()->index(0)).center().x(), 0));
+    QVERIFY(top.isValid());
     const VfsPath path = Model()->GetNode(top.row())->path;
     const int offset = List()->visualRect(top).top();
     QCOMPARE(offset, -7);
@@ -2317,6 +2326,27 @@ void TestThumbnailPanel::grouped_aGroupForEachFolderInTheTreesOrder()
              (QStringList{"extra", "extras.zip", "extra 01.jpg", "extra 02.jpg", "extra 03.jpg"}));
 }
 
+void TestThumbnailPanel::grouped_items_inTheMiddleOfTheirCells()
+{
+    // M29-04: as the list's own layout places them.
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    panel_->resize(600, 480);
+    SearchSubfolders(QStringLiteral("extra"));
+    QVERIFY(panel_->IsGrouped());
+    QTRY_VERIFY(List()->gridSize().width() >= 212 + 20);
+    // extra and extra 01.jpg, side by side in their group.
+    const QRect left = List()->visualRect(Model()->index(1));
+    const QRect right = List()->visualRect(Model()->index(2));
+    QCOMPARE(left.top(), right.top());
+    QCOMPARE(left.width(), panel_->GetCellSize().width());
+    QCOMPARE(left.left(), (List()->gridSize().width() - 212) / 2);
+    QCOMPARE(right.left(), left.left() + List()->gridSize().width());
+    QVERIFY(!List()->indexAt(QPoint(left.right() + 5, left.center().y())).isValid());
+}
+
 void TestThumbnailPanel::grouped_descending_theGroupsReversed()
 {
     AddSeries();
@@ -2630,7 +2660,7 @@ void TestThumbnailPanel::fitCellsToWidth_widthLeft_isSharedAmongTheCells()
     QVERIFY(width % 212 != 0);                     // some left
     const int columns = width / 212;
     QCOMPARE(List()->gridSize(), QSize(width / columns, panel_->GetCellSize().height()));
-    QCOMPARE(List()->visualRect(Model()->index(0)).size(), List()->gridSize());
+    QCOMPARE(List()->visualRect(Model()->index(0)).size(), panel_->GetCellSize());  // M29-04
     // As many in a row as fit at their size: none wrapped early.
     QCOMPARE(FirstRowCount(), columns);
     // The thumbnails as large as before.
@@ -2648,7 +2678,7 @@ void TestThumbnailPanel::fitCellsToWidth_resized_followsTheWidth()
         };
         QTRY_COMPARE(List()->gridSize().width(), shared());
         QCOMPARE(List()->gridSize().height(), panel_->GetCellSize().height());
-        QCOMPARE(List()->visualRect(Model()->index(0)).size(), List()->gridSize());
+        QCOMPARE(List()->visualRect(Model()->index(0)).size(), panel_->GetCellSize());  // M29-04
         QCOMPARE(FirstRowCount(), panel_->GetRowWidth() / 212);
     }
 }
@@ -2673,6 +2703,55 @@ void TestThumbnailPanel::fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells()
     QCOMPARE(List()->gridSize(), without);
     const int columns = FirstRowCount();
     QVERIFY(List()->visualRect(Model()->index(columns - 1)).right() < List()->viewport()->width());
+}
+
+void TestThumbnailPanel::fitCellsToWidth_items_asWideAsBeforeInTheMiddle()
+{
+    // M29-04: the items (the box, the thumbnail and the name) as wide as
+    // before the cells filled the width, in the middle of their cells; beside
+    // them is empty space.
+    NavigateAndWait(slow_and_many_);
+    panel_->resize(600, 480);
+    QTRY_COMPARE(FirstRowCount(), panel_->GetRowWidth() / 212);
+    const QSize grid = List()->gridSize();
+    QVERIFY2(grid.width() >= 212 + 20, qPrintable(QString::number(grid.width())));
+    for (int column = 0; column < FirstRowCount(); ++column) {
+        const QRect item = List()->visualRect(Model()->index(column));
+        QCOMPARE(item.size(), panel_->GetCellSize());
+        QCOMPARE(item.left(), column * grid.width() + (grid.width() - 212) / 2);
+    }
+    // The thumbnails as large as before.
+    QCOMPARE(panel_->GetThumbnailBox(),
+             ThumbnailPanel::BoxFor(200, List()->viewport()->devicePixelRatioF()));
+}
+
+void TestThumbnailPanel::contextMenu_besideAnItem_isTheEmptySpaces()
+{
+    // M29-04: the cells wider than their items, beside an item is empty
+    // space, as File Explorer's: its menu, a click and a band select none.
+    NavigateAndWait(slow_and_many_);
+    panel_->resize(600, 480);
+    QTRY_COMPARE(FirstRowCount(), panel_->GetRowWidth() / 212);
+    const QRect first = List()->visualRect(Model()->index(0));
+    const QPoint beside(first.right() + 5, first.center().y());  // before the second
+    QVERIFY(!List()->indexAt(beside).isValid());
+    List()->selectionModel()->select(Model()->index(0), QItemSelectionModel::ClearAndSelect);
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::ContextMenuRequested);
+    QContextMenuEvent event(QContextMenuEvent::Mouse, beside,
+                            List()->viewport()->mapToGlobal(beside));
+    QApplication::sendEvent(List()->viewport(), &event);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested[0][1].toBool(), false);
+    QVERIFY(panel_->GetSelectedNodes().isEmpty());
+    // A click there.
+    List()->selectionModel()->select(Model()->index(0), QItemSelectionModel::ClearAndSelect);
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {}, beside);
+    QVERIFY(panel_->GetSelectedNodes().isEmpty());
+    // A band there, down the room between the first two columns.
+    QTest::mousePress(List()->viewport(), Qt::LeftButton, {}, beside);
+    QTest::mouseMove(List()->viewport(), beside + QPoint(4, first.height()));
+    QTest::mouseRelease(List()->viewport(), Qt::LeftButton, {}, beside + QPoint(4, first.height()));
+    QVERIFY(panel_->GetSelectedNodes().isEmpty());
 }
 
 void TestThumbnailPanel::computeLayout_size200_squareThumbnailAndTwoLines()
