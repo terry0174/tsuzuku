@@ -14,6 +14,7 @@
 
 #include <deque>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -163,6 +164,15 @@ public:
     // asked for again: those opened meanwhile, and so downloaded, are
     // (docs/milestones/M25-fixes-and-release.md).
     void ForgetOnlyInTheCloud();
+    // Drops the thumbnails that failed because their files could not be read
+    // then (not found, access denied), the view told, to be made again when
+    // asked for: a file put back from the Recycle Bin has its size and date,
+    // the same key (docs/milestones/M29-search-covers-sort.md, M29-13). The
+    // thumbnails view drops them as the location changes: kept for a visit.
+    void ForgetUnreadable();
+    // Drops the failure kept for path, for every box, the view told: its
+    // page was shown since (M29-13). Nothing when none is kept.
+    void ForgetFailure(const VfsPath& path);
 
 signals:
     // A thumbnail not made: a file operation held off what it is in
@@ -213,6 +223,10 @@ private:
     // Hands a job's result to the service, if it still exists. Any thread.
     static void Post(const std::shared_ptr<Receiver>& receiver, const Key& key,
                      const std::shared_ptr<Job>& job, Result result);
+    // Drops the failures kept which says, of path only when given, the view
+    // told.
+    void ForgetFailuresIf(const std::function<bool(const LoadError&)>& which,
+                          const VfsPath* path = nullptr);
     // Hands over a failure from an exception in a task (null when it was not
     // a std::exception), so that the job ends. Never throws.
     static void PostFailure(const std::shared_ptr<Receiver>& receiver, const Key& key,

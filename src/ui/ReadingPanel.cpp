@@ -1681,6 +1681,9 @@ void ReadingPanel::OnPageLoaded(int page, const LoadedPage& loaded)
         return;
     }
     const QSize before = GetKnownSize(page);
+    if (!loaded.error) {
+        emit PageRead(loaded.path);  // a thumbnail that failed, made again (M29-13)
+    }
     cache_->Insert(ImageCache::KeyFor(pages_.at(page)), loaded);
     UpdateAnimationRoom();  // a page kept arrived: the frames' room is less
     loaded_.insert(page, loaded);

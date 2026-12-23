@@ -422,6 +422,7 @@ private slots:
     void brokenPage_wideView_detailsUnderTheTitleInTheMiddle();
     void brokenPage_pagesStillTurn();
     void brokenPage_isReportedOncePerVisit();
+    void pageRead_shownPage_toldNotABrokenOne();
     void reload_brokenPage_isReportedAgain();
     void turn_page_isTimedUntilItIsDrawn();
     void turn_drawnWhileLoading_isNotOverYet();
@@ -3517,6 +3518,22 @@ void TestPreviewPanel::brokenPage_pagesStillTurn()
     QVERIFY(shown.wait(kTimeoutMs));
     QVERIFY(!view->isVisible());
     QVERIFY(panel->GetPage().image.has_value());
+}
+
+void TestPreviewPanel::pageRead_shownPage_toldNotABrokenOne()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-13: a page shown tells
+    // the window, which makes its thumbnail again if it had failed.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QSignalSpy read(panel.get(), &PreviewPanel::PageRead);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("003.png")));
+    QCOMPARE(read.count(), 1);
+    QCOMPARE(read.last().first().value<VfsPath>(), PathOf(QStringLiteral("003.png")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("004.jpg")));
+    QCOMPARE(read.count(), 1);
 }
 
 void TestPreviewPanel::brokenPage_isReportedOncePerVisit()

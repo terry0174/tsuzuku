@@ -635,6 +635,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::RecordPage);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateImageInfo);
     connect(preview_, &PreviewPanel::PageFailed, this, &MainWindow::ReportPageError);
+    // A page shown that its thumbnail could not be made of (docs/milestones/
+    // M29-search-covers-sort.md, M29-13): made again in the thumbnails.
+    connect(preview_, &PreviewPanel::PageRead, thumbnail_service_.get(),
+            &ThumbnailService::ForgetFailure);
     connect(preview_, &PreviewPanel::ContextMenuRequested, this, [this](const QPoint& global_pos) {
         const std::unique_ptr<QMenu> menu(CreatePreviewContextMenu(global_pos));
         menu->exec(global_pos);
@@ -666,6 +670,8 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(reading_, &ReadingPanel::NoticeShown, this,
             [this](const QString& text) { ShowToast(text); });
     connect(reading_, &ReadingPanel::PageFailed, this, &MainWindow::ReportPageError);
+    connect(reading_, &ReadingPanel::PageRead, thumbnail_service_.get(),
+            &ThumbnailService::ForgetFailure);
     connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::FinishOpeningViewer);
     connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::ThawViewIfShown);
     connect(reading_, &ReadingPanel::CurrentPageChanged, this, [this] {

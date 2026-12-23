@@ -1269,6 +1269,9 @@ void ThumbnailPanel::OnLocationChanged()
     reported_.clear();
     if (service_) {
         service_->Request({}, GetThumbnailBox());  // drops the previous location's
+        // Those that could not be read then, made again the next visit
+        // (docs/milestones/M29-search-covers-sort.md, M29-13).
+        service_->ForgetUnreadable();
     }
     // A search of the subfolders is kept with its place in the history, to
     // be shown again coming back (docs/milestones/M29-search-covers-sort.md,

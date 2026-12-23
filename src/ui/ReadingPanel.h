@@ -381,6 +381,8 @@ signals:
     // (the error list is cleared when it is left). Also an animation found
     // damaged (M24-01).
     void PageFailed(const tsuzuku::LoadError& error);
+    // A page was read (M29-13): as the preview mode's.
+    void PageRead(const tsuzuku::VfsPath& path);
     // A notice for the window to show, as the preview mode's: the folder
     // gone to, why there is none, back to the first page.
     void NoticeShown(const QString& text);

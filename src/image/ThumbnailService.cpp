@@ -242,6 +242,47 @@ void ThumbnailService::ForgetFailures(LoadError::Reason reason)
     }
 }
 
+void ThumbnailService::ForgetUnreadable()
+{
+    ForgetFailuresIf([](const LoadError& error) {
+        return error.stage == LoadError::Stage::Read && error.read_error &&
+               (error.read_error->kind == VfsError::Kind::NotFound ||
+                error.read_error->kind == VfsError::Kind::AccessDenied);
+    });
+}
+
+void ThumbnailService::ForgetFailure(const VfsPath& path)
+{
+    ForgetFailuresIf([&path](const LoadError& error) { return error.path == path; }, &path);
+}
+
+void ThumbnailService::ForgetFailuresIf(const std::function<bool(const LoadError&)>& which,
+                                        const VfsPath* path)
+{
+    QList<VfsPath> paths;
+    // Through the failures kept, as ForgetFailures(): the thumbnails keep
+    // their order in the cache.
+    const QList<Key> failures(failed_.cbegin(), failed_.cend());
+    for (const Key& key : failures) {
+        if ((path != nullptr && key.path != *path) || !cache_.contains(key)) {
+            continue;
+        }
+        const Thumbnail* thumbnail = cache_.object(key);
+        if (thumbnail == nullptr || !thumbnail->error || !which(*thumbnail->error)) {
+            continue;
+        }
+        cache_.remove(key);
+        failed_.remove(key);
+        out_of_memory_.remove(key);
+        if (!paths.contains(key.path)) {
+            paths.append(key.path);
+        }
+    }
+    for (const VfsPath& changed : std::as_const(paths)) {
+        emit ThumbnailChanged(changed);
+    }
+}
+
 void ThumbnailService::SetNumbersByValue(bool numbers_by_value)
 {
     if (numbers_by_value == numbers_by_value_) {

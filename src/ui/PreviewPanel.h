@@ -449,6 +449,9 @@ signals:
     // page while its location stays. Also an animation found damaged, each
     // time (M24-01); the main window lists it once.
     void PageFailed(const tsuzuku::LoadError& error);
+    // A page was read and shown (docs/milestones/M29-search-covers-sort.md,
+    // M29-13): a failure of its thumbnail kept is to be forgotten.
+    void PageRead(const tsuzuku::VfsPath& path);
     // The page is shown at another size or turn (the zoom in the status bar).
     void ViewChanged();
     // Ctrl+G: the keys are to operate the page slider (the window's).

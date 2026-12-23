@@ -98,6 +98,8 @@ private slots:
     void request_outOfMemory_madeAgainOnceShownAgain();
     void forgetFailures_tooLarge_madeAgainWhenAsked();
     void forgetFailures_others_keepTheirOrderInTheCache();
+    void forgetUnreadable_notFoundOrDenied_madeAgainWhenAsked();
+    void forgetFailure_path_madeAgainWhenAsked();
     void request_containerOutOfMemory_madeAgainOnceShownAgain();
     void request_truncatedImage_keepsTheWarnings();
     void request_otherKinds_areIgnored();
@@ -672,6 +674,66 @@ void TestThumbnailService::forgetFailures_tooLarge_madeAgainWhenAsked()
     service.Request({node}, kBox);
     QVERIFY(WaitForJobs(service));
     const Thumbnail* made = service.Find(node, kBox);
+    QVERIFY(made != nullptr && !made->image.isNull());
+}
+
+void TestThumbnailService::forgetUnreadable_notFoundOrDenied_madeAgainWhenAsked()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-13: a file that could
+    // not be read then (gone, put back from the Recycle Bin with its size and
+    // date): forgotten, the view told, made when asked for again; a damaged
+    // image kept.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode missing = Node(QStringLiteral("missing.jpg"), NodeKind::Image);
+    const VfsNode denied = Node(QStringLiteral("denied.jpg"), NodeKind::Image);
+    const VfsNode broken = Node(QStringLiteral("003.jpg"), NodeKind::Image);
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("denied.jpg")),
+                      ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+    backend_->SetReadError(JoinPath(kFolder, QStringLiteral("denied.jpg")),
+                           VfsError::Kind::AccessDenied);
+    service.Request({missing, denied, broken}, kBox);
+    QVERIFY(WaitForJobs(service));
+    for (const VfsNode& node : {missing, denied, broken}) {
+        const Thumbnail* failed = service.Find(node, kBox);
+        QVERIFY(failed != nullptr && failed->error.has_value());
+    }
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("missing.jpg")),
+                      ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+    backend_->ClearReadError(JoinPath(kFolder, QStringLiteral("denied.jpg")));
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    service.ForgetUnreadable();
+    QCOMPARE(changed.count(), 2);
+    QVERIFY(service.Find(missing, kBox) == nullptr);
+    QVERIFY(service.Find(denied, kBox) == nullptr);
+    QVERIFY(service.Find(broken, kBox) != nullptr);  // damaged: kept
+    service.Request({missing, denied}, kBox);
+    QVERIFY(WaitForJobs(service));
+    for (const VfsNode& node : {missing, denied}) {
+        const Thumbnail* made = service.Find(node, kBox);
+        QVERIFY(made != nullptr && !made->image.isNull());
+    }
+}
+
+void TestThumbnailService::forgetFailure_path_madeAgainWhenAsked()
+{
+    // M29-13: its page shown since in a viewer: made again.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode missing = Node(QStringLiteral("missing.jpg"), NodeKind::Image);
+    const VfsNode broken = Node(QStringLiteral("003.jpg"), NodeKind::Image);
+    service.Request({missing, broken}, kBox);
+    QVERIFY(WaitForJobs(service));
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    service.ForgetFailure(Node(QStringLiteral("001.jpg"), NodeKind::Image).path);  // none kept
+    QCOMPARE(changed.count(), 0);
+    backend_->AddFile(JoinPath(kFolder, QStringLiteral("missing.jpg")),
+                      ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+    service.ForgetFailure(missing.path);
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(service.Find(missing, kBox) == nullptr);
+    QVERIFY(service.Find(broken, kBox) != nullptr);
+    service.Request({missing}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* made = service.Find(missing, kBox);
     QVERIFY(made != nullptr && !made->image.isNull());
 }
 

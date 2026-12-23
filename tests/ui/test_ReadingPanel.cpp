@@ -439,6 +439,7 @@ private slots:
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
     void cursor_columnFits_aHandForTheBlockAbove();
     void pageFailed_errorPlaceholderOverItsBlock();
+    void pageRead_pagesLoaded_toldNotTheBrokenOne();
     void doubleClick_left_asksForItsAction();
     void middleButton_asksForItsActionWhenPressed();
     void rightButton_withAnAction_asksForItAndOnlyShiftOpensTheMenu();
@@ -1747,6 +1748,23 @@ void TestReadingPanel::rightButton_withAnAction_asksForItAndOnlyShiftOpensTheMen
     QApplication::sendEvent(viewport, &key);
     QCOMPARE(menu.count(), 2);
     QCOMPARE(asked.count(), 1);
+}
+
+void TestReadingPanel::pageRead_pagesLoaded_toldNotTheBrokenOne()
+{
+    // M29-13: the pages read tell the window, as the preview mode's.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    QSignalSpy read(panel.get(), &ReadingPanel::PageRead);
+    QVERIFY(ShowAndSettle(*panel, 3));  // pages 3 to 5; 4 is broken
+    QTRY_VERIFY_WITH_TIMEOUT(read.count() >= 2, kTimeoutMs);
+    QStringList paths;
+    for (const QList<QVariant>& args : std::as_const(read)) {
+        paths << args.first().value<VfsPath>().host;
+    }
+    QVERIFY(paths.contains(PagePath(3).host));
+    QVERIFY(!paths.contains(PagePath(4).host));
 }
 
 void TestReadingPanel::pageFailed_errorPlaceholderOverItsBlock()

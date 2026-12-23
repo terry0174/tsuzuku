@@ -177,6 +177,7 @@ private slots:
     void thumbnails_heldOff_areAskedForAgainUntilMade();
     void firstScreen_withoutThumbnails_isSignalledAtOnce();
     void failedThumbnail_isReportedOncePerVisit();
+    void failedThumbnail_fileNotRead_madeAgainTheNextVisit();
     void failedThumbnail_archiveThatCannotBeOpened_isReported();
     void failedThumbnail_folderThatCannotBeListed_isReportedAndSaysWhy();
     void refreshThumbnails_forgetsThemAndTheyAreMadeAgain();
@@ -2817,6 +2818,28 @@ void TestThumbnailPanel::failedThumbnail_isReportedOncePerVisit()
     NavigateAndWait(work_);
     NavigateAndWait(pictures_);
     QTRY_COMPARE(failed.count(), 2);
+}
+
+void TestThumbnailPanel::failedThumbnail_fileNotRead_madeAgainTheNextVisit()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-13: deleted elsewhere,
+    // then put back with its size and date: made again as the folder is
+    // opened again; a damaged one is not.
+    const QString folder = QStringLiteral("D:/c/gone");
+    backend_->AddFolder(folder, {{QStringLiteral("001.png")}});  // not there
+    UseThumbnails();
+    QSignalSpy failed(panel_.get(), &ThumbnailPanel::ThumbnailFailed);
+    NavigateAndWait(folder);
+    QTRY_COMPARE(failed.count(), 1);
+    QVERIFY(failed.first().first().value<LoadError>().read_error.has_value());
+    backend_->AddFile(folder + QStringLiteral("/001.png"),
+                      ReadTestImage(QStringLiteral("png/rgb.png")));
+    NavigateAndWait(work_);
+    NavigateAndWait(folder);
+    const VfsNode node = Model()->GetNodes().first();
+    QTRY_VERIFY(service_->Find(node, panel_->GetThumbnailBox()) != nullptr &&
+                !service_->Find(node, panel_->GetThumbnailBox())->image.isNull());
+    QCOMPARE(failed.count(), 1);
 }
 
 void TestThumbnailPanel::failedThumbnail_archiveThatCannotBeOpened_isReported()

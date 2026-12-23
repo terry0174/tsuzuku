@@ -1880,6 +1880,8 @@ void PreviewPanel::ShowPending()
         if (shown_[slot].page.error) {
             ShowError(*shown_[slot].page.error);
             failed = true;
+        } else {
+            emit PageRead(shown_[slot].page.path);
         }
     }
     if (!failed) {
