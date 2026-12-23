@@ -98,6 +98,7 @@ private slots:
     void contextMenu_onUnselectedItem_selectsItAndAsksForTheItemMenu();
     void contextMenu_onSelectedItem_keepsTheSelection();
     void contextMenu_onEmptySpace_clearsTheSelectionAndAsksForTheViewMenu();
+    void contextMenu_onTheMessage_isTheEmptySpacesButNotTheWelcomes();
     void contextMenu_fromKeyboard_isForTheSelection();
     void setThumbnailSize_smaller_shrinksCells();
     void setFont_larger_makesCellsTaller();
@@ -1233,6 +1234,35 @@ void TestThumbnailPanel::contextMenu_onEmptySpace_clearsTheSelectionAndAsksForTh
     QCOMPARE(requested.count(), 1);
     QCOMPARE(requested[0][1].toBool(), false);
     QVERIFY(panel_->GetSelectedNodes().isEmpty());
+}
+
+void TestThumbnailPanel::contextMenu_onTheMessage_isTheEmptySpacesButNotTheWelcomes()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-03: an empty folder (or
+    // nothing found, or one that cannot be opened) has the empty space's
+    // menu, also over the message and from the keyboard; before a location
+    // is opened, none.
+    QWidget* page = Message()->parentWidget();
+    QSignalSpy requested(panel_.get(), &ThumbnailPanel::ContextMenuRequested);
+    const QPoint at(10, 10);
+    QContextMenuEvent welcome(QContextMenuEvent::Mouse, at, page->mapToGlobal(at));
+    QCoreApplication::sendEvent(page, &welcome);
+    QCOMPARE(requested.count(), 0);
+    NavigateAndWait(empty_);
+    QVERIFY(!IsShowingList());
+    QContextMenuEvent mouse(QContextMenuEvent::Mouse, at, page->mapToGlobal(at));
+    QCoreApplication::sendEvent(page, &mouse);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(requested.last().at(0).toPoint(), page->mapToGlobal(at));
+    QCOMPARE(requested.last().at(1).toBool(), false);
+    QContextMenuEvent over(QContextMenuEvent::Mouse, QPoint(1, 1),
+                           Message()->mapToGlobal(QPoint(1, 1)));
+    QCoreApplication::sendEvent(Message(), &over);
+    QCOMPARE(requested.count(), 2);
+    QContextMenuEvent key(QContextMenuEvent::Keyboard, QPoint(), page->mapToGlobal(QPoint()));
+    QCoreApplication::sendEvent(page, &key);
+    QCOMPARE(requested.count(), 3);
+    QCOMPARE(requested.last().at(0).toPoint(), page->mapToGlobal(page->rect().center()));
 }
 
 void TestThumbnailPanel::contextMenu_fromKeyboard_isForTheSelection()

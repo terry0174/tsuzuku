@@ -394,6 +394,7 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     // A click on it takes the keys, as one on the list does (M18-01): from the
     // location field, Backspace then goes up.
     message_page_->setFocusPolicy(Qt::ClickFocus);
+    message_page_->installEventFilter(this);  // its context menu
     message_ = new QLabel(message_page_);
     message_->setObjectName(QStringLiteral("messageLabel"));
     message_->setAlignment(Qt::AlignCenter);
@@ -1213,6 +1214,20 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
     if ((watched == list_ || watched == list_->viewport()) &&
         event->type() == QEvent::ContextMenu) {
         OnContextMenu(*static_cast<QContextMenuEvent*>(event));
+        return true;
+    }
+    // The message in place of the items (empty, nothing found, cannot be
+    // opened; also over its text): the empty space's menu, for a new folder
+    // or pasting there (docs/milestones/M29-search-covers-sort.md, M29-03).
+    // None before a location is opened.
+    if (watched == message_page_ && event->type() == QEvent::ContextMenu) {
+        if (!navigator_.GetLocation().host.isEmpty()) {
+            const auto* menu = static_cast<QContextMenuEvent*>(event);
+            const QPoint pos = menu->reason() == QContextMenuEvent::Keyboard
+                                   ? message_page_->rect().center()
+                                   : menu->pos();
+            emit ContextMenuRequested(message_page_->mapToGlobal(pos), false);
+        }
         return true;
     }
     if (watched == list_->viewport() && event->type() == QEvent::Wheel) {
