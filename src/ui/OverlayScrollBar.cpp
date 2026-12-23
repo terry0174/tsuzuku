@@ -1,5 +1,7 @@
 #include "ui/OverlayScrollBar.h"
 
+#include <QContextMenuEvent>
+#include <QCoreApplication>
 #include <QEnterEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -43,9 +45,9 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation, QWidget* content
 {
     setObjectName(orientation == Qt::Vertical ? QStringLiteral("overlayVerticalScrollBar")
                                               : QStringLiteral("overlayHorizontalScrollBar"));
-    // The content's: its menu, the wheel (wheelEvent()), its own cursor not
-    // over the bar.
-    setContextMenuPolicy(Qt::NoContextMenu);
+    // The mouse the content's until it comes over the strip (eventFilter());
+    // the content's own cursor not over the bar.
+    setAttribute(Qt::WA_TransparentForMouseEvents);
     setCursor(Qt::ArrowCursor);
     setFocusPolicy(Qt::NoFocus);
     fade_delay_.setSingleShot(true);
@@ -61,6 +63,7 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation, QWidget* content
             [this](const QVariant& value) { SetOpacity(value.toDouble()); });
     if (content_ != nullptr) {
         content_->installEventFilter(this);
+        content_->setMouseTracking(true);  // its moves without a button too
     }
     hide();
 }
@@ -143,6 +146,17 @@ bool OverlayScrollBar::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == content_) {
         switch (event->type()) {
+            case QEvent::MouseMove: {
+                // Over the strip, no button held (not a drag of the content):
+                // the mouse its from now on, the bar drawn wide.
+                const auto* mouse = static_cast<QMouseEvent*>(event);
+                if (mouse->buttons() == Qt::NoButton && isVisible() && parentWidget() != nullptr &&
+                    geometry().contains(
+                        content_->mapTo(parentWidget(), mouse->position().toPoint()))) {
+                    TakeTheMouse();
+                }
+                break;
+            }
             case QEvent::Move:
             case QEvent::Resize:
                 Place();
@@ -158,22 +172,49 @@ bool OverlayScrollBar::eventFilter(QObject* watched, QEvent* event)
     return QWidget::eventFilter(watched, event);
 }
 
+void OverlayScrollBar::contextMenuEvent(QContextMenuEvent* event)
+{
+    // The content's menu, where the mouse is over it.
+    if (content_ == nullptr) {
+        event->ignore();
+        return;
+    }
+    QContextMenuEvent forwarded(event->reason(), content_->mapFromGlobal(event->globalPos()),
+                                event->globalPos(), event->modifiers());
+    QCoreApplication::sendEvent(content_, &forwarded);
+    event->setAccepted(forwarded.isAccepted());
+}
+
 void OverlayScrollBar::enterEvent(QEnterEvent* event)
 {
     QWidget::enterEvent(event);
-    hovered_ = true;
-    ShowForAWhile();
-    update();
+    TakeTheMouse();
 }
 
 void OverlayScrollBar::leaveEvent(QEvent* event)
 {
     QWidget::leaveEvent(event);
     hovered_ = false;
-    if (!dragging_ && opacity_ > 0) {
-        fade_delay_.start();
+    if (!dragging_) {
+        LetTheMouseThrough();
     }
     update();
+}
+
+void OverlayScrollBar::TakeTheMouse()
+{
+    setAttribute(Qt::WA_TransparentForMouseEvents, false);
+    hovered_ = true;
+    ShowForAWhile();
+    update();
+}
+
+void OverlayScrollBar::LetTheMouseThrough()
+{
+    setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    if (opacity_ > 0) {
+        fade_delay_.start();
+    }
 }
 
 void OverlayScrollBar::mousePressEvent(QMouseEvent* event)
@@ -217,7 +258,7 @@ void OverlayScrollBar::mouseReleaseEvent(QMouseEvent* event)
     }
     dragging_ = false;
     if (!hovered_) {
-        fade_delay_.start();
+        LetTheMouseThrough();  // let go outside it
     }
     update();
 }
@@ -281,6 +322,7 @@ void OverlayScrollBar::UpdateShown()
         setVisible(false);
         hovered_ = false;
         dragging_ = false;
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
         fade_delay_.stop();
         fade_.stop();
         opacity_ = 0;

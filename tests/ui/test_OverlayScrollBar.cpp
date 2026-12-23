@@ -1,3 +1,4 @@
+#include <QContextMenuEvent>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
@@ -26,6 +27,8 @@ private slots:
     void pressOnTheTrack_jumpsThere();
     void dragTheKnob_valuesAlongTheTrack();
     void otherButtonsAndTheWheel_goToTheContent();
+    void mouseOverTheContent_letThroughUntilNearTheEdge();
+    void contextMenu_theContents();
     void follow_aScrollBarsRangeAndValueBothWays();
     void horizontal_alongTheBottom();
     void suppressed_notThereUntilLetGo();
@@ -181,11 +184,63 @@ void TestOverlayScrollBar::otherButtonsAndTheWheel_goToTheContent()
     QCoreApplication::sendEvent(bar_, &right);
     QVERIFY(!right.isAccepted());
     QCOMPARE(requested.count(), 0);
-    QCOMPARE(bar_->contextMenuPolicy(), Qt::NoContextMenu);
     QWheelEvent wheel(QPointF(5, 50), bar_->mapToGlobal(QPointF(5, 50)), QPoint(), QPoint(0, -120),
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
     QCoreApplication::sendEvent(bar_, &wheel);
     QVERIFY(!wheel.isAccepted());
+}
+
+void TestOverlayScrollBar::mouseOverTheContent_letThroughUntilNearTheEdge()
+{
+    // Not drawn, it takes no click: the content's, to its edge (code review:
+    // a press there jumped the content, unseen). The mouse moved over the
+    // content to the strip: drawn wide, and the mouse its; left, let through
+    // again.
+    bar_->SetRange(900, 300);
+    QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QVERIFY(content_->hasMouseTracking());  // its moves seen
+    const auto move = [this](QPoint pos) {
+        QMouseEvent event(QEvent::MouseMove, pos, content_->mapToGlobal(pos), Qt::NoButton,
+                          Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(content_, &event);
+    };
+    move(QPoint(100, 100));  // the middle
+    QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QCOMPARE(bar_->GetOpacity(), 0.0);
+    move(QPoint(content_->width() - 3, 100));  // over the strip
+    QVERIFY(!bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QVERIFY(bar_->IsWide());
+    QCOMPARE(bar_->GetOpacity(), 1.0);
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(bar_, &leave);
+    QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QVERIFY(!bar_->IsWide());
+    // A button held (a drag of the content): not its.
+    QMouseEvent held(QEvent::MouseMove, QPointF(content_->width() - 3, 100),
+                     content_->mapToGlobal(QPointF(content_->width() - 3, 100)), Qt::NoButton,
+                     Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(content_, &held);
+    QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+}
+
+void TestOverlayScrollBar::contextMenu_theContents()
+{
+    // Right-clicked over the bar: the content's menu (code review: its
+    // scroll area dropped it).
+    struct Menus : QObject {
+        int asked = 0;
+        bool eventFilter(QObject*, QEvent* event) override
+        {
+            asked += event->type() == QEvent::ContextMenu;
+            return false;
+        }
+    } menus;
+    content_->installEventFilter(&menus);
+    bar_->SetRange(900, 300);
+    QContextMenuEvent menu(QContextMenuEvent::Mouse, QPoint(5, 50),
+                           bar_->mapToGlobal(QPoint(5, 50)));
+    QCoreApplication::sendEvent(bar_, &menu);
+    QCOMPARE(menus.asked, 1);
 }
 
 void TestOverlayScrollBar::follow_aScrollBarsRangeAndValueBothWays()

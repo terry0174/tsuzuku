@@ -20,9 +20,13 @@ namespace tsuzuku {
 // its wide bar, not drawn until the content scrolls (a thin bar, for a
 // while) or the mouse comes over it (a wide bar on a faint track, which can
 // be dragged; a press on the track goes there at once); it fades out about
-// a second after either. The other buttons, the wheel and the context menu
-// are the content's. In the dark theme a light gray bar with a dark edge, in
-// the light theme a dark gray one with a white edge: seen over any page.
+// a second after either. The mouse goes through it to the content until it
+// moves over the strip (the content's moves are watched: tracked), and
+// again once it leaves (code review: a press there jumped the content,
+// the bar unseen). Its other buttons and the wheel go on, and its context
+// menu is the content's. In the dark theme a light gray bar with a dark
+// edge, in the light theme a dark gray one with a white edge: seen over any
+// page.
 class OverlayScrollBar : public QWidget {
     Q_OBJECT
 
@@ -64,6 +68,7 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -79,6 +84,9 @@ private:
     // Drawn at once; fading out kFadeDelayMs after, unless under the mouse
     // or dragged.
     void ShowForAWhile();
+    // The mouse over the strip: its, the bar wide. Let go: through it again.
+    void TakeTheMouse();
+    void LetTheMouseThrough();
     void SetOpacity(double opacity);
     // Where pos is along the track.
     double Along(const QPointF& pos) const;
