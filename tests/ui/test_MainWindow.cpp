@@ -1770,11 +1770,12 @@ void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
     QVERIFY(actions.contains(Action(window, "action_global_refresh")));
     QVERIFY(actions.contains(Action(window, "action_global_show_in_explorer")));
     QVERIFY(!actions.contains(Action(window, "action_global_move_to_trash")));
-    // Pasting into the folder shown and undoing (M6.5, figure 3), first;
-    // redoing after undoing, as File Explorer's (M29.5).
+    // Pasting into the folder shown and undoing (M6.5, figure 3), first.
+    // Not redoing (M29.5: the Edit menu's, figure 3), whose R is Refresh's
+    // here.
     QCOMPARE(actions.at(0), Action(window, "action_global_paste"));
     QCOMPARE(actions.at(1), Action(window, "action_global_undo"));
-    QCOMPARE(actions.at(2), Action(window, "action_global_redo"));
+    QVERIFY(!actions.contains(Action(window, "action_global_redo")));
     // The thumbnail sizes and the sort order, as submenus.
     QStringList submenus;
     for (const QAction* action : actions) {
