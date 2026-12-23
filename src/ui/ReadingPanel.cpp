@@ -357,6 +357,16 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
             &ReadingPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ReadingPanel::OnItemsReady);
     connect(&navigator_, &ContentNavigator::SiblingFound, this, &ReadingPanel::OnSiblingFound);
+    // The results of a search browsed or not, or more of them (docs/
+    // milestones/M29-search-covers-sort.md, M29-14): the next and previous
+    // books are others; looked up again, as SetAtLastPage() does.
+    connect(&navigator_, &ContentNavigator::ResultsBrowsingChanged, this, [this] {
+        if (!pages_.isEmpty()) {
+            LookUpNextFolder();
+            UpdateHover();  // the blocks may go on no longer, or now
+            viewport()->update();
+        }
+    });
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, &ReadingPanel::OnFolderNotFound);
     connect(&navigator_, &ContentNavigator::FolderSearchCanceled, this,
             &ReadingPanel::OnFolderSearchCanceled);

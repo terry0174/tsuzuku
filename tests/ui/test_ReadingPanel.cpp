@@ -490,6 +490,7 @@ private slots:
     void getAnimationFrameOf_thePagePlaying_itsFrameShown();
     void endBlock_belowTheLastPage_saysWhatComesNext();
     void endBlock_lastFolder_saysSo();
+    void endBlock_resultsNoLongerBrowsed_theFolderBesideAgain();
     void endBlock_underTheMouse_litWithAPointingHand();
     void showPage_thisFolderAgain_blockNotLitUntilTheNextIsFound();
     void endBlock_mouseOntoAnErrorPlaceholder_notLit();
@@ -2843,6 +2844,31 @@ void TestReadingPanel::endBlock_lastFolder_saysSo()
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetEndText(),
                               QStringLiteral("This is the last page\nThis is the last folder"),
                               kTimeoutMs);
+}
+
+void TestReadingPanel::endBlock_resultsNoLongerBrowsed_theFolderBesideAgain()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-14: the last of the
+    // search results browsed says so at its end; no longer browsed (the
+    // tag's ×), the folder beside is looked up again.
+    QVERIFY(NavigateAndWait(QStringLiteral("D:/")));
+    navigator_->SetHistoryTag(9);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->OpenResult(9, QStringLiteral("o"),
+                           {VfsPath{kStrip, QString()}, VfsPath{kOther, QString()}},
+                           VfsPath{kOther, QString()});
+    QVERIFY(ready.wait(kTimeoutMs));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_COMPARE_WITH_TIMEOUT(
+        panel->GetEndText(),
+        QStringLiteral("This is the last page\nThis is the last search result"), kTimeoutMs);
+    navigator_->StopBrowsingResults();
+    QTRY_COMPARE_WITH_TIMEOUT(
+        panel->GetEndText(),
+        QStringLiteral("This is the last page\nClick here or drag the pages up to go to strip"),
+        kTimeoutMs);
 }
 
 void TestReadingPanel::endBlock_underTheMouse_litWithAPointingHand()
