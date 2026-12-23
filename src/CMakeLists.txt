@@ -331,6 +331,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/ThumbnailPanel.h
     ui/ToastStack.cpp
     ui/ToastStack.h
+    ui/TreeFindBar.cpp
+    ui/TreeFindBar.h
     ui/WindowSight.cpp
     ui/WindowSight.h
 )
@@ -351,6 +353,8 @@ qt_add_resources(tsuzuku_ui "icons"
         "${PROJECT_SOURCE_DIR}/resources/icons/back.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/chevrons-right.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/close.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/find-next.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/find-previous.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/drive.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/cloud.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/folder.svg"

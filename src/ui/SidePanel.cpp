@@ -8,6 +8,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 #include "ui/Appearance.h"
 #include "ui/ElidedLabel.h"
 #include "ui/Icons.h"
@@ -202,6 +204,14 @@ void SidePanel::SetContent(QWidget* content)
     sash_->raise();  // the edge over the content
 }
 
+void SidePanel::SetFindBar(QWidget* bar)
+{
+    find_bar_ = bar;
+    bar->setParent(this);
+    layout_->insertWidget(1, bar);  // under the title bar
+    sash_->raise();
+}
+
 void SidePanel::SetIconSide(int side)
 {
     pin_button_->setIconSize(QSize(side, side));
@@ -209,7 +219,11 @@ void SidePanel::SetIconSide(int side)
 
 int SidePanel::GetMinimumWidth() const
 {
-    return title_bar_->minimumSizeHint().width() + kDivider;
+    int least = title_bar_->minimumSizeHint().width();
+    if (find_bar_ != nullptr && find_bar_->isVisibleTo(this)) {
+        least = std::max(least, find_bar_->minimumSizeHint().width());
+    }
+    return least + kDivider;
 }
 
 void SidePanel::SetTitle(const QString& title, const QString& tool_tip)

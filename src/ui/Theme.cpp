@@ -58,6 +58,7 @@ const ThemeColors& DarkTheme()
         c.pressed = Hex(0x636769, 0x50);  // the hover colour lightened by 10%
         c.input_background = Hex(0x313131);
         c.input_border = Hex(0x3C3C3C);
+        c.input_error_border = Hex(0xF14C4C);
         c.text_selection = Hex(0x264F78);
         c.list_hover = Hex(0x2A2D2E);
         c.list_selection = Hex(0x04395E);
@@ -106,6 +107,7 @@ const ThemeColors& LightTheme()
         c.pressed = Hex(0xA6A6A6, 0x50);  // the hover colour darkened by 10%
         c.input_background = Hex(0xFFFFFF);
         c.input_border = Hex(0xCECECE);
+        c.input_error_border = Hex(0xE51400);
         c.text_selection = Hex(0xADD6FF);
         c.list_hover = Hex(0xF2F2F2);
         c.list_selection = Hex(0xE8E8E8);
@@ -332,6 +334,11 @@ QLineEdit {
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {
     border-color: {accent};
 }
+/* A field finding nothing (the folder tree's find bar, docs/milestones/
+   M29.5-tree-jump-redo.md, 設計重點 2.5), focused or not. */
+QLineEdit[noMatch="true"], QLineEdit[noMatch="true"]:focus {
+    border-color: {input_error_border};
+}
 
 QStatusBar {
     background: {chrome};
@@ -465,6 +472,7 @@ QLabel#detailLabel {
         {"pressed", colors.pressed},
         {"input_background", colors.input_background},
         {"input_border", colors.input_border},
+        {"input_error_border", colors.input_error_border},
         {"text_selection", colors.text_selection},
         {"menu_background", colors.menu_background},
         {"menu_border", colors.menu_border},

@@ -24,6 +24,10 @@ public:
 
     // Under the title bar, taking the rest of the panel.
     void SetContent(QWidget* content);
+    // Between the title bar and the content, shown and hidden by itself: the
+    // folder tree's find bar (docs/milestones/M29.5-tree-jump-redo.md,
+    // 設計重點 2, 圖 2).
+    void SetFindBar(QWidget* bar);
     QWidget* GetContent() const { return content_; }
     // The pin (設計重點 3.2): checked while the panel is pinned.
     QAction* GetPinAction() const { return pin_; }
@@ -40,7 +44,8 @@ public:
     void SetTitleClickable(bool clickable);
     bool IsTitleClickable() const;
     // The narrowest it can be: the pin there, the title short to "…"
-    // (設計重點 3.5).
+    // (設計重點 3.5); the find bar's buttons there too while it shows
+    // (M29.5).
     int GetMinimumWidth() const;
     // The width the title bar wants with its own title in full, whatever it
     // shows now (設計重點 3.5).
@@ -66,6 +71,7 @@ private:
     Title* title_ = nullptr;
     QVBoxLayout* layout_ = nullptr;
     QWidget* content_ = nullptr;
+    QWidget* find_bar_ = nullptr;
     QAction* pin_ = nullptr;
     QToolButton* pin_button_ = nullptr;
     Sash* sash_ = nullptr;

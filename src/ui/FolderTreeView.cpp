@@ -13,6 +13,7 @@
 #include <QStyledItemDelegate>
 #include <QToolTip>
 
+#include "core/NameFilter.h"
 #include "ui/Appearance.h"
 #include "ui/FolderTreeModel.h"
 #include "ui/Theme.h"
@@ -440,6 +441,44 @@ void FolderTreeView::updateGeometries()
             horizontalScrollBar()->setValue(horizontalScrollBar()->value() + shift);
         }
     }
+}
+
+FolderTreeView::Found FolderTreeView::Find(const NameFilter& filter, bool forward,
+                                           bool from_current) const
+{
+    // The rows seen, in order: those of the levels expanded.
+    QList<QModelIndex> rows;
+    for (QModelIndex index = model() != nullptr ? model()->index(0, 0) : QModelIndex();
+         index.isValid(); index = indexBelow(index)) {
+        rows.append(index);
+    }
+    const auto matches = [&filter](const QModelIndex& index) {
+        return index.flags().testFlag(Qt::ItemIsEnabled) &&
+               filter.Matches(index.data(Qt::DisplayRole).toString());
+    };
+    const qsizetype count = rows.size();
+    if (count == 0) {
+        return {};
+    }
+    const qsizetype current = rows.indexOf(currentIndex());
+    if (current >= 0 && from_current && matches(rows.at(current))) {
+        return {rows.at(current), false};
+    }
+    // From the one after (before) the current one, round to it last; from
+    // the top (the bottom) without one.
+    const qsizetype step = forward ? 1 : -1;
+    const qsizetype start = current >= 0 ? current + step : (forward ? 0 : count - 1);
+    for (qsizetype i = 0; i < count; ++i) {
+        const qsizetype at = ((start + step * i) % count + count) % count;
+        if (!matches(rows.at(at))) {
+            continue;
+        }
+        // Past the end, back at (or before) where it started.
+        const bool wrapped =
+            current >= 0 && (forward ? at <= current : at >= current) && at != current;
+        return {rows.at(at), wrapped};
+    }
+    return {};
 }
 
 int FolderTreeView::SidewaysShiftTo(const QModelIndex& index, bool with_items) const

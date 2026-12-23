@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "../vfs/FakeBackend.h"
+#include "core/NameFilter.h"
 #include "ui/FolderTreeModel.h"
 #include "ui/FolderTreeView.h"
 #include "ui/ThumbnailModel.h"
@@ -43,6 +44,10 @@ private slots:
     void reveal_deepLocation_itsItemsUnderItSeenToo();
     void reveal_itemsListedAfter_seenTooUnlessTheTreeWasUsed();
     void click_selectsTheItemOnly();
+    void find_forward_theNextMatchSeenWrappingAtTheEnd();
+    void find_backward_theOneBeforeWrappingAtTheStart();
+    void find_fromCurrent_theCurrentOneIfItMatches();
+    void find_collapsedLevelsAndNoMatch_notFound();
     void doubleClick_leftButton_opensNeitherExpandedNorCollapsed();
     void doubleClick_otherButtonOrTheArrow_opensNothing();
     void longName_countsAsWideAsTheMostCharactersAtMost();
@@ -403,6 +408,74 @@ void TestFolderTreeView::reveal_itemsListedAfter_seenTooUnlessTheTreeWasUsed()
     QVERIFY(end_of(model.index(0, 0, other_index)) > tree.viewport()->width());
     QCoreApplication::processEvents();
     QCOMPARE(tree.horizontalScrollBar()->value(), value);
+}
+
+// docs/milestones/M29.5-tree-jump-redo.md, 設計重點 2: the folders seen, in
+// order (Level 0 … Level 15, then Volume 0 … Volume 29), matched as the
+// thumbnails' search: every word in the name ("volume 2": Volume 2,
+// Volume 12, Volume 20 … Volume 29).
+void TestFolderTreeView::find_forward_theNextMatchSeenWrappingAtTheEnd()
+{
+    const NameFilter filter(QStringLiteral("volume 2"));
+    tree_->setCurrentIndex(shallow_);
+    FolderTreeView::Found found = tree_->Find(filter, true, false);
+    QCOMPARE(found.index, model_->index(2, 0, deepest_));
+    QVERIFY(!found.wrapped);
+    tree_->setCurrentIndex(found.index);
+    found = tree_->Find(filter, true, false);
+    QCOMPARE(found.index, model_->index(12, 0, deepest_));
+    QVERIFY(!found.wrapped);
+    // The last: past it, from the top again.
+    tree_->setCurrentIndex(model_->index(29, 0, deepest_));
+    found = tree_->Find(filter, true, false);
+    QCOMPARE(found.index, model_->index(2, 0, deepest_));
+    QVERIFY(found.wrapped);
+    // Full width and case do not count.
+    found = tree_->Find(NameFilter(QStringLiteral("ＶＯＬＵＭＥ　２９")), true, false);
+    QCOMPARE(found.index, model_->index(29, 0, deepest_));  // the current one, last
+    QVERIFY(!found.wrapped);
+}
+
+void TestFolderTreeView::find_backward_theOneBeforeWrappingAtTheStart()
+{
+    const NameFilter filter(QStringLiteral("volume 2"));
+    tree_->setCurrentIndex(model_->index(20, 0, deepest_));
+    FolderTreeView::Found found = tree_->Find(filter, false, false);
+    QCOMPARE(found.index, model_->index(12, 0, deepest_));
+    QVERIFY(!found.wrapped);
+    tree_->setCurrentIndex(model_->index(2, 0, deepest_));
+    found = tree_->Find(filter, false, false);
+    QCOMPARE(found.index, model_->index(29, 0, deepest_));
+    QVERIFY(found.wrapped);
+    // Without a current item: from the bottom.
+    tree_->setCurrentIndex(QModelIndex());
+    found = tree_->Find(filter, false, false);
+    QCOMPARE(found.index, model_->index(29, 0, deepest_));
+    QVERIFY(!found.wrapped);
+}
+
+void TestFolderTreeView::find_fromCurrent_theCurrentOneIfItMatches()
+{
+    // As the text is typed: the one selected stays while it matches.
+    tree_->setCurrentIndex(model_->index(21, 0, deepest_));
+    FolderTreeView::Found found = tree_->Find(NameFilter(QStringLiteral("volume 2")), true, true);
+    QCOMPARE(found.index, model_->index(21, 0, deepest_));
+    // Not matching any more: on from it ("volume 0": Volume 0, 10 and 20),
+    // from the top again.
+    found = tree_->Find(NameFilter(QStringLiteral("volume 0")), true, true);
+    QCOMPARE(found.index, model_->index(0, 0, deepest_));
+    QVERIFY(found.wrapped);
+}
+
+void TestFolderTreeView::find_collapsedLevelsAndNoMatch_notFound()
+{
+    // Only the levels expanded (設計重點 2.4): collapsed, the volumes are
+    // not looked in.
+    tree_->setCurrentIndex(shallow_);
+    QVERIFY(!tree_->Find(NameFilter(QStringLiteral("zzz")), true, false).index.isValid());
+    tree_->collapse(deepest_);
+    QVERIFY(!tree_->Find(NameFilter(QStringLiteral("volume")), true, false).index.isValid());
+    QCOMPARE(tree_->Find(NameFilter(QStringLiteral("level 15")), true, false).index, deepest_);
 }
 
 void TestFolderTreeView::click_selectsTheItemOnly()

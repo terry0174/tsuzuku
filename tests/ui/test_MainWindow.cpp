@@ -86,12 +86,14 @@
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
 #include "ui/ResultsTag.h"
+#include "ui/SearchBar.h"
 #include "ui/SidePanel.h"
 #include "ui/SystemOpen.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
+#include "ui/TreeFindBar.h"
 #include "utils/TaskScheduler.h"
 
 #ifdef Q_OS_WIN
@@ -461,6 +463,10 @@ private slots:
     void folderTree_doubleClick_modesOfPagesGoThereTheirWay();
     void folderTree_click_selectsOnlyTheKeysInTheTree();
     void folderTree_keys_moveWithoutOpeningEnterOpens();
+    void folderTree_ctrlF_inTheTreeItsFindBarInTheThumbnailsTheirSearch();
+    void folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened();
+    void folderTree_find_panelClosed_theBarClosedWithIt();
+    void folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen();
     void folderTree_collapseAllThenLocate_backDownToTheLocation();
     void folderTree_folderMadeAndRefreshed_theTreeFollows();
     void folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan();
@@ -7054,7 +7060,12 @@ void TestMainWindow::leftPanel_width_draggedWithinItsLimitsAndRemembered()
     drag_to(grip - QPoint(start, 0));
     QCOMPARE(panel->width(), static_cast<SidePanel*>(panel)->GetMinimumWidth());
     QVERIFY(panel->width() < start + 60);
+    // Those shown: the tree's find bar is closed (its own test,
+    // folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen).
     for (const QToolButton* button : panel->findChildren<QToolButton*>()) {
+        if (!button->isVisibleTo(panel)) {
+            continue;
+        }
         QVERIFY2(button->mapTo(panel, QPoint(button->width(), 0)).x() <= panel->width(),
                  qPrintable(button->objectName()));
     }
@@ -7731,6 +7742,173 @@ void TestMainWindow::folderTree_keys_moveWithoutOpeningEnterOpens()
     QCOMPARE(TreeCurrent(window), series + QStringLiteral("/第1卷"));
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/第2卷"));
+}
+
+// docs/milestones/M29.5-tree-jump-redo.md, 設計重點 2.1 (M28.5-13): Ctrl+F
+// with the keys in the tree, its find bar under the panel's title, the keys
+// in it; again there, its text selected; Esc closes it, the keys back in
+// the tree, the panel open still (not pinned: Esc would close it). In the
+// thumbnails, their search as before.
+void TestMainWindow::folderTree_ctrlF_inTheTreeItsFindBarInTheThumbnailsTheirSearch()
+{
+    const QString series = Data(QStringLiteral("series"));
+    CreateImages(series + QStringLiteral("/vol1"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/vol2"), {QStringLiteral("001.png")});
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    auto* find_bar = window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"));
+    QVERIFY(find_bar != nullptr);
+    NavigateAndWait(window, series + QStringLiteral("/vol1"));
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QVERIFY(tree->hasFocus());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    QVERIFY(!find_bar->isVisible());
+
+    QTest::keyClick(tree, Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(find_bar->isVisible());
+    QVERIFY(find_bar->GetField()->hasFocus());
+    QVERIFY(PanelOf(window)->isAncestorOf(find_bar));
+    QVERIFY(find_bar->geometry().bottom() < tree->geometry().top());  // over the tree
+    QVERIFY(!window.findChild<SearchBar*>()->isVisible());
+    find_bar->GetField()->setText(QStringLiteral("vol"));
+    find_bar->GetField()->deselect();
+    QTest::keyClick(find_bar->GetField(), Qt::Key_F, Qt::ControlModifier);
+    QCOMPARE(find_bar->GetField()->selectedText(), QStringLiteral("vol"));
+
+    QTest::keyClick(find_bar->GetField(), Qt::Key_Escape);
+    QVERIFY(!find_bar->isVisible());
+    QVERIFY(tree->hasFocus());
+    QVERIFY(PanelOf(window)->isVisible());
+
+    List(window)->setFocus();
+    QTest::keyClick(List(window), Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(window.findChild<SearchBar*>()->isVisible());
+    QVERIFY(!find_bar->isVisible());
+}
+
+void TestMainWindow::folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened()
+{
+    // 設計重點 2.2～2.5: typed, a folder seen whose name holds it selected,
+    // not opened; Enter the next one, from the top again past the last (a
+    // hint says so), Shift+Enter and Up the one before; none matching, the
+    // field framed, the selection where it was. The keys of the file
+    // operations edit the text (F2 renames nothing). Esc, then Enter in the
+    // tree opens the one found.
+    const QString series = Data(QStringLiteral("series"));
+    for (const char* name : {"bonus", "vol1", "vol2"}) {
+        CreateImages(series + u'/' + QLatin1String(name), {QStringLiteral("001.png")});
+    }
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    auto* find_bar = window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QTRY_COMPARE(TreeCurrent(window), series);
+    QTRY_VERIFY(window.GetFolderTreeModel()
+                    .IndexOf(VfsPath{series + QStringLiteral("/vol2"), QString()})
+                    .isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    QSignalSpy changed(&window.GetNavigator(), &ContentNavigator::LocationChanged);
+    QTest::keyClick(tree, Qt::Key_F, Qt::ControlModifier);
+    QLineEdit* field = find_bar->GetField();
+
+    QTest::keyClicks(field, QStringLiteral("vol"));
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));
+    QVERIFY(field->hasFocus());
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol2"));
+    QVERIFY(Toasts(window).isEmpty());
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));
+    QCOMPARE(Toasts(window),
+             QStringList{QStringLiteral("Reached the last folder, found from the top again")});
+    QTest::keyClick(field, Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol2"));
+    QVERIFY(Toasts(window).contains(
+        QStringLiteral("Reached the first folder, found from the bottom again")));
+    QTest::keyClick(field, Qt::Key_Up);
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));
+
+    QTest::keyClicks(field, QStringLiteral("zzz"));
+    QVERIFY(find_bar->IsNoMatch());
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));
+    QTest::keyClick(field, Qt::Key_F2);
+    QVERIFY(field->hasFocus());
+    QVERIFY(tree->findChildren<QLineEdit*>().isEmpty());  // no name edited
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(window.GetNavigator().GetLocation().host, series);
+
+    QTest::keyClick(field, Qt::Key_Escape);
+    QVERIFY(tree->hasFocus());
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));
+    QTest::keyClick(tree, Qt::Key_Return);
+    QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/vol1"));
+}
+
+void TestMainWindow::folderTree_find_panelClosed_theBarClosedWithIt()
+{
+    // Closed with the panel, its text cleared: opened again, the tree as
+    // ever.
+    const QString series = Data(QStringLiteral("series"));
+    CreateImages(series + QStringLiteral("/vol1"), {QStringLiteral("001.png")});
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    auto* find_bar = window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QTRY_VERIFY(IsTreeDrawn(window));
+    QTest::keyClick(tree, Qt::Key_F, Qt::ControlModifier);
+    QTest::keyClicks(find_bar->GetField(), QStringLiteral("vol"));
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QVERIFY(!PanelOf(window)->isVisible());
+    QVERIFY(!find_bar->isVisibleTo(PanelOf(window)));
+    QVERIFY(find_bar->GetText().isEmpty());
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QVERIFY(PanelOf(window)->isVisible());
+    QVERIFY(!find_bar->isVisible());
+    QVERIFY(tree->hasFocus());
+}
+
+void TestMainWindow::folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen()
+{
+    // Dragged as narrow as it goes (M28.5-16: the pin and "…"), the panel
+    // is as wide as the find bar needs while it is open, its buttons all
+    // there; closed, as it was.
+    const QString series = Data(QStringLiteral("series"));
+    CreateImages(series + QStringLiteral("/vol1"), {QStringLiteral("001.png")});
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    settings_->SetLeftPanelWidth(1);  // the narrowest
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    auto* find_bar = window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QTRY_VERIFY(IsTreeDrawn(window));
+    const int narrow = PanelOf(window)->width();
+    QVERIFY(narrow < find_bar->minimumSizeHint().width());
+    QTest::keyClick(tree, Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(find_bar->width() >= find_bar->minimumSizeHint().width());
+    auto* close = find_bar->findChild<QToolButton*>(QStringLiteral("treeFindCloseButton"));
+    QVERIFY(find_bar->rect().contains(close->geometry()));
+    QTest::keyClick(find_bar->GetField(), Qt::Key_Escape);
+    QCOMPARE(PanelOf(window)->width(), narrow);
 }
 
 void TestMainWindow::folderTree_collapseAllThenLocate_backDownToTheLocation()

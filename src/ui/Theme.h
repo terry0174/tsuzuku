@@ -29,9 +29,10 @@ struct ThemeColors {
     QColor hover;    // toolbar.hoverBackground (translucent): toolbar buttons, menu bar
     QColor pressed;  // toolbar.activeBackground (translucent)
 
-    QColor input_background;  // input.background
-    QColor input_border;      // input.border
-    QColor text_selection;    // editor.selectionBackground: selected text in fields
+    QColor input_background;    // input.background
+    QColor input_border;        // input.border
+    QColor input_error_border;  // errorForeground: a field finding nothing (M29.5)
+    QColor text_selection;      // editor.selectionBackground: selected text in fields
 
     QColor list_hover;                    // list.hoverBackground
     QColor list_selection;                // list.activeSelectionBackground

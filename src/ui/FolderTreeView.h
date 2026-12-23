@@ -15,6 +15,7 @@
 namespace tsuzuku {
 
 class FolderTreeModel;
+class NameFilter;
 
 // The folder tree in its panel (docs/milestones/M28.5-left-bar.md, 設計重點
 // 6, 7): its items opened by a double click or Enter, a click, the arrows
@@ -66,6 +67,19 @@ public:
     // Down and up as QTreeView's; sideways only when the item's start is out
     // of sight (docs/milestones/M28.5-left-bar.md, 設計重點 7.6).
     void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) override;
+
+    // Find (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 2): among the
+    // folders seen, their levels expanded (not the "Loading…" rows), one
+    // whose name matches filter, as the thumbnails' search matches: the
+    // next after the current item (from the top without one), the current
+    // one first too when from_current; backwards the one before (from the
+    // bottom). Past the last (the first), from the other end again:
+    // wrapped. None matching: an invalid index.
+    struct Found {
+        QModelIndex index;
+        bool wrapped = false;
+    };
+    Found Find(const NameFilter& filter, bool forward, bool from_current) const;
 
     // A drag of items (the thumbnails', or its own, M28.5-19) over a folder
     // or a drive: framed, it takes them; an archive, their own folder, one

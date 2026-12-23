@@ -48,6 +48,7 @@
 #include "core/AppPaths.h"
 #include "core/FileOperations.h"
 #include "core/MemoryWatch.h"
+#include "core/NameFilter.h"
 #include "core/PageGeometry.h"
 #include "core/PagePairing.h"
 #include "core/ReadingLayout.h"
@@ -89,6 +90,7 @@
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
+#include "ui/TreeFindBar.h"
 #include "utils/TaskScheduler.h"
 
 namespace tsuzuku {
@@ -986,6 +988,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // M16.6-thumbnail-search.md, 搜尋列中的按鍵).
     const bool typing = watched == location_ || watched == zoom_input_ ||
                         watched == search_field_ ||
+                        (tree_find_bar_ != nullptr && watched == tree_find_bar_->GetField()) ||
                         (watched == page_slider_ && page_slider_->IsKeyboardActive());
     if (typing && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
@@ -1173,7 +1176,12 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         auto* widget = qobject_cast<QLineEdit*>(object);
         return widget != nullptr && folder_tree_ != nullptr && folder_tree_->isAncestorOf(widget);
     };
-    const bool editing_in_tree = tree_editor(QApplication::focusWidget()) || tree_editor(watched);
+    // Nor in the tree's find bar, which closes itself with Esc (M29.5).
+    const auto find_field = [this](QObject* object) {
+        return tree_find_bar_ != nullptr && object == tree_find_bar_->GetField();
+    };
+    const bool editing_in_tree = tree_editor(QApplication::focusWidget()) || tree_editor(watched) ||
+                                 find_field(QApplication::focusWidget()) || find_field(watched);
     if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
         IsPanelClosingByItself() && QApplication::activePopupWidget() == nullptr &&
         !editing_in_tree) {
@@ -1940,6 +1948,7 @@ void MainWindow::UpdateIconSizes()
     if (icon_bar_ != nullptr) {
         icon_bar_->SetIconSide(side);  // and its room with it
         folder_panel_->SetIconSide(side);
+        tree_find_bar_->SetIconSide(side);
         folder_tree_->setIconSize(QSize(side, side));  // as large as the text (設計重點 4.4)
         UpdateLeftBar();
     }
@@ -2738,6 +2747,21 @@ void MainWindow::CreateLeftBar()
     // their labels once read (Windows).
     folder_tree_ = new FolderTreeView;
     folder_panel_->SetContent(folder_tree_);
+    // Its find bar under the title (docs/milestones/M29.5-tree-jump-redo.md,
+    // 設計重點 2): opened with the thumbnails' Search keys (Ctrl+F) while the
+    // keys are in the panel, its tree or the bar.
+    tree_find_bar_ = new TreeFindBar;
+    folder_panel_->SetFindBar(tree_find_bar_);
+    tree_find_action_ =
+        shortcuts_.CreateAction(KeyContext::ThumbnailMode, KeyAction::Search, folder_panel_);
+    tree_find_action_->setObjectName(QStringLiteral("action_folder_tree_find"));
+    folder_panel_->addAction(tree_find_action_);
+    connect(tree_find_action_, &QAction::triggered, this, &MainWindow::OpenTreeFind);
+    connect(tree_find_bar_, &TreeFindBar::TextChanged, this, [this] { FindInTree(true, true); });
+    connect(tree_find_bar_, &TreeFindBar::NextRequested, this, [this] { FindInTree(true, false); });
+    connect(tree_find_bar_, &TreeFindBar::PreviousRequested, this,
+            [this] { FindInTree(false, false); });
+    connect(tree_find_bar_, &TreeFindBar::CloseRequested, this, &MainWindow::CloseTreeFind);
 #ifdef Q_OS_WIN
     MakeFolderTreeModel(FolderTreeModel::SystemRoots(), &FolderTreeModel::ReadVolumeLabel);
 #else
@@ -3049,6 +3073,44 @@ void MainWindow::RenameInTree(const QModelIndex& index)
     folder_tree_->edit(index);
 }
 
+void MainWindow::OpenTreeFind()
+{
+    tree_find_bar_->Open();
+    UpdateLeftBar();  // as wide as the bar needs (SidePanel::GetMinimumWidth())
+}
+
+void MainWindow::FindInTree(bool forward, bool from_current)
+{
+    const NameFilter filter(tree_find_bar_->GetText());
+    if (filter.IsEmpty()) {
+        tree_find_bar_->SetNoMatch(false);  // nothing looked for
+        return;
+    }
+    const FolderTreeView::Found found = folder_tree_->Find(filter, forward, from_current);
+    // None: the field framed, the selection where it was (設計重點 2.5).
+    tree_find_bar_->SetNoMatch(!found.index.isValid());
+    if (!found.index.isValid()) {
+        return;
+    }
+    folder_tree_->setCurrentIndex(found.index);
+    // Gone on from the other end (設計重點 2.3).
+    if (found.wrapped) {
+        ShowToast(forward ? tr("Reached the last folder, found from the top again")
+                          : tr("Reached the first folder, found from the bottom again"));
+    }
+}
+
+void MainWindow::CloseTreeFind()
+{
+    const bool keys_in_it = tree_find_bar_->isAncestorOf(QApplication::focusWidget());
+    tree_find_bar_->Close();
+    UpdateLeftBar();  // as wide as it was
+    // The keys back in the tree, the folder found selected: Enter opens it.
+    if (keys_in_it) {
+        folder_tree_->setFocus(Qt::OtherFocusReason);
+    }
+}
+
 bool MainWindow::HoldsLocation(const VfsPath& path) const
 {
     // A folder or an archive of the file system: the location's file, or a
@@ -3132,6 +3194,10 @@ void MainWindow::SetOpenPanel(LeftPanel panel, bool focus)
 {
     const bool focus_in_it = folder_panel_->isAncestorOf(QApplication::focusWidget());
     open_panel_ = panel;
+    // Its find bar closes with it.
+    if (panel == LeftPanel::None) {
+        tree_find_bar_->Close();
+    }
     folder_tree_action_->setChecked(panel == LeftPanel::FolderTree);
     if (settings_.GetLeftPanelPinned()) {
         settings_.SetOpenLeftPanel(panel);

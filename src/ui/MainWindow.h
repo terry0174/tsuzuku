@@ -53,6 +53,7 @@ class FrozenView;
 class IconBar;
 class PanelShadow;
 class SidePanel;
+class TreeFindBar;
 class ImageInfoDialog;
 class IBookmarkPrompts;
 class IFileActionsUi;
@@ -530,6 +531,14 @@ private:
     // hint why instead.
     void DeleteFromTree(const QModelIndex& index);
     void RenameInTree(const QModelIndex& index);
+    // The folder tree's find bar (docs/milestones/M29.5-tree-jump-redo.md,
+    // 設計重點 2): opened, the keys in it; a folder that matches its text
+    // selected, the next one (forward) or the one before, from the current
+    // one too when the text changed (typed); closed, the keys back in the
+    // tree when they were in the bar.
+    void OpenTreeFind();
+    void FindInTree(bool forward, bool from_current);
+    void CloseTreeFind();
     void NewFolderInTree(const QModelIndex& index);
     // Whether path is the location or a folder holding it (docs/milestones/
     // M28.5-left-bar.md, 設計重點 9.3): not renamed, deleted or moved in
@@ -829,6 +838,10 @@ private:
     // system it lists with, a member).
     FolderTreeView* folder_tree_ = nullptr;
     FolderTreeModel* folder_model_ = nullptr;
+    // Its find bar and Ctrl+F there (docs/milestones/M29.5-tree-jump-redo.md,
+    // 設計重點 2).
+    TreeFindBar* tree_find_bar_ = nullptr;
+    QAction* tree_find_action_ = nullptr;
     // A folder made in the tree: its name edited once it is listed there.
     std::optional<VfsPath> edit_when_listed_;
     // The press that closed the panel did nothing else: nor does its
