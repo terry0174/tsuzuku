@@ -115,6 +115,11 @@ public:
     {
         undo_failures = failures;
     }
+    void ShowCannotRedo(const QString& reason) override { cannot_redo << reason; }
+    void ShowRedoFailures(const QList<FileOperationFailure>& failures) override
+    {
+        redo_failures = failures;
+    }
     void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override
     {
         paste_failures = failures;
@@ -145,6 +150,8 @@ public:
     bool paste_failures_moved = false;
     QStringList cannot_undo;
     QList<FileOperationFailure> undo_failures;
+    QStringList cannot_redo;
+    QList<FileOperationFailure> redo_failures;
 };
 
 void WriteFile(const QString& path, const QByteArray& data)
@@ -270,6 +277,12 @@ private slots:
     void undo_someFail_canBeTriedAgain();
     void undo_changesTheLocation_notUndoneAHintKeptForLater();
     void undo_done_toldWhatWasUndone();
+    void redo_undone_doneAgainNamedInTheMenuAndUndoneAgain();
+    void redo_eachKind_toldWhatWasDoneAgain();
+    void redo_newOperation_nothingToRedo();
+    void redo_itemGone_saysWhyAndDropsIt();
+    void redo_changesTheLocation_notDoneAHintKeptForLater();
+    void redo_previewMode_notWhatChangesThePages();
     void paste_cutAndClipboardChangedMeanwhile_keepsTheNewContent();
     void busyChanged_pasteRuns_toldWhenItStartsAndEnds();
     void busyChanged_someFail_endedBeforeTheFailuresAreShown();
@@ -320,6 +333,7 @@ private:
     void RenameAndWait(int row, const QString& name);
     // Undoes and waits for the folder to be listed again.
     void UndoAndWait();
+    void RedoAndWait();
     // The names of the selected items, sorted.
     QStringList SelectedNames() const;
     // The item of the folder shown called name: the page of the preview mode.
@@ -1254,6 +1268,163 @@ void TestFileActions::undo_done_toldWhatWasUndone()
         QStringLiteral("New folder undone: \"%1\" is in ").arg(made->GetName())));
 }
 
+// docs/milestones/M29.5-tree-jump-redo.md, 設計重點 5: what was undone, done
+// again (Ctrl+Shift+Z, Ctrl+Y), then undone again.
+void TestFileActions::redo_undone_doneAgainNamedInTheMenuAndUndoneAgain()
+{
+    NavigateAndWait();
+    QAction* redo = Action("action_global_redo");
+    QVERIFY(!redo->isEnabled());
+    QCOMPARE(redo->text(), QStringLiteral("&Redo"));
+    QCOMPARE(redo->shortcuts(), (QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+Shift+Z")),
+                                                     QKeySequence(QStringLiteral("Ctrl+Y"))}));
+    RenameAndWait(2, QStringLiteral("cover.png"));  // 02.png
+    QVERIFY(!redo->isEnabled());
+    UndoAndWait();
+    QVERIFY(redo->isEnabled());
+    QCOMPARE(redo->text(), QStringLiteral("&Redo Rename"));
+    QVERIFY(!Action("action_global_undo")->isEnabled());
+    RedoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("cover.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("cover.png")});
+    QVERIFY(!redo->isEnabled());
+    QCOMPARE(Action("action_global_undo")->text(), QStringLiteral("&Undo Rename"));
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    QVERIFY(redo->isEnabled());
+}
+
+void TestFileActions::redo_eachKind_toldWhatWasDoneAgain()
+{
+    // As undoing (M28.5-20): what was done again is told, one item by its
+    // name, several by how many.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
+    const auto redone = [this, &told] {
+        UndoAndWait();
+        told.clear();
+        RedoAndWait();
+        return told.isEmpty() ? QString() : told.last().first().toString();
+    };
+    RenameAndWait(1, QStringLiteral("cover.png"));  // 01.png
+    QCOMPARE(redone(), QStringLiteral("Rename redone: \"01.png\" is \"cover.png\" again"));
+    Select({1});  // 02.png: Vol 1, 02.png … 05.png, cover.png
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("02.png")});
+    DeleteAndWait();
+    QVERIFY(redone().startsWith(QStringLiteral("Delete redone: \"02.png\" is in ")));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    Select({1, 2});  // 03.png, 04.png
+    DeleteAndWait();
+    QVERIFY(redone().startsWith(QStringLiteral("Delete redone: 2 items are in ")));
+    MoveIntoAndWait({QStringLiteral("05.png")}, QStringLiteral("Vol 1"));
+    QCOMPARE(redone(), QStringLiteral("Move redone: \"05.png\" is moved again"));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/05.png"))));
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    PasteAndWait();
+    QCOMPARE(redone(), QStringLiteral("Copy redone: \"a.png\" is back"));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    const std::optional<VfsPath> made = actions_->NewFolderIn(VfsPath{data_->path(), QString()});
+    QVERIFY(made);
+    QTRY_VERIFY(!NodeNamed(made->GetName()).name.isEmpty());
+    QCOMPARE(redone(), QStringLiteral("New folder redone: \"%1\" is back").arg(made->GetName()));
+    QVERIFY(QFileInfo(made->host).isDir());
+}
+
+void TestFileActions::redo_newOperation_nothingToRedo()
+{
+    // A new operation takes what can be redone away (as the file managers').
+    NavigateAndWait();
+    RenameAndWait(2, QStringLiteral("cover.png"));  // 02.png
+    UndoAndWait();
+    QAction* redo = Action("action_global_redo");
+    QVERIFY(redo->isEnabled());
+    RenameAndWait(3, QStringLiteral("back.png"));  // 03.png
+    QVERIFY(!redo->isEnabled());
+    QCOMPARE(redo->text(), QStringLiteral("&Redo"));
+}
+
+void TestFileActions::redo_itemGone_saysWhyAndDropsIt()
+{
+    // Undone, then the item deleted in Explorer: nothing else changes.
+    NavigateAndWait();
+    RenameAndWait(2, QStringLiteral("cover.png"));  // 02.png
+    UndoAndWait();
+    QVERIFY(QFile::remove(Data(QStringLiteral("02.png"))));
+    const qsizetype jobs = ui_.progress_titles.size();  // the undoing's
+    actions_->Redo();
+    QCOMPARE(ui_.cannot_redo.size(), 1);
+    QVERIFY2(ui_.cannot_redo[0].contains(QLatin1String("02.png")), qPrintable(ui_.cannot_redo[0]));
+    QCOMPARE(ui_.progress_titles.size(), jobs);  // nothing done
+    QVERIFY(!Action("action_global_redo")->isEnabled());
+}
+
+void TestFileActions::redo_changesTheLocation_notDoneAHintKeptForLater()
+{
+    // As undoing (M28.5-18): what would rename, move or delete the location
+    // or a folder holding it again is not done; why, and it stays next.
+    shell_.trash_folder = Trash();
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("Vol 1/extras"))));
+    NavigateAndWait();
+    RenameAndWait(0, QStringLiteral("Volume 1"));  // Vol 1
+    UndoAndWait();
+    QAction* redo = Action("action_global_redo");
+    const QString why =
+        QStringLiteral("Cannot redo: it would change the current location or a folder holding it");
+    NavigateAndWait(VfsPath{Data(QStringLiteral("Vol 1/extras")), QString()});
+    QVERIFY(redo->isEnabled());
+    QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
+    redo->trigger();
+    QCOMPARE(told.count(), 1);
+    QCOMPARE(told.first().first().toString(), why);
+    QVERIFY(!actions_->IsBusy());
+    QVERIFY(ui_.cannot_redo.isEmpty());  // no box: not dropped
+    QCOMPARE(redo->text(), QStringLiteral("&Redo Rename"));
+    NavigateAndWait();
+    RedoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Volume 1/extras"))));
+
+    // Deleted, put back, gone into: not deleted again from there.
+    Select({0});  // Volume 1
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("Volume 1")});
+    DeleteAndWait();
+    UndoAndWait();
+    NavigateAndWait(VfsPath{Data(QStringLiteral("Volume 1")), QString()});
+    told.clear();
+    redo->trigger();
+    QCOMPARE(told.count(), 1);
+    QCOMPARE(told.first().first().toString(), why);
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Volume 1"))));
+    NavigateAndWait();
+    RedoAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Volume 1"))));
+}
+
+void TestFileActions::redo_previewMode_notWhatChangesThePages()
+{
+    // In the modes of pages, as undoing: not what would change the pages
+    // shown, why; done in the thumbnail mode.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    RenameAndWait(2, QStringLiteral("cover.png"));  // 02.png
+    UndoAndWait();
+    actions_->SetPreviewMode(true);
+    actions_->SetPreviewPage(NodeNamed(QStringLiteral("05.png")));
+    QAction* redo = Action("action_global_redo");
+    QVERIFY(redo->isEnabled());
+    QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
+    redo->trigger();
+    QCOMPARE(told.count(), 1);
+    QCOMPARE(told.first().first().toString(),
+             QStringLiteral("Cannot redo here: it would change the pages being viewed. Redo it in "
+                            "the thumbnail mode"));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("02.png"))));
+    actions_->SetPreviewMode(false);
+    RedoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("cover.png"))));
+}
+
 void TestFileActions::moveInto_fromElsewhere_theFolderShownListedOnlyWhenItChanged()
 {
     // docs/milestones/M28.5-left-bar.md, M28.5-19 (the folder tree's items
@@ -1442,6 +1613,13 @@ void TestFileActions::UndoAndWait()
 {
     QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
     Action("action_global_undo")->trigger();
+    QVERIFY(ready.wait());
+}
+
+void TestFileActions::RedoAndWait()
+{
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    Action("action_global_redo")->trigger();
     QVERIFY(ready.wait());
 }
 

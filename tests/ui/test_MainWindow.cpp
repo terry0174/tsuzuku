@@ -472,6 +472,7 @@ private slots:
     void folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan();
     void folderTree_locationAndFoldersHoldingIt_notRenamedOrDeletedAHintInstead();
     void undo_aModeOfPages_theTreesRenameUndoneThere();
+    void redo_bothKeys_theRenameDoneAgainWithAHint();
     void folderTree_newFolder_madeInItsItemItsNameEdited();
     void folderTree_f2AndDelete_theTreesItemNotTheThumbnails();
     void folderTree_dragOver_takesAFolderRefusesWhatCannotTakeThem();
@@ -1735,13 +1736,14 @@ void TestMainWindow::menus_fileAndEdit_haveTheFileOperations()
             names << action->objectName();
         }
     }
-    // M16.6: the search after them.
-    QCOMPARE(names, (QStringList{
-                        QStringLiteral("action_global_undo"), QStringLiteral("action_global_cut"),
-                        QStringLiteral("action_global_copy"), QStringLiteral("action_global_paste"),
-                        QStringLiteral("action_global_copy_image"),
-                        QStringLiteral("action_thumbnail_mode_select_all"),
-                        QStringLiteral("action_thumbnail_mode_search")}));
+    // M16.6: the search after them. M29.5: redoing after undoing (圖 3).
+    QCOMPARE(names,
+             (QStringList{
+                 QStringLiteral("action_global_undo"), QStringLiteral("action_global_redo"),
+                 QStringLiteral("action_global_cut"), QStringLiteral("action_global_copy"),
+                 QStringLiteral("action_global_paste"), QStringLiteral("action_global_copy_image"),
+                 QStringLiteral("action_thumbnail_mode_select_all"),
+                 QStringLiteral("action_thumbnail_mode_search")}));
 }
 
 void TestMainWindow::contextMenu_forItems_hasTheItemActions()
@@ -1766,9 +1768,11 @@ void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
     QVERIFY(actions.contains(Action(window, "action_global_refresh")));
     QVERIFY(actions.contains(Action(window, "action_global_show_in_explorer")));
     QVERIFY(!actions.contains(Action(window, "action_global_move_to_trash")));
-    // Pasting into the folder shown and undoing (M6.5, figure 3), first.
+    // Pasting into the folder shown and undoing (M6.5, figure 3), first;
+    // redoing after undoing, as File Explorer's (M29.5).
     QCOMPARE(actions.at(0), Action(window, "action_global_paste"));
     QCOMPARE(actions.at(1), Action(window, "action_global_undo"));
+    QCOMPARE(actions.at(2), Action(window, "action_global_redo"));
     // The thumbnail sizes and the sort order, as submenus.
     QStringList submenus;
     for (const QAction* action : actions) {
@@ -4711,8 +4715,8 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
                           "action_global_settings", "action_global_quit"}));
     // The search (M16.6) in the thumbnail mode only.
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
-             (QStringList{"action_global_undo", "action_global_cut", "action_global_copy",
-                          "action_global_paste", "action_global_copy_image",
+             (QStringList{"action_global_undo", "action_global_redo", "action_global_cut",
+                          "action_global_copy", "action_global_paste", "action_global_copy_image",
                           "action_thumbnail_mode_select_all", "action_thumbnail_mode_search"}));
     QCOMPARE(ShownItems(Menu(window, "menuView")),
              (QStringList{"action_global_toggle_thumbnail_mode",
@@ -4740,7 +4744,7 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                           "action_global_show_image_info", "action_global_settings",
                           "action_global_quit"}));
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
-             (QStringList{"action_global_undo", "action_global_copy_image"}));
+             (QStringList{"action_global_undo", "action_global_redo", "action_global_copy_image"}));
     QCOMPARE(ShownItems(Menu(window, "menuView")),
              (QStringList{"action_global_toggle_thumbnail_mode",
                           "action_global_toggle_preview_mode",
@@ -8181,6 +8185,56 @@ void TestMainWindow::undo_aModeOfPages_theTreesRenameUndoneThere()
     QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/Vol 2"), QString()}).isValid());
     QVERIFY(
         Toasts(window).contains(QStringLiteral("Rename undone: \"Volume 2\" is \"Vol 2\" again")));
+}
+
+void TestMainWindow::redo_bothKeys_theRenameDoneAgainWithAHint()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, 設計重點 5: undone, Ctrl+Shift+Z
+    // does it again, as Ctrl+Y does; what it did again told, as undoing.
+    // In the preview mode too: a folder of the tree, no page.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/Vol 1"),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    CreateImages(series + QStringLiteral("/Vol 2"), {QStringLiteral("001.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    EnterPreviewIn(window, series + QStringLiteral("/Vol 1"), 1);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_COMPARE(TreeCurrent(window), series + QStringLiteral("/Vol 1"));
+    QTRY_VERIFY(IsTreeDrawn(window));
+    const std::unique_ptr<QMenu> menu(window.CreateFolderTreeMenu(
+        model.IndexOf(VfsPath{series + QStringLiteral("/Vol 2"), QString()})));
+    menu->findChild<QAction*>(QStringLiteral("actionTreeRename"))->trigger();
+    auto* editor = tree->findChild<QLineEdit*>();
+    QVERIFY(editor != nullptr);
+    editor->setText(QStringLiteral("Volume 2"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/Volume 2")));
+    QAction* undo = Action(window, "action_global_undo");
+    QAction* redo = Action(window, "action_global_redo");
+    QTRY_VERIFY(undo->isEnabled());
+    QVERIFY(!redo->isEnabled());
+    const QString again = QStringLiteral("Rename redone: \"Vol 2\" is \"Volume 2\" again");
+    for (const auto modifiers :
+         {Qt::ControlModifier | Qt::ShiftModifier, Qt::KeyboardModifiers(Qt::ControlModifier)}) {
+        QTest::keyClick(Preview(window), Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/Vol 2")));
+        QTRY_VERIFY(redo->isEnabled());
+        QCOMPARE(redo->text(), QStringLiteral("&Redo Rename"));
+        const Qt::Key key = modifiers.testFlag(Qt::ShiftModifier) ? Qt::Key_Z : Qt::Key_Y;
+        QTest::keyClick(Preview(window), key, modifiers);
+        QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/Volume 2")));
+        QVERIFY(!QFileInfo::exists(series + QStringLiteral("/Vol 2")));
+        QTRY_VERIFY(Toasts(window).contains(again));
+        QVERIFY(window.IsPreviewMode());
+        QCOMPARE(Preview(window)->GetPageIndex(), 1);
+        QTRY_VERIFY(undo->isEnabled());
+    }
 }
 
 void TestMainWindow::folderTree_newFolder_madeInItsItemItsNameEdited()
@@ -13025,7 +13079,7 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
                           "action_global_show_image_info", "action_global_settings",
                           "action_global_quit"}));
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
-             (QStringList{"action_global_undo", "action_global_copy_image"}));
+             (QStringList{"action_global_undo", "action_global_redo", "action_global_copy_image"}));
     QCOMPARE(
         ShownItems(Menu(window, "menuView")),
         (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",

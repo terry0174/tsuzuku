@@ -1665,11 +1665,11 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                          "Debug Overlay",
                                          "Settings",
                                          "Exit"}),
-        group(
-            QStringLiteral("File Operations"),
-            {"Open with External Program",
-             ShortcutsPage::ActionText(KeyContext::Global, KeyAction::ShowInExplorer), "New Folder",
-             "Delete", "Rename", "Undo", "Cut", "Copy", "Paste", "Copy to Clipboard"}),
+        group(QStringLiteral("File Operations"),
+              {"Open with External Program",
+               ShortcutsPage::ActionText(KeyContext::Global, KeyAction::ShowInExplorer),
+               "New Folder", "Delete", "Rename", "Undo", "Redo",  // M29.5
+               "Cut", "Copy", "Paste", "Copy to Clipboard"}),
         group(QStringLiteral("Bookmarks"),
               {"Show Bookmarks Bar", "Bookmark This Location", "Bookmark Manager"}),
         group(QStringLiteral("Animation"),
@@ -5514,8 +5514,9 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
     const QStringList others =
         line + listed(QStringLiteral("Global")) + line + listed(QStringLiteral("File Operations")) +
         line + listed(QStringLiteral("Bookmarks")) + line + listed(QStringLiteral("Animation"));
-    // 圖 1; M28 the location field, M28.5 the folder tree and immersive mode.
-    QCOMPARE(others.size(), 4 + 22 + 10 + 3 + 8);
+    // 圖 1; M28 the location field, M28.5 the folder tree and immersive mode,
+    // M29.5 redoing.
+    QCOMPARE(others.size(), 4 + 22 + 11 + 3 + 8);
     for (const MouseList& each : MouseLists()) {
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;

@@ -84,8 +84,8 @@ const QList<ListedGroup>& ListedGroups()
         {ShortcutsPage::Group::FileOperations,
          KeyContext::Global,
          {KeyAction::OpenExternally, KeyAction::ShowInExplorer, KeyAction::NewFolder,
-          KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Undo, KeyAction::Cut,
-          KeyAction::Copy, KeyAction::Paste, KeyAction::CopyImage}},
+          KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Undo, KeyAction::Redo,
+          KeyAction::Cut, KeyAction::Copy, KeyAction::Paste, KeyAction::CopyImage}},
         // The bookmarks bar and the Bookmarks menu (M18), global.
         {ShortcutsPage::Group::Bookmarks,
          KeyContext::Global,
@@ -576,6 +576,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Paste");
         case KeyAction::Undo:
             return tr("Undo");
+        case KeyAction::Redo:
+            return tr("Redo");
         case KeyAction::ShowInExplorer:
 #if defined(Q_OS_WIN)
             return tr("Show in Explorer");

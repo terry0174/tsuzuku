@@ -72,6 +72,8 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::Copy, "Ctrl+C"},
     {KeyContext::Global, KeyAction::Paste, "Ctrl+V"},
     {KeyContext::Global, KeyAction::Undo, "Ctrl+Z"},
+    // As File Explorer's and most editors' (M29.5).
+    {KeyContext::Global, KeyAction::Redo, "Ctrl+Shift+Z; Ctrl+Y"},
     {KeyContext::Global, KeyAction::ShowInExplorer, "Ctrl+Shift+E"},
     {KeyContext::Global, KeyAction::OpenExternally, ""},
     {KeyContext::Global, KeyAction::MoveToTrash, "Delete"},

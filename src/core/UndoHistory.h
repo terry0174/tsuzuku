@@ -26,6 +26,26 @@ struct UndoEntry {
     QList<TrashedItem> trashed;
 };
 
+// An operation undone, that can be done again (docs/milestones/
+// M29.5-tree-jump-redo.md, 設計重點 5): what undoing it did, to do it again
+// and undo it again after.
+struct RedoEntry {
+    UndoEntry::Kind kind = UndoEntry::Kind::Rename;
+    // Rename: the old path (source) and the new one (target), named back to
+    // the old one. Move: where each item was (source), moved back there, and
+    // where it went (target). Copy: each original and its copy, which is in
+    // the trash (in_trash). NewFolder: the folder made (target), in the
+    // trash.
+    QList<TransferredItem> items;
+    // Copy and NewFolder: where the copies and the folder made are in the
+    // trash, by their paths.
+    QList<TrashedItem> in_trash;
+    // Trash: the items put back, deleted again. Copy and Move: the items they
+    // replaced, put back, to the trash again before the others take their
+    // places.
+    QStringList put_back;
+};
+
 struct UndoResult {
     // The items back where they were, to select them: renamed back,
     // restored from the trash or moved back (not the copies: they went to
@@ -36,11 +56,28 @@ struct UndoResult {
     // The part not undone (failed, or canceled before it): it can be undone
     // again (UndoHistory::Add()).
     UndoEntry left;
+    // What was undone, to be done again (UndoHistory::AddRedo()).
+    RedoEntry redo;
+};
+
+struct RedoResult {
+    // The items done again, to select them: named again, moved again, the
+    // copies and the folder made back (not those deleted again).
+    QStringList redone;
+    QList<FileOperationFailure> failed;
+    bool canceled = false;
+    // What was done again, to be undone again (UndoHistory::Add()).
+    UndoEntry undo;
+    // The part not done again (failed, or canceled before it): it can be
+    // done again later (UndoHistory::AddRedo()).
+    RedoEntry left;
 };
 
 // The operations of this session that can be undone, in order, and how to
-// undo them. Deleting for good, and an operation that changed nothing, is
-// not kept.
+// undo them; those undone, that can be done again, and how (docs/milestones/
+// M29.5-tree-jump-redo.md, 設計重點 5). Deleting for good, and an operation
+// that changed nothing, is not kept. A new operation that changed something
+// takes what can be done again away.
 class UndoHistory {
 public:
     // shell: the trash. same_volume: tests pretend that items moved to
@@ -48,8 +85,9 @@ public:
     explicit UndoHistory(IFileSystemShell& shell,
                          FileTransfer::SameVolumeCheck same_volume = FileTransfer::OnSameVolume);
 
-    // Records an operation, or the part of one left to undo (UndoResult::
-    // left); one that changed nothing is not kept.
+    // Records the part of an operation left to undo (UndoResult::left), or
+    // done again (RedoResult::undo); one that changed nothing is not kept.
+    // A new operation: AddRename() and the others.
     void Add(const UndoEntry& entry);
     void AddRename(const QString& old_path, const QString& new_path);
     // The items moved to the trash; none when they were deleted for good.
@@ -77,10 +115,34 @@ public:
     // on a thread of its own (FileJob).
     UndoResult Undo(const UndoEntry& entry, IJobControl& control) const;
 
+    // Records what undoing did, to do it again (UndoResult::redo), or the
+    // part of it left (RedoResult::left); one with nothing is not kept.
+    void AddRedo(const RedoEntry& entry);
+    bool CanRedo() const { return !redo_entries_.isEmpty(); }
+    // What redoing does next (for the menu); null when nothing.
+    const RedoEntry* GetLastRedo() const;
+    // Takes the last operation undone out, to do it again, or to drop it
+    // when it cannot be (CheckRedo()).
+    RedoEntry TakeLastRedo();
+    // Why entry cannot be done again, as Check(): an item is not there any
+    // more, or another item is where one goes (its place not freed first).
+    static QString CheckRedo(const RedoEntry& entry);
+    // Does entry again (from TakeLastRedo()), reporting to control: the
+    // items put back by undoing to the trash again first, then names
+    // again, moves again, or puts the copies and the folder made back from
+    // the trash. An item that fails does not stop the others. As Undo(),
+    // uses no state of the history.
+    RedoResult Redo(const RedoEntry& entry, IJobControl& control) const;
+
 private:
+    // A new operation: what can be done again goes when it changed
+    // something.
+    void AddNew(const UndoEntry& entry, bool changed);
+
     IFileSystemShell& shell_;
     FileTransfer::SameVolumeCheck same_volume_;
     QList<UndoEntry> entries_;
+    QList<RedoEntry> redo_entries_;
 };
 
 }  // namespace tsuzuku

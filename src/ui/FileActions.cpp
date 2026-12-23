@@ -99,6 +99,72 @@ QString UndoText(const UndoEntry* entry)
     return FileActions::tr("&Undo");
 }
 
+// The Redo item of the Edit menu: what it does again (docs/milestones/
+// M29.5-tree-jump-redo.md, 圖 3).
+QString RedoText(const RedoEntry* entry)
+{
+    if (entry == nullptr) {
+        return FileActions::tr("&Redo");
+    }
+    switch (entry->kind) {
+        case UndoEntry::Kind::Rename:
+            return FileActions::tr("&Redo Rename");
+        case UndoEntry::Kind::Trash:
+            return FileActions::tr("&Redo Delete");
+        case UndoEntry::Kind::Copy:
+            return FileActions::tr("&Redo Copy");
+        case UndoEntry::Kind::Move:
+            return FileActions::tr("&Redo Move");
+        case UndoEntry::Kind::NewFolder:
+            return FileActions::tr("&Redo New Folder");
+    }
+    return FileActions::tr("&Redo");
+}
+
+// What redoing did, for the hint after it, as UndoneText(): the items done
+// again, one by its name, several by how many. Empty when none was.
+QString RedoneText(const RedoEntry& entry, const RedoResult& result)
+{
+    const auto name = [](const QString& path) {
+        return QFileInfo(path).fileName();
+    };
+    if (entry.kind == UndoEntry::Kind::Trash) {
+        const QList<TrashedItem>& gone = result.undo.trashed;
+        if (gone.isEmpty()) {
+            return {};
+        }
+        return gone.size() == 1 ? FileActions::tr("Delete redone: \"%1\" is in %2")
+                                      .arg(name(gone.first().path), TrashName())
+                                : FileActions::tr("Delete redone: %1 items are in %2")
+                                      .arg(QString::number(gone.size()), TrashName());
+    }
+    const QList<TransferredItem>& done = result.undo.items;
+    if (done.isEmpty()) {
+        return {};
+    }
+    const TransferredItem& first = done.first();
+    const QString count = QString::number(done.size());
+    switch (entry.kind) {
+        case UndoEntry::Kind::Rename:
+            return FileActions::tr("Rename redone: \"%1\" is \"%2\" again")
+                .arg(name(first.source), name(first.target));
+        case UndoEntry::Kind::Copy:
+            return done.size() == 1
+                       ? FileActions::tr("Copy redone: \"%1\" is back").arg(name(first.target))
+                       : FileActions::tr("Copy redone: %1 copies are back").arg(count);
+        case UndoEntry::Kind::Move:
+            return done.size() == 1
+                       ? FileActions::tr("Move redone: \"%1\" is moved again")
+                             .arg(name(first.target))
+                       : FileActions::tr("Move redone: %1 items are moved again").arg(count);
+        case UndoEntry::Kind::NewFolder:
+            return FileActions::tr("New folder redone: \"%1\" is back").arg(name(first.target));
+        case UndoEntry::Kind::Trash:
+            break;
+    }
+    return {};
+}
+
 // What undoing entry did, for the hint after it (docs/milestones/
 // M28.5-left-bar.md, M28.5-20), so that Ctrl+Z pressed by mistake is seen:
 // its items not left to undo, one by its name, several by how many. Empty
@@ -507,6 +573,26 @@ void DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& fa
     box.exec();
 }
 
+void DialogFileActionsUi::ShowCannotRedo(const QString& reason)
+{
+    QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Redo"), reason, QMessageBox::Ok,
+                    parent_);
+    box.setInformativeText(FileActions::tr("It is taken off the list of what can be redone."));
+    box.exec();
+}
+
+void DialogFileActionsUi::ShowRedoFailures(const QList<FileOperationFailure>& failures)
+{
+    const QString text =
+        failures.size() == 1
+            ? FileActions::tr("This item could not be done again:")
+            : FileActions::tr("These %1 items could not be done again:").arg(failures.size());
+    QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Redo"), text, QMessageBox::Ok,
+                    parent_);
+    box.setInformativeText(FileActions::FailuresText(failures));
+    box.exec();
+}
+
 void DialogFileActionsUi::ShowCannotPaste(const QString& reason)
 {
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Paste"), reason, QMessageBox::Ok,
@@ -571,6 +657,7 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
     make(KeyAction::Copy, &FileActions::CopySelected)->setText(tr("&Copy"));
     make(KeyAction::Paste, &FileActions::Paste)->setText(tr("&Paste"));
     make(KeyAction::Undo, &FileActions::Undo);
+    make(KeyAction::Redo, &FileActions::Redo);
     make(KeyAction::MoveToTrash, &FileActions::DeleteSelected);
     make(KeyAction::Rename, &FileActions::RenameSelected)->setText(tr("Re&name"));
     make(KeyAction::NewFolder, &FileActions::NewFolder)->setText(tr("Ne&w Folder"));
@@ -661,6 +748,8 @@ void FileActions::UpdateActions()
     const bool free = !IsBusy();
     const UndoEntry* last = undo_.GetLast();
     actions_[KeyAction::Undo]->setText(UndoText(last));
+    const RedoEntry* last_undone = undo_.GetLastRedo();
+    actions_[KeyAction::Redo]->setText(RedoText(last_undone));
     if (preview_) {
         // Four, on the page; undoing as in the thumbnail mode, but not what
         // would change the pages (Undo(), M28.5-18; a deletion only before
@@ -675,6 +764,7 @@ void FileActions::UpdateActions()
         actions_[KeyAction::CopyImage]->setEnabled(GetImageTarget() != nullptr);
         actions_[KeyAction::MoveToTrash]->setEnabled(page && free && !in_archive);
         actions_[KeyAction::Undo]->setEnabled(free && last != nullptr);
+        actions_[KeyAction::Redo]->setEnabled(free && last_undone != nullptr);
         return;
     }
     // In an archive, only showing it and copying images (M6-R2).
@@ -692,6 +782,7 @@ void FileActions::UpdateActions()
                                             panel_.GetSelectionSummary().count == 1);
     actions_[KeyAction::NewFolder]->setEnabled(free && CanPasteHere());
     actions_[KeyAction::Undo]->setEnabled(free && undo_.CanUndo());
+    actions_[KeyAction::Redo]->setEnabled(free && undo_.CanRedo());
 }
 
 void FileActions::CutSelected()
@@ -829,6 +920,137 @@ void FileActions::Undo()
         [this, result, folder, entry] { OnUndoFinished(*result, folder, entry); });
 }
 
+void FileActions::Redo()
+{
+    const RedoEntry* last = undo_.GetLastRedo();
+    if (last == nullptr || IsBusy()) {
+        return;
+    }
+    // As Undo(): not the location or a folder holding it, nor the pages of
+    // the modes of pages; why, and it stays next.
+    if (ChangesLocation(*last)) {
+        emit StatusMessage(
+            tr("Cannot redo: it would change the current location or a folder holding it"));
+        return;
+    }
+    if (preview_ && ChangesPages(*last)) {
+        emit StatusMessage(
+            tr("Cannot redo here: it would change the pages being viewed. Redo it "
+               "in the thumbnail mode"));
+        return;
+    }
+    // Checked first: an item gone, or a place taken, does nothing again.
+    const QString problem = UndoHistory::CheckRedo(*last);
+    const RedoEntry entry = undo_.TakeLastRedo();
+    if (!problem.isEmpty()) {
+        UpdateActions();  // the one before is next
+        ui_.ShowCannotRedo(problem);
+        return;
+    }
+    const QString folder = navigator_.GetLocation().host;
+    auto result = std::make_shared<RedoResult>();
+    const UndoHistory& history = undo_;
+    // Renamed, moved or deleted again: the items where they are now. Those
+    // put back from the trash are not on disk yet.
+    QStringList now = entry.put_back;
+    if (entry.kind == UndoEntry::Kind::Rename || entry.kind == UndoEntry::Kind::Move) {
+        for (const TransferredItem& item : entry.items) {
+            now << item.source;
+        }
+    }
+    hold_ = HoldOff(now);
+    StartJob(
+        [entry, result, &history](IJobControl& control) { *result = history.Redo(entry, control); },
+        tr("Redo"), tr("Redoing %1"),
+        [this, result, folder, entry] { OnRedoFinished(*result, folder, entry); });
+}
+
+bool FileActions::ChangesLocation(const RedoEntry& entry) const
+{
+    // Renamed, moved or deleted again where they are now; the copies and the
+    // folder made are put back where nothing is.
+    const VfsPath location = navigator_.GetLocation();
+    const auto holds = [&location](const QString& path) {
+        return IsAtOrIn(location, path);
+    };
+    if (std::any_of(entry.put_back.cbegin(), entry.put_back.cend(), holds)) {
+        return true;
+    }
+    if (entry.kind != UndoEntry::Kind::Rename && entry.kind != UndoEntry::Kind::Move) {
+        return false;
+    }
+    return std::any_of(entry.items.cbegin(), entry.items.cend(),
+                       [&holds](const TransferredItem& item) { return holds(item.source); });
+}
+
+bool FileActions::ChangesPages(const RedoEntry& entry) const
+{
+    const QString folder = navigator_.GetLocation().host;
+    const auto page = [&folder](const QString& path) {
+        return IsIn(path, folder) &&
+               KindFromFileName(QFileInfo(path).fileName()) == NodeKind::Image;
+    };
+    if (std::any_of(entry.put_back.cbegin(), entry.put_back.cend(), page)) {
+        return true;
+    }
+    // Renamed or moved from where they are and to where they go; the copies
+    // and the folder made put back where they go (the originals stay).
+    const bool from = entry.kind == UndoEntry::Kind::Rename || entry.kind == UndoEntry::Kind::Move;
+    return std::any_of(entry.items.cbegin(), entry.items.cend(),
+                       [&page, from](const TransferredItem& item) {
+                           return page(item.target) || (from && page(item.source));
+                       });
+}
+
+void FileActions::OnRedoFinished(const RedoResult& result, const QString& folder,
+                                 const RedoEntry& entry)
+{
+    // Done again: undone by Ctrl+Z again. What could not be stays next.
+    undo_.Add(result.undo);
+    undo_.AddRedo(result.left);
+    // Named again: what was in it too.
+    if (entry.kind == UndoEntry::Kind::Rename) {
+        for (const TransferredItem& item : result.undo.items) {
+            emit PathMoved(item.source, item.target);
+        }
+    } else {
+        // Deleted, moved or put back again: the folders they are in now and
+        // were in.
+        QStringList paths = entry.put_back;
+        for (const TransferredItem& item : entry.items) {
+            if (entry.kind == UndoEntry::Kind::Move) {
+                paths << item.source;
+            }
+            paths << item.target;
+        }
+        if (const QStringList folders = FoldersOf(paths); !folders.isEmpty()) {
+            emit FoldersChanged(folders);
+        }
+    }
+    // What was done again, before the box of what failed (as undoing).
+    if (const QString done = RedoneText(entry, result); !done.isEmpty()) {
+        emit StatusMessage(done);
+    }
+    if (!result.failed.isEmpty()) {
+        ui_.ShowRedoFailures(result.failed);
+    }
+    if (result.canceled) {
+        emit StatusMessage(tr("Redoing was canceled"));
+    }
+    const VfsPath location = navigator_.GetLocation();
+    if (location.host != folder || !location.inner.isEmpty()) {
+        return;  // another folder is shown since
+    }
+    // The items done again in this folder, selected.
+    QStringList here;
+    for (const QString& path : result.redone) {
+        if (IsIn(path, folder)) {
+            here << path;
+        }
+    }
+    RefreshSelecting(here);
+}
+
 bool FileActions::ChangesLocation(const UndoEntry& entry) const
 {
     if (entry.kind == UndoEntry::Kind::Trash) {
@@ -864,7 +1086,9 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
                                  const UndoEntry& entry)
 {
     // What could not be undone yet stays next: Ctrl+Z again, once it can be.
+    // What was undone can be done again (M29.5).
     undo_.Add(result.left);
+    undo_.AddRedo(result.redo);
     // Named as before again: what was in it too (the location, M28.5).
     if (entry.kind == UndoEntry::Kind::Rename) {
         for (const TransferredItem& item : entry.items) {

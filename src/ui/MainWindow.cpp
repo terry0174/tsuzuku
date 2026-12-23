@@ -1543,6 +1543,7 @@ void MainWindow::CreateMenus()
     QMenu* edit_menu = menuBar()->addMenu(tr("&Edit"));
     edit_menu->setObjectName(QStringLiteral("menuEdit"));
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Undo));
+    edit_menu->addAction(file_actions_->GetAction(KeyAction::Redo));  // M29.5, 圖 3
     edit_menu->addSeparator();
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Cut));
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Copy));
@@ -4493,6 +4494,7 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     }
     menu->addAction(file_actions_->GetAction(KeyAction::Paste));
     menu->addAction(file_actions_->GetAction(KeyAction::Undo));
+    menu->addAction(file_actions_->GetAction(KeyAction::Redo));  // as File Explorer's
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::NewFolder));  // M10-03
     menu->addSeparator();

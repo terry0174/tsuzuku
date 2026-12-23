@@ -96,6 +96,16 @@ private slots:
     void check_copyNotThere_explains();
     void check_newFolderNotThere_explains();
     void check_renameOfTheCaseOnly_canBeUndone();
+    void redo_rename_namedAgainThenUndoneAgain();
+    void redo_trash_deletedAgain();
+    void redo_copy_theCopiesBackFromTheTrash();
+    void redo_newFolder_backFromTheTrash();
+    void redo_move_movedAgain();
+    void redo_pasteThatReplaced_theReplacedToTheTrashFirst_data();
+    void redo_pasteThatReplaced_theReplacedToTheTrashFirst();
+    void redo_newOperation_nothingToRedo_sameNameKeepsIt();
+    void redo_failure_reportedTheRestRedoneTheFailedLeft();
+    void checkRedo_itemGoneOrPlaceTaken_explains();
 
 private:
     QString Path(const QString& name) const { return dir_->filePath(name); }
@@ -362,6 +372,258 @@ void TestUndoHistory::undo_pasteThatReplaced_restoresTheItemsReplaced()
     QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(3, 'o'));
     QCOMPARE(Content(Path(QStringLiteral("a/001.jpg"))), QByteArray(5, 'n'));
     QVERIFY(result.restored.contains(Path(QStringLiteral("b/001.jpg"))));
+}
+
+// docs/milestones/M29.5-tree-jump-redo.md, 設計重點 5: what was undone, done
+// again (UndoResult::redo), and undone again after (RedoResult::undo).
+void TestUndoHistory::redo_rename_namedAgainThenUndoneAgain()
+{
+    CreateFile(Path(QStringLiteral("a/封面.jpg")));  // renamed from 001.jpg
+    FakeShell shell;
+    UndoHistory history(shell);
+    history.AddRename(Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/封面.jpg")));
+    QVERIFY(!history.CanRedo());
+    FakeJobControl control;
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Renamed")));
+    const UndoResult undone = history.Undo(history.TakeLast(), control);
+    history.AddRedo(undone.redo);
+    QVERIFY(!history.CanUndo());
+    QVERIFY(history.CanRedo());
+    QCOMPARE(history.GetLastRedo()->kind, UndoEntry::Kind::Rename);
+
+    const RedoEntry entry = history.TakeLastRedo();
+    QCOMPARE(UndoHistory::CheckRedo(entry), QString());
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Renamed")));
+    const RedoResult result = history.Redo(entry, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.redone, QStringList{Path(QStringLiteral("a/封面.jpg"))});
+    QVERIFY(Exists(Path(QStringLiteral("a/封面.jpg"))));
+    QVERIFY(!Exists(Path(QStringLiteral("a/001.jpg"))));
+    // Back on the list of what can be undone.
+    history.Add(result.undo);
+    QVERIFY(history.CanUndo());
+    QCOMPARE(history.GetLast()->kind, UndoEntry::Kind::Rename);
+    QCOMPARE(history.GetLast()->items[0].source, Path(QStringLiteral("a/001.jpg")));
+    QCOMPARE(history.GetLast()->items[0].target, Path(QStringLiteral("a/封面.jpg")));
+    QVERIFY(!history.CanRedo());
+}
+
+void TestUndoHistory::redo_trash_deletedAgain()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    UndoHistory history(shell);
+    history.AddDeletion(operations.Delete(
+        {Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))}, true));
+    FakeJobControl control;
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    QVERIFY(Exists(Path(QStringLiteral("a/001.jpg"))));
+
+    const RedoEntry entry = history.TakeLastRedo();
+    QCOMPARE(entry.kind, UndoEntry::Kind::Trash);
+    QCOMPARE(UndoHistory::CheckRedo(entry), QString());
+    const RedoResult result = history.Redo(entry, control);
+    QVERIFY(result.failed.isEmpty());
+    QVERIFY(result.redone.isEmpty());  // nothing to select: gone
+    QVERIFY(Tree(Path(QStringLiteral("a"))).isEmpty());
+    QCOMPARE(shell.trashed.size(), 4);  // twice each
+    // Undone again: put back from where they are in the trash now.
+    QCOMPARE(result.undo.kind, UndoEntry::Kind::Trash);
+    QCOMPARE(result.undo.trashed.size(), 2);
+    QCOMPARE(UndoHistory::Check(result.undo), QString());
+    history.Undo(result.undo, control);
+    QVERIFY(Exists(Path(QStringLiteral("a/001.jpg"))));
+    QVERIFY(Exists(Path(QStringLiteral("a/第1卷"))));
+}
+
+void TestUndoHistory::redo_copy_theCopiesBackFromTheTrash()
+{
+    // Undoing a copy keeps where its copies are in the trash (only logged
+    // before): put back from there.
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 4);
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    UndoHistory history(shell);
+    history.AddTransfer(Paste(shell, {Path(QStringLiteral("a/001.jpg"))}, Path(QStringLiteral("b")),
+                              TransferMode::Copy));
+    FakeJobControl control;
+    const UndoResult undone = history.Undo(history.TakeLast(), control);
+    QCOMPARE(undone.redo.in_trash.size(), 1);
+    QCOMPARE(undone.redo.in_trash[0].path, Path(QStringLiteral("b/001.jpg")));
+    history.AddRedo(undone.redo);
+
+    const RedoEntry entry = history.TakeLastRedo();
+    QCOMPARE(entry.kind, UndoEntry::Kind::Copy);
+    QCOMPARE(UndoHistory::CheckRedo(entry), QString());
+    const RedoResult result = history.Redo(entry, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.redone, QStringList{Path(QStringLiteral("b/001.jpg"))});
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(4, 'x'));
+    QCOMPARE(result.undo.kind, UndoEntry::Kind::Copy);
+    QCOMPARE(result.undo.items.size(), 1);
+    QCOMPARE(result.undo.items[0].source, Path(QStringLiteral("a/001.jpg")));
+    QCOMPARE(result.undo.items[0].target, Path(QStringLiteral("b/001.jpg")));
+}
+
+void TestUndoHistory::redo_newFolder_backFromTheTrash()
+{
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/新增資料夾"))));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    UndoHistory history(shell);
+    history.AddNewFolder(Path(QStringLiteral("a/新增資料夾")));
+    FakeJobControl control;
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    QVERIFY(!Exists(Path(QStringLiteral("a/新增資料夾"))));
+
+    const RedoEntry entry = history.TakeLastRedo();
+    QCOMPARE(entry.kind, UndoEntry::Kind::NewFolder);
+    QCOMPARE(UndoHistory::CheckRedo(entry), QString());
+    const RedoResult result = history.Redo(entry, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.redone, QStringList{Path(QStringLiteral("a/新增資料夾"))});
+    QVERIFY(QFileInfo(Path(QStringLiteral("a/新增資料夾"))).isDir());
+    QCOMPARE(result.undo.kind, UndoEntry::Kind::NewFolder);
+    QCOMPARE(result.undo.items[0].target, Path(QStringLiteral("a/新增資料夾")));
+}
+
+void TestUndoHistory::redo_move_movedAgain()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 7);
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")), 9);
+    FakeShell shell;
+    UndoHistory history(shell, SameVolume(true));
+    history.AddTransfer(Paste(shell,
+                              {Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/第1卷"))},
+                              Path(QStringLiteral("b")), TransferMode::Move));
+    const QStringList moved = Tree(Path(QStringLiteral("b")));
+    FakeJobControl control;
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    QVERIFY(Tree(Path(QStringLiteral("b"))).isEmpty());
+
+    const RedoEntry entry = history.TakeLastRedo();
+    QCOMPARE(entry.kind, UndoEntry::Kind::Move);
+    QCOMPARE(UndoHistory::CheckRedo(entry), QString());
+    const RedoResult result = history.Redo(entry, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.redone,
+             (QStringList{Path(QStringLiteral("b/001.jpg")), Path(QStringLiteral("b/第1卷"))}));
+    QCOMPARE(Tree(Path(QStringLiteral("b"))), moved);
+    QVERIFY(Tree(Path(QStringLiteral("a"))).isEmpty());
+    QCOMPARE(result.undo.kind, UndoEntry::Kind::Move);
+    QCOMPARE(result.undo.items.size(), 2);
+    QCOMPARE(UndoHistory::Check(result.undo), QString());
+}
+
+void TestUndoHistory::redo_pasteThatReplaced_theReplacedToTheTrashFirst_data()
+{
+    QTest::addColumn<bool>("move");
+    QTest::newRow("copy") << false;
+    QTest::newRow("move") << true;
+}
+
+void TestUndoHistory::redo_pasteThatReplaced_theReplacedToTheTrashFirst()
+{
+    // The item replaced, put back by undoing, goes to the trash again before
+    // the pasted one takes its place again.
+    QFETCH(bool, move);
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 5, 'n');
+    CreateFile(Path(QStringLiteral("b/001.jpg")), 3, 'o');
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    UndoHistory history(shell, SameVolume(true));
+    history.AddTransfer(Paste(shell, {Path(QStringLiteral("a/001.jpg"))}, Path(QStringLiteral("b")),
+                              move ? TransferMode::Move : TransferMode::Copy,
+                              ConflictChoice::Replace));
+    FakeJobControl control;
+    const UndoResult undone = history.Undo(history.TakeLast(), control);
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(3, 'o'));
+    QCOMPARE(undone.redo.put_back, QStringList{Path(QStringLiteral("b/001.jpg"))});
+    history.AddRedo(undone.redo);
+
+    const RedoEntry entry = history.TakeLastRedo();
+    QCOMPARE(UndoHistory::CheckRedo(entry), QString());  // its place freed first
+    const RedoResult result = history.Redo(entry, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(5, 'n'));
+    QCOMPARE(Exists(Path(QStringLiteral("a/001.jpg"))), !move);
+    // Undone again: the one replaced back from the trash once more.
+    QCOMPARE(result.undo.trashed.size(), 1);
+    QCOMPARE(result.undo.trashed[0].path, Path(QStringLiteral("b/001.jpg")));
+    QCOMPARE(UndoHistory::Check(result.undo), QString());
+    history.Undo(result.undo, control);
+    QCOMPARE(Content(Path(QStringLiteral("b/001.jpg"))), QByteArray(3, 'o'));
+}
+
+void TestUndoHistory::redo_newOperation_nothingToRedo_sameNameKeepsIt()
+{
+    // A new operation takes what can be redone away; one that changed
+    // nothing (the same name) does not.
+    CreateFile(Path(QStringLiteral("a/封面.jpg")));
+    FakeShell shell;
+    UndoHistory history(shell);
+    history.AddRename(Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/封面.jpg")));
+    FakeJobControl control;
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Renamed")));
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    QVERIFY(history.CanRedo());
+    history.AddRename(Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/001.jpg")));
+    history.AddTransfer(TransferResult());  // nothing pasted
+    QVERIFY(history.CanRedo());
+    // Put back on the list (UndoResult::left): not new.
+    UndoEntry left;
+    left.kind = UndoEntry::Kind::Rename;
+    left.items.append({Path(QStringLiteral("a/x.jpg")), Path(QStringLiteral("a/y.jpg"))});
+    history.Add(left);
+    QVERIFY(history.CanRedo());
+    history.AddNewFolder(Path(QStringLiteral("a/新增資料夾")));
+    QVERIFY(!history.CanRedo());
+    QVERIFY(history.GetLastRedo() == nullptr);
+}
+
+void TestUndoHistory::redo_failure_reportedTheRestRedoneTheFailedLeft()
+{
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    UndoHistory history(shell);
+    history.AddDeletion(operations.Delete(
+        {Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg"))}, true));
+    FakeJobControl control;
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    shell.failing.insert(Path(QStringLiteral("a/001.jpg")));
+    const RedoResult result = history.Redo(history.TakeLastRedo(), control);
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/001.jpg")));
+    QVERIFY(!Exists(Path(QStringLiteral("a/002.jpg"))));
+    QCOMPARE(result.undo.trashed.size(), 1);
+    QCOMPARE(result.left.put_back, QStringList{Path(QStringLiteral("a/001.jpg"))});
+    history.AddRedo(result.left);
+    QVERIFY(history.CanRedo());
+}
+
+void TestUndoHistory::checkRedo_itemGoneOrPlaceTaken_explains()
+{
+    // As Check(): an item gone, or a place taken, redoes nothing.
+    CreateFile(Path(QStringLiteral("a/封面.jpg")));
+    FakeShell shell;
+    UndoHistory history(shell);
+    history.AddRename(Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/封面.jpg")));
+    FakeJobControl control;
+    QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Renamed")));
+    const RedoEntry entry = history.Undo(history.TakeLast(), control).redo;
+    CreateFile(Path(QStringLiteral("a/封面.jpg")));  // another item where it goes again
+    QCOMPARE(UndoHistory::CheckRedo(entry), QStringLiteral("Another item is at \"%1\" now.")
+                                                .arg(Native(Path(QStringLiteral("a/封面.jpg")))));
+    QVERIFY(QFile::remove(Path(QStringLiteral("a/001.jpg"))));
+    QCOMPARE(UndoHistory::CheckRedo(entry), QStringLiteral("\"%1\" is not there any more.")
+                                                .arg(Native(Path(QStringLiteral("a/001.jpg")))));
 }
 
 void TestUndoHistory::undo_oneAfterAnother_goesBackStepByStep()

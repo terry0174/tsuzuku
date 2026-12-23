@@ -81,6 +81,11 @@ public:
     virtual void ShowCannotUndo(const QString& reason) = 0;
     // The items that could not be put back, and why.
     virtual void ShowUndoFailures(const QList<FileOperationFailure>& failures) = 0;
+    // The same for redoing (docs/milestones/M29.5-tree-jump-redo.md,
+    // 設計重點 5): why the last operation undone cannot be done again (it is
+    // taken off the list), and the items that could not be.
+    virtual void ShowCannotRedo(const QString& reason) = 0;
+    virtual void ShowRedoFailures(const QList<FileOperationFailure>& failures) = 0;
 };
 
 // The message boxes, over parent, and the system clipboard.
@@ -103,6 +108,8 @@ public:
     void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override;
     void ShowCannotUndo(const QString& reason) override;
     void ShowUndoFailures(const QList<FileOperationFailure>& failures) override;
+    void ShowCannotRedo(const QString& reason) override;
+    void ShowRedoFailures(const QList<FileOperationFailure>& failures) override;
 
 private:
     // AskConflict()'s question: incoming names the row of the item coming.
@@ -222,6 +229,12 @@ public:
     // pages (but putting deleted ones back, M7): why is told, and it stays
     // next (docs/milestones/M28.5-left-bar.md, M28.5-18).
     void Undo();
+    // Does the last operation undone again (docs/milestones/
+    // M29.5-tree-jump-redo.md, 設計重點 5), to be undone again after; as
+    // Undo(), not what would change the location or a folder holding it
+    // (deleting them again too), nor in the modes of pages what would change
+    // their pages: why is told, and it stays next.
+    void Redo();
 
     // The folder tree's (docs/milestones/M28.5-left-bar.md, 設計重點 9.2):
     // on an item given, not on the selection; each as its thumbnails'
@@ -336,6 +349,12 @@ private:
     bool ChangesPages(const UndoEntry& entry) const;
     // entry: what was undone, the renames' paths told (PathMoved()).
     void OnUndoFinished(const UndoResult& result, const QString& folder, const UndoEntry& entry);
+    // As ChangesLocation() and ChangesPages(), for doing entry again: the
+    // items it renames, moves or deletes again where they are now, and in
+    // the modes of pages those it puts in the folder shown too.
+    bool ChangesLocation(const RedoEntry& entry) const;
+    bool ChangesPages(const RedoEntry& entry) const;
+    void OnRedoFinished(const RedoResult& result, const QString& folder, const RedoEntry& entry);
     // Hands a copied image (or why there is none) to the main thread. Called
     // from the scheduler's threads.
     void PostCopy(int generation, const QString& name, std::optional<QImage> image,

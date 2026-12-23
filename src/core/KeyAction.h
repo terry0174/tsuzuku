@@ -34,6 +34,7 @@ enum class KeyAction {
     Copy,
     Paste,
     Undo,
+    Redo,  // docs/milestones/M29.5-tree-jump-redo.md, 設計重點 5
     ShowInExplorer,
     OpenExternally,
     MoveToTrash,

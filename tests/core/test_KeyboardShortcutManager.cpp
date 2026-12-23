@@ -184,8 +184,8 @@ void TestKeyboardShortcutManager::defaults_noSettings_followProjectPlan()
     QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::BookmarkManager).isEmpty());
     // M10-03: the new folder (Ctrl+Shift+N) too; M18 the bookmarks; M26.5
     // zooming and the folders beside, of the modes before; M28 the location
-    // field; M28.5 the folder tree and immersive mode.
-    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{35});
+    // field; M28.5 the folder tree and immersive mode; M29.5 redoing.
+    QCOMPARE(manager.GetAllShortcuts(KeyContext::Global).size(), std::size_t{36});
     // M7 (project_plan v2.26): Space, Shift+Space, Down, Up and Tab too; M12
     // the six of the animations; M13-01 the shift after; M13-02 the cover
     // and the wide pages alone; M13-03 autoplay and loop, without a key; M14
@@ -328,8 +328,8 @@ void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()
                KeyAction::Quit,
                // the file operations
                KeyAction::OpenExternally, KeyAction::ShowInExplorer, KeyAction::NewFolder,
-               KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Undo, KeyAction::Cut,
-               KeyAction::Copy, KeyAction::Paste, KeyAction::CopyImage,
+               KeyAction::MoveToTrash, KeyAction::Rename, KeyAction::Undo, KeyAction::Redo,
+               KeyAction::Cut, KeyAction::Copy, KeyAction::Paste, KeyAction::CopyImage,
                // the bookmarks
                KeyAction::ToggleBookmarksBar, KeyAction::AddBookmark, KeyAction::BookmarkManager}));
     QCOMPARE(listed(KeyContext::Animation),
@@ -467,6 +467,11 @@ void TestKeyboardShortcutManager::defaults_fileManagement_followExplorer()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Copy), Keys("Ctrl+C"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Paste), Keys("Ctrl+V"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Undo), Keys("Ctrl+Z"));
+    // Redoing (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 5): both
+    // keys of the file managers and editors.
+    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::Redo),
+             KeyList("Ctrl+Shift+Z; Ctrl+Y"));
+    QCOMPARE(KeyActionName(KeyAction::Redo), QStringLiteral("redo"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::CopyImage), Keys("Ctrl+Shift+C"));
     QCOMPARE(KeyActionName(KeyAction::Cut), QStringLiteral("cut"));
     QCOMPARE(KeyActionName(KeyAction::Copy), QStringLiteral("copy"));
