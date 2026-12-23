@@ -42,6 +42,7 @@ private slots:
     void add_texts_newestFirstEachOnceTrimmed();
     void add_blankOrTheFirstAgain_changesNothing();
     void add_moreThanTheMost_dropsTheOldest();
+    void add_replacing_takesItsPlace();
     void save_thenLoad_givesTheSameEntries();
     void add_writtenAfterTheDelay();
     void clear_writtenAtOnce();
@@ -105,6 +106,27 @@ void TestSearchHistory::add_moreThanTheMost_dropsTheOldest()
     QCOMPARE(history.GetEntries().first(),
              QStringLiteral("text %1").arg(SearchHistory::kMaxEntries + 2));
     QCOMPARE(history.GetEntries().last(), QStringLiteral("text 3"));
+}
+
+void TestSearchHistory::add_replacing_takesItsPlace()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-06: a text kept as
+    // typing paused, then typed on: the longer one in its place.
+    SearchHistory history(FilePath());
+    history.Load();
+    history.Add(QStringLiteral("vol"));
+    history.Add(QStringLiteral("特"));
+    QSignalSpy changed(&history, &SearchHistory::Changed);
+    history.Add(QStringLiteral("特典"), QStringLiteral("特"));
+    QCOMPARE(history.GetEntries(), (QStringList{QStringLiteral("特典"), QStringLiteral("vol")}));
+    QCOMPARE(changed.count(), 1);
+    // What it would replace is not there: added as usual.
+    history.Add(QStringLiteral("特典集"), QStringLiteral("x"));
+    QCOMPARE(history.GetEntries(), (QStringList{QStringLiteral("特典集"), QStringLiteral("特典"),
+                                                QStringLiteral("vol")}));
+    // The newest again, replacing another: that one goes.
+    history.Add(QStringLiteral("特典集"), QStringLiteral("vol"));
+    QCOMPARE(history.GetEntries(), (QStringList{QStringLiteral("特典集"), QStringLiteral("特典")}));
 }
 
 void TestSearchHistory::save_thenLoad_givesTheSameEntries()

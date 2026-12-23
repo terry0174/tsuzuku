@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
+#include <QFocusEvent>
 #include <QFontMetrics>
 #include <QKeyEvent>
 #include <QLabel>
@@ -308,6 +309,12 @@ bool SearchBar::eventFilter(QObject* watched, QEvent* event)
     // no choice of the kind.
     if (watched == kind_ && event->type() == QEvent::Wheel) {
         return true;
+    }
+    if (watched == field_ && event->type() == QEvent::FocusOut) {
+        const Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
+        if (reason != Qt::PopupFocusReason && reason != Qt::ActiveWindowFocusReason) {
+            emit FocusLeft();
+        }
     }
     if (watched == field_ &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {

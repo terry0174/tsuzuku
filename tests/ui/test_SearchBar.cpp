@@ -1,6 +1,7 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFocusEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSignalSpy>
@@ -46,6 +47,7 @@ private slots:
     void setConditionsShown_withoutConditionsShownChanged();
     void preferredWidth_hasRoomForTheButtons();
     void fitWidth_conditionsOnOneLineOrOneUnderAnother();
+    void focusLeft_toAnotherWidget_toldNotForAPopup();
 
 private:
     QLineEdit* Field() const { return bar_->GetField(); }
@@ -468,6 +470,25 @@ void TestSearchBar::fitWidth_conditionsOnOneLineOrOneUnderAnother()
     QCOMPARE(InBar(label).left(), InBar(Subfolders()).left());
     QVERIFY(InBar(Kind()).left() > InBar(label).right());
     QVERIFY(InBar(Kind()).top() < InBar(label).bottom());  // beside it
+}
+
+void TestSearchBar::focusLeft_toAnotherWidget_toldNotForAPopup()
+{
+    // M29-06: the text is kept in the history as the field is left; not for
+    // the kind's list or a menu (a popup), nor for another window.
+    auto* other = new QLineEdit(window_.get());
+    other->move(0, 200);
+    other->show();
+    bar_->Open();
+    QTRY_VERIFY(Field()->hasFocus());
+    QSignalSpy left(bar_, &SearchBar::FocusLeft);
+    QFocusEvent popup(QEvent::FocusOut, Qt::PopupFocusReason);
+    QCoreApplication::sendEvent(Field(), &popup);
+    QFocusEvent window(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+    QCoreApplication::sendEvent(Field(), &window);
+    QCOMPARE(left.count(), 0);
+    other->setFocus(Qt::MouseFocusReason);
+    QTRY_COMPARE(left.count(), 1);
 }
 
 }  // namespace tsuzuku

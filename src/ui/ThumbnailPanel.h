@@ -361,8 +361,12 @@ signals:
     // The search bar's conditions were shown or hidden: to be saved.
     void SearchConditionsShownChanged();
     // The text searched for was used, to be kept in the history (設計重點
-    // 2.6): Enter in the bar, or an item opened while it shows them.
-    void SearchUsed(const QString& text);
+    // 2.6, M29-06): Enter in the bar, or an item opened while it shows
+    // them; typing paused for kKeepSearchMs, or the field left for another
+    // widget, not when the bar closes. replacing: the text kept before in
+    // this search (since the bar was opened), which this one was typed on
+    // from (「特」, then 「特典」), to take the place of; empty when none.
+    void SearchUsed(const QString& text, const QString& replacing);
     // An item was pressed and moved far enough (M18.3): a drag of nodes,
     // the selected items in the order of the view (the one pressed, when it
     // was not selected, is selected alone first), is to start, image beside
@@ -515,6 +519,11 @@ private:
     void ShowSearchMessage();
     // What the folders looked into hold, forgotten: a search begins.
     void ForgetFolderImages();
+    // The text searched for kept (SearchUsed()): always (Enter, a result
+    // opened), or when it is not the one kept last.
+    void KeepSearchText(bool always);
+    // A search begins or ends: what was kept in it forgotten.
+    void ForgetKeptSearchText();
     // Forgets the search and closes its bar, without showing the items again;
     // false when there was no text. FilterChanged() is for the caller to
     // emit, once it shows them.
@@ -583,6 +592,14 @@ private:
 
     SearchBar* search_bar_ = nullptr;
     QString filter_text_;  // as typed
+    // The text kept in this search (KeepSearchText()), and whether it was not
+    // in the history before: a text typed on from it takes its place.
+    static constexpr int kKeepSearchMs = 1000;  // typing paused this long: kept
+    QTimer keep_timer_;
+    QString kept_;
+    bool kept_new_ = false;
+    QStringList history_entries_;  // SetSearchHistory()
+    bool dropping_ = false;        // DropSearch() closes the bar: nothing kept
     NameFilter filter_;
     SearchOptions search_options_;                 // SetSearchOptions()
     SubfolderSearch* subfolder_search_ = nullptr;  // SetSubfolderSearch()

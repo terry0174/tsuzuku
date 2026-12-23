@@ -203,6 +203,8 @@ private slots:
     void searchBar_typed_filtersTheItems();
     void searchBar_enter_firstItemFoundGetsTheKeys();
     void searchUsed_enterOrAnItemOpened_toldWithTheText();
+    void searchUsed_typingPaused_keptTypedOnInItsPlace();
+    void searchUsed_fieldLeftOrClosed_keptAtOnceOrNot();
     void searchBar_enterWithNothingFound_keysStayInTheBar();
     void searchBar_escapeOrCloseButton_closesItAndShowsEveryItem();
     void searchBar_openedAgain_hasItsTextSelected();
@@ -3213,6 +3215,57 @@ void TestThumbnailPanel::searchUsed_enterOrAnItemOpened_toldWithTheText()
     panel_->OpenSearch();
     QTest::keyClick(SearchField(), Qt::Key_Up);
     QCOMPARE(panel_->GetFilterText(), QStringLiteral("25"));
+}
+
+void TestThumbnailPanel::searchUsed_typingPaused_keptTypedOnInItsPlace()
+{
+    // docs/milestones/M29-search-covers-sort.md, M29-06: typing paused, the
+    // text is kept; typed on from it, the longer one takes its place.
+    NavigateAndWait(many_);
+    ActivatePanel();
+    QSignalSpy used(panel_.get(), &ThumbnailPanel::SearchUsed);
+    panel_->OpenSearch();
+    QTest::keyClicks(SearchField(), QStringLiteral("2"));
+    QCOMPARE(used.count(), 0);  // not at once
+    QVERIFY(used.wait(5000));
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("2"));
+    QCOMPARE(used.last().at(1).toString(), QString());
+    panel_->SetSearchHistory({QStringLiteral("2")});  // as the window gives it
+    QTest::keyClicks(SearchField(), QStringLiteral("5"));
+    QVERIFY(used.wait(5000));
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("25"));
+    QCOMPARE(used.last().at(1).toString(), QStringLiteral("2"));
+    // Back to one kept before this search: not replaced.
+    panel_->SetSearchHistory({QStringLiteral("25"), QStringLiteral("9")});
+    QTest::keyClick(SearchField(), Qt::Key_Backspace);
+    QTest::keyClick(SearchField(), Qt::Key_Backspace);
+    QTest::keyClicks(SearchField(), QStringLiteral("9"));
+    QVERIFY(used.wait(5000));
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("9"));
+    QTest::keyClicks(SearchField(), QStringLiteral("0"));
+    QVERIFY(used.wait(5000));
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("90"));
+    QCOMPARE(used.last().at(1).toString(), QString());  // 9 was there before
+}
+
+void TestThumbnailPanel::searchUsed_fieldLeftOrClosed_keptAtOnceOrNot()
+{
+    // The field left for the items: kept at once. The bar closed: nothing.
+    NavigateAndWait(many_);
+    ActivatePanel();
+    QSignalSpy used(panel_.get(), &ThumbnailPanel::SearchUsed);
+    panel_->OpenSearch();
+    QTest::keyClicks(SearchField(), QStringLiteral("25"));
+    List()->setFocus(Qt::MouseFocusReason);
+    QTRY_COMPARE(used.count(), 1);
+    QCOMPARE(used.last().at(0).toString(), QStringLiteral("25"));
+    QVERIFY(!used.wait(1500));  // not again as typing paused
+    panel_->OpenSearch();
+    QTest::keyClicks(SearchField(), QStringLiteral("7"));
+    QTest::keyClick(SearchField(), Qt::Key_Escape);
+    QVERIFY(!panel_->IsSearchOpen());
+    QVERIFY(!used.wait(1500));
+    QCOMPARE(used.count(), 1);
 }
 
 void TestThumbnailPanel::searchBar_enterWithNothingFound_keysStayInTheBar()

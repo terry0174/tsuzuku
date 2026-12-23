@@ -109,11 +109,16 @@ SearchHistory::LoadResult SearchHistory::Load()
     return result;
 }
 
-void SearchHistory::Add(const QString& text)
+void SearchHistory::Add(const QString& text, const QString& replacing)
 {
     const QString entry = text.trimmed();
-    if (entry.isEmpty() || (!entries_.isEmpty() && entries_.first() == entry)) {
+    const QString replaced = replacing.trimmed();
+    const bool replaces = !replaced.isEmpty() && replaced != entry && entries_.contains(replaced);
+    if (entry.isEmpty() || (!replaces && !entries_.isEmpty() && entries_.first() == entry)) {
         return;
+    }
+    if (replaces) {
+        entries_.removeAll(replaced);
     }
     entries_.removeAll(entry);
     entries_.prepend(entry);

@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QResizeEvent>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QStackedLayout>
 #include <QVBoxLayout>
@@ -429,6 +430,17 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     connect(search_bar_, &SearchBar::ConditionsShownChanged, this, [this] {
         PlaceSearchBar();  // taller or not, wider or not
         emit SearchConditionsShownChanged();
+    });
+    // The text kept in the history as typing pauses, or as the field is left
+    // (docs/milestones/M29-search-covers-sort.md, M29-06).
+    keep_timer_.setSingleShot(true);
+    keep_timer_.setInterval(kKeepSearchMs);
+    connect(&keep_timer_, &QTimer::timeout, this, [this] { KeepSearchText(false); });
+    connect(search_bar_->GetField(), &QLineEdit::textEdited, this, [this] { keep_timer_.start(); });
+    connect(search_bar_, &SearchBar::FocusLeft, this, [this] {
+        if (!dropping_ && IsSearchOpen()) {
+            KeepSearchText(false);
+        }
     });
     results_timer_.setSingleShot(true);
     connect(&results_timer_, &QTimer::timeout, this, [this] {
@@ -2506,6 +2518,11 @@ void ThumbnailPanel::ShowSearchMessage()
 
 bool ThumbnailPanel::DropSearch()
 {
+    // Closed: nothing more kept in the history, not as the field is left now
+    // either (M29-06).
+    ForgetKeptSearchText();
+    dropping_ = true;
+    const auto dropped = qScopeGuard([this] { dropping_ = false; });
     // The keys to the items, not where Qt would move them from the bar.
     if (search_bar_->isAncestorOf(QApplication::focusWidget())) {
         FocusItems();
@@ -2548,6 +2565,7 @@ void ThumbnailPanel::OpenSearch()
 {
     if (search_bar_->isHidden()) {
         ForgetFolderImages();
+        ForgetKeptSearchText();  // a search begins
     }
     search_bar_->Open();
     PlaceSearchBar();
@@ -2600,13 +2618,40 @@ void ThumbnailPanel::PlaceSearchBar()
 
 void ThumbnailPanel::SetSearchHistory(const QStringList& entries)
 {
+    history_entries_ = entries;
     search_bar_->SetHistory(entries);
+}
+
+void ThumbnailPanel::KeepSearchText(bool always)
+{
+    keep_timer_.stop();
+    const QString text = filter_text_.trimmed();
+    if (text.isEmpty() || (!always && text == kept_)) {
+        return;
+    }
+    QString replacing;
+    if (text != kept_) {
+        // Typed on from the one kept on the way, new then: in its place.
+        if (kept_new_ && !kept_.isEmpty() && text.startsWith(kept_)) {
+            replacing = kept_;
+        }
+        kept_new_ = !history_entries_.contains(text);
+        kept_ = text;
+    }
+    emit SearchUsed(text, replacing);
+}
+
+void ThumbnailPanel::ForgetKeptSearchText()
+{
+    keep_timer_.stop();
+    kept_.clear();
+    kept_new_ = false;
 }
 
 void ThumbnailPanel::OnSearchAccepted()
 {
     if (IsFiltered()) {
-        emit SearchUsed(filter_text_);
+        KeepSearchText(true);
     }
     if (pages_->currentWidget() != list_ || model_->rowCount() == 0) {
         return;  // nothing found: the keys stay in the bar
@@ -2707,7 +2752,7 @@ void ThumbnailPanel::ActivateCurrent()
 {
     if (const VfsNode* node = model_->GetNode(list_->currentIndex().row())) {
         if (IsFiltered()) {
-            emit SearchUsed(filter_text_);  // a result opened
+            KeepSearchText(true);  // a result opened
         }
         emit ItemActivated(*node);
     }

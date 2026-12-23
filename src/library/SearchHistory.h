@@ -40,10 +40,13 @@ public:
     // Newest first, at most kMaxEntries.
     const QStringList& GetEntries() const { return entries_; }
 
-    // text was searched for (Enter, or a result opened): first, without the
-    // spaces at its ends; the same text before goes, and the oldest past
-    // kMaxEntries. Nothing for a text of spaces only.
-    void Add(const QString& text);
+    // text was searched for (Enter, or a result opened; typing paused, the
+    // field left: docs/milestones/M29-search-covers-sort.md, M29-06): first,
+    // without the spaces at its ends; the same text before goes, so does
+    // replacing (a text kept on the way, which text was typed on from:
+    // 「特」, then 「特典」), and the oldest past kMaxEntries. Nothing for a
+    // text of spaces only.
+    void Add(const QString& text, const QString& replacing = QString());
 
     // Forgets every entry, and writes that at once.
     void Clear();

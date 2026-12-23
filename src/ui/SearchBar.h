@@ -81,6 +81,9 @@ signals:
     void OptionsChanged();
     // The conditions button showed or hid them.
     void ConditionsShownChanged(bool shown);
+    // The field lost the keys to another widget of the window: not to a
+    // popup (the kind's list, a menu), nor to another window (M29-06).
+    void FocusLeft();
 
 protected:
     void changeEvent(QEvent* event) override;
