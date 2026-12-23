@@ -1564,6 +1564,13 @@ void ThumbnailPanel::SetSubfolderSearch(SubfolderSearch* search)
     });
     // A file operation changed what was found (設計重點 2.7).
     connect(search, &SubfolderSearch::Changed, this, [this] {
+        // Listed again up to the limit, what was found no longer suits the
+        // kind (code review of M29-10): walked again for it. Away from the
+        // search, coming back decides (RestoreSubfolderSearch()).
+        if (searching_subfolders_ && !WalkSuits(search_options_)) {
+            RefreshSubfolderSearch();
+            return;
+        }
         UpdateBrowsedResults();
         if (IsShowingSubfolderResults()) {
             UpdateResults(ResultsUpdate::Changed);

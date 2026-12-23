@@ -129,6 +129,7 @@ private slots:
     void subfolderSearch_noText_showsTheLocationsItems();
     void subfolderSearch_foldersAndArchives_walkedForThemOnlyAgainForAll();
     void subfolderSearch_allStoppedAtTheLimit_foldersAndArchivesWalkedFurther();
+    void subfolderSearch_relistReachesTheLimit_foldersAndArchivesWalkedAgain();
     void subfolderSearch_toggleLitWithTheBarOpen_walksAndPutOutDropsIt();
     void subfolderSearch_barOpenedWithTheToggleOut_doesNotWalk();
     void subfolderSearch_closedOrLeft_stopsOnlyWhenClosed();
@@ -1871,6 +1872,36 @@ void TestThumbnailPanel::subfolderSearch_allStoppedAtTheLimit_foldersAndArchives
     QVERIFY(search_->IsPartial());
     QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
     KindCombo()->setCurrentIndex(2);  // folders and archives
+    QVERIFY(finished.wait());
+    QVERIFY(search_->IsContainersOnly());
+    QVERIFY(!search_->IsPartial());
+    QCOMPARE(Names(Model()->GetNodes()), (QStringList{"extra", "extras.zip"}));
+}
+
+void TestThumbnailPanel::subfolderSearch_relistReachesTheLimit_foldersAndArchivesWalkedAgain()
+{
+    // Code review: the walk of all, found to the end, kept for folders and
+    // archives; listed again after a file operation, it reaches the limit:
+    // walked again for them, counting those only.
+    AddSeries();
+    UseSubfolderSearch();
+    search_->SetMaxItems(10);  // the series' ten, all of them
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    QVERIFY(!search_->IsPartial());
+    const int listed = backend_->GetListCount();
+    KindCombo()->setCurrentIndex(2);             // folders and archives
+    QCOMPARE(backend_->GetListCount(), listed);  // kept, as found to the end
+    QVERIFY(!search_->IsContainersOnly());
+    backend_->AddFolder(series_, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("extras.zip"), NodeKind::Archive},
+                                  {QStringLiteral("cover.jpg")},
+                                  {QStringLiteral("back.jpg")}});
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    search_->Relist({series_});
+    QVERIFY(changed.wait());
     QVERIFY(finished.wait());
     QVERIFY(search_->IsContainersOnly());
     QVERIFY(!search_->IsPartial());
