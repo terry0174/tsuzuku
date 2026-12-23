@@ -1434,7 +1434,7 @@ void MainWindow::CreateActions()
     sort_natural_->setCheckable(true);
     connect(sort_natural_, &QAction::triggered, this, &MainWindow::OnSortChanged);
     // docs/milestones/M29-search-covers-sort.md, 設計重點 2.5 (圖 4).
-    group_by_folder_ = new QAction(tr("&Folder"), this);
+    group_by_folder_ = new QAction(tr("&Path"), this);  // M29-05
     group_by_folder_->setObjectName(QStringLiteral("actionGroupByFolder"));
     group_by_folder_->setCheckable(true);
     connect(group_by_folder_, &QAction::triggered, this, &MainWindow::OnGroupingChanged);
@@ -1676,8 +1676,14 @@ void MainWindow::CreateMenus()
     sort_menu->addAction(sort_natural_);
     sort_menu->addAction(sort_descending_);
     // The thumbnails' results only (docs/milestones/M29-search-covers-sort.md,
-    // 設計重點 2.5).
+    // 設計重點 2.5); expanding and collapsing the groups beside (M29-05),
+    // enabled while grouped.
     thumbnail_only_ << AddGroupMenu(view_menu)->menuAction();
+    thumbnail_only_ << view_menu->addSeparator();
+    for (const KeyAction action : {KeyAction::ExpandAllGroups, KeyAction::CollapseAllGroups}) {
+        view_menu->addAction(thumbnails_->GetAction(action));
+        thumbnail_only_ << thumbnails_->GetAction(action);
+    }
     view_menu->addSeparator();
     view_menu->addAction(error_list_action_);  // docs/milestones/M10-progress-diagnostics.md, 圖 4
     view_menu->addAction(refresh_);
@@ -4318,13 +4324,13 @@ void MainWindow::OnGroupingChanged()
 
 QMenu* MainWindow::AddGroupMenu(QMenu* menu)
 {
+    // docs/milestones/M29-search-covers-sort.md, M29-05: expanding and
+    // collapsing beside it, not in it.
     QMenu* group = menu->addMenu(tr("&Group By"));
     group->setObjectName(QStringLiteral("menuGroup"));
     group->addAction(group_by_folder_);
-    group->addAction(group_descending_);
     group->addSeparator();
-    group->addAction(thumbnails_->GetAction(KeyAction::ExpandAllGroups));
-    group->addAction(thumbnails_->GetAction(KeyAction::CollapseAllGroups));
+    group->addAction(group_descending_);
     return group;
 }
 
@@ -4380,6 +4386,12 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     sort->addAction(sort_natural_);
     sort->addAction(sort_descending_);
     AddGroupMenu(menu);
+    // The groups shown (M29-05): expanding and collapsing them.
+    if (thumbnails_->IsGrouped()) {
+        menu->addSeparator();
+        menu->addAction(thumbnails_->GetAction(KeyAction::ExpandAllGroups));
+        menu->addAction(thumbnails_->GetAction(KeyAction::CollapseAllGroups));
+    }
     menu->addSeparator();
     // In an archive: the encoding of its names. Not in a folder named like
     // one, listed as a folder (M17's review).

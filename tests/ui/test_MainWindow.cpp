@@ -4605,7 +4605,9 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
                           "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
                           "action_global_toggle_immersive_mode",  // M28.5 (M28.5-17: here too)
                           "menuSort",
-                          "menuGroup",  // M29
+                          "menuGroup",                                // M29
+                          "action_thumbnail_mode_expand_all_groups",  // M29-05
+                          "action_thumbnail_mode_collapse_all_groups",
                           "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
@@ -9121,22 +9123,34 @@ void TestMainWindow::groupMenu_viewAndContextMenus_onlyForTheResults()
     QMenu* group = (*(sort + 1))->menu();
     QVERIFY(group != nullptr);
     QCOMPARE(group->objectName(), QStringLiteral("menuGroup"));
-    QStringList names;
-    for (const QAction* action : group->actions()) {
-        names << (action->isSeparator() ? QStringLiteral("|") : action->objectName());
-    }
-    QCOMPARE(names, (QStringList{"actionGroupByFolder", "actionGroupDescending", "|",
-                                 "action_thumbnail_mode_expand_all_groups",
-                                 "action_thumbnail_mode_collapse_all_groups"}));
-    {
-        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(false));
-        QStringList menus;
-        for (const QAction* action : menu->actions()) {
-            if (action->menu() != nullptr) {
-                menus << action->menu()->objectName();
-            }
+    // M29-05: the path, then the reverse order; expanding and collapsing
+    // beside, between lines.
+    const auto names_of = [](const QList<QAction*>& actions) {
+        QStringList names;
+        for (const QAction* action : actions) {
+            names << (action->isSeparator()       ? QStringLiteral("|")
+                      : action->menu() != nullptr ? action->menu()->objectName()
+                                                  : action->objectName());
         }
-        QVERIFY(menus.indexOf(QStringLiteral("menuGroup")) >= 0);
+        return names;
+    };
+    QCOMPARE(names_of(group->actions()),
+             (QStringList{"actionGroupByFolder", "|", "actionGroupDescending"}));
+    QCOMPARE(Action(window, "actionGroupByFolder")->text(), QStringLiteral("&Path"));
+    const QStringList view_names = names_of(items);
+    const qsizetype at = view_names.indexOf(QStringLiteral("menuGroup"));
+    QCOMPARE(view_names.mid(at, 5),
+             (QStringList{"menuGroup", "|", "action_thumbnail_mode_expand_all_groups",
+                          "action_thumbnail_mode_collapse_all_groups", "|"}));
+    const auto context_menu = [&window, &names_of] {
+        const std::unique_ptr<QMenu> menu(window.CreateContextMenu(false));
+        return names_of(menu->actions());
+    };
+    {
+        // Not grouped: neither.
+        const QStringList menu = context_menu();
+        QVERIFY(menu.indexOf(QStringLiteral("menuGroup")) >= 0);
+        QVERIFY(!menu.contains(QStringLiteral("action_thumbnail_mode_expand_all_groups")));
     }
     QAction* by_folder = Action(window, "actionGroupByFolder");
     QAction* expand = Action(window, "action_thumbnail_mode_expand_all_groups");
@@ -9152,6 +9166,14 @@ void TestMainWindow::groupMenu_viewAndContextMenus_onlyForTheResults()
     QVERIFY(Action(window, "actionGroupDescending")->isEnabled());
     QVERIFY(expand->isEnabled());
     QVERIFY(panel->IsGrouped());
+    {
+        // Grouped: beside Group By, between lines.
+        const QStringList menu = context_menu();
+        const qsizetype group_at = menu.indexOf(QStringLiteral("menuGroup"));
+        QCOMPARE(menu.mid(group_at, 5),
+                 (QStringList{"menuGroup", "|", "action_thumbnail_mode_expand_all_groups",
+                              "action_thumbnail_mode_collapse_all_groups", "|"}));
+    }
     panel->CloseSearch();
     QVERIFY(!by_folder->isEnabled());
     QVERIFY(!expand->isEnabled());
