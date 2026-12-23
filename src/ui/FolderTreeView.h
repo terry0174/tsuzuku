@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QPersistentModelIndex>
 #include <QPixmap>
 #include <QTimer>
 #include <QTreeView>
@@ -112,6 +113,7 @@ protected:
     // nothing else; so do the keys (keyPressEvent()) and a drag (DragOver())
     // (code review).
     bool viewportEvent(QEvent* event) override;
+    void updateGeometries() override;
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
@@ -137,7 +139,17 @@ private:
     void ScrollForDrag();
     // The image of a drag of index: its row as seen.
     QPixmap DragImageOf(const QModelIndex& index) const;
-    // The tree scrolled sideways so that the item's start is in sight.
+    // How far the tree scrolls sideways (positive: to the right) for the item
+    // to be seen (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 4,
+    // M29-17): its start out of sight at the left, to it, one indentation
+    // (its arrow) before it; its name going on past the right, so that its
+    // end is at the right, its arrow not out of sight at the left (a name
+    // wider than the tree: its arrow at the left). Otherwise none. With its
+    // items, those in sight under it (expanded: the location's) are seen as
+    // far as their names go too.
+    int SidewaysShiftTo(const QModelIndex& index, bool with_items = false) const;
+    // The location gone to scrolled sideways to be seen with its items
+    // (SidewaysShiftTo()), once the column has its width.
     void ScrollSidewaysTo(const QModelIndex& index);
 
     FolderTreeModel* tree_model_ = nullptr;
@@ -171,6 +183,9 @@ private:
     // The reveal done while held, at the location: still in sight once the
     // scroll bars show.
     bool at_location_ = false;
+    // The location gone to, until the tree is used (a key, the mouse, the
+    // wheel, its scroll bars): its items listed later seen too (M29-17).
+    QPersistentModelIndex revealed_;
 };
 
 }  // namespace tsuzuku

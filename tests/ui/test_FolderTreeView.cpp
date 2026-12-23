@@ -12,6 +12,7 @@
 #include <QStandardItemModel>
 #include <QTest>
 #include <QToolTip>
+#include <QWheelEvent>
 
 #include <memory>
 
@@ -36,6 +37,11 @@ private slots:
     void scrollTo_itsStartInSight_theTreeStaysSideways();
     void scrollTo_itsStartOutOfSight_scrolledSidewaysToIt();
     void scrollTo_belowTheTree_scrolledDownOnly();
+    void scrollTo_nameEndOutOfSightAtTheRight_scrolledSoItsEndIsSeen();
+    void scrollTo_nameWiderThanTheTree_itsArrowAtTheLeft();
+    void click_deeperItemCutOffAtTheRight_scrolledToItsEnd();
+    void reveal_deepLocation_itsItemsUnderItSeenToo();
+    void reveal_itemsListedAfter_seenTooUnlessTheTreeWasUsed();
     void click_selectsTheItemOnly();
     void doubleClick_leftButton_opensNeitherExpandedNorCollapsed();
     void doubleClick_otherButtonOrTheArrow_opensNothing();
@@ -98,6 +104,21 @@ private:
     {
         const int left = tree_->visualRect(index).left();
         return left >= 0 && left < tree_->viewport()->width();
+    }
+    // Where its name ends: its start and its width.
+    int EndOf(const QModelIndex& index) const
+    {
+        return tree_->visualRect(index).left() + tree_->sizeHintForIndex(index).width();
+    }
+    // The first folder down from the top whose start is in sight and whose
+    // name goes on past the right of the tree.
+    QModelIndex FirstCutOffAtTheRight() const
+    {
+        QModelIndex index = model_->index(0, 0);
+        while (index.isValid() && EndOf(index) <= tree_->viewport()->width()) {
+            index = model_->index(0, 0, index);
+        }
+        return index;
     }
 
     static constexpr int kLevels = 16;   // the folders down to the volumes
@@ -201,6 +222,187 @@ void TestFolderTreeView::scrollTo_belowTheTree_scrolledDownOnly()
     QVERIFY(rect.top() >= 0);
     QVERIFY(rect.bottom() < tree_->viewport()->height());
     QCOMPARE(sideways->value(), value);
+}
+
+void TestFolderTreeView::scrollTo_nameEndOutOfSightAtTheRight_scrolledSoItsEndIsSeen()
+{
+    // M29-17 (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 4): its start
+    // in sight, its name going on past the right: scrolled so that its end is
+    // at the right, its arrow still in sight.
+    QScrollBar* sideways = tree_->horizontalScrollBar();
+    sideways->setValue(0);
+    const QModelIndex index = FirstCutOffAtTheRight();
+    QVERIFY(index.isValid());
+    QVERIFY(IsStartInSight(index));
+    tree_->scrollTo(index);
+    QCOMPARE(EndOf(index), tree_->viewport()->width());
+    QVERIFY(tree_->visualRect(index).left() - tree_->indentation() >= 0);
+}
+
+void TestFolderTreeView::scrollTo_nameWiderThanTheTree_itsArrowAtTheLeft()
+{
+    // Its name wider than the tree: its start at the left, one indentation
+    // (its arrow) before it, rather than its end at the right.
+    tree_->resize(90, 200);
+    QCoreApplication::processEvents();
+    QScrollBar* sideways = tree_->horizontalScrollBar();
+    sideways->setValue(0);
+    const QModelIndex volume = model_->index(5, 0, deepest_);
+    QVERIFY(tree_->sizeHintForIndex(volume).width() + tree_->indentation() >
+            tree_->viewport()->width());
+    tree_->scrollTo(volume);
+    QCOMPARE(tree_->visualRect(volume).left(), tree_->indentation());
+    // Its start in sight already: the same.
+    sideways->setValue(sideways->value() - 10);
+    QVERIFY(IsStartInSight(volume));
+    tree_->scrollTo(volume);
+    QCOMPARE(tree_->visualRect(volume).left(), tree_->indentation());
+}
+
+void TestFolderTreeView::click_deeperItemCutOffAtTheRight_scrolledToItsEnd()
+{
+    // M29-17: the tree at its start, a deeper folder clicked whose name goes
+    // on past the right: scrolled so that it is seen, as back up (to the
+    // left) it was, a moment after the click (Qt's delayed auto scroll,
+    // after a double click's time); ↓ to the next one too. Back up with ↑,
+    // its end seen already: the tree stays.
+    QScrollBar* sideways = tree_->horizontalScrollBar();
+    sideways->setValue(0);
+    const int width = tree_->viewport()->width();
+    const QModelIndex index = FirstCutOffAtTheRight();
+    QVERIFY(index.isValid());
+    QTest::mouseClick(tree_->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      tree_->visualRect(index).topLeft() + QPoint(4, 4));
+    QCOMPARE(tree_->currentIndex(), index);
+    QTRY_COMPARE(EndOf(index), width);
+    QTest::keyClick(tree_.get(), Qt::Key_Down);
+    const QModelIndex next = model_->index(0, 0, index);
+    QCOMPARE(tree_->currentIndex(), next);
+    QCOMPARE(EndOf(next), width);
+    const int value = sideways->value();
+    QTest::keyClick(tree_.get(), Qt::Key_Up);
+    QCOMPARE(tree_->currentIndex(), index);
+    QCOMPARE(sideways->value(), value);
+}
+
+void TestFolderTreeView::reveal_deepLocation_itsItemsUnderItSeenToo()
+{
+    // M29-17 (設計重點 4): gone to, the location expanded, its items under it
+    // one level deeper: their names seen too, as far as they need, its arrow
+    // not out of sight at the left.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    QString folder = QStringLiteral("D:/");
+    QString name = QStringLiteral("L0");
+    backend.AddFolder(folder, {Entry{name, NodeKind::Folder}});
+    for (int level = 1; level < 12; ++level) {
+        folder += (level == 1 ? QString() : QStringLiteral("/")) + name;
+        name = QStringLiteral("L%1").arg(level);
+        backend.AddFolder(folder, {Entry{name, NodeKind::Folder}});
+    }
+    folder += QStringLiteral("/") + name;
+    backend.AddFolder(folder, {Entry{QStringLiteral("V1"), NodeKind::Folder},
+                               Entry{QStringLiteral("V2"), NodeKind::Folder}});
+    backend.AddFolder(folder + QStringLiteral("/V1"), {});
+    backend.AddFolder(folder + QStringLiteral("/V2"), {});
+    const VfsPath location{folder, QString()};
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(150, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+
+    tree.Reveal(location);
+    QTRY_VERIFY(!tree.IsRevealing());
+    const QModelIndex index = model.IndexOf(location);
+    QCOMPARE(tree.currentIndex(), index);
+    QTRY_COMPARE(model.rowCount(index), 2);
+    const auto end_of = [&tree](const QModelIndex& item) {
+        return tree.visualRect(item).left() + tree.sizeHintForIndex(item).width();
+    };
+    const QModelIndex first = model.index(0, 0, index);
+    const QModelIndex second = model.index(1, 0, index);
+    QTRY_COMPARE(std::max(end_of(first), end_of(second)), tree.viewport()->width());
+    QVERIFY(tree.visualRect(index).left() - tree.indentation() >= 0);
+}
+
+void TestFolderTreeView::reveal_itemsListedAfter_seenTooUnlessTheTreeWasUsed()
+{
+    // The location's items listed after it was gone to (the thumbnails'
+    // listing): seen then, as at once; not once the tree was used meanwhile
+    // (a key, the wheel), which would make it jump.
+    using Entry = FakeBackend::Entry;
+    FakeBackend backend;
+    QString folder = QStringLiteral("D:/");
+    QString name = QStringLiteral("L0");
+    backend.AddFolder(folder, {Entry{name, NodeKind::Folder}});
+    for (int level = 1; level < 12; ++level) {
+        folder += (level == 1 ? QString() : QStringLiteral("/")) + name;
+        name = QStringLiteral("L%1").arg(level);
+        backend.AddFolder(folder, {Entry{name, NodeKind::Folder}});
+    }
+    // The last level, beside the location: another one, its items' names
+    // long.
+    const QString parent = folder;
+    backend.AddFolder(
+        parent, {Entry{name, NodeKind::Folder}, Entry{QStringLiteral("M"), NodeKind::Folder}});
+    folder += QStringLiteral("/") + name;
+    backend.AddFolder(folder, {Entry{QStringLiteral("V1"), NodeKind::Folder},
+                               Entry{QStringLiteral("V2"), NodeKind::Folder}});
+    backend.AddFolder(folder + QStringLiteral("/V1"), {});
+    backend.AddFolder(folder + QStringLiteral("/V2"), {});
+    const QString other = parent + QStringLiteral("/M");
+    backend.AddFolder(other, {Entry{QStringLiteral("A long name of a volume"), NodeKind::Folder}});
+    backend.AddFolder(other + QStringLiteral("/A long name of a volume"), {});
+    const VfsPath location{folder, QString()};
+    Vfs vfs(backend);
+    FolderTreeModel model(vfs, {{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")}});
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.resize(150, 300);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    const auto end_of = [&tree](const QModelIndex& item) {
+        return tree.visualRect(item).left() + tree.sizeHintForIndex(item).width();
+    };
+
+    backend.Block(folder);
+    auto unblock = qScopeGuard([&backend, folder] { backend.Unblock(folder); });
+    tree.Reveal(location);
+    QTRY_VERIFY(!tree.IsRevealing());
+    const QModelIndex index = model.IndexOf(location);
+    QCOMPARE(tree.currentIndex(), index);
+    QVERIFY(!model.IsListed(index));
+    backend.Unblock(folder);
+    unblock.dismiss();
+    QTRY_COMPARE(model.rowCount(index), 2);
+    QTRY_COMPARE(std::max(end_of(model.index(0, 0, index)), end_of(model.index(1, 0, index))),
+                 tree.viewport()->width());
+
+    // The one beside, gone to from the left, the tree used before its items
+    // come (the wheel): it stays, where they would be seen otherwise.
+    backend.Block(other);
+    auto unblock_other = qScopeGuard([&backend, other] { backend.Unblock(other); });
+    const VfsPath beside{other, QString()};
+    tree.horizontalScrollBar()->setValue(0);
+    tree.Reveal(beside);
+    QTRY_VERIFY(!tree.IsRevealing());
+    QCoreApplication::processEvents();  // scrolled sideways there (queued)
+    const QModelIndex other_index = model.IndexOf(beside);
+    QCOMPARE(tree.currentIndex(), other_index);
+    QVERIFY(tree.visualRect(other_index).left() - tree.indentation() > 0);  // can go on
+    QWheelEvent wheel(QPointF(10, 10), tree.viewport()->mapToGlobal(QPointF(10, 10)), QPoint(),
+                      QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(tree.viewport(), &wheel);
+    const int value = tree.horizontalScrollBar()->value();
+    backend.Unblock(other);
+    unblock_other.dismiss();
+    QTRY_COMPARE(model.rowCount(other_index), 1);
+    QVERIFY(end_of(model.index(0, 0, other_index)) > tree.viewport()->width());
+    QCoreApplication::processEvents();
+    QCOMPARE(tree.horizontalScrollBar()->value(), value);
 }
 
 void TestFolderTreeView::click_selectsTheItemOnly()

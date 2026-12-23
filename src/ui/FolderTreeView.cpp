@@ -106,6 +106,11 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     // middle (設計重點 4.5, M28.5-10): their ends (the volumes) seen.
     setItemDelegate(new NameDelegate(this));
     setTextElideMode(Qt::ElideMiddle);
+    // The tree scrolled by the user: where it is put (revealed_).
+    for (QScrollBar* bar : {horizontalScrollBar(), verticalScrollBar()}) {
+        connect(bar, &QAbstractSlider::actionTriggered, this,
+                [this] { revealed_ = QPersistentModelIndex(); });
+    }
     // A double click on an item (not on its arrow, which QTreeView takes)
     // opens it, the left button's; a click only selects it, as ↑↓ do
     // (設計重點 7.4, M28.5-04). Neither expanded nor collapsed by it (the
@@ -282,6 +287,11 @@ bool FolderTreeView::event(QEvent* event)
 
 bool FolderTreeView::viewportEvent(QEvent* event)
 {
+    // The tree used: it stays where it is put (revealed_).
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
+        event->type() == QEvent::Wheel) {
+        revealed_ = QPersistentModelIndex();
+    }
     // The input only: a paint before the tree is scrolled sideways at the
     // location (queued) draws the loading look still (code review); input
     // then shows the tree, doing nothing else (M28.5-15).
@@ -407,16 +417,62 @@ void FolderTreeView::scrollTo(const QModelIndex& index, ScrollHint hint)
     // column is wider than the tree, as it is once the tree can scroll
     // sideways: back to the far left a moment after a click or a right click
     // on an item (its delayed auto scroll), and when the current item changes
-    // (↑↓) (M28.5-01). Sideways here only when the item's start is out of
-    // sight: to it, one indentation (its arrow) before it.
+    // (↑↓) (M28.5-01). Sideways here only as far as the item needs to be
+    // seen (SidewaysShiftTo()).
     QScrollBar* sideways = horizontalScrollBar();
     const int value = sideways->value();
     QTreeView::scrollTo(index, hint);
     sideways->setValue(value);
-    const QRect rect = visualRect(index);
-    if (!rect.isEmpty() && (rect.left() < 0 || rect.left() >= viewport()->width())) {
-        sideways->setValue(value + rect.left() - indentation());
+    if (const int shift = SidewaysShiftTo(index); shift != 0) {
+        sideways->setValue(value + shift);
     }
+}
+
+void FolderTreeView::updateGeometries()
+{
+    QTreeView::updateGeometries();
+    // The location gone to, the tree not used since: its items still seen
+    // as the column and the tree change width, its items listed after it
+    // was gone to (the thumbnails' listing) or the scroll bars shown
+    // (M29-17).
+    if (revealed_.isValid() && currentIndex() == revealed_ && reveal_.isEmpty()) {
+        if (const int shift = SidewaysShiftTo(revealed_, true); shift != 0) {
+            horizontalScrollBar()->setValue(horizontalScrollBar()->value() + shift);
+        }
+    }
+}
+
+int FolderTreeView::SidewaysShiftTo(const QModelIndex& index, bool with_items) const
+{
+    const QRect rect = visualRect(index);
+    if (rect.isEmpty()) {
+        return 0;
+    }
+    const int arrow = rect.left() - indentation();
+    if (rect.left() < 0) {
+        return arrow;
+    }
+    // Its name as wide as its item is (the column is as wide as the widest):
+    // not shortened.
+    int end = rect.left() + sizeHintForIndex(index).width();
+    if (with_items && isExpanded(index)) {
+        // Its items in sight under it, one level deeper: their names too;
+        // not the "Loading…" row (disabled) while they are listed.
+        const int rows = model()->rowCount(index);
+        for (int row = 0; row < rows; ++row) {
+            const QModelIndex item = model()->index(row, 0, index);
+            const QRect item_rect = visualRect(item);
+            if (item_rect.top() >= viewport()->height()) {
+                break;  // below, the rest too
+            }
+            if (item.flags().testFlag(Qt::ItemIsEnabled) && !item_rect.isEmpty() &&
+                item_rect.bottom() >= 0) {
+                end = std::max(end, item_rect.left() + sizeHintForIndex(item).width());
+            }
+        }
+    }
+    const int past = end - viewport()->width();
+    return past > 0 ? std::max(0, std::min(past, arrow)) : 0;
 }
 
 DropAnswer FolderTreeView::DragOver(const QMimeData& payload, const QPoint& global)
@@ -554,6 +610,7 @@ void FolderTreeView::setModel(QAbstractItemModel* model)
     QTreeView::setModel(model);
     tree_model_ = qobject_cast<FolderTreeModel*>(model);
     reveal_.clear();
+    revealed_ = QPersistentModelIndex();
     if (tree_model_ != nullptr) {
         // A level listed: down to the next one.
         connect(tree_model_, &FolderTreeModel::Listed, this, [this](const QModelIndex& parent) {
@@ -569,6 +626,7 @@ void FolderTreeView::Reveal(const VfsPath& location)
     reveal_ = tree_model_ != nullptr ? tree_model_->ChainTo(location) : QList<VfsPath>();
     looked_up_.reset();
     at_location_ = false;
+    revealed_ = QPersistentModelIndex();
     if (reveal_.isEmpty()) {
         clearSelection();  // under none of the roots
         hold_next_reveal_ = false;
@@ -616,9 +674,11 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
     if (paint_held_ && goes_on) {
         ReleasePaint();
     }
-    // A key on the tree in sight: its menu shown again.
+    // A key on the tree in sight: its menu shown again. The tree used: it
+    // stays where it is put (revealed_).
     if (!modifier) {
         unseen_input_ = false;
+        revealed_ = QPersistentModelIndex();
     }
     // Enter opens; the arrows only move and expand (設計重點 7.5).
     const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
@@ -654,18 +714,17 @@ void FolderTreeView::mouseDoubleClickEvent(QMouseEvent* event)
 
 void FolderTreeView::ScrollSidewaysTo(const QModelIndex& index)
 {
-    // Once the column has its width for the items now shown: its start in
-    // sight, one indentation before it, the start of the name too.
+    // Once the column has its width for the items now shown: as a click on
+    // it would, its items under it seen too (M29-17); not once the tree was
+    // used (revealed_).
     QMetaObject::invokeMethod(
         this,
         [this, item = QPersistentModelIndex(index)] {
-            if (!item.isValid()) {
+            if (!item.isValid() || item != revealed_) {
                 return;
             }
-            const QRect rect = visualRect(item);
-            if (rect.left() < 0 || rect.left() + indentation() > viewport()->width() / 2) {
-                horizontalScrollBar()->setValue(horizontalScrollBar()->value() + rect.left() -
-                                                indentation());
+            if (const int shift = SidewaysShiftTo(item, true); shift != 0) {
+                horizontalScrollBar()->setValue(horizontalScrollBar()->value() + shift);
             }
         },
         Qt::QueuedConnection);
@@ -699,6 +758,7 @@ void FolderTreeView::ContinueReveal()
                 scrollTo(index, QAbstractItemView::PositionAtCenter);
             }
             ScrollSidewaysTo(index);
+            revealed_ = index;
             at_location_ = true;
             // Drawn there once it is scrolled sideways too (queued before)
             // and the loading look has shown its least, unless another
