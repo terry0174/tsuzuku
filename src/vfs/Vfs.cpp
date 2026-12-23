@@ -83,6 +83,28 @@ VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
     return listing;
 }
 
+VfsListing Vfs::ListContainers(const VfsPath& container, const SortOptions& sort)
+{
+    QElapsedTimer timer;
+    timer.start();
+    VfsListing listing = ListUnsorted(container);
+    if (listing.error) {
+        qCInfo(lcVfs).noquote() << "Cannot list:" << listing.error->ToLogString();
+        return listing;
+    }
+    const qint64 list_ms = timer.elapsed();
+    const qsizetype items = listing.nodes.size();
+    listing.nodes.removeIf([](const VfsNode& node) { return !node.IsContainer(); });
+    SortNodes(listing.nodes, sort);
+    qCDebug(lcVfs).noquote()
+        << QStringLiteral(
+               "Listed %1: %2 items in %3 ms, its %4 folders and archives sorted in %5 ms")
+               .arg(container.ToDisplayString(), QString::number(items), QString::number(list_ms),
+                    QString::number(listing.nodes.size()),
+                    QString::number(timer.elapsed() - list_ms));
+    return listing;
+}
+
 VfsListing Vfs::ListUnsorted(const VfsPath& container, bool names_only,
                              const IVfsBackend::StopRequested& stop)
 {

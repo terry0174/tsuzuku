@@ -58,7 +58,14 @@ struct FolderTreeModel::Node {
 
 FolderTreeModel::FolderTreeModel(Vfs& vfs, QList<Root> roots, LabelReader read_label,
                                  QObject* parent)
-    : QAbstractItemModel(parent), vfs_(vfs), read_label_(std::move(read_label))
+    : QAbstractItemModel(parent),
+      vfs_(vfs),
+      read_label_(std::move(read_label)),
+      drive_icon_(ThemedIcon(QStringLiteral("drive"))),
+      folder_icon_(ThemedIcon(QStringLiteral("folder"))),
+      archive_icon_(ThemedIcon(QStringLiteral("archive"))),
+      faint_folder_icon_(FaintThemedIcon(QStringLiteral("folder"))),
+      faint_archive_icon_(FaintThemedIcon(QStringLiteral("archive")))
 {
     pool_.setMaxThreadCount(kListingThreads);
     label_pool_.setMaxThreadCount(kLabelThreads);
@@ -212,17 +219,17 @@ QVariant FolderTreeModel::data(const QModelIndex& index, int role) const
         case Qt::DecorationRole:
             switch (node->kind) {
                 case Node::Kind::Root:
-                    return ThemedIcon(QStringLiteral("drive"));
+                    return drive_icon_;
                 case Node::Kind::Folder:
                 case Node::Kind::Archive: {
-                    const QString name = node->kind == Node::Kind::Folder
-                                             ? QStringLiteral("folder")
-                                             : QStringLiteral("archive");
                     // A hidden one on the way to the location, faint (設計重點 4.2);
                     // a hidden one listed (viewer.show_hidden_items, docs/
                     // milestones/M29-search-covers-sort.md, 設計重點 6), too.
-                    return node->hidden || node->item.hidden ? FaintThemedIcon(name)
-                                                             : ThemedIcon(name);
+                    const bool faint = node->hidden || node->item.hidden;
+                    if (node->kind == Node::Kind::Folder) {
+                        return faint ? faint_folder_icon_ : folder_icon_;
+                    }
+                    return faint ? faint_archive_icon_ : archive_icon_;
                 }
                 case Node::Kind::Loading:
                     break;
@@ -641,27 +648,32 @@ void FolderTreeModel::StartListing(Node* node, bool quietly)
     // The next folder on the way to the location (設計重點 4.2), when the
     // listing does not have it: hidden if it is there.
     const std::optional<VfsPath> next = NextOnTheWay(path);
+    // Its folders and archives only, sorted there (docs/milestones/
+    // M29.5-tree-jump-redo.md, 設計重點 3): the other files were sorted with
+    // them, then dropped.
     pool_.start([this, path, request, sort, next] {
-        const VfsListing listing = vfs_.List(path, sort);
+        const VfsListing listing = vfs_.ListContainers(path, sort);
         std::optional<VfsPath> hidden;
         if (next && !listing.error &&
             std::none_of(
                 listing.nodes.cbegin(), listing.nodes.cend(),
                 [&next](const VfsNode& item) { return IsSameLocation(item.path, *next); })) {
-            const VfsListing its = vfs_.List(*next);
+            const VfsListing its = vfs_.ListContainers(*next);
             if (!its.error || its.error->kind != VfsError::Kind::NotFound) {
                 hidden = next;
             }
         }
         QMetaObject::invokeMethod(
             this,
-            [this, path, request, listing, hidden] { OnListed(path, request, listing, hidden); },
+            [this, path, request, listing, hidden, sort] {
+                OnListed(path, request, listing, hidden, sort);
+            },
             Qt::QueuedConnection);
     });
 }
 
 void FolderTreeModel::OnListed(const VfsPath& path, quint64 request, const VfsListing& listing,
-                               const std::optional<VfsPath>& hidden)
+                               const std::optional<VfsPath>& hidden, const SortOptions& sorted_by)
 {
     Node* node = nullptr;
     for (Node* each : FindNodes(path)) {
@@ -693,7 +705,12 @@ void FolderTreeModel::OnListed(const VfsPath& path, quint64 request, const VfsLi
                 : NodeKind::Folder;
         containers << item;
     }
-    SortNodes(containers, sort_);  // the order may have changed meanwhile
+    // Sorted as it was listed: again only when the order changed meanwhile,
+    // or with the hidden folder added (thousands of folders took tens of
+    // milliseconds here, M29.5).
+    if (with_hidden || !(sorted_by == sort_)) {
+        SortNodes(containers, sort_);
+    }
     SetItems(node, containers);
     // Faint: that one only, not one its folder lists now.
     const QModelIndex parent = IndexOfNode(node);

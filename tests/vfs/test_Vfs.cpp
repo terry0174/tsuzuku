@@ -32,6 +32,9 @@ private slots:
     void list_error_isPassedOn();
     void list_archiveFile_isUnsupported();
     void list_insideArchive_isUnsupported();
+    void listContainers_foldersAndArchivesOnlyInOrder();
+    void listContainers_sortOptions_areApplied();
+    void listContainers_error_isPassedOn();
     void parent_folder_returnsParent();
     void nextSibling_archivesAndFolders_followListOrder();
     void nextSibling_last_returnsNothing();
@@ -169,6 +172,42 @@ void TestVfs::list_sortOptions_areApplied()
              (QStringList{QStringLiteral("第02卷.zip"), QStringLiteral("第01卷.zip"),
                           QStringLiteral("第03卷"), QStringLiteral("cover.jpg"),
                           QStringLiteral("notes.txt")}));
+}
+
+// docs/milestones/M29.5-tree-jump-redo.md, 設計重點 3: the folder tree's
+// listing, the other files left out before sorting (they were sorted with
+// the rest, then dropped).
+void TestVfs::listContainers_foldersAndArchivesOnlyInOrder()
+{
+    Vfs vfs(*backend_);
+    const VfsListing listing = vfs.ListContainers(Host(work_));
+    QVERIFY(!listing.error.has_value());
+    QCOMPARE(Names(listing.nodes),
+             (QStringList{QStringLiteral("第01卷.zip"), QStringLiteral("第02卷.zip"),
+                          QStringLiteral("第03卷")}));
+    // With their sizes and dates: the tree sorts them again by those.
+    QCOMPARE(listing.nodes.at(1).size, 300);
+}
+
+void TestVfs::listContainers_sortOptions_areApplied()
+{
+    Vfs vfs(*backend_);
+    QCOMPARE(Names(vfs.ListContainers(Host(work_), SortOptions{SortKey::Size, true}).nodes),
+             (QStringList{QStringLiteral("第02卷.zip"), QStringLiteral("第01卷.zip"),
+                          QStringLiteral("第03卷")}));
+    QCOMPARE(Names(vfs.ListContainers(Host(work_), SortOptions{SortKey::Modified}).nodes),
+             (QStringList{QStringLiteral("第03卷"), QStringLiteral("第01卷.zip"),
+                          QStringLiteral("第02卷.zip")}));
+}
+
+void TestVfs::listContainers_error_isPassedOn()
+{
+    backend_->SetError(work_, VfsError::Kind::AccessDenied);
+    Vfs vfs(*backend_);
+    const VfsListing listing = vfs.ListContainers(Host(work_));
+    QVERIFY(listing.nodes.isEmpty());
+    QVERIFY(listing.error.has_value());
+    QCOMPARE(listing.error->kind, VfsError::Kind::AccessDenied);
 }
 
 void TestVfs::list_error_isPassedOn()

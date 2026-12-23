@@ -45,6 +45,11 @@ public:
     // each group in sort order. It can take long on slow drives: call it from a
     // background thread.
     VfsListing List(const VfsPath& container, const SortOptions& sort = {});
+    // The folders and archives of container only (the folder tree's, docs/
+    // milestones/M29.5-tree-jump-redo.md, 設計重點 3), as List() would have
+    // them; the other files left out before sorting. Call it from a
+    // background thread.
+    VfsListing ListContainers(const VfsPath& container, const SortOptions& sort = {});
 
     // The content of the file at path, unless it has more than max_size bytes.
     // Call it from a background thread.

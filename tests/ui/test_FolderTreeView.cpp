@@ -20,6 +20,7 @@
 #include "core/NameFilter.h"
 #include "ui/FolderTreeModel.h"
 #include "ui/FolderTreeView.h"
+#include "ui/Icons.h"
 #include "ui/ThumbnailModel.h"
 #include "vfs/Vfs.h"
 
@@ -52,6 +53,7 @@ private slots:
     void doubleClick_otherButtonOrTheArrow_opensNothing();
     void longName_countsAsWideAsTheMostCharactersAtMost();
     void longName_shortenedInItsItem_wholeInItsTooltip();
+    void sizeHint_nameFontOrIconSizeChanged_measuredAgain();
     void holdPaintWhileRevealing_drawnOnceThereOrAfterAWhile();
     void holdPaint_inputMeanwhile_showsTheTreeDoingNothingElse();
     void holdPaintAtNextReveal_drawnBefore_notHeld();
@@ -544,6 +546,39 @@ void TestFolderTreeView::longName_countsAsWideAsTheMostCharactersAtMost()
     const int most = width_with(QString(FolderTreeView::kMostNameChars, QChar(0x4E00)));
     QVERIFY(width_with(QString(FolderTreeView::kMostNameChars / 3, QChar(0x4E00))) < most);
     QCOMPARE(width_with(QString(3 * FolderTreeView::kMostNameChars, QChar(0x4E00))), most);
+}
+
+void TestFolderTreeView::sizeHint_nameFontOrIconSizeChanged_measuredAgain()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, 設計重點 3: each name is
+    // measured once and kept (the tree measures its rows at each layout);
+    // another name, font or icon size, measured again.
+    QStandardItemModel model;
+    auto* item = new QStandardItem(ThemedIcon(QStringLiteral("folder")), QStringLiteral("vol1"));
+    model.appendRow(item);
+    auto* plain = new QStandardItem(QStringLiteral("vol1"));  // the same name, no icon
+    model.appendRow(plain);
+    FolderTreeView tree;
+    tree.setModel(&model);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    const QModelIndex index = model.indexFromItem(item);
+    const int first = tree.sizeHintForIndex(index).width();
+    QCOMPARE(tree.sizeHintForIndex(index).width(), first);
+    QVERIFY(tree.sizeHintForIndex(model.indexFromItem(plain)).width() < first);
+
+    item->setText(QStringLiteral("volume 1"));
+    const int renamed = tree.sizeHintForIndex(index).width();
+    QVERIFY(renamed > first);
+
+    QFont font = tree.font();
+    font.setPointSizeF(font.pointSizeF() * 2);
+    tree.setFont(font);
+    const int larger = tree.sizeHintForIndex(index).width();
+    QVERIFY(larger > renamed);
+
+    tree.setIconSize(QSize(48, 48));
+    QVERIFY(tree.sizeHintForIndex(index).width() > larger);
 }
 
 void TestFolderTreeView::longName_shortenedInItsItem_wholeInItsTooltip()

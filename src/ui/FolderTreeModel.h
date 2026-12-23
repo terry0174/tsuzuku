@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <QAbstractItemModel>
+#include <QIcon>
 #include <QThreadPool>
 
 #include "vfs/IVfsBackend.h"
@@ -160,9 +161,10 @@ private:
     // its items staying until the new ones come.
     void StartListing(Node* node, bool quietly);
     // hidden: the next folder on the way to the location, there though the
-    // listing does not have it (設計重點 4.2).
+    // listing does not have it (設計重點 4.2). sorted_by: the order the
+    // listing has, sorted in the background.
     void OnListed(const VfsPath& path, quint64 request, const VfsListing& listing,
-                  const std::optional<VfsPath>& hidden);
+                  const std::optional<VfsPath>& hidden, const SortOptions& sorted_by);
     // The folders and archives of items, in their order, become node's
     // items: those already there kept (with what is under them), moved
     // where they go; the others removed or added. The "Loading…" row goes.
@@ -198,6 +200,15 @@ private:
     // The location's folder, or its archive for one in an archive: the
     // hidden folders on the way to it are listed (設計重點 4.2).
     std::optional<VfsPath> way_to_;
+    // The items' icons, one of each made once (docs/milestones/
+    // M29.5-tree-jump-redo.md, 設計重點 3): asked for at each paint and each
+    // measure of an item, a new one read its SVG and drew it again each
+    // time. They follow the theme as they are drawn.
+    QIcon drive_icon_;
+    QIcon folder_icon_;
+    QIcon archive_icon_;
+    QIcon faint_folder_icon_;
+    QIcon faint_archive_icon_;
     QThreadPool pool_;
     QThreadPool label_pool_;
 };

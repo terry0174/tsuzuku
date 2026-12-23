@@ -1,8 +1,10 @@
 #include "ui/FolderTreeView.h"
 
 #include <algorithm>
+#include <optional>
 
 #include <QApplication>
+#include <QHash>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QKeyEvent>
@@ -32,23 +34,50 @@ constexpr int kLoadingStepDegrees = 30;
 // M28.5-10): each as wide as kMostNameChars CJK characters at most, longer
 // ones shortened in the middle (the view's elide mode) where their item has
 // not the room, whole in their tooltip, before the model's (why it shows no
-// items). A size the model gives is its own (the tests' items).
+// items). A size the model gives is its own (the tests' items). Each name
+// measured once in a font and an icon size (docs/milestones/
+// M29.5-tree-jump-redo.md, 設計重點 3): the tree measures its rows for the
+// column's width at each layout, as each level on the way to the location
+// is listed, and the style's measure is slow (3000 folders took a quarter
+// of a second each time).
 class NameDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
     {
-        const QSize size = QStyledItemDelegate::sizeHint(option, index);
         if (index.data(Qt::SizeHintRole).isValid()) {
-            return size;
+            return QStyledItemDelegate::sizeHint(option, index);
         }
-        QStyleOptionViewItem most = option;
-        initStyleOption(&most, index);
-        most.text = QString(FolderTreeView::kMostNameChars, QChar(0x4E00));
-        const QSize widest = StyleOf(option)->sizeFromContents(QStyle::CT_ItemViewItem, &most,
-                                                               QSize(), option.widget);
-        return {std::min(size.width(), widest.width()), size.height()};
+        const QString context = QStringLiteral("%1|%2x%3|%4")
+                                    .arg(option.font.key())
+                                    .arg(option.decorationSize.width())
+                                    .arg(option.decorationSize.height())
+                                    .arg(reinterpret_cast<quintptr>(StyleOf(option)));
+        if (context != measured_context_ || measured_.size() > kMostMeasured) {
+            measured_.clear();
+            widest_[0].reset();
+            widest_[1].reset();
+            measured_context_ = context;
+        }
+        const bool with_icon = index.data(Qt::DecorationRole).isValid();
+        const QString key = (with_icon ? u'1' : u'0') + index.data(Qt::DisplayRole).toString();
+        if (const auto it = measured_.constFind(key); it != measured_.cend()) {
+            return *it;
+        }
+        const QSize size = QStyledItemDelegate::sizeHint(option, index);
+        std::optional<int>& widest = widest_[with_icon ? 1 : 0];
+        if (!widest) {
+            QStyleOptionViewItem most = option;
+            initStyleOption(&most, index);
+            most.text = QString(FolderTreeView::kMostNameChars, QChar(0x4E00));
+            widest = StyleOf(option)
+                         ->sizeFromContents(QStyle::CT_ItemViewItem, &most, QSize(), option.widget)
+                         .width();
+        }
+        const QSize measured(std::min(size.width(), *widest), size.height());
+        measured_.insert(key, measured);
+        return measured;
     }
 
     bool helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option,
@@ -80,10 +109,21 @@ public:
     }
 
 private:
+    // Names kept at most: a drive of many folders browsed for long, measured
+    // again from then on.
+    static constexpr qsizetype kMostMeasured = 100000;
+
     static const QStyle* StyleOf(const QStyleOptionViewItem& option)
     {
         return option.widget != nullptr ? option.widget->style() : QApplication::style();
     }
+
+    // The font, icon size and style the sizes were measured with; each
+    // name's (with its icon or not); the widest a name counts as, with its
+    // icon or not.
+    mutable QString measured_context_;
+    mutable QHash<QString, QSize> measured_;
+    mutable std::optional<int> widest_[2];
 };
 
 }  // namespace

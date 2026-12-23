@@ -32,11 +32,13 @@ private slots:
     void init();
     void cleanup();
     void roots_asGiven_eachExpandable();
+    void decoration_eachKind_oneIconKeptNotMadeAgain();
     void fetchMore_loadingMeanwhile_thenTheFoldersAndArchivesInOrder();
     void fetchMore_noFolders_noArrow();
     void fetchMore_cannotBeListed_noItemsAndWhy();
     void archives_listedButNotExpanded();
     void setSortOptions_listedItemsSortedAgain();
+    void setSortOptions_whileALevelIsListed_itsItemsInTheNewOrder();
     void setListing_theLocationsItemsFromTheThumbnails_keptBelow();
     void setLocation_itsItemsTheThumbnailsOnceInTheTree();
     void refreshListed_theOthersListedAgain();
@@ -198,6 +200,31 @@ void TestFolderTreeModel::roots_asGiven_eachExpandable()
              QStringLiteral("drive"));
 }
 
+void TestFolderTreeModel::decoration_eachKind_oneIconKeptNotMadeAgain()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, 設計重點 3: an item's icon is
+    // asked for at each paint and each measure of it; one for each kind,
+    // made once, keeps its drawings (it follows the theme as it is drawn).
+    MakeModel();
+    const auto key = [](const QModelIndex& index) {
+        return index.data(Qt::DecorationRole).value<QIcon>().cacheKey();
+    };
+    const QModelIndex d = model_->index(1, 0);
+    QCOMPARE(key(d), key(d));
+    QCOMPARE(key(model_->index(0, 0)), key(d));  // both drives
+    Expand(d);
+    Expand(Find(QStringLiteral("D:/Comics")));
+    Expand(Find(QStringLiteral("D:/Comics/series")));
+    const QModelIndex series = Find(QStringLiteral("D:/Comics/series"));
+    const QModelIndex folder = model_->index(0, 0, series);   // vol2
+    const QModelIndex archive = model_->index(1, 0, series);  // vol3.zip
+    QCOMPARE(key(folder), key(model_->index(2, 0, series)));  // vol10
+    QCOMPARE(key(folder), key(Find(QStringLiteral("D:/Comics"))));
+    QVERIFY(key(folder) != key(archive));
+    QVERIFY(key(folder) != key(d));
+    QCOMPARE(key(archive), key(archive));
+}
+
 void TestFolderTreeModel::fetchMore_loadingMeanwhile_thenTheFoldersAndArchivesInOrder()
 {
     // 設計重點 4.2, 4.3, 5.1: "Loading…" under it until listed in the
@@ -288,6 +315,23 @@ void TestFolderTreeModel::setSortOptions_listedItemsSortedAgain()
     QVERIFY(model_->IsListed(series));
     model_->SetSortOptions(SortOptions{SortKey::Name, true});
     QCOMPARE(Names(series), (QStringList{"vol10", "vol3.zip", "vol2"}));
+}
+
+void TestFolderTreeModel::setSortOptions_whileALevelIsListed_itsItemsInTheNewOrder()
+{
+    // Its folders and archives sorted in the background as the order was
+    // then (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 3); changed
+    // meanwhile, they come in the new one.
+    MakeModel();
+    Expand(model_->index(1, 0));
+    Expand(Find(QStringLiteral("D:/Comics")));
+    backend_->Block(QStringLiteral("D:/Comics/series"));
+    const QPersistentModelIndex series = Find(QStringLiteral("D:/Comics/series"));
+    model_->fetchMore(series);
+    model_->SetSortOptions(SortOptions{SortKey::Modified});
+    backend_->Unblock(QStringLiteral("D:/Comics/series"));
+    QTRY_VERIFY(model_->IsListed(series));
+    QCOMPARE(Names(series), (QStringList{"vol10", "vol3.zip", "vol2"}));  // days 1, 4, 5
 }
 
 void TestFolderTreeModel::setListing_theLocationsItemsFromTheThumbnails_keptBelow()
