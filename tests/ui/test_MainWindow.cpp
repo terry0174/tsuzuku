@@ -497,6 +497,7 @@ private slots:
     void browseResults_tagClosed_theFoldersBesideAgain();
     void browseResults_folderSearchedAlone_keptAndShownAgainComingBack();
     void browseResults_previewMode_nextFolderIsTheNextResult();
+    void browseResults_up_backToTheResultsFromAResultOnly();
     // Code review (high) of M29-01, M29-02.
     void searchExclude_refreshWithAFolderSelected_searchStays();
     void searchExclude_subfolderChanged_lookedIntoAgain();
@@ -8737,6 +8738,61 @@ void TestMainWindow::browseResults_previewMode_nextFolderIsTheNextResult()
         Preview(window)->GetNotice().contains(QStringLiteral("This is the last search result")));
 }
 
+void TestMainWindow::browseResults_up_backToTheResultsFromAResultOnly()
+{
+    // M29-07: up (Backspace) at a folder opened from the results, or
+    // browsed to, goes back to them, that one selected; from its pages,
+    // first to its thumbnails; from a folder entered there, up as usual.
+    CreateImages(Data(QStringLiteral("作品A/第3話/附錄")), {QStringLiteral("001.png")});
+    CreateImages(Data(QStringLiteral("作品A/第3話")), {QStringLiteral("001.png")});
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("話"));
+    QVERIFY(finished.wait());
+    const VfsPath first{Data(QStringLiteral("作品A/第1話")), QString()};
+    const VfsPath third{Data(QStringLiteral("作品A/第3話")), QString()};
+    const VfsPath location{Data(QStringLiteral("作品A")), QString()};
+    panel->SelectItems(QList<VfsPath>{first});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    panel->GetAction(KeyAction::NextFolder)->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), third);
+    QAction* up = Action(window, "action_global_go_up");
+    up->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), location);
+    QVERIFY(panel->IsShowingSubfolderResults());
+    QTRY_COMPARE(panel->GetCurrentNode()->path, third);
+    // Its pages: first its thumbnails, then the results.
+    settings_->SetOpenFolderMode(ViewMode::Preview);
+    window.ApplySettings();
+    panel->ActivateCurrent();
+    QVERIFY(ready.wait());
+    QTRY_VERIFY(window.IsPreviewMode());
+    up->trigger();
+    QVERIFY(IsThumbnailMode(window));
+    QCOMPARE(window.GetNavigator().GetLocation(), third);
+    // A folder entered from there: up to it, browsing them again, then the
+    // results.
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第3話/附錄")));
+    QVERIFY(!window.GetNavigator().IsBrowsingResults());
+    up->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), third);
+    QVERIFY(window.GetNavigator().IsBrowsingResults());
+    QVERIFY(!panel->IsSearchOpen());
+    up->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), location);
+    QVERIFY(panel->IsShowingSubfolderResults());
+}
+
 void TestMainWindow::searchExclude_refreshWithAFolderSelected_searchStays()
 {
     // F5 looks into the folders again: the folder selected, shown before,
@@ -8912,7 +8968,8 @@ void TestMainWindow::subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResu
 
 void TestMainWindow::subfolderSearch_imageOpened_backAndUpInThePageModes()
 {
-    // Back (Alt+←) as Esc; up (Backspace) to the thumbnails of its folder.
+    // Back (Alt+←) as Esc; up (Backspace) too (M29-07; to the thumbnails of
+    // its folder before).
     CreateImages(Data(QStringLiteral("作品A/第2話")), {QStringLiteral("特典.png")});
     settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
     MainWindow window(*settings_, paths_);
@@ -8933,14 +8990,17 @@ void TestMainWindow::subfolderSearch_imageOpened_backAndUpInThePageModes()
     QVERIFY(ready.wait());
     QVERIFY(panel->IsShowingSubfolderResults());
     QCOMPARE(panel->GetCurrentNode()->path, image);
-    // Up: its folder's thumbnails, the image selected.
+    // Up: back to the results as well, the image selected.
     panel->ActivateCurrent();
     QVERIFY(ready.wait());
     QVERIFY(window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation(), folder);
     Action(window, "action_global_go_up")->trigger();
     QVERIFY(IsThumbnailMode(window));
-    QCOMPARE(window.GetNavigator().GetLocation(), folder);
-    QVERIFY(!panel->IsSearchOpen());
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(panel->IsShowingSubfolderResults());
     QCOMPARE(panel->GetCurrentNode()->path, image);
 }
 

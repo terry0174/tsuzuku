@@ -63,7 +63,9 @@ public:
     // new ones are ready (no LocationChanged()).
     void Refresh(const std::optional<VfsPath>& select = std::nullopt);
 
-    // One level up, selecting the folder left. False at a root.
+    // One level up, selecting the folder left. False at a root. Up into one
+    // of the results browsed (OpenResult()), from a folder in it: browsing
+    // them there again.
     bool CanGoUp() const;
     bool GoUp();
 

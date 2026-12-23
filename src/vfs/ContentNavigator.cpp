@@ -289,7 +289,15 @@ bool ContentNavigator::GoUp()
         return false;
     }
     const VfsPath left = GetLocation();
-    Navigate(*left.GetParent(), left);
+    const VfsPath parent = *left.GetParent();
+    // Up into one of the results browsed, from a folder in it (docs/
+    // milestones/M29-search-covers-sort.md, M29-07): browsing them there
+    // again, the next up back to them.
+    const bool result = results_tag_ != 0 && std::any_of(results_.cbegin(), results_.cend(),
+                                                         [&parent](const VfsPath& r) {
+                                                             return IsSameLocation(r, parent);
+                                                         });
+    NavigateTo(parent, left, result ? results_tag_ : 0);
     return true;
 }
 

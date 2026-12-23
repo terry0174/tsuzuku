@@ -1305,8 +1305,14 @@ void MainWindow::CreateActions()
     go_up_ = make(KeyAction::GoUp, tr("&Up"));
     go_up_->setIcon(ThemedIcon(QStringLiteral("up")));
     connect(go_up_, &QAction::triggered, this, [this] {
+        // From the results of a search (docs/milestones/M29-search-covers-sort.md,
+        // M29-07): an image opened from them, back to them as Esc; a folder
+        // opened from them or browsed, in the thumbnails, back to them as the
+        // tag. A folder's pages go to its thumbnails first, as anywhere.
         if (IsViewerMode()) {
-            LeaveViewer();
+            LeaveViewerBack();
+        } else if (navigator_.IsBrowsingResults()) {
+            BackToResults();
         } else {
             navigator_.GoUp();
         }

@@ -81,6 +81,7 @@ private slots:
     void setResults_moreFound_browsedAndTold();
     void renamePaths_results_followTheNewNames();
     void openResult_anotherSearch_endsTheFirst();
+    void goUp_intoAResultBrowsed_browsingThemAgain();
 
 private:
     // At manga_, tagged 9, opens volume3_ of results (volume3_, volume1_,
@@ -1157,6 +1158,26 @@ void TestContentNavigator::openResult_anotherSearch_endsTheFirst()
     QVERIFY(ready.wait());
     QCOMPARE(navigator_->GetLocation(), Host(volume3_));
     QVERIFY(!navigator_->IsBrowsingResults());  // the first search's: ended
+}
+
+void TestContentNavigator::goUp_intoAResultBrowsed_browsingThemAgain()
+{
+    // M29-07: a folder entered from a result, then up: the result, browsed
+    // again; up from it, elsewhere.
+    backend_->AddFolder(volume3_ + QStringLiteral("/extra"), {{QStringLiteral("001.jpg")}});
+    OpenResultAndWait({Host(volume3_), Host(volume1_)}, Host(volume3_));
+    NavigateAndWait(Host(volume3_ + QStringLiteral("/extra")));
+    QVERIFY(!navigator_->IsBrowsingResults());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoUp());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(volume3_));
+    QVERIFY(navigator_->IsBrowsingResults());
+    QCOMPARE(navigator_->GetResultIndex(), 0);
+    QVERIFY(navigator_->GoUp());
+    QVERIFY(ready.wait());
+    QCOMPARE(navigator_->GetLocation(), Host(work_));
+    QVERIFY(!navigator_->IsBrowsingResults());
 }
 
 }  // namespace tsuzuku
