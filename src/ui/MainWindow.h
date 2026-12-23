@@ -253,6 +253,9 @@ private:
     // shown while browsing them, saying where; the menus' next and previous
     // folder named for them.
     void UpdateResultsBrowsing();
+    // The notice that a search of the subfolders stopped at the limit
+    // (docs/milestones/M29-search-covers-sort.md, 設計重點 2.3, M29-10).
+    static QString LimitNotice();
     // The tag clicked: back to the results, in the thumbnails, the one left
     // selected.
     void BackToResults();

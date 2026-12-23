@@ -500,7 +500,7 @@ private slots:
     // Code review (high) of M29-01, M29-02.
     void searchExclude_refreshWithAFolderSelected_searchStays();
     void searchExclude_subfolderChanged_lookedIntoAgain();
-    void subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked();
+    void subfolderSearch_stoppedAtTheLimit_saysSoUntilClickedOrChanged();
     void subfolderSearch_folderOpened_backShowsTheResults();
     void subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResults();
     void subfolderSearch_imageOpened_backAndUpInThePageModes();
@@ -8812,7 +8812,7 @@ void TestMainWindow::subfolderSearch_statusBar_saysWhereTheyWereFound()
     QVERIFY(!counts->text().startsWith(QStringLiteral("Search results")));
 }
 
-void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked()
+void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoUntilClickedOrChanged()
 {
     // 設計重點 2.3: the walk stops at a number of items (fewer here).
     settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
@@ -8827,12 +8827,30 @@ void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoUntilClicked()
     QVERIFY(finished.wait());
     QVERIFY(finished.first().first().toBool());
     const QString notice = QStringLiteral(
-        "The search stopped at more than 100,000 items: the deeper folders were not all "
-        "searched. Search a folder further down instead.");
+        "Search range limit reached: the deeper folders were not all searched. Search a folder "
+        "further down instead.");
     QVERIFY(Toasts(window).contains(notice));
     QCOMPARE(window.findChild<ToastStack*>()->GetRemainingMs(notice), -1);  // until clicked
     QCOMPARE(counts->text(), QStringLiteral("Search results: 1 image (too many items: only part "
                                             "of \"作品A\" was searched)"));
+    // M29-09: gone as the search's conditions change.
+    window.findChild<QComboBox*>(QStringLiteral("searchKindCombo"))->setCurrentIndex(1);
+    QVERIFY(!Toasts(window).contains(notice));
+    // Walked again: as the search is closed, or the location changes.
+    window.findChild<QComboBox*>(QStringLiteral("searchKindCombo"))->setCurrentIndex(0);
+    panel->CloseSearch();
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("0"));
+    QVERIFY(finished.wait());
+    QVERIFY(Toasts(window).contains(notice));
+    panel->CloseSearch();
+    QVERIFY(!Toasts(window).contains(notice));
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("0"));
+    QVERIFY(finished.wait());
+    QVERIFY(Toasts(window).contains(notice));
+    NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
+    QVERIFY(!Toasts(window).contains(notice));
 }
 
 // docs/milestones/M29-search-covers-sort.md, 設計重點 2.8: opening the

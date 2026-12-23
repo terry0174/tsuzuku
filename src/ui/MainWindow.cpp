@@ -276,12 +276,11 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::SearchUsed, &search_history_, &SearchHistory::Add);
     connect(&search_history_, &SearchHistory::Changed, this,
             [this] { thumbnails_->SetSearchHistory(search_history_.GetEntries()); });
-    // Stopped at the limit (設計重點 2.3): said until read.
+    // Stopped at the limit (設計重點 2.3): said until read, or until the
+    // location or the search's conditions change (M29-09).
     connect(&subfolder_search_, &SubfolderSearch::Finished, this, [this](bool partial) {
         if (partial && thumbnails_->IsSearchingSubfolders()) {
-            ShowToast(tr("The search stopped at more than 100,000 items: the deeper folders were "
-                         "not all searched. Search a folder further down instead."),
-                      true);
+            ShowToast(LimitNotice(), true);
         }
     });
     UpdateLastRead();
@@ -531,6 +530,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::SearchOptionsChanged, this, [this] {
         settings_.SetSearchOptions(thumbnails_->GetSearchOptions());
         ScheduleSave();
+        toasts_->Remove(LimitNotice());  // another search (M29-09)
     });
     connect(thumbnails_, &ThumbnailPanel::SearchConditionsShownChanged, this, [this] {
         settings_.SetShowSearchConditions(thumbnails_->IsShowingSearchConditions());
@@ -3286,9 +3286,11 @@ void MainWindow::ShowToast(const QString& text, bool lasting)
 void MainWindow::OnLocationChanged()
 {
     // The pages being dragged over, or moved over by the keys, are gone; so
-    // are the hints about the location left (M9.5-01).
+    // are the hints about the location left (M9.5-01), and that its search
+    // stopped at the limit (M29-09).
     page_slider_->Cancel();
     toasts_->ClearHints();
+    toasts_->Remove(LimitNotice());
     opening_last_location_ = false;
     opening_folder_ = false;
     errors_.Clear();  // the errors are of the location left
@@ -4702,6 +4704,9 @@ void MainWindow::UpdateItemCounts()
         parts << (others == 1 ? tr("%1 other file") : tr("%1 other files")).arg(others);
     }
     QString text = parts.join(tr(", ", "between the item counts in the status bar"));
+    if (!thumbnails_->IsSearchOpen()) {
+        toasts_->Remove(LimitNotice());  // the search closed (M29-09)
+    }
     if (searching && thumbnails_->IsShowingSubfolderResults()) {
         // Where they were found, as far down as the setting goes (docs/
         // milestones/M29-search-covers-sort.md, 設計重點 2.4); while walking,
@@ -4729,6 +4734,14 @@ void MainWindow::UpdateItemCounts()
         text = tr("Search results: %1 (%2)").arg(text.isEmpty() ? tr("no items") : text, all);
     }
     item_counts_->setText(text);
+}
+
+QString MainWindow::LimitNotice()
+{
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 2.3, M29-10.
+    return tr(
+        "Search range limit reached: the deeper folders were not all searched. Search a "
+        "folder further down instead.");
 }
 
 void MainWindow::DoMouseAction(KeyContext mode, MouseInput input)
@@ -4896,7 +4909,10 @@ void MainWindow::ApplySettings()
     thumbnails_->SetThumbnailSize(settings_.GetThumbnailSize());        // nothing when the same
     show_filenames_->setChecked(settings_.GetShowFilenames());          // toggled only when not
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());  // at once (M6-02)
-    thumbnails_->SetSearchLevels(settings_.GetSearchLevels());          // the walks from now on
+    if (settings_.GetSearchLevels() != subfolder_search_.GetLevels()) {
+        toasts_->Remove(LimitNotice());  // walked again as far as set (M29-09)
+    }
+    thumbnails_->SetSearchLevels(settings_.GetSearchLevels());  // the walks from now on
     debug_overlay_->setChecked(settings_.GetShowDebugOverlay());
     file_actions_->OnSettingsChanged();
     scheduler_->SetThreadCount(TaskScheduler::Lane::Read, settings_.GetReadThreadCount());
