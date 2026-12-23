@@ -96,6 +96,17 @@ bool PageSlider::StartKeyboard()
     return keyboard_;
 }
 
+void PageSlider::AcceptKeyboard(int position)
+{
+    if (!keyboard_) {
+        return;
+    }
+    MoveTo(position);
+    const int accepted = sliderPosition();
+    EndKeyboard();
+    emit KeyboardAccepted(accepted);
+}
+
 void PageSlider::CancelKeyboard()
 {
     if (!keyboard_) {

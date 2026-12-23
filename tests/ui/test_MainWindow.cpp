@@ -341,6 +341,11 @@ private slots:
     void previewMode_goToPage_escOrTheFocusElsewhere_cancels();
     void previewMode_goToPage_pageNumberClickedWhileTypingTheScale_startsIt();
     void previewMode_goToPage_clickOnThePage_onlyCancels();
+    void previewMode_goToPage_thumbnailClicked_goesThere();
+    void previewMode_goToPage_emptyPlaceOrAnotherButton_cancels();
+    void previewMode_goToPage_sliderThumbnailsOff_hintWithoutTheClick();
+    void previewMode_sliderDragged_thumbnailsLetTheMouseThrough();
+    void doublePage_goToPage_thumbnailClicked_goesToItsSpread();
     void previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile();
     void previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle();
     void previewMode_goToPage_sliderPressed_theMouseTakesOver();
@@ -4069,6 +4074,109 @@ void TestMainWindow::previewMode_goToPage_pageNumberClickedWhileTypingTheScale_s
     QCOMPARE(window.findChild<QLabel*>(QStringLiteral("pageNameLabel"))->text(),
              QStringLiteral("002.png"));
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
+}
+
+// docs/milestones/M29.5-tree-jump-redo.md, 設計重點 1: while the keys
+// operate the slider, a click on a thumbnail goes to its page, the target's
+// as Enter; the mouse over one, a pointing hand; the hint says so.
+void TestMainWindow::previewMode_goToPage_thumbnailClicked_goesThere()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    QStringList names;
+    for (int i = 1; i <= 9; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateImages(album, names);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 4);
+    QWindow* handle = window.windowHandle();
+    PageSliderPreview* strip = SliderThumbnails(window);
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(strip->isVisible());
+    QVERIFY2(page_name->GetFullText().contains(QLatin1String("Click a thumbnail: Go")),
+             qPrintable(page_name->GetFullText()));
+    const int place = int(strip->GetPlaces().indexOf(2));  // the third page
+    QVERIFY(place >= 0);
+    const QPoint on = strip->mapTo(&window, strip->GetPlaceRect(place).center());
+    QTest::mouseMove(handle, on);
+    QCOMPARE(strip->GetHoveredPlace(), place);
+    QCOMPARE(strip->cursor().shape(), Qt::PointingHandCursor);
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, on);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    QVERIFY(!strip->isVisible());
+    QVERIFY(!Slider(window)->hasFocus());
+    // The target's: as Enter.
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QTest::keyClick(Slider(window), Qt::Key_6);
+    const QList<int> places = strip->GetPlaces();
+    const int middle = int(places.size() / 2);
+    QCOMPARE(places.at(middle), 5);
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier,
+                      strip->mapTo(&window, strip->GetPlaceRect(middle).center()));
+    QCOMPARE(Preview(window)->GetPageIndex(), 5);
+    QVERIFY(!strip->isVisible());
+}
+
+void TestMainWindow::previewMode_goToPage_emptyPlaceOrAnotherButton_cancels()
+{
+    // A place beyond the first page, or another button than the left: as a
+    // click elsewhere, it cancels.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QWindow* handle = window.windowHandle();
+    PageSliderPreview* strip = SliderThumbnails(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    const int middle = int(strip->GetPlaces().size() / 2);
+    QVERIFY(middle > 0);
+    QCOMPARE(strip->GetPlaces().at(middle - 1), -1);
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier,
+                      strip->mapTo(&window, strip->GetPlaceRect(middle - 1).center()));
+    QVERIFY(!strip->isVisible());
+    QVERIFY(!Slider(window)->hasFocus());
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(strip->isVisible());
+    QTest::mouseClick(handle, Qt::RightButton, Qt::NoModifier,
+                      strip->mapTo(&window, strip->GetPlaceRect(middle + 1).center()));
+    QVERIFY(!strip->isVisible());
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+}
+
+void TestMainWindow::previewMode_goToPage_sliderThumbnailsOff_hintWithoutTheClick()
+{
+    settings_->SetSliderThumbnails(false);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(Slider(window)->hasFocus());
+    QVERIFY(page_name->GetFullText().contains(QLatin1String("Enter")));
+    QVERIFY(!page_name->GetFullText().contains(QLatin1String("thumbnail")));
+}
+
+void TestMainWindow::previewMode_sliderDragged_thumbnailsLetTheMouseThrough()
+{
+    // Dragging the slider: the thumbnails are under the mouse.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PressSliderAtTheEnd(window);
+    PageSliderPreview* strip = SliderThumbnails(window);
+    QVERIFY(strip->isVisible());
+    QVERIFY(strip->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QTest::mouseRelease(Slider(window), Qt::LeftButton);
 }
 
 void TestMainWindow::previewMode_goToPage_clickOnThePage_onlyCancels()
@@ -12129,6 +12237,31 @@ void TestMainWindow::doublePage_pageSlider_aPositionForEachSpread()
     QVERIFY(!Preview(window)->IsDoublePage());
     QCOMPARE(slider->maximum(), 5);
     QCOMPARE(slider->value(), 2);
+}
+
+void TestMainWindow::doublePage_goToPage_thumbnailClicked_goesToItsSpread()
+{
+    const QString album = Data(QStringLiteral("雙頁"));
+    QStringList names;
+    for (int i = 1; i <= 12; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateUprightImages(album, names);  // 1 | 2 3 | 4 5 | ...
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    PageSliderPreview* strip = SliderThumbnails(window);
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY2(page_name->GetFullText().contains(QLatin1String("Click a thumbnail: Go")),
+             qPrintable(page_name->GetFullText()));
+    const int middle = int(strip->GetPlaces().size() / 2);
+    QCOMPARE(strip->GetPlaceText(middle + 2), QString::fromUtf8("4–5"));
+    QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                      strip->mapTo(&window, strip->GetPlaceRect(middle + 2).center()));
+    QVERIFY(!strip->isVisible());
+    QCOMPARE(PageNumber(window)->text(), QString::fromUtf8("Pages 4–5 of 12"));
 }
 
 void TestMainWindow::doublePage_goToPage_keysMoveBySpreadsDigitsAreAPageNumber()

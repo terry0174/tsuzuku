@@ -29,7 +29,8 @@ struct Thumbnail;
 // once hidden, the jobs not started are dropped. A page only in the cloud is
 // not read: a cloud in its place, checked again at each drag (shown), as the
 // pages shown meanwhile were downloaded (docs/milestones/
-// M25-fixes-and-release.md, M25-01).
+// M25-fixes-and-release.md, M25-01). While the keys operate the slider, they
+// can be clicked (SetClickable()).
 class PageSliderPreview : public QWidget {
     Q_OBJECT
 
@@ -85,12 +86,36 @@ public:
     QSize GetThumbnailBox() const;
     QSize GetAloneThumbnailBox() const;
 
+    // While the keys operate the page slider (docs/milestones/
+    // M29.5-tree-jump-redo.md, 設計重點 1): the thumbnails take the mouse,
+    // the place under it lit (as a toolbar button) with a pointing hand, and
+    // a click of the left button on a place, its thumbnail or its number,
+    // PlaceClicked(). Otherwise, as while the slider is dragged, the mouse
+    // goes through them to what is under them.
+    void SetClickable(bool clickable);
+    bool IsClickable() const { return clickable_; }
+    // The place (in the order of GetPlaces()) whose thumbnail or number is at
+    // pos, in this widget: within half the gap around them. -1 for none, and
+    // for a place left empty.
+    int PlaceAt(const QPoint& pos) const;
+    // The place under the mouse, lit; -1 for none.
+    int GetHoveredPlace() const { return hovered_; }
+
     // As high as the target and its number need; as wide as it is given.
     QSize sizeHint() const override;
+
+signals:
+    // The page (from 0), or the spread with SetSpreads(), of the place
+    // clicked.
+    void PlaceClicked(int index);
 
 protected:
     void changeEvent(QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
@@ -123,6 +148,11 @@ private:
     // not supported's (M17-02), the limit's (M25-02), or the error icon.
     const QIcon& IconOf(const Thumbnail* thumbnail) const;
     int GetNumberTop() const;
+    // The thumbnail of the place and its number, with half the gap around:
+    // lit under the mouse, and where a click goes to the place.
+    QRect GetPlaceArea(int place) const;
+    // The place lit: -1 for none; the pointing hand over one.
+    void SetHovered(int place);
 
     ThumbnailService* service_ = nullptr;
     QList<VfsNode> pages_;
@@ -135,6 +165,9 @@ private:
     QIcon unsupported_icon_;  // failed on what is not supported (M17-02)
     QIcon too_large_icon_;    // failed on a limit (M25-02)
     QIcon cloud_icon_;        // only in the cloud, not read (M25-01)
+    bool clickable_ = false;
+    int hovered_ = -1;  // the place under the mouse
+    int pressed_ = -1;  // the place the left button was pressed on
 };
 
 }  // namespace tsuzuku

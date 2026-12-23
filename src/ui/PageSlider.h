@@ -54,6 +54,10 @@ public:
     {
         position_of_page_ = std::move(position_of_page);
     }
+    // As Enter at position (KeyboardAccepted()): a thumbnail clicked meanwhile
+    // (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 1). Nothing when not
+    // active.
+    void AcceptKeyboard(int position);
     // As Esc; nothing when not active.
     void CancelKeyboard();
     // Either: the pages it is at are gone (another folder, listed again).

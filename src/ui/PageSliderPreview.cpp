@@ -2,12 +2,14 @@
 
 #include <QEvent>
 #include <QFontMetrics>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QStyle>
 #include <QTransform>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "core/SettingSteps.h"
 #include "image/ThumbnailService.h"
@@ -30,6 +32,9 @@ constexpr int kBackgroundAlpha = 230;
 
 // The frame of the target, in logical pixels; the others' is a physical pixel.
 constexpr int kTargetFrame = 2;
+
+// The box lit under the mouse, as the thumbnails' (ThumbnailDelegate).
+constexpr double kHoverRadius = 4.0;
 
 // The icon of a thumbnail being made or failed: a quarter of its height,
 // within these.
@@ -108,6 +113,95 @@ PageSliderPreview::PageSliderPreview(QWidget* parent)
     setAttribute(Qt::WA_TransparentForMouseEvents);
 }
 
+void PageSliderPreview::SetClickable(bool clickable)
+{
+    clickable_ = clickable;
+    setAttribute(Qt::WA_TransparentForMouseEvents, !clickable);
+    setMouseTracking(clickable);
+    pressed_ = -1;
+    // Lit once the mouse moves over them: Qt gives them the mouse then.
+    SetHovered(-1);
+}
+
+int PageSliderPreview::PlaceAt(const QPoint& pos) const
+{
+    const QList<int> places = GetPlaces();
+    for (int place = 0; place < places.size(); ++place) {
+        if (places.at(place) >= 0 && GetPlaceArea(place).contains(pos)) {
+            return place;
+        }
+    }
+    return -1;
+}
+
+QRect PageSliderPreview::GetPlaceArea(int place) const
+{
+    const QRect cell = GetPlaceRect(place);
+    QFont bold = font();
+    bold.setBold(true);
+    const int half = kGap / 2;
+    const int top = cell.top() - half;
+    const int bottom = GetNumberTop() + QFontMetrics(bold).height() + half;
+    return {cell.left() - half, top, cell.width() + 2 * half, bottom - top};
+}
+
+void PageSliderPreview::SetHovered(int place)
+{
+    if (place == hovered_) {
+        return;
+    }
+    hovered_ = place;
+    if (place >= 0) {
+        setCursor(Qt::PointingHandCursor);
+    } else {
+        unsetCursor();
+    }
+    update();
+}
+
+void PageSliderPreview::leaveEvent(QEvent* event)
+{
+    QWidget::leaveEvent(event);
+    SetHovered(-1);
+}
+
+void PageSliderPreview::mouseMoveEvent(QMouseEvent* event)
+{
+    if (clickable_) {
+        SetHovered(PlaceAt(event->position().toPoint()));
+    }
+    QWidget::mouseMoveEvent(event);
+}
+
+void PageSliderPreview::mousePressEvent(QMouseEvent* event)
+{
+    if (clickable_ && event->button() == Qt::LeftButton) {
+        pressed_ = PlaceAt(event->position().toPoint());
+        update();
+        event->accept();
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void PageSliderPreview::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (clickable_ && event->button() == Qt::LeftButton) {
+        // Let go on the place pressed: as a button, moved away it is not
+        // clicked.
+        const int pressed = std::exchange(pressed_, -1);
+        update();
+        event->accept();
+        const QList<int> places = GetPlaces();
+        if (pressed >= 0 && pressed == PlaceAt(event->position().toPoint()) &&
+            pressed < places.size() && places.at(pressed) >= 0) {
+            emit PlaceClicked(places.at(pressed));
+        }
+        return;
+    }
+    QWidget::mouseReleaseEvent(event);
+}
+
 void PageSliderPreview::SetThumbnailService(ThumbnailService* service)
 {
     if (service_ != nullptr) {
@@ -130,6 +224,10 @@ void PageSliderPreview::SetTarget(int index)
 {
     const int count = GetPlaceCount();
     target_ = count == 0 ? 0 : std::clamp(index, 0, count - 1);
+    // Under the mouse, the places moved: the one lit may be empty now.
+    if (hovered_ >= 0 && (hovered_ >= GetPlaces().size() || GetPlaces().at(hovered_) < 0)) {
+        SetHovered(-1);
+    }
     Request();
     update();
 }
@@ -372,6 +470,17 @@ void PageSliderPreview::paintEvent(QPaintEvent* /*event*/)
     // shows over a white page too.
     painter.fillRect(QRect(0, 0, width(), 1), colors.border);
     const QList<int> places = GetPlaces();
+    // The place under the mouse while they can be clicked: lit as a toolbar
+    // button, pressed too (the title of the left bar's panel, M28.5-16).
+    const int lit = pressed_ >= 0 ? pressed_ : hovered_;
+    if (clickable_ && lit >= 0 && lit < places.size() && places.at(lit) >= 0) {
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(pressed_ >= 0 && pressed_ == hovered_ ? colors.pressed : colors.hover);
+        painter.drawRoundedRect(QRectF(GetPlaceArea(lit)), kHoverRadius, kHoverRadius);
+        painter.restore();
+    }
     for (int place = 0; place < places.size(); ++place) {
         if (places.at(place) < 0) {
             continue;

@@ -29,6 +29,8 @@ private slots:
     void setTarget_middle_isInTheMiddleWithAsManyPagesOnEitherSide();
     void places_targetLargerThanTheOthers_byAThird();
     void places_width_decidesHowManyWholeThumbnailsFit();
+    void placeAt_thumbnailOrItsNumber_itsPlaceNotTheEmptyOnes();
+    void setClickable_aPlaceLitAndClicked();
     void setTarget_nearTheEnds_leavesThePlacesBeyondEmpty();
     void places_rightToLeftLayout_stillGoLeftToRight();
     void sizeHint_isAsHighAsTheTargetAndItsNumber();
@@ -227,6 +229,50 @@ void TestPageSliderPreview::places_width_decidesHowManyWholeThumbnailsFit()
     // Too narrow for anything but the target.
     strip_->resize(PageSliderPreview::kMinTargetSize, strip_->height());
     QCOMPARE(strip_->GetPlaces(), QList<int>{150});
+}
+
+// docs/milestones/M29.5-tree-jump-redo.md, 設計重點 1: what a click goes to
+// while the keys operate the page slider.
+void TestPageSliderPreview::placeAt_thumbnailOrItsNumber_itsPlaceNotTheEmptyOnes()
+{
+    ShowWith(1000, many_, 0);  // the first page: the places on its left empty
+    const int middle = int(strip_->GetPlaces().size() / 2);
+    QVERIFY(middle > 0);
+    const QRect target = strip_->GetPlaceRect(middle);
+    QCOMPARE(strip_->PlaceAt(target.center()), middle);
+    const QRect next = strip_->GetPlaceRect(middle + 1);
+    QCOMPARE(strip_->PlaceAt(next.center()), middle + 1);
+    // Its number, under the target's thumbnail as all the numbers.
+    QCOMPARE(strip_->PlaceAt(QPoint(next.center().x(), target.bottom() + 8)), middle + 1);
+    // An empty place; above the thumbnails.
+    QCOMPARE(strip_->PlaceAt(strip_->GetPlaceRect(middle - 1).center()), -1);
+    QCOMPARE(strip_->PlaceAt(QPoint(target.center().x(), 1)), -1);
+}
+
+void TestPageSliderPreview::setClickable_aPlaceLitAndClicked()
+{
+    ShowWith(1000, many_, 10);
+    // As the slider is dragged: the mouse goes through.
+    QVERIFY(strip_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    strip_->SetClickable(true);
+    QVERIFY(!strip_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    const int middle = int(strip_->GetPlaces().size() / 2);
+    const QPoint on = strip_->GetPlaceRect(middle - 1).center();
+    // Through its window, as the system's: for a widget, QTest moves the
+    // cursor instead.
+    QTest::mouseMove(strip_->windowHandle(), on);
+    QCOMPARE(strip_->GetHoveredPlace(), middle - 1);
+    QCOMPARE(strip_->cursor().shape(), Qt::PointingHandCursor);
+    QSignalSpy clicked(strip_.get(), &PageSliderPreview::PlaceClicked);
+    QTest::mouseClick(strip_.get(), Qt::LeftButton, {}, on);
+    QCOMPARE(clicked.count(), 1);
+    QCOMPARE(clicked.first().first().toInt(), 9);  // the page before the target
+    // Not a place: nothing.
+    QTest::mouseClick(strip_.get(), Qt::LeftButton, {}, QPoint(on.x(), 1));
+    QCOMPARE(clicked.count(), 1);
+    strip_->SetClickable(false);
+    QVERIFY(strip_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QCOMPARE(strip_->GetHoveredPlace(), -1);
 }
 
 void TestPageSliderPreview::setTarget_nearTheEnds_leavesThePlacesBeyondEmpty()

@@ -1066,7 +1066,17 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // does not turn, the keys do not start again.
     if (event->type() == QEvent::MouseButtonPress && watched == windowHandle() &&
         page_slider_ != nullptr && page_slider_->IsKeyboardActive()) {
-        const QWidget* target = childAt(static_cast<QMouseEvent*>(event)->position().toPoint());
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        const QWidget* target = childAt(mouse->position().toPoint());
+        // A thumbnail, or its number, clicked: goes to its page (docs/
+        // milestones/M29.5-tree-jump-redo.md, 設計重點 1). Their places left
+        // empty cancel as elsewhere.
+        if (target == slider_thumbnails_ && mouse->button() == Qt::LeftButton &&
+            slider_thumbnails_->IsClickable() &&
+            slider_thumbnails_->PlaceAt(
+                slider_thumbnails_->mapFrom(this, mouse->position().toPoint())) >= 0) {
+            return false;
+        }
         if (target != page_slider_) {
             page_slider_->CancelKeyboard();
             const auto within = [target](const QWidget* widget) {
@@ -2052,6 +2062,10 @@ void MainWindow::CreatePreviewBars()
             [this] { EndSliderOperation(std::nullopt); });
     connect(page_slider_, &PageSlider::KeyboardCanceled, this,
             [this] { EndSliderOperation(std::nullopt); });
+    // A thumbnail clicked while the keys operate it: its page (spread), as
+    // Enter there (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 1).
+    connect(slider_thumbnails_, &PageSliderPreview::PlaceClicked, this,
+            [this](int index) { page_slider_->AcceptKeyboard(index + 1); });
     // The wheel over it turns the pages (M7-05) as → and ← do: past the last
     // one as the settings say in the preview mode; at the end of the reading
     // mode, the key that goes on said (M27-02).
@@ -2292,6 +2306,7 @@ void MainWindow::ShowPageNumber(int index)
 
 void MainWindow::EndSliderOperation(std::optional<int> position)
 {
+    slider_thumbnails_->SetClickable(false);
     slider_thumbnails_->hide();  // first: their jobs give way to the page
     if (position) {
         GoToViewerPage(GetSliderTarget(*position));
@@ -2393,11 +2408,25 @@ void MainWindow::StartGoingToPage()
     const int position = page_slider_->sliderPosition();
     ShowPageNumber(PageOfSliderPosition(position));
     ShowSliderThumbnails(position);
-    page_name_->SetFullText(slider_spreads_.isEmpty()
-                                ? tr("← →: One page   PageUp/PageDown: Ten pages   "
-                                     "Digits: Page number   Enter: Go   Esc: Cancel")
-                                : tr("← →: One spread   PageUp/PageDown: Ten spreads   "
-                                     "Digits: Page number   Enter: Go   Esc: Cancel"));
+    // The thumbnails shown can be clicked meanwhile (docs/milestones/
+    // M29.5-tree-jump-redo.md, 設計重點 1); the hint says so.
+    const bool thumbnails = slider_thumbnails_->isVisible();
+    slider_thumbnails_->SetClickable(thumbnails);
+    QString hint;
+    if (slider_spreads_.isEmpty()) {
+        hint = thumbnails ? tr("← →: One page   PageUp/PageDown: Ten pages   "
+                               "Digits: Page number   Enter: Go   Click a thumbnail: Go   "
+                               "Esc: Cancel")
+                          : tr("← →: One page   PageUp/PageDown: Ten pages   "
+                               "Digits: Page number   Enter: Go   Esc: Cancel");
+    } else {
+        hint = thumbnails ? tr("← →: One spread   PageUp/PageDown: Ten spreads   "
+                               "Digits: Page number   Enter: Go   Click a thumbnail: Go   "
+                               "Esc: Cancel")
+                          : tr("← →: One spread   PageUp/PageDown: Ten spreads   "
+                               "Digits: Page number   Enter: Go   Esc: Cancel");
+    }
+    page_name_->SetFullText(hint);
     statusBar()->layout()->activate();
 }
 
