@@ -882,6 +882,7 @@ private:
     QAction* go_back_ = nullptr;
     QAction* go_forward_ = nullptr;
     QAction* go_up_ = nullptr;
+    QMenu* view_group_menu_ = nullptr;  // the View menu's Group By (M29-18)
     QAction* refresh_ = nullptr;
     QAction* add_bookmark_ = nullptr;
     QAction* bookmark_manager_action_ = nullptr;

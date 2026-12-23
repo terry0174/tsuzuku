@@ -1686,13 +1686,12 @@ void MainWindow::CreateMenus()
     sort_menu->addAction(sort_natural_);
     sort_menu->addAction(sort_descending_);
     // The thumbnails' results only (docs/milestones/M29-search-covers-sort.md,
-    // 設計重點 2.5); expanding and collapsing the groups beside (M29-05),
-    // enabled while grouped.
-    thumbnail_only_ << AddGroupMenu(view_menu)->menuAction();
+    // 設計重點 2.5), expanding and collapsing the groups beside (M29-05):
+    // shown only where they apply (M29-18, UpdateGroupActions()).
+    view_group_menu_ = AddGroupMenu(view_menu);
     thumbnail_only_ << view_menu->addSeparator();
     for (const KeyAction action : {KeyAction::ExpandAllGroups, KeyAction::CollapseAllGroups}) {
         view_menu->addAction(thumbnails_->GetAction(action));
-        thumbnail_only_ << thumbnails_->GetAction(action);
     }
     view_menu->addSeparator();
     view_menu->addAction(error_list_action_);  // docs/milestones/M10-progress-diagnostics.md, 圖 4
@@ -2494,6 +2493,7 @@ void MainWindow::UpdateModeWidgets()
     for (QAction* action : std::as_const(thumbnail_only_)) {
         action->setVisible(!pages);
     }
+    UpdateGroupActions();  // the thumbnails' only
     item_counts_->setVisible(!pages);
     selection_->setVisible(!pages);
     page_name_->setVisible(pages);
@@ -4354,11 +4354,20 @@ QMenu* MainWindow::AddGroupMenu(QMenu* menu)
 
 void MainWindow::UpdateGroupActions()
 {
-    // Only for the results of a search of the subfolders (設計重點 2.5); the
-    // panel enables expanding and collapsing while grouped.
+    // Only for the results of a search of the subfolders (設計重點 2.5), in
+    // the thumbnails: not shown otherwise (M29-18); expanding and collapsing
+    // the groups while grouped, which the panel enables once they are laid
+    // out.
     const bool results = thumbnails_->IsShowingSubfolderResults();
     group_by_folder_->setEnabled(results);
     group_descending_->setEnabled(results && group_by_folder_->isChecked());
+    const bool thumbnails = !IsViewerMode();
+    if (view_group_menu_ != nullptr) {
+        view_group_menu_->menuAction()->setVisible(thumbnails && results);
+    }
+    for (const KeyAction action : {KeyAction::ExpandAllGroups, KeyAction::CollapseAllGroups}) {
+        thumbnails_->GetAction(action)->setVisible(thumbnails && thumbnails_->IsGrouped());
+    }
 }
 
 QMenu* MainWindow::CreateContextMenu(bool on_item)
@@ -4403,8 +4412,11 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     sort->addSeparator();
     sort->addAction(sort_natural_);
     sort->addAction(sort_descending_);
-    AddGroupMenu(menu);
-    // The groups shown (M29-05): expanding and collapsing them.
+    // The results only (M29-18): grouping them; the groups shown, expanding
+    // and collapsing them (M29-05).
+    if (thumbnails_->IsShowingSubfolderResults()) {
+        AddGroupMenu(menu);
+    }
     if (thumbnails_->IsGrouped()) {
         menu->addSeparator();
         menu->addAction(thumbnails_->GetAction(KeyAction::ExpandAllGroups));

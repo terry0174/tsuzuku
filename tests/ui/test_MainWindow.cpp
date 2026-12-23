@@ -4606,10 +4606,8 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
                           "action_global_toggle_folder_tree",  // M28.5
                           "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
                           "action_global_toggle_immersive_mode",  // M28.5 (M28.5-17: here too)
-                          "menuSort",
-                          "menuGroup",                                // M29
-                          "action_thumbnail_mode_expand_all_groups",  // M29-05
-                          "action_thumbnail_mode_collapse_all_groups",
+                          "menuSort",  // Group By and the groups' items: for the results
+                                       // only (M29-18), groupMenu_viewAndContextMenus_*
                           "action_global_show_error_list", "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
@@ -9244,23 +9242,26 @@ void TestMainWindow::groupMenu_viewAndContextMenus_onlyForTheResults()
         return names_of(menu->actions());
     };
     {
-        // Not grouped: neither.
+        // Not the results (M29-18): none of them, in either menu.
         const QStringList menu = context_menu();
-        QVERIFY(menu.indexOf(QStringLiteral("menuGroup")) >= 0);
+        QVERIFY(!menu.contains(QStringLiteral("menuGroup")));
         QVERIFY(!menu.contains(QStringLiteral("action_thumbnail_mode_expand_all_groups")));
     }
     QAction* by_folder = Action(window, "actionGroupByFolder");
     QAction* expand = Action(window, "action_thumbnail_mode_expand_all_groups");
-    QVERIFY(by_folder->isChecked());   // the default
-    QVERIFY(!by_folder->isEnabled());  // not the results
+    QVERIFY(by_folder->isChecked());  // the default
+    QVERIFY(!group->menuAction()->isVisible());
+    QVERIFY(!expand->isVisible());
     QVERIFY(!expand->isEnabled());
     auto* panel = window.findChild<ThumbnailPanel*>();
     QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
     Action(window, "action_thumbnail_mode_search")->trigger();
     panel->SetFilterText(QStringLiteral("001"));
     QVERIFY(finished.wait());
+    QVERIFY(group->menuAction()->isVisible());
     QVERIFY(by_folder->isEnabled());
     QVERIFY(Action(window, "actionGroupDescending")->isEnabled());
+    QVERIFY(expand->isVisible());
     QVERIFY(expand->isEnabled());
     QVERIFY(panel->IsGrouped());
     {
@@ -9271,8 +9272,22 @@ void TestMainWindow::groupMenu_viewAndContextMenus_onlyForTheResults()
                  (QStringList{"menuGroup", "|", "action_thumbnail_mode_expand_all_groups",
                               "action_thumbnail_mode_collapse_all_groups", "|"}));
     }
+    // Not grouped (M29-18): Group By only, in both menus.
+    by_folder->trigger();
+    QVERIFY(!panel->IsGrouped());
+    QVERIFY(group->menuAction()->isVisible());
+    QVERIFY(!expand->isVisible());
+    {
+        const QStringList menu = context_menu();
+        QVERIFY(menu.contains(QStringLiteral("menuGroup")));
+        QVERIFY(!menu.contains(QStringLiteral("action_thumbnail_mode_expand_all_groups")));
+    }
+    by_folder->trigger();  // grouped again
+    QVERIFY(expand->isVisible());
     panel->CloseSearch();
+    QVERIFY(!group->menuAction()->isVisible());
     QVERIFY(!by_folder->isEnabled());
+    QVERIFY(!expand->isVisible());
     QVERIFY(!expand->isEnabled());
 }
 
