@@ -96,6 +96,10 @@ public:
     void ShowCrashNotice(const QString& dump_name);
 
     ContentNavigator& GetNavigator() { return navigator_; }
+    // Where a search of the subfolders stopped at the limit searched in part,
+    // for the status bar (docs/milestones/M29-search-covers-sort.md, M29-20):
+    // the drive, the folder, or the archive (root itself in_archive).
+    static QString PartlySearched(const VfsPath& root, bool in_archive);
     SubfolderSearch& GetSubfolderSearch() { return subfolder_search_; }
     FileActions& GetFileActions() { return *file_actions_; }
     // For tests: the folder tree's roots (the system's by default), so that
@@ -253,9 +257,6 @@ private:
     // shown while browsing them, saying where; the menus' next and previous
     // folder named for them.
     void UpdateResultsBrowsing();
-    // The notice that a search of the subfolders stopped at the limit
-    // (docs/milestones/M29-search-covers-sort.md, 設計重點 2.3, M29-10).
-    static QString LimitNotice();
     // The tag clicked: back to the results, in the thumbnails, the one left
     // selected. False when not browsing them, or their place is gone: not
     // browsing them any more then.

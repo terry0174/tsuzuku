@@ -289,6 +289,10 @@ public:
     bool IsSearchingSubfolders() const { return searching_subfolders_; }
     // The items shown are what was found in the subfolders.
     bool IsShowingSubfolderResults() const { return searching_subfolders_ && IsFiltered(); }
+    // That a search of the subfolders stopped at the limit (docs/milestones/
+    // M29-search-covers-sort.md, 設計重點 2.3, M29-20): the window's notice,
+    // and under "none found" when nothing was found in what it found.
+    static QString LimitNotice();
 
     // The search bar (docs/milestones/M16.6-thumbnail-search.md, 搜尋列):
     // shown over the thumbnails at their top right, the keys in it, its text

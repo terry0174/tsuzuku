@@ -502,7 +502,8 @@ private slots:
     // Code review (high) of M29-01, M29-02.
     void searchExclude_refreshWithAFolderSelected_searchStays();
     void searchExclude_subfolderChanged_lookedIntoAgain();
-    void subfolderSearch_stoppedAtTheLimit_saysSoUntilClickedOrChanged();
+    void subfolderSearch_stoppedAtTheLimit_saysSoForAWhileOrUntilChanged();
+    void partlySearched_driveFolderOrArchive_namesWhatItIs();
     void subfolderSearch_folderOpened_backShowsTheResults();
     void subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResults();
     void subfolderSearch_imageOpened_backAndUpInThePageModes();
@@ -8885,7 +8886,7 @@ void TestMainWindow::subfolderSearch_statusBar_saysWhereTheyWereFound()
     QVERIFY(!counts->text().startsWith(QStringLiteral("Search results")));
 }
 
-void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoUntilClickedOrChanged()
+void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoForAWhileOrUntilChanged()
 {
     // 設計重點 2.3: the walk stops at a number of items (fewer here).
     settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
@@ -8899,13 +8900,15 @@ void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoUntilClickedOrChang
     panel->SetFilterText(QStringLiteral("0"));
     QVERIFY(finished.wait());
     QVERIFY(finished.first().first().toBool());
+    // M29-20: the words; for a while, as the other notices.
     const QString notice = QStringLiteral(
-        "Search range limit reached: the deeper folders were not all searched. Search a folder "
-        "further down instead.");
+        "This search reached its range limit, and some deeper folders were not included. Open a "
+        "folder further down and search again.");
     QVERIFY(Toasts(window).contains(notice));
-    QCOMPARE(window.findChild<ToastStack*>()->GetRemainingMs(notice), -1);  // until clicked
-    QCOMPARE(counts->text(), QStringLiteral("Search results: 1 image (too many items: only part "
-                                            "of \"作品A\" was searched)"));
+    QVERIFY(window.findChild<ToastStack*>()->GetRemainingMs(notice) > 0);
+    QCOMPARE(counts->text(),
+             QStringLiteral("Search results: 1 image (search range limit reached: only part of "
+                            "folder \"作品A\" was searched)"));
     // M29-09: gone as the search's conditions change.
     window.findChild<QComboBox*>(QStringLiteral("searchKindCombo"))->setCurrentIndex(1);
     QVERIFY(!Toasts(window).contains(notice));
@@ -8924,6 +8927,25 @@ void TestMainWindow::subfolderSearch_stoppedAtTheLimit_saysSoUntilClickedOrChang
     QVERIFY(Toasts(window).contains(notice));
     NavigateAndWait(window, Data(QStringLiteral("作品A/第1話")));
     QVERIFY(!Toasts(window).contains(notice));
+}
+
+void TestMainWindow::partlySearched_driveFolderOrArchive_namesWhatItIs()
+{
+    // M29-20: the status bar says what the location searched in part is.
+    QCOMPARE(MainWindow::PartlySearched(VfsPath{QStringLiteral("C:/"), QString()}, false),
+             QStringLiteral("search range limit reached: only part of drive \"C:\" was searched"));
+    QCOMPARE(
+        MainWindow::PartlySearched(VfsPath{QStringLiteral("D:/漫畫/系列"), QString()}, false),
+        QStringLiteral("search range limit reached: only part of folder \"系列\" was searched"));
+    QCOMPARE(
+        MainWindow::PartlySearched(VfsPath{QStringLiteral("D:/漫畫/特典.cbz"), QString()}, true),
+        QStringLiteral(
+            "search range limit reached: only part of archive \"特典.cbz\" was searched"));
+    // A folder in an archive: a folder.
+    QCOMPARE(
+        MainWindow::PartlySearched(
+            VfsPath{QStringLiteral("D:/漫畫/特典.cbz"), QStringLiteral("卷1")}, true),
+        QStringLiteral("search range limit reached: only part of folder \"卷1\" was searched"));
 }
 
 // docs/milestones/M29-search-covers-sort.md, 設計重點 2.8: opening the

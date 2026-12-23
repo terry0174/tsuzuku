@@ -280,7 +280,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // location or the search's conditions change (M29-09).
     connect(&subfolder_search_, &SubfolderSearch::Finished, this, [this](bool partial) {
         if (partial && thumbnails_->IsSearchingSubfolders()) {
-            ShowToast(LimitNotice(), true);
+            ShowToast(ThumbnailPanel::LimitNotice());  // for a while, as the others (M29-20)
         }
     });
     UpdateLastRead();
@@ -530,7 +530,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::SearchOptionsChanged, this, [this] {
         settings_.SetSearchOptions(thumbnails_->GetSearchOptions());
         ScheduleSave();
-        toasts_->Remove(LimitNotice());  // another search (M29-09)
+        toasts_->Remove(ThumbnailPanel::LimitNotice());  // another search (M29-09)
     });
     connect(thumbnails_, &ThumbnailPanel::SearchConditionsShownChanged, this, [this] {
         settings_.SetShowSearchConditions(thumbnails_->IsShowingSearchConditions());
@@ -3300,7 +3300,7 @@ void MainWindow::OnLocationChanged()
     // stopped at the limit (M29-09).
     page_slider_->Cancel();
     toasts_->ClearHints();
-    toasts_->Remove(LimitNotice());
+    toasts_->Remove(ThumbnailPanel::LimitNotice());
     opening_last_location_ = false;
     opening_folder_ = false;
     errors_.Clear();  // the errors are of the location left
@@ -4733,7 +4733,7 @@ void MainWindow::UpdateItemCounts()
     }
     QString text = parts.join(tr(", ", "between the item counts in the status bar"));
     if (!thumbnails_->IsSearchOpen()) {
-        toasts_->Remove(LimitNotice());  // the search closed (M29-09)
+        toasts_->Remove(ThumbnailPanel::LimitNotice());  // the search closed (M29-09)
     }
     if (searching && thumbnails_->IsShowingSubfolderResults()) {
         // Where they were found, as far down as the setting goes (docs/
@@ -4745,7 +4745,9 @@ void MainWindow::UpdateItemCounts()
         if (subfolder_search_.IsRunning() || thumbnails_->IsLookingIntoFolders()) {
             where = tr("searching…");
         } else if (subfolder_search_.IsPartial()) {
-            where = tr("too many items: only part of \"%1\" was searched").arg(name);
+            const QList<SubfolderSearch::Folder>& walked = subfolder_search_.GetFolders();
+            where = PartlySearched(subfolder_search_.GetRoot(),
+                                   !walked.isEmpty() && walked.first().in_archive);
         } else {
             where = levels == 1 ? tr("in \"%1\" and its subfolders 1 level down").arg(name)
                                 : tr("in \"%1\" and its subfolders %2 levels down")
@@ -4764,12 +4766,22 @@ void MainWindow::UpdateItemCounts()
     item_counts_->setText(text);
 }
 
-QString MainWindow::LimitNotice()
+QString MainWindow::PartlySearched(const VfsPath& root, bool in_archive)
 {
-    // docs/milestones/M29-search-covers-sort.md, 設計重點 2.3, M29-10.
-    return tr(
-        "Search range limit reached: the deeper folders were not all searched. Search a "
-        "folder further down instead.");
+    // docs/milestones/M29-search-covers-sort.md, M29-20: what the location
+    // is; a drive named as Windows names it, without the separator.
+    if (in_archive && root.inner.isEmpty()) {
+        return tr("search range limit reached: only part of archive \"%1\" was searched")
+            .arg(root.GetName());
+    }
+    const QString& host = root.host;
+    if (root.inner.isEmpty() && host.size() == 3 && host.at(0).isLetter() && host.at(1) == u':' &&
+        host.at(2) == u'/') {
+        return tr("search range limit reached: only part of drive \"%1\" was searched")
+            .arg(host.left(2));
+    }
+    return tr("search range limit reached: only part of folder \"%1\" was searched")
+        .arg(root.GetName());
 }
 
 void MainWindow::DoMouseAction(KeyContext mode, MouseInput input)
@@ -4938,7 +4950,7 @@ void MainWindow::ApplySettings()
     show_filenames_->setChecked(settings_.GetShowFilenames());          // toggled only when not
     thumbnails_->SetFilenameFontSize(settings_.GetFilenameFontSize());  // at once (M6-02)
     if (settings_.GetSearchLevels() != subfolder_search_.GetLevels()) {
-        toasts_->Remove(LimitNotice());  // walked again as far as set (M29-09)
+        toasts_->Remove(ThumbnailPanel::LimitNotice());  // walked again as far as set (M29-09)
     }
     thumbnails_->SetSearchLevels(settings_.GetSearchLevels());  // the walks from now on
     debug_overlay_->setChecked(settings_.GetShowDebugOverlay());

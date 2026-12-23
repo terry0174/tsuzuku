@@ -130,6 +130,7 @@ private slots:
     void subfolderSearch_foldersAndArchives_walkedForThemOnlyAgainForAll();
     void subfolderSearch_allStoppedAtTheLimit_foldersAndArchivesWalkedFurther();
     void subfolderSearch_relistReachesTheLimit_foldersAndArchivesWalkedAgain();
+    void subfolderSearch_noneFoundStoppedAtTheLimit_theMessageSaysSo();
     void subfolderSearch_toggleLitWithTheBarOpen_walksAndPutOutDropsIt();
     void subfolderSearch_barOpenedWithTheToggleOut_doesNotWalk();
     void subfolderSearch_closedOrLeft_stopsOnlyWhenClosed();
@@ -1906,6 +1907,26 @@ void TestThumbnailPanel::subfolderSearch_relistReachesTheLimit_foldersAndArchive
     QVERIFY(search_->IsContainersOnly());
     QVERIFY(!search_->IsPartial());
     QCOMPARE(Names(Model()->GetNodes()), (QStringList{"extra", "extras.zip"}));
+}
+
+void TestThumbnailPanel::subfolderSearch_noneFoundStoppedAtTheLimit_theMessageSaysSo()
+{
+    // M29-20: none found in what the walk found up to the limit: where the
+    // results would be, that some deeper folders were not searched.
+    AddSeries();
+    UseSubfolderSearch();
+    search_->SetMaxItems(4);
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("zzz"));
+    QVERIFY(search_->IsPartial());
+    QCOMPARE(Message()->text(),
+             QStringLiteral("No names contain \"zzz\"\n") + ThumbnailPanel::LimitNotice());
+    // Found to the end: as before.
+    panel_->CloseSearch();
+    search_->SetMaxItems(100);
+    SearchSubfolders(QStringLiteral("zzz"));
+    QVERIFY(!search_->IsPartial());
+    QCOMPARE(Message()->text(), QStringLiteral("No names contain \"zzz\""));
 }
 
 void TestThumbnailPanel::subfolderSearch_noText_showsTheLocationsItems()

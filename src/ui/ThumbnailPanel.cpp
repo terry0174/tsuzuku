@@ -2590,10 +2590,22 @@ bool ThumbnailPanel::DropSearch()
     return true;
 }
 
+QString ThumbnailPanel::LimitNotice()
+{
+    return tr(
+        "This search reached its range limit, and some deeper folders were not included. "
+        "Open a folder further down and search again.");
+}
+
 void ThumbnailPanel::ShowNoMatch()
 {
     // docs/milestones/M16.6-thumbnail-search.md, 圖 2.
-    ShowMessage(tr("No names contain \"%1\"").arg(filter_text_.trimmed()));
+    QString message = tr("No names contain \"%1\"").arg(filter_text_.trimmed());
+    // Found in part (M29-20): what was not searched may hold it.
+    if (IsShowingSubfolderResults() && subfolder_search_->IsPartial()) {
+        message += u'\n' + LimitNotice();
+    }
+    ShowMessage(message);
 }
 
 void ThumbnailPanel::ForgetFolderImages()
