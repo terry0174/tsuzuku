@@ -18,6 +18,7 @@
 #include "core/NameFilter.h"
 #include "ui/Appearance.h"
 #include "ui/FolderTreeModel.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
 
@@ -147,9 +148,21 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     // middle (設計重點 4.5, M28.5-10): their ends (the volumes) seen.
     setItemDelegate(new NameDelegate(this));
     setTextElideMode(Qt::ElideMiddle);
-    // The tree scrolled by the user: where it is put (revealed_).
+    // Its scroll bars drawn over it (docs/milestones/M29.5-tree-jump-redo.md,
+    // 設計重點 6): Qt's off and followed. The tree scrolled by the user with
+    // them, the wheel: where it is put (revealed_).
+    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    vertical_bar_ = new OverlayScrollBar(Qt::Vertical, viewport(), this);
+    vertical_bar_->Follow(verticalScrollBar());
+    horizontal_bar_ = new OverlayScrollBar(Qt::Horizontal, viewport(), this);
+    horizontal_bar_->Follow(horizontalScrollBar());
     for (QScrollBar* bar : {horizontalScrollBar(), verticalScrollBar()}) {
         connect(bar, &QAbstractSlider::actionTriggered, this,
+                [this] { revealed_ = QPersistentModelIndex(); });
+    }
+    for (OverlayScrollBar* bar : {vertical_bar_, horizontal_bar_}) {
+        connect(bar, &OverlayScrollBar::ValueRequested, this,
                 [this] { revealed_ = QPersistentModelIndex(); });
     }
     // A double click on an item (not on its arrow, which QTreeView takes)
@@ -207,8 +220,8 @@ void FolderTreeView::HoldPaintWhileRevealing()
         held_for_.start();
         loading_angle_ = 0;
         loading_timer_.start();
-        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        vertical_bar_->SetSuppressed(true);
+        horizontal_bar_->SetSuppressed(true);
         viewport()->update();
     }
     unseen_input_ = false;
@@ -239,10 +252,10 @@ void FolderTreeView::ReleasePaint()
     }
     paint_held_ = false;
     loading_timer_.stop();
-    setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    // Gone to without the scroll bars: the location still in sight with them
-    // (one at the bottom edge under the sideways one otherwise).
+    vertical_bar_->SetSuppressed(false);
+    horizontal_bar_->SetSuppressed(false);
+    // Gone to while held: the location in sight once drawn (the scroll bars
+    // drawn over the tree take no room since M29.5).
     if (at_location_ && currentIndex().isValid()) {
         scrollTo(currentIndex());
     }

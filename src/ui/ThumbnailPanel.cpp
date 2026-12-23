@@ -29,6 +29,7 @@
 #include "diagnostics/LogCategories.h"
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/PageErrorView.h"
 #include "ui/SearchBar.h"
 #include "ui/Theme.h"
@@ -231,7 +232,9 @@ public:
     // QListViewPrivate::prepareItemsLayout() takes it: the viewport's largest,
     // less the vertical scroll bar's room as if the bar were there (so that
     // it does not come and go), and less the frame some styles draw around
-    // the contents.
+    // the contents. Qt's bar is off since the one drawn over the thumbnails
+    // (OverlayScrollBar, docs/milestones/M29.5-tree-jump-redo.md, 設計重點
+    // 6.5): none of its room kept.
     int GetLayoutWidth() const
     {
         int width = maximumViewportSize().width();
@@ -391,6 +394,13 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list_->setFrameShape(QFrame::NoFrame);
+    // The scroll bar drawn over the thumbnails (docs/milestones/
+    // M29.5-tree-jump-redo.md, 設計重點 6): Qt's off and followed, the cells
+    // using the whole width.
+    list_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    (new OverlayScrollBar(Qt::Vertical, list_->viewport(), list_))
+        ->Follow(list_->verticalScrollBar());
     // Hover events for the box under the mouse: Fusion does not ask for them.
     list_->viewport()->setAttribute(Qt::WA_Hover);
     list_->setItemDelegate(delegate_);

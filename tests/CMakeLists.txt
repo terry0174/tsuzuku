@@ -430,6 +430,11 @@ tsuzuku_add_test(test_TreeFindBar
     SOURCES ui/test_TreeFindBar.cpp
     LIBRARIES tsuzuku_ui
 )
+
+tsuzuku_add_test(test_OverlayScrollBar
+    SOURCES ui/test_OverlayScrollBar.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_FileProgressDialog
     SOURCES ui/test_FileProgressDialog.cpp
     LIBRARIES tsuzuku_ui

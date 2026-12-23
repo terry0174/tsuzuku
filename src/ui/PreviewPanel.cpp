@@ -30,6 +30,7 @@
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
 #include "ui/InterpolationText.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/PageErrorView.h"
 #include "ui/WindowSight.h"
 #include "vfs/ContentNavigator.h"
@@ -126,6 +127,19 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     // paintEvent() fills it all: not filled once more before.
     viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
+    // The scroll bars drawn over the page (docs/milestones/
+    // M29.5-tree-jump-redo.md, 設計重點 6): a page larger than the view, either
+    // way; dragged or pressed, it scrolls there.
+    vertical_bar_ = new OverlayScrollBar(Qt::Vertical, viewport(), this);
+    horizontal_bar_ = new OverlayScrollBar(Qt::Horizontal, viewport(), this);
+    connect(vertical_bar_, &OverlayScrollBar::ValueRequested, this, [this](double value) {
+        geometry_.SetScroll(QPointF(geometry_.GetScroll().x(), value));
+        OnScrolled();
+    });
+    connect(horizontal_bar_, &OverlayScrollBar::ValueRequested, this, [this](double value) {
+        geometry_.SetScroll(QPointF(value, geometry_.GetScroll().y()));
+        OnScrolled();
+    });
 
     notice_timer_.setSingleShot(true);
     notice_timer_.setInterval(kNoticeMs);
@@ -2184,6 +2198,7 @@ void PreviewPanel::OnGeometryChanged(bool scale_now)
     UpdateDisplayModeActions();  // "Custom Scale" with the scale shown now
     UpdateFlipActions();         // turned, mirrored the other way as seen
     UpdateCursor();
+    UpdateScrollBars();
     if (error_view_->isVisible()) {
         UpdateErrorView();  // over the page that failed, as it moves
     }
@@ -2246,7 +2261,21 @@ void PreviewPanel::UpdateErrorView()
 void PreviewPanel::OnScrolled()
 {
     ScaleIfNeeded();
+    UpdateScrollBars();
     viewport()->update();
+}
+
+void PreviewPanel::UpdateScrollBars()
+{
+    // In the geometry's logical pixels: from 0 to as far as it scrolls, the
+    // view's length of it in view.
+    const QPointF max = geometry_.GetMaxScroll();
+    const QSize view = geometry_.GetViewport();
+    const QPointF scroll = geometry_.GetScroll();
+    vertical_bar_->SetRange(max.y(), view.height());
+    vertical_bar_->SetValue(scroll.y());
+    horizontal_bar_->SetRange(max.x(), view.width());
+    horizontal_bar_->SetValue(scroll.x());
 }
 
 bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizontal_step)

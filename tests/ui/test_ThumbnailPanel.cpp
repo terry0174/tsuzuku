@@ -27,6 +27,7 @@
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
 #include "ui/Appearance.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/SearchBar.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
@@ -168,7 +169,7 @@ private slots:
     void refreshContainerThumbnails_resultsCovers_madeAgainInTheNewOrder();
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
-    void fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells();
+    void fitCellsToWidth_overlayScrollBar_takesNoRoom();
     void fitCellsToWidth_items_asWideAsBeforeInTheMiddle();
     void contextMenu_besideAnItem_isTheEmptySpaces();
     void grouped_items_inTheMiddleOfTheirCells();
@@ -2794,18 +2795,31 @@ void TestThumbnailPanel::fitCellsToWidth_narrowerThanACell_keepsTheCell()
     QCOMPARE(List()->gridSize(), panel_->GetCellSize());
 }
 
-void TestThumbnailPanel::fitCellsToWidth_scrollBar_keepsItsRoomAndTheCells()
+void TestThumbnailPanel::fitCellsToWidth_overlayScrollBar_takesNoRoom()
 {
-    // The layout keeps room for the scroll bar: the cells stay as they are
-    // whether it is shown or not, and none goes under it.
+    // docs/milestones/M29.5-tree-jump-redo.md, 設計重點 6.5: the scroll bar is
+    // drawn over the thumbnails, Qt's off: the cells use the whole width,
+    // the same whether there is something to scroll or not (M29 kept the
+    // room of Qt's bar).
     NavigateAndWait(work_);
-    QVERIFY(!List()->verticalScrollBar()->isVisible());
+    QCOMPARE(List()->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+    auto* overlay =
+        List()->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
+    QVERIFY(overlay != nullptr);
+    panel_->resize(panel_->width(), 1000);  // its two rows in view
+    QTRY_COMPARE(List()->verticalScrollBar()->maximum(), 0);
+    QVERIFY(!overlay->isVisible());                                    // nothing to scroll
+    QCOMPARE(panel_->GetRowWidth(), List()->viewport()->width() - 1);  // as Qt lays it out
     const QSize without = List()->gridSize();
+    panel_->resize(panel_->width(), 480);
     NavigateAndWait(slow_and_many_);  // a hundred items
-    QTRY_VERIFY(List()->verticalScrollBar()->isVisible());
+    QTRY_VERIFY(overlay->isVisible());
     QCOMPARE(List()->gridSize(), without);
-    const int columns = FirstRowCount();
-    QVERIFY(List()->visualRect(Model()->index(columns - 1)).right() < List()->viewport()->width());
+    QCOMPARE(panel_->GetRowWidth(), List()->viewport()->width() - 1);  // as Qt lays it out
+    // Along the thumbnails' right edge, over them.
+    const QRect viewport = List()->viewport()->geometry();
+    QCOMPARE(overlay->geometry().right(), viewport.right());
+    QCOMPARE(overlay->geometry().height(), viewport.height());
 }
 
 void TestThumbnailPanel::fitCellsToWidth_items_asWideAsBeforeInTheMiddle()
@@ -3342,7 +3356,7 @@ void TestThumbnailPanel::searchAction_ctrlF_opensTheBarAtTheTopRight()
     // 12 pixels in (as the toasts).
     NavigateAndWait(many_);
     ActivatePanel();
-    QTRY_VERIFY(List()->verticalScrollBar()->isVisible());  // laid out
+    QTRY_VERIFY(List()->verticalScrollBar()->maximum() > 0);  // laid out
     QVERIFY(!panel_->IsSearchOpen());
     QVERIFY(!Bar()->isVisible());
     QTest::keyClick(List(), Qt::Key_F, Qt::ControlModifier);
@@ -3352,8 +3366,11 @@ void TestThumbnailPanel::searchAction_ctrlF_opensTheBarAtTheTopRight()
     const QRect area = ViewportArea();
     QCOMPARE(Bar()->geometry().top(), area.top() + 12);
     QCOMPARE(Bar()->geometry().right(), area.right() - 12);
-    QVERIFY(Bar()->geometry().right() <
-            List()->verticalScrollBar()->mapTo(panel_.get(), QPoint(0, 0)).x());
+    // Left of the scroll bar drawn over the thumbnails (M29.5), wide too.
+    auto* overlay =
+        List()->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
+    const int lane = overlay->width() - OverlayScrollBar::kInset - OverlayScrollBar::kWideWidth;
+    QVERIFY(Bar()->geometry().right() < overlay->mapTo(panel_.get(), QPoint(lane, 0)).x());
     QCOMPARE(Bar()->width(), Bar()->GetPreferredWidth());
 }
 

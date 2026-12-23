@@ -313,6 +313,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/SettingsDialog.h
     ui/ShortcutsPage.cpp
     ui/ShortcutsPage.h
+    ui/OverlayScrollBar.cpp
+    ui/OverlayScrollBar.h
     ui/SidePanel.cpp
     ui/SidePanel.h
     ui/Screenshot.cpp

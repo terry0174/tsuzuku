@@ -44,6 +44,7 @@ namespace tsuzuku {
 class ContentNavigator;
 class ImageLoader;
 class KeyboardShortcutManager;
+class OverlayScrollBar;
 class PageErrorView;
 class TaskScheduler;
 class WindowSight;
@@ -599,6 +600,10 @@ private:
     // After the view moved or the column changed: the page at its middle,
     // the pages to load, drawn again.
     void UpdateView();
+    // The scroll bars over the pages as they are in the view now (docs/
+    // milestones/M29.5-tree-jump-redo.md, 設計重點 6): down the column by its
+    // pixels (6-1 B), across the pages wider than the view.
+    void UpdateScrollBars();
     // Asks for the pages in view where the view goes, those on the way there
     // and those around them, nearest first (more on the side it scrolls to),
     // keeping them in the cache; lets go of those further.
@@ -703,6 +708,9 @@ private:
     bool active_ = false;  // between ShowPage() and Clear()
     VfsPath wanted_;       // the page ShowPage() asked for, until it is listed
     ReadingLayout layout_;
+    // Over the viewport (M29.5).
+    OverlayScrollBar* vertical_bar_ = nullptr;
+    OverlayScrollBar* horizontal_bar_ = nullptr;
     qint64 scroll_ = 0;
     qint64 scroll_x_ = 0;  // across (GetScrollX())
     // A glide under way: where it goes, moved to at each tick of the timer by

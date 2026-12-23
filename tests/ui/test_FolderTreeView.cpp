@@ -21,6 +21,7 @@
 #include "ui/FolderTreeModel.h"
 #include "ui/FolderTreeView.h"
 #include "ui/Icons.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/ThumbnailModel.h"
 #include "vfs/Vfs.h"
 
@@ -971,7 +972,11 @@ void TestFolderTreeView::holdPaint_loadingAtOnceTheLeastTime_thenTheTreeAndItsSc
     tree.resize(300, 300);
     tree.show();
     QVERIFY(QTest::qWaitForWindowExposed(&tree));
-    QVERIFY(!tree.verticalScrollBar()->isVisible());  // the drive only
+    // The scroll bars drawn over the tree (M29.5, 設計重點 6; Qt's off).
+    const auto bar = [&tree](const char* name) {
+        return tree.findChild<OverlayScrollBar*>(QLatin1String(name));
+    };
+    QVERIFY(!bar("overlayVerticalScrollBar")->isVisible());  // the drive only
     backend.Block(QStringLiteral("D:/Comics"));
     const auto unblock = qScopeGuard([&backend] { backend.Unblock(QStringLiteral("D:/Comics")); });
     const VfsPath series{QStringLiteral("D:/Comics/series"), QString()};
@@ -987,13 +992,13 @@ void TestFolderTreeView::holdPaint_loadingAtOnceTheLeastTime_thenTheTreeAndItsSc
     QTRY_VERIFY(tree.verticalScrollBar()->maximum() > 0);  // laid out
     QCoreApplication::sendPostedEvents();
     QVERIFY(tree.IsPaintHeld());
-    QVERIFY(!tree.verticalScrollBar()->isVisible());
-    QVERIFY(!tree.horizontalScrollBar()->isVisible());
+    QVERIFY(!bar("overlayVerticalScrollBar")->isVisible());
+    QVERIFY(!bar("overlayHorizontalScrollBar")->isVisible());
 
     backend.Unblock(QStringLiteral("D:/Comics"));
     QTRY_VERIFY(!tree.IsPaintHeld());
     QCOMPARE(tree.currentIndex(), model.IndexOf(series));
-    QVERIFY(tree.verticalScrollBar()->isVisible());
+    QVERIFY(bar("overlayVerticalScrollBar")->isVisible());
     QVERIFY(ItemsDrawn(tree));
 
     // A level listed at once: still held until the look has shown its least.

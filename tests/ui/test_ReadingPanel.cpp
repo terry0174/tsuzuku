@@ -33,6 +33,7 @@
 #include "image/ImageLoader.h"
 #include "image/Resampler.h"
 #include "ui/DebugOverlay.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/PageErrorView.h"
 #include "ui/ReadingPanel.h"
 #include "ui/Theme.h"
@@ -402,6 +403,7 @@ private slots:
     void sizesRead_pagesAbove_theViewStaysOnThePage();
     void setWidthPercent_narrower_theViewStaysOnThePage();
     void setScroll_outOfTheColumn_clamped();
+    void scrollBar_theColumnByItsPixels_followingAndDragged();
     void currentPage_scrolled_thePageAtTheMiddleOfTheView();
     void currentPage_goneToAPageShorterThanHalfTheView_itUntilTheViewMoves();
     void currentPage_jumpsToPagesShorterThanHalfTheView_thePageJumpedTo();
@@ -926,6 +928,36 @@ void TestReadingPanel::setScroll_outOfTheColumn_clamped()
     // The end block below the last page.
     QCOMPARE(panel->GetLayout().GetMaxScroll(),
              6 * 150 + panel->GetLayout().GetOptions().end_height - 120);
+}
+
+void TestReadingPanel::scrollBar_theColumnByItsPixels_followingAndDragged()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, 設計重點 6, 6-1 B: drawn over
+    // the pages (Qt's off), down the column from the block before the first
+    // page to the end block, by its pixels; it follows the view, and dragged
+    // or pressed, the view goes there. Nothing across: the pages fit.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    auto* down = panel->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
+    auto* across =
+        panel->findChild<OverlayScrollBar*>(QStringLiteral("overlayHorizontalScrollBar"));
+    QVERIFY(down != nullptr && across != nullptr);
+    const ReadingLayout& layout = panel->GetLayout();
+    QVERIFY(down->isVisible());
+    QVERIFY(!across->isVisible());
+    QCOMPARE(down->GetMaximum(), double(layout.GetMaxScroll() - layout.GetMinScroll()));
+    QCOMPARE(down->GetPage(), 120.0);
+    panel->SetScroll(300);
+    QCOMPARE(down->GetValue(), double(300 - layout.GetMinScroll()));
+    const QRect track = down->GetTrackRect();
+    QTest::mousePress(down, Qt::LeftButton, {}, QPoint(track.center().x(), track.top()));
+    QTest::mouseRelease(down, Qt::LeftButton, {}, QPoint(track.center().x(), track.top()));
+    QCOMPARE(panel->GetScroll(), layout.GetMinScroll());
+    QTest::mousePress(down, Qt::LeftButton, {}, QPoint(track.center().x(), track.bottom()));
+    QTest::mouseRelease(down, Qt::LeftButton, {}, QPoint(track.center().x(), track.bottom()));
+    QCOMPARE(panel->GetScroll(), layout.GetMaxScroll());
 }
 
 void TestReadingPanel::currentPage_scrolled_thePageAtTheMiddleOfTheView()

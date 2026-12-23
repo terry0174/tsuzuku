@@ -16,6 +16,7 @@ namespace tsuzuku {
 
 class FolderTreeModel;
 class NameFilter;
+class OverlayScrollBar;
 
 // The folder tree in its panel (docs/milestones/M28.5-left-bar.md, 設計重點
 // 6, 7): its items opened by a double click or Enter, a click, the arrows
@@ -200,6 +201,9 @@ private:
     // The location gone to, until the tree is used (a key, the mouse, the
     // wheel, its scroll bars): its items listed later seen too (M29-17).
     QPersistentModelIndex revealed_;
+    // Its scroll bars, over it (M29.5, 設計重點 6).
+    OverlayScrollBar* vertical_bar_ = nullptr;
+    OverlayScrollBar* horizontal_bar_ = nullptr;
 };
 
 }  // namespace tsuzuku

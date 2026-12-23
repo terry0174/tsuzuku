@@ -44,6 +44,7 @@ namespace tsuzuku {
 class ContentNavigator;
 class ImageLoader;
 class KeyboardShortcutManager;
+class OverlayScrollBar;
 class PageErrorView;
 class TaskScheduler;
 class ThumbnailService;
@@ -547,6 +548,9 @@ private:
     // The page scrolled in the view: the part in view of a page enlarged
     // beyond the view is scaled again once the view leaves it; drawn again.
     void OnScrolled();
+    // The scroll bars over the page as it is in the view now (docs/
+    // milestones/M29.5-tree-jump-redo.md, 設計重點 6).
+    void UpdateScrollBars();
     // Scrolls on (back) in the page: down a page taller than the view by
     // vertical_step, or along one only wider by horizontal_step, in the
     // reading direction. False at its end.
@@ -811,6 +815,9 @@ private:
     PreviousFolderPage previous_folder_page_ = PreviousFolderPage::FirstPage;  // M27-01
     bool right_button_opens_menu_ = true;
     PageErrorView* error_view_ = nullptr;  // over the viewport, shown for a page that failed
+    // Over the viewport, a page larger than it scrolled (M29.5).
+    OverlayScrollBar* vertical_bar_ = nullptr;
+    OverlayScrollBar* horizontal_bar_ = nullptr;
     PageBackground background_;
     QSet<VfsPath> reported_;             // the pages that failed at this location, reported once
     std::optional<QRect> kept_place_;    // KeepPagePlace(), in the window's coordinates

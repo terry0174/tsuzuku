@@ -39,6 +39,7 @@
 #include "ui/DebugOverlay.h"
 #include "ui/ErrorText.h"
 #include "ui/InterpolationText.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/PreviewPanel.h"
 #include "ui/Theme.h"
 #include "utils/Paths.h"
@@ -378,6 +379,7 @@ private slots:
     void shortcuts_keysFormerlyFixed_canBeRemoved();
     void ctrlWheel_zoomsAroundTheMouse();
     void drag_largePage_pansItWithAHand();
+    void scrollBars_largePage_overItFollowingAndDragged();
     void drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse();
     void drag_releaseLost_movingTheMouseDoesNotDrag();
     void scrollKeys_tallPage_scrollALittle();
@@ -2582,6 +2584,56 @@ void TestPreviewPanel::drag_largePage_pansItWithAHand()
     QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(22, 5));
     QCOMPARE(panel->viewport()->cursor().shape(), Qt::OpenHandCursor);
     QCOMPARE(panel->GetPageIndex(), 1);  // dragging does not turn the page
+}
+
+void TestPreviewPanel::scrollBars_largePage_overItFollowingAndDragged()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, 設計重點 6: drawn over the page
+    // (Qt's off), there while it is larger than the view, either way; they
+    // follow it as it scrolls, and dragged or pressed, it scrolls there.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(32, 24));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    auto* down = panel->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
+    auto* across =
+        panel->findChild<OverlayScrollBar*>(QStringLiteral("overlayHorizontalScrollBar"));
+    QVERIFY(down != nullptr && across != nullptr);
+    QCOMPARE(panel->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+    QVERIFY(!down->isVisible());  // fits
+    QVERIFY(!across->isVisible());
+    panel->SetDisplayMode(DisplayMode::OriginalSize);  // 64×48 in 32×24, from the top right
+    QVERIFY(down->isVisible());
+    QVERIFY(across->isVisible());
+    QCOMPARE(down->GetMaximum(), 24.0);
+    QCOMPARE(down->GetPage(), 24.0);
+    QCOMPARE(across->GetMaximum(), 32.0);
+    QCOMPARE(across->GetValue(), 32.0);
+    QTest::mousePress(panel->viewport(), Qt::LeftButton, {}, QPoint(10, 10));
+    QTest::mouseMove(panel->viewport(), QPoint(20, 5));
+    QTest::mouseRelease(panel->viewport(), Qt::LeftButton, {}, QPoint(20, 5));
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(22, 5));
+    QCOMPARE(down->GetValue(), 5.0);
+    QCOMPARE(across->GetValue(), 22.0);
+    QCOMPARE(down->GetOpacity(), 1.0);   // scrolled: drawn
+    QCOMPARE(panel->GetPageIndex(), 1);  // not turned
+
+    // Pressed at the end of its track: there. A larger view, its track
+    // longer than the bar's least length.
+    panel->resize(120, 90);
+    QTRY_COMPARE(panel->viewport()->size(), QSize(120, 90));
+    panel->SetCustomScale(400);  // 256×192
+    panel->SetDisplayMode(DisplayMode::CustomScale);
+    QTRY_COMPARE(down->height(), 90);
+    const QPointF max = panel->GetGeometry().GetMaxScroll();
+    QCOMPARE(down->GetMaximum(), max.y());
+    const QRect track = down->GetTrackRect();
+    QVERIFY(down->GetKnobRect().height() < track.height());
+    QTest::mousePress(down, Qt::LeftButton, {}, QPoint(track.center().x(), track.bottom()));
+    QTest::mouseRelease(down, Qt::LeftButton, {}, QPoint(track.center().x(), track.bottom()));
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), max.y());
+    QCOMPARE(down->GetValue(), max.y());
+    QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse()

@@ -31,6 +31,7 @@
 #include "ui/AnimationText.h"
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/PageErrorView.h"
 #include "ui/WindowSight.h"
 #include "vfs/ContentNavigator.h"
@@ -353,6 +354,15 @@ ReadingPanel::ReadingPanel(ContentNavigator& navigator, const ImageLoader& loade
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     viewport()->setMouseTracking(true);  // the block under the mouse lit (M27-02)
+    // The scroll bars drawn over the pages (docs/milestones/
+    // M29.5-tree-jump-redo.md, 設計重點 6): down the column, across the pages
+    // wider than the view; dragged or pressed, there at once.
+    vertical_bar_ = new OverlayScrollBar(Qt::Vertical, viewport(), this);
+    horizontal_bar_ = new OverlayScrollBar(Qt::Horizontal, viewport(), this);
+    connect(vertical_bar_, &OverlayScrollBar::ValueRequested, this,
+            [this](double value) { SetScroll(layout_.GetMinScroll() + std::llround(value)); });
+    connect(horizontal_bar_, &OverlayScrollBar::ValueRequested, this,
+            [this](double value) { SetScrollX(std::llround(value)); });
     connect(&navigator_, &ContentNavigator::LocationChanged, this,
             &ReadingPanel::OnLocationChanged);
     connect(&navigator_, &ContentNavigator::ItemsReady, this, &ReadingPanel::OnItemsReady);
@@ -2799,9 +2809,23 @@ void ReadingPanel::KeepJump(bool at_jump)
     }
 }
 
+void ReadingPanel::UpdateScrollBars()
+{
+    // In the column's physical pixels: from the block before the first page
+    // to the end block (6-1 B: by pixel), the view's height of it in view.
+    const qint64 least = layout_.GetMinScroll();
+    vertical_bar_->SetRange(static_cast<double>(layout_.GetMaxScroll() - least),
+                            static_cast<double>(GetViewHeight()));
+    vertical_bar_->SetValue(static_cast<double>(scroll_ - least));
+    horizontal_bar_->SetRange(static_cast<double>(layout_.GetMaxScrollX()),
+                              GetViewRect().width() * GetRatio());
+    horizontal_bar_->SetValue(static_cast<double>(scroll_x_));
+}
+
 void ReadingPanel::UpdateView()
 {
     scroll_ = layout_.ClampScroll(scroll_);
+    UpdateScrollBars();
     // Pulled on past an end, the view moved from it while the pages are held
     // (a key, the wheel): they spring back. A key's pull too, its key held.
     if (past_ != 0 &&
