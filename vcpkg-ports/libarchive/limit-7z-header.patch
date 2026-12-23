@@ -6,19 +6,19 @@ its property blocks are read whole. Errors are ENOMEM: "7-Zip archive of
 more than 100000 entries", "7-Zip header larger than 64 MiB".
 
 diff --git a/libarchive/archive_read_support_format_7zip.c b/libarchive/archive_read_support_format_7zip.c
-index ce85027..bb88809 100644
+index 5d79666..87b3a25 100644
 --- a/libarchive/archive_read_support_format_7zip.c
 +++ b/libarchive/archive_read_support_format_7zip.c
-@@ -262,6 +262,8 @@ struct _7zip {
+@@ -265,6 +265,8 @@ struct _7zip {
  
  	int			 header_is_being_read;
  	int			 header_is_encoded;
 +	/* Tsuzuku: a count of the header beyond UMAX_ENTRY. */
 +	int			 too_many_entries;
  	int64_t			 header_bytes_remaining;
- 	unsigned long		 header_crc32;
+ 	uint32_t		 header_crc32;
  	/* Header offset to check that reading points of the file contents
-@@ -396,7 +398,12 @@ struct _7zip {
+@@ -399,7 +401,12 @@ struct _7zip {
  /* Maximum entry size. This limitation prevents reading intentional
   * corrupted 7-zip files on assuming there are not so many entries in
   * the files. */
@@ -32,7 +32,7 @@ index ce85027..bb88809 100644
  
  /* Don't try to read more than 16 MB at a time */
  #define MAX_READ	16 * 1024 * 1024
-@@ -2191,8 +2198,12 @@ parse_7zip_size(struct archive_read *a, size_t *val)
+@@ -2204,8 +2211,12 @@ parse_7zip_size(struct archive_read *a, size_t *val)
  {
  	int64_t v;
  
@@ -46,7 +46,7 @@ index ce85027..bb88809 100644
  
  	*val = (size_t)v;
  	return (0);
-@@ -2708,8 +2719,10 @@ read_SubStreamsInfo(struct archive_read *a, struct _7z_substream_info *ss,
+@@ -2731,8 +2742,10 @@ read_SubStreamsInfo(struct archive_read *a, struct _7z_substream_info *ss,
  	} else
  		unpack_streams = numFolders;
  
@@ -55,10 +55,10 @@ index ce85027..bb88809 100644
 +		((struct _7zip *)a->format->data)->too_many_entries = 1;
  		return (-1);
 +	}
- 
- 	if (type != kSize) {
- 		for (i = 0; i < numFolders; i++) {
-@@ -3466,6 +3479,11 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
+ 	/*
+ 	 * Each unpack stream beyond the first one of a folder needs its
+ 	 * size stored in the remaining header bytes.
+@@ -3496,6 +3509,11 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
  		return (ARCHIVE_FATAL);
  	}
  	next_header_crc = archive_le32dec(p + 28);
@@ -70,7 +70,7 @@ index ce85027..bb88809 100644
  
  	if (next_header_size == 0)
  		/* There is no entry in the archive file. */
-@@ -3530,7 +3548,12 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
+@@ -3560,7 +3578,12 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
  			if (r == 0) {
  				zip->header_bytes_remaining =
  					zip->folder_outbytes_remaining;
@@ -84,7 +84,7 @@ index ce85027..bb88809 100644
  			}
  		}
  		/* Clean up StreamsInfo. */
-@@ -3548,7 +3571,10 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
+@@ -3578,7 +3601,10 @@ slurp_central_directory(struct archive_read *a, struct _7zip *zip,
  		errno = 0;
  		r = read_Header(a, header, zip->header_is_encoded);
  		if (r < 0) {

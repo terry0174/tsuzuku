@@ -3,25 +3,27 @@
 # LICENSE-vcpkg.txt), which has libarchive 3.8.9; the port is the same at
 # 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27, the baseline since M18.4.
 # Changes:
-# - libarchive 3.8.11 (docs/milestones/M18.4-dependency-update.md, 待確認問題
-#   4): 3.8.10 and 3.8.11 fix many bugs of the RAR, RAR 5, 7z and ISO
-#   readers (no CVE assigned). fix-deps.patch rebased onto it: five lines
-#   (the private libraries of the pkg-config file) moved with the code
-#   around them; fix-buildsystem.patch and limit-dictionary.patch apply as
-#   they were. ENABLE_BSDXML=OFF: 3.8.11's new option for another XML
-#   library, which only xar would use, as EXPAT is off. ENABLE_MD, its new
-#   option for libmd, is left as the port has it: with crypto off,
-#   LIBMD_FOUND=FALSE skips the lookup (as with 3.8.9).
+# - libarchive 3.8.12 (docs/milestones/M29.5-tree-jump-redo.md, 待確認問題
+#   1; 3.8.11 since docs/milestones/M18.4-dependency-update.md): 3.8.10 to
+#   3.8.12 fix many bugs of the RAR, RAR 5, 7z, TAR and ISO readers (no CVE
+#   assigned). fix-deps.patch rebased onto 3.8.11: five lines (the private
+#   libraries of the pkg-config file) moved with the code around them;
+#   fix-buildsystem.patch and fix-deps.patch apply to 3.8.12 as they were;
+#   the three patches below were rebased onto 3.8.12. ENABLE_BSDXML=OFF:
+#   3.8.11's new option for another XML library, which only xar would use,
+#   as EXPAT is off. ENABLE_MD, its new option for libmd, is left as the
+#   port has it: with crypto off, LIBMD_FOUND=FALSE skips the lookup (as
+#   with 3.8.9). 3.8.12 has no new build option.
 # - limit-dictionary.patch: 7z's LZMA and LZMA2 dictionaries and PPMd memory,
 #   and the xz and lzma filters' dictionaries, at most 256 MiB, 7-Zip's
-#   largest preset (Ultra). Without it, libarchive allocates whatever an
-#   archive's header asks for, up to 4 GiB, and keeps it while the archive is
-#   read (as libzip did, vcpkg-ports/libzip).
+#   largest preset (Ultra). Without it, libarchive allocates what an
+#   archive's header asks for, up to its own limits since 3.8.12 (1 GiB, and
+#   576 MiB for PPMd), and keeps it while the archive is read (as libzip did,
+#   vcpkg-ports/libzip).
 # - check-stored-crc.patch (docs/milestones/M22-critical-fixes.md): the CRC
 #   of a RAR or RAR 5 entry stored without compression checked at the end of
 #   its data, as that of a compressed one is. Without it, a damaged stored
-#   entry is read without an error (libarchive 3.8.11 and its master branch
-#   on 2026-12-02).
+#   entry is read without an error (libarchive 3.8.12 still).
 # - limit-7z-header.patch (docs/milestones/M22-critical-fixes.md): 7z's
 #   counts of entries, folders and streams at most 100,000, as many as the
 #   program reads, and its header at most 64 MiB, as stored or once decoded.
@@ -34,7 +36,7 @@ vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO libarchive/libarchive
     REF "v${VERSION}"
-    SHA512 6dba1d8899865304dc848b1ed43cfd2ee0d546084e6bb9ab1d6f693b048e54886e7323e92f19e164ef183afc785f7696c4010b81e63fe951ea9f07a267079d2f
+    SHA512 43aafe6fb5cf74052fd0652b13063ab816297187ed09723de4801f962ea3dbbaa60d9d1c1b673760f59621a3e8b0a4ff7f5ac365c408c88f1c254372a7cf9981
     HEAD_REF master
     PATCHES
         fix-buildsystem.patch

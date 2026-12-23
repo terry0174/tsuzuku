@@ -1,33 +1,33 @@
 Tsuzuku (docs/milestones/M17-rar-7z.md, question 9): the LZMA and LZMA2
 dictionaries and PPMd memory of 7z, and the dictionaries of the xz and lzma
-filters, at most 256 MiB (7-Zip's largest preset, Ultra). Without it,
-libarchive allocates whatever an archive's header asks for, up to 4 GiB, and
-keeps it while the archive is read. Errors are ENOMEM.
+filters, at most 256 MiB (7-Zip's largest preset, Ultra). libarchive 3.8.12
+limits them itself, to 1 GiB (7z's LZMA, the filters) and 576 MiB (PPMd,
+an error for the whole archive): these limits are checked first, in their
+place, with the messages as before. Errors are ENOMEM.
 
 diff --git a/libarchive/archive_read_support_filter_xz.c b/libarchive/archive_read_support_filter_xz.c
-index 7c8e0cb..26e9b76 100644
+index 74d0e7b..ffe06a8 100644
 --- a/libarchive/archive_read_support_filter_xz.c
 +++ b/libarchive/archive_read_support_filter_xz.c
-@@ -65,8 +65,12 @@ struct xz {
+@@ -65,7 +65,12 @@ struct xz {
  };
  
- #if LZMA_VERSION_MAJOR >= 5
--/* Effectively disable the limiter. */
--#define LZMA_MEMLIMIT	UINT64_MAX
+ /* Limit decoder memory usage for untrusted dictionary sizes. */
+-#define LZMA_MEMLIMIT	(1U << 30)
 +/*
 + * Tsuzuku (vcpkg-ports/libarchive): dictionaries up to 256 MiB, 7-Zip's
-+ * largest preset (Ultra), instead of whatever a stream asks for, up to 4 GiB.
-+ * The limit is on all of the decoder: a little more than the dictionary.
++ * largest preset (Ultra), instead of 1 GiB. The limit is on all of the
++ * decoder: a little more than the dictionary.
 + */
 +#define LZMA_MEMLIMIT	((uint64_t)257 << 20)
- #else
- /* NOTE: This needs to check memory size which running system has. */
- #define LZMA_MEMLIMIT	(1U << 30)
+ 
+ /* Combined lzip/lzma/xz filter */
+ static ssize_t	xz_filter_read(struct archive_read_filter *, const void **);
 diff --git a/libarchive/archive_read_support_format_7zip.c b/libarchive/archive_read_support_format_7zip.c
-index 9c9f9a0..29aac12 100644
+index a86b589..5d79666 100644
 --- a/libarchive/archive_read_support_format_7zip.c
 +++ b/libarchive/archive_read_support_format_7zip.c
-@@ -1320,6 +1320,14 @@ ppmd_read(void *p)
+@@ -1350,6 +1350,14 @@ ppmd_read(void *p)
  	return (b);
  }
  
@@ -42,29 +42,32 @@ index 9c9f9a0..29aac12 100644
  static int
  init_decompression(struct archive_read *a, struct _7zip *zip,
      const struct _7z_coder *coder1, const struct _7z_coder *coder2)
-@@ -1489,6 +1497,13 @@ init_decompression(struct archive_read *a, struct _7zip *zip,
- 			set_error(a, r);
+@@ -1552,12 +1560,13 @@ init_decompression(struct archive_read *a, struct _7zip *zip,
+ 		 * directly. 1 GiB matches the memlimit used by the
+ 		 * stream/alone decoders in the zip and xar handlers; a
+ 		 * tiny archive must not claim a multi-GiB dictionary.
++		 * Tsuzuku (vcpkg-ports/libarchive): 256 MiB instead.
+ 		 */
+ 		if (((lzma_options_lzma *)ff->options)->dict_size >
+-		    (uint32_t)1 << 30) {
++		    TSUZUKU_DICTIONARY_LIMIT) {
+ 			free(ff->options);
+ 			archive_set_error(&a->archive, ENOMEM,
+-			    "LZMA dictionary size exceeds limit");
++			    "LZMA dictionary larger than 256 MiB");
  			return (ARCHIVE_FAILED);
  		}
-+		if (((lzma_options_lzma *)filters[fi].options)->dict_size >
-+		    TSUZUKU_DICTIONARY_LIMIT) {
-+			free(filters[fi].options);
-+			archive_set_error(&a->archive, ENOMEM,
-+			    "LZMA dictionary larger than 256 MiB");
-+			return (ARCHIVE_FAILED);
-+		}
  		fi++;
- 
- 		filters[fi].id = LZMA_VLI_UNKNOWN;
-@@ -1611,6 +1626,11 @@ init_decompression(struct archive_read *a, struct _7zip *zip,
+@@ -1682,6 +1691,12 @@ init_decompression(struct archive_read *a, struct _7zip *zip,
  			    "Malformed PPMd parameter");
  			return (ARCHIVE_FAILED);
  		}
++		/* Tsuzuku: before libarchive's own limit, as before it. */
 +		if (msize > TSUZUKU_DICTIONARY_LIMIT) {
 +			archive_set_error(&a->archive, ENOMEM,
 +			    "PPMd memory larger than 256 MiB");
 +			return (ARCHIVE_FAILED);
 +		}
- 		__archive_ppmd7_functions.Ppmd7_Construct(&zip->ppmd7_context);
- 		r = __archive_ppmd7_functions.Ppmd7_Alloc(
- 			&zip->ppmd7_context, msize);
+ 		/*
+ 		 * PPMd cannot grow this pool incrementally;
+ 		 * Ppmd7_Alloc() mallocs the full msize.

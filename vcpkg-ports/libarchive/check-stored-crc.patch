@@ -9,19 +9,19 @@ ARCHIVE_FAILED, "File CRC error" and "Checksum error: CRC32" (or BLAKE2), as
 for a compressed entry.
 
 diff --git a/libarchive/archive_read_support_format_rar.c b/libarchive/archive_read_support_format_rar.c
-index aeb1140..84660c2 100644
+index aff6566..9b4f3ae 100644
 --- a/libarchive/archive_read_support_format_rar.c
 +++ b/libarchive/archive_read_support_format_rar.c
 @@ -332,6 +332,8 @@ struct rar
    unsigned int dictionary_size;
    char entry_eof;
-   unsigned long crc_calculated;
+   uint32_t crc_calculated;
 +  /* Tsuzuku: crc_calculated is not of the data in order. */
 +  char seeked;
    int found_first_header;
    char has_endarc_header;
    struct data_block_offsets *dbo;
-@@ -1116,6 +1118,20 @@ archive_read_format_rar_read_data(struct archive_read *a, const void **buff,
+@@ -1122,6 +1124,20 @@ archive_read_format_rar_read_data(struct archive_read *a, const void **buff,
    if (rar->entry_eof || rar->offset_seek >= rar->unp_size) {
      *size = 0;
      *offset = rar->offset;
@@ -42,7 +42,7 @@ index aeb1140..84660c2 100644
      return (ARCHIVE_EOF);
    }
  
-@@ -1192,6 +1208,7 @@ archive_read_format_rar_seek_data(struct archive_read *a, int64_t offset,
+@@ -1198,6 +1214,7 @@ archive_read_format_rar_seek_data(struct archive_read *a, int64_t offset,
  
    if (rar->compression_method == COMPRESS_METHOD_STORE)
    {
@@ -50,7 +50,7 @@ index aeb1140..84660c2 100644
      /* Modify the offset for use with SEEK_SET */
      switch (whence)
      {
-@@ -1816,6 +1833,7 @@ read_header(struct archive_read *a, struct archive_entry *entry,
+@@ -1822,6 +1839,7 @@ read_header(struct archive_read *a, struct archive_entry *entry,
    rar->br.avail_in = 0;
    rar->br.next_in = NULL;
    rar->crc_calculated = 0;
@@ -59,10 +59,10 @@ index aeb1140..84660c2 100644
    rar->valid = 1;
    rar->is_ppmd_block = 0;
 diff --git a/libarchive/archive_read_support_format_rar5.c b/libarchive/archive_read_support_format_rar5.c
-index 1cf5112..4f1ed85 100644
+index bdf5100..7d695fc 100644
 --- a/libarchive/archive_read_support_format_rar5.c
 +++ b/libarchive/archive_read_support_format_rar5.c
-@@ -4520,6 +4520,18 @@ static int rar5_read_data(struct archive_read *a, const void **buff,
+@@ -4622,6 +4622,18 @@ static int rar5_read_data(struct archive_read *a, const void **buff,
  		return verify_global_checksums(a);
  	}
  

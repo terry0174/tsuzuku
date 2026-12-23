@@ -1,0 +1,24 @@
+{
+  "$comment": "Overlay of microsoft/vcpkg ports/liblzma at commit 917aa2532a5b0cbdd369000f884c62a74c41b683 (MIT License, see LICENSE-vcpkg.txt), unchanged: liblzma 5.8.5, which the project's baseline (9fa95bf687fa6ae7f2da0673a8067e5fc1515c27, 5.8.4) does not have yet (docs/milestones/M29.5-tree-jump-redo.md, 待確認問題 1). Remove it once the baseline has 5.8.5 or later.",
+  "name": "liblzma",
+  "version": "5.8.5",
+  "description": "Compression library with an API similar to that of zlib.",
+  "homepage": "https://tukaani.org/xz/",
+  "license": "0BSD",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ],
+  "features": {
+    "tools": {
+      "description": "Build the xz, xzdec, lzmadec, and lzmainfo executables",
+      "license": "LGPL-2.1-or-later"
+    }
+  }
+}
