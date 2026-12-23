@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QIcon>
 #include <QMainWindow>
 #include <QPointer>
@@ -847,6 +848,10 @@ private:
     // The press that closed the panel did nothing else: nor does its
     // release (設計重點 3.7).
     bool swallow_release_ = false;
+    // A thumbnail of the page slider clicked (M29.5): where they were, and
+    // until when the second click of a double-click there does nothing.
+    QRect thumbnail_clicked_area_;
+    QDeadlineTimer thumbnail_clicked_;
     // The tree's own (設計重點 8.4, 8.5): in its menu (M28.5-16; on the
     // panel's title bar before), the title clicked as the first.
     QAction* locate_ = nullptr;

@@ -344,6 +344,7 @@ private slots:
     void previewMode_goToPage_pageNumberClickedWhileTypingTheScale_startsIt();
     void previewMode_goToPage_clickOnThePage_onlyCancels();
     void previewMode_goToPage_thumbnailClicked_goesThere();
+    void previewMode_goToPage_thumbnailDoubleClicked_goesThereOnly();
     void previewMode_goToPage_emptyPlaceOrAnotherButton_cancels();
     void previewMode_goToPage_sliderThumbnailsOff_hintWithoutTheClick();
     void previewMode_sliderDragged_thumbnailsLetTheMouseThrough();
@@ -467,6 +468,7 @@ private slots:
     void folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened();
     void folderTree_find_panelClosed_theBarClosedWithIt();
     void folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen();
+    void folderTree_renameEditor_fileOperationKeysAreItsOwn();
     void folderTree_collapseAllThenLocate_backDownToTheLocation();
     void folderTree_folderMadeAndRefreshed_theTreeFollows();
     void folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan();
@@ -4110,6 +4112,7 @@ void TestMainWindow::previewMode_goToPage_thumbnailClicked_goesThere()
     const int place = int(strip->GetPlaces().indexOf(2));  // the third page
     QVERIFY(place >= 0);
     const QPoint on = strip->mapTo(&window, strip->GetPlaceRect(place).center());
+    QTest::mouseMove(handle, QPoint(5, 5));  // from elsewhere: a move there is one
     QTest::mouseMove(handle, on);
     QCOMPARE(strip->GetHoveredPlace(), place);
     QCOMPARE(strip->cursor().shape(), Qt::PointingHandCursor);
@@ -4127,6 +4130,37 @@ void TestMainWindow::previewMode_goToPage_thumbnailClicked_goesThere()
                       strip->mapTo(&window, strip->GetPlaceRect(middle).center()));
     QCOMPARE(Preview(window)->GetPageIndex(), 5);
     QVERIFY(!strip->isVisible());
+}
+
+void TestMainWindow::previewMode_goToPage_thumbnailDoubleClicked_goesThereOnly()
+{
+    // Code review (M29.5): the thumbnails gone with the first click, the
+    // second of a double-click there is no click on the page under them
+    // (which turned it, clicking turning pages).
+    settings_->SetPreviewClickToTurn(true);
+    const QString album = Data(QStringLiteral("畫冊"));
+    QStringList names;
+    for (int i = 1; i <= 9; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateImages(album, names);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 4);
+    QWindow* handle = window.windowHandle();
+    PageSliderPreview* strip = SliderThumbnails(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    const int place = int(strip->GetPlaces().indexOf(2));
+    QVERIFY(place >= 0);
+    const QPoint on = strip->mapTo(&window, strip->GetPlaceRect(place).center());
+    QTest::mouseMove(handle, on);
+    QTest::mouseClick(handle, Qt::LeftButton, Qt::NoModifier, on);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    QVERIFY(!strip->isVisible());
+    QTest::mouseDClick(handle, Qt::LeftButton, Qt::NoModifier, on);
+    QTest::mouseRelease(handle, Qt::LeftButton, Qt::NoModifier, on);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
+    QVERIFY(!window.isFullScreen());
 }
 
 void TestMainWindow::previewMode_goToPage_emptyPlaceOrAnotherButton_cancels()
@@ -7913,6 +7947,42 @@ void TestMainWindow::folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen()
     QVERIFY(find_bar->rect().contains(close->geometry()));
     QTest::keyClick(find_bar->GetField(), Qt::Key_Escape);
     QCOMPARE(PanelOf(window)->width(), narrow);
+}
+
+void TestMainWindow::folderTree_renameEditor_fileOperationKeysAreItsOwn()
+{
+    // Code review (M29.5): a name edited in the tree, the keys of the file
+    // operations are the editor's, whatever they are (on Linux a field does
+    // not take Ctrl+Y as its own: it redid an operation meanwhile).
+    settings_->SetKeyboardShortcuts(
+        QJsonObject{{QStringLiteral("global"),
+                     QJsonObject{{QStringLiteral("redo"), QStringLiteral("Alt+Y")},
+                                 {QStringLiteral("undo"), QStringLiteral("Alt+Z")}}}});
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/Vol 1"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/Vol 2"), {QStringLiteral("001.png")});
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    FolderTreeModel& model = window.GetFolderTreeModel();
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QTRY_VERIFY(IsTreeDrawn(window));
+    const VfsPath volume{series + QStringLiteral("/Vol 2"), QString()};
+    QTRY_VERIFY(model.IndexOf(volume).isValid());
+    const std::unique_ptr<QMenu> menu(window.CreateFolderTreeMenu(model.IndexOf(volume)));
+    menu->findChild<QAction*>(QStringLiteral("actionTreeRename"))->trigger();
+    auto* editor = tree->findChild<QLineEdit*>();
+    QVERIFY(editor != nullptr);
+    for (const Qt::Key key : {Qt::Key_Y, Qt::Key_Z}) {
+        QKeyEvent override(QEvent::ShortcutOverride, key, Qt::AltModifier);
+        override.ignore();
+        QApplication::sendEvent(editor, &override);
+        QVERIFY2(override.isAccepted(), qPrintable(QKeySequence(Qt::ALT | key).toString()));
+    }
 }
 
 void TestMainWindow::folderTree_collapseAllThenLocate_backDownToTheLocation()

@@ -985,10 +985,10 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // with its keys (跳頁, M9.5): there they do nothing, and Delete never
     // deletes the page shown.
     // The search bar's field the same (docs/milestones/
-    // M16.6-thumbnail-search.md, 搜尋列中的按鍵).
-    const bool typing = watched == location_ || watched == zoom_input_ ||
-                        watched == search_field_ ||
-                        (tree_find_bar_ != nullptr && watched == tree_find_bar_->GetField()) ||
+    // M16.6-thumbnail-search.md, 搜尋列中的按鍵); every field: the tree's find
+    // bar, a name edited in the tree or the thumbnails (code review, M29.5:
+    // on Linux a field does not take Ctrl+Y, Redo there, as its own).
+    const bool typing = qobject_cast<QLineEdit*>(watched) != nullptr ||
                         (watched == page_slider_ && page_slider_->IsKeyboardActive());
     if (typing && event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
@@ -1061,6 +1061,16 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         if (event->type() == QEvent::FocusOut) {
             EndZoomInput(false);
         }
+    }
+    // The second click of a double-click on a thumbnail of the page slider,
+    // gone with the first (docs/milestones/M29.5-tree-jump-redo.md, code
+    // review): nothing on the page under it, its release neither.
+    if ((event->type() == QEvent::MouseButtonPress ||
+         event->type() == QEvent::MouseButtonDblClick) &&
+        watched == windowHandle() && !thumbnail_clicked_.hasExpired() &&
+        thumbnail_clicked_area_.contains(static_cast<QMouseEvent*>(event)->position().toPoint())) {
+        swallow_release_ = true;
+        return true;
     }
     // While the keys operate the page slider, a press of the mouse elsewhere
     // in this window cancels, as Esc (docs/milestones/M9.5-keyboard.md):
@@ -2074,8 +2084,12 @@ void MainWindow::CreatePreviewBars()
             [this] { EndSliderOperation(std::nullopt); });
     // A thumbnail clicked while the keys operate it: its page (spread), as
     // Enter there (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 1).
-    connect(slider_thumbnails_, &PageSliderPreview::PlaceClicked, this,
-            [this](int index) { page_slider_->AcceptKeyboard(index + 1); });
+    connect(slider_thumbnails_, &PageSliderPreview::PlaceClicked, this, [this](int index) {
+        thumbnail_clicked_area_ =
+            QRect(slider_thumbnails_->mapTo(this, QPoint(0, 0)), slider_thumbnails_->size());
+        thumbnail_clicked_.setRemainingTime(QApplication::doubleClickInterval());
+        page_slider_->AcceptKeyboard(index + 1);
+    });
     // The wheel over it turns the pages (M7-05) as → and ← do: past the last
     // one as the settings say in the preview mode; at the end of the reading
     // mode, the key that goes on said (M27-02).
@@ -2369,6 +2383,9 @@ int MainWindow::SliderPositionOfPage(int index) const
 
 void MainWindow::ShowSliderThumbnails(int position)
 {
+    // Shown again: a click on them is a new one, not the second of a
+    // double-click.
+    thumbnail_clicked_ = QDeadlineTimer();
     if (!settings_.GetSliderThumbnails() || GetViewerPages().isEmpty()) {
         return;
     }
