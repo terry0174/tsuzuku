@@ -92,6 +92,8 @@ When Tsuzuku already runs, what you open goes to its window instead of a new one
 
 Press 1, 2 and 3 to switch: **1** the thumbnail mode, **2** the preview mode, **3** the reading mode (also in the View menu).
 
+Scroll bars are drawn over the thumbnails, the pages and the folder tree, taking no room: a thin bar shows while you scroll, and a wider one when the mouse comes to the edge; drag it, or click its track to go there at once. They fade out a moment after.
+
 ### Thumbnail mode
 
 Browse as in a file manager: folders and archives show their covers (a picture named `cover`, or else `folder`, or else their first picture), and the one you read last shows the page you reached. The cells share the width of the window among them.
@@ -104,7 +106,7 @@ Browse as in a file manager: folders and archives show their covers (a picture n
 - Going through the search results: once a folder or archive is opened from the results, Alt+↓ and Alt+↑ (and turning past the last page) go to the next and previous result, in their order; the tag at the left of the location field says which (for example "特典 2 / 15"). Click the tag, or press Backspace, to return to the results; its × goes back to the folders beside. A search of the folder alone works too
 - Hidden files and folders: listed, drawn faint with a mark, when Settings → General → Hidden items says so
 - Alt+↓ and Alt+↑ go to the next and previous folder or archive beside this one
-- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
+- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right), redo (Ctrl+Shift+Z or Ctrl+Y, Edit → Redo: does again what was undone, as undoing does; a new file operation takes it away). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
 
 ### Preview mode
 
@@ -113,7 +115,7 @@ One page, or two side by side, at a time.
 - **Turning pages**: → next page, ← previous page, PageDown and PageUp too; Space, the mouse wheel; a click on the half of the page the reading goes to turns forward, on the other half back: right to left, the left half (see [The mouse](#the-mouse)); Home and End go to the first and last page. Settings → Preview Mode → Page turn direction can make ← the next page (Right to Left), or follow the reading direction as a book's pages turn (right to left, the left page is turned over to the right: → is the next page); the other keys turn the same way whatever the reading direction
 - **The next volume**: turning past the last page goes on to the next folder or archive beside this one (or back to the first page, or nowhere, as set in the settings); Alt+↓ and Alt+↑ go there at once
 - **Back past the first page**: turning back from the first page goes to the previous folder or archive when turning past the last page goes on to the next one, at its first page, or at its last as set in Settings → General → Back from the first page. Alt+↑ and Go → Previous Folder open its first page
-- **Going to a page**: drag the page slider at the bottom, which shows the pages around; or press Ctrl+G, type the page number and press Enter
+- **Going to a page**: drag the page slider at the bottom, which shows the pages around; or press Ctrl+G, type the page number and press Enter, or click one of the thumbnails shown (or its page number) to go there
 - **Display mode** (M, or View → Display Mode): fit to window, fit to width, fit to height, original size, or a size of your own. Ctrl+= and Ctrl+- zoom, Ctrl+0 fits to the window, Ctrl+1 shows the original size. The display mode button on the toolbar and the context menu have the same menu, with the two pages, the reading direction and auto-rotate too. Shrink Only, Never Enlarge keeps the fitting modes from enlarging a picture smaller than the window (for both the preview and the reading mode; also in Settings → General)
 - **Two pages**: D switches. The reading direction, in the display mode menu, is right to left (Japanese manga) or left to right. C shows the cover alone or not, W wide pictures (spreads) alone or not; how wide counts as wide is set beside Show wide pages alone in Settings → Preview Mode (width ÷ height greater than 1.00 by default). Shift+D and Ctrl+Shift+D put a blank page before or after the current pair, to set pairs that are one page off right
 - **Rotating and flipping**: R rotates to the right, Shift+R to the left; H flips horizontally, V vertically (press again to flip back); this page only. Also in the View menu and the context menu's Rotate and Flip
@@ -145,6 +147,8 @@ The folder icon of the left bar opens the folder tree (View → Folder Tree, in 
 
 - Double-click a folder or an archive, or press Enter on it: in the thumbnail mode it opens as a folder among the thumbnails does; in the preview and the reading mode at its first page. A click only selects it, and the arrow keys move without opening; the arrows beside the folders, or → and ←, expand and collapse them, and ← on a folder not expanded goes to the one it is in. Type the first letters of a name to go to a folder whose name starts with them
 - Above the tree: the name of where you are (rest the mouse on it to see its whole path) and the pin. Click the name to bring the tree back to where you are (after scrolling away or collapsing all, say)
+- **Finding a folder**: with the keys in the tree, Ctrl+F shows a find bar under the name: as you type, the next folder listed whose name holds the text is selected (not opened; only the folders of the levels expanded are looked at). Enter, F3 or ↓ goes to the next one, Shift+Enter, Shift+F3 or ↑ to the one before, from the top again after the last (a hint says so); the field turns red when none matches. Esc closes it, the keys back in the tree: Enter then opens the folder found
+- The tree scrolls sideways to show the name of the folder selected when it goes on past the right, and, when it goes to where you are, the folders inside it
 - Not pinned, the panel shows over the pages or the thumbnails, and closes when you click outside it or press Esc. Pinned, it stays open; when the left bar always shows (in the thumbnail mode, say), it takes its room beside the pages or thumbnails. Drag its right edge to make it wider or narrower
 - Right-click an item: open, show in Explorer, delete, rename, new folder, bookmark, refresh, and last reveal where you are and collapse all (only these two on the empty space). While the tree has the keys, F2 renames and Delete deletes the item selected in it. Where you are and the folders holding it cannot be renamed or deleted (F2 and Delete there tell you so), and Ctrl+Z does not undo what would change them until you are elsewhere
 - Drag thumbnails onto a folder or a drive of the tree to move them there; pin the panel first. A folder you stay over for a moment expands
@@ -183,7 +187,8 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | H, V | Flip horizontally, vertically |
 | I | Switch the interpolation |
 | P | Play, pause an animation |
-| Ctrl+F | Search (thumbnail mode); ↑ ↓ in the search bar, the texts searched for before |
+| Ctrl+F | Search (thumbnail mode); ↑ ↓ in the search bar, the texts searched for before. In the folder tree, find a folder |
+| Ctrl+Z; Ctrl+Shift+Z, Ctrl+Y | Undo; redo |
 | Ctrl+D | Bookmark |
 | Ctrl+O, Ctrl+Shift+O | Open a file, a folder |
 | Ctrl+I, Ctrl+E | Image information, error list |
