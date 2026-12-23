@@ -127,6 +127,8 @@ private slots:
     void subfolderSearch_typed_showsWhatWasFoundWithItsFolder();
     void subfolderSearch_kind_filtersTheResults();
     void subfolderSearch_noText_showsTheLocationsItems();
+    void subfolderSearch_foldersAndArchives_walkedForThemOnlyAgainForAll();
+    void subfolderSearch_allStoppedAtTheLimit_foldersAndArchivesWalkedFurther();
     void subfolderSearch_toggleLitWithTheBarOpen_walksAndPutOutDropsIt();
     void subfolderSearch_barOpenedWithTheToggleOut_doesNotWalk();
     void subfolderSearch_closedOrLeft_stopsOnlyWhenClosed();
@@ -1824,6 +1826,55 @@ void TestThumbnailPanel::subfolderSearch_kind_filtersTheResults()
     KindCombo()->setCurrentIndex(2);  // folders and archives
     QCOMPARE(Names(Model()->GetNodes()), (QStringList{"extra", "extras.zip"}));
     QCOMPARE(backend_->GetListCount(), listed);  // not walked again
+}
+
+void TestThumbnailPanel::subfolderSearch_foldersAndArchives_walkedForThemOnlyAgainForAll()
+{
+    // M29-10: searching folders and archives, the walk keeps them only;
+    // images wanted, walked again for all; and back, that walk kept, all of
+    // it found.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::FoldersAndArchives});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("extra"));
+    QVERIFY(finished.wait());
+    QVERIFY(search_->IsContainersOnly());
+    QCOMPARE(search_->GetItems().size(), 4);  // Vol 1, Vol 2, extras.zip, extra
+    QCOMPARE(Names(Model()->GetNodes()), (QStringList{"extra", "extras.zip"}));
+    KindCombo()->setCurrentIndex(0);  // all
+    QVERIFY(finished.wait());
+    QVERIFY(!search_->IsContainersOnly());
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra", "extras.zip", "extra 01.jpg", "extra 02.jpg", "extra 03.jpg"}));
+    const int listed = backend_->GetListCount();
+    KindCombo()->setCurrentIndex(2);  // folders and archives
+    QCOMPARE(Names(Model()->GetNodes()), (QStringList{"extra", "extras.zip"}));
+    QCOMPARE(backend_->GetListCount(), listed);  // not walked again
+    KindCombo()->setCurrentIndex(1);             // images
+    QCOMPARE(Names(Model()->GetNodes()),
+             (QStringList{"extra 01.jpg", "extra 02.jpg", "extra 03.jpg"}));
+    QCOMPARE(backend_->GetListCount(), listed);
+}
+
+void TestThumbnailPanel::subfolderSearch_allStoppedAtTheLimit_foldersAndArchivesWalkedFurther()
+{
+    // M29-10: the walk of all stopped at the limit; for folders and archives,
+    // walked again counting them only, further.
+    AddSeries();
+    UseSubfolderSearch();
+    search_->SetMaxItems(4);  // the series' four: Vol 1 not walked
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    QVERIFY(search_->IsPartial());
+    QSignalSpy finished(search_.get(), &SubfolderSearch::Finished);
+    KindCombo()->setCurrentIndex(2);  // folders and archives
+    QVERIFY(finished.wait());
+    QVERIFY(search_->IsContainersOnly());
+    QVERIFY(!search_->IsPartial());
+    QCOMPARE(Names(Model()->GetNodes()), (QStringList{"extra", "extras.zip"}));
 }
 
 void TestThumbnailPanel::subfolderSearch_noText_showsTheLocationsItems()

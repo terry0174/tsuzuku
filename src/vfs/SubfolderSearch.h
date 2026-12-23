@@ -82,8 +82,12 @@ public:
     // Walks root, its items and those of its subfolders down to levels below
     // it (0: the root's only, 1: its subfolders' too), ordered by sort. What
     // was found before is forgotten, a walk going on dropped. Stops once
-    // GetMaxItems() items are listed.
-    void Start(const VfsPath& root, int levels, const SortOptions& sort);
+    // GetMaxItems() items are listed. containers_only: only the folders and
+    // archives kept, and counted toward the limit (a search of them, docs/
+    // milestones/M29-search-covers-sort.md, M29-10); each folder still listed
+    // whole, whether it holds images known as before.
+    void Start(const VfsPath& root, int levels, const SortOptions& sort,
+               bool containers_only = false);
     // Stops the walk going on, if any, keeping what it found: nothing more
     // arrives, no Finished() either. What is to be listed again (Relist())
     // waits for the next one.
@@ -98,6 +102,9 @@ public:
 
     const VfsPath& GetRoot() const { return root_; }
     int GetLevels() const { return levels_; }
+    // Start()'s containers_only; false once cleared. Listed again
+    // (Relist()), kept the same way.
+    bool IsContainersOnly() const { return containers_only_; }
     const QList<Item>& GetItems() const { return items_; }
     // The root at 0, then the subfolders as found.
     const QList<Folder>& GetFolders() const { return folders_; }
@@ -176,6 +183,7 @@ private:
     int batch_ms_ = kBatchMs;
     VfsPath root_;
     int levels_ = 0;
+    bool containers_only_ = false;
     QList<Item> items_;
     QList<Folder> folders_;
     QList<std::optional<bool>> holds_images_;

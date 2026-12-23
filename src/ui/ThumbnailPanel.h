@@ -451,6 +451,12 @@ private:
     // order of the results; the folders matched not known to hold images
     // asked for (the folders without images left out).
     QList<int> MatchResults();
+    // A walk for a search of options' kind keeps the folders and archives
+    // only (docs/milestones/M29-search-covers-sort.md, M29-10).
+    static bool WalksContainersOnly(const SearchOptions& options);
+    // What the walk found, or is finding, suits a search of options' kind;
+    // walked again for it otherwise.
+    bool WalkSuits(const SearchOptions& options) const;
     // The folders without images are left out: the condition, for a kind
     // that can find folders.
     bool ExcludesFoldersWithoutImages() const;

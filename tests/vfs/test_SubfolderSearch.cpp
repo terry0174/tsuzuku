@@ -140,6 +140,8 @@ private slots:
     void start_folderItems_knowTheFolderWalked();
     void start_stoppedAtTheLimit_theFoldersNotListedUnknown();
     void relist_imagesAddedOrRemoved_followsThem();
+    void start_foldersAndArchivesOnly_keepsAndCountsThemOnly();
+    void relist_foldersAndArchivesOnly_theNewOtherItemsNotKept();
 
 private:
     // Adds D:/h: folders with images of their own, without (subfolders only,
@@ -267,6 +269,34 @@ void TestSubfolderSearch::start_maxItems_stopsWithThatManyPartial()
     QCOMPARE(finished.first().first().toBool(), true);
     QVERIFY(search.IsPartial());
     QCOMPARE(Names(search), (QStringList{"A", "B", "x.zip", "top.jpg", "A1"}));
+}
+
+void TestSubfolderSearch::start_foldersAndArchivesOnly_keepsAndCountsThemOnly()
+{
+    // M29-10: for a search of folders and archives, the images and the other
+    // files are not kept, and do not count toward the limit.
+    SubfolderSearch all(*vfs_);
+    QSignalSpy all_finished(&all, &SubfolderSearch::Finished);
+    all.SetMaxItems(4);
+    all.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{});
+    QVERIFY(!all.IsContainersOnly());
+    QVERIFY(all_finished.wait());
+    QVERIFY(all.IsPartial());  // top.jpg the fourth: A1 not reached
+
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    search.SetMaxItems(4);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{}, true);
+    QVERIFY(search.IsContainersOnly());
+    QVERIFY(finished.wait());
+    QCOMPARE(finished.first().first().toBool(), false);  // the four there are
+    QCOMPARE(Names(search), (QStringList{"A", "B", "x.zip", "A1"}));
+    QCOMPARE(Relatives(search), (QStringList{"", "A", "B", "A/A1"}));
+    // Whether the folders hold images of their own: from their whole
+    // listings, as before.
+    QCOMPARE(search.GetHoldsImages(), (QList<std::optional<bool>>{true, true, true, true}));
+    search.Clear();
+    QVERIFY(!search.IsContainersOnly());
 }
 
 void TestSubfolderSearch::start_subfolderCannotBeListed_isSkipped()
@@ -623,6 +653,30 @@ void TestSubfolderSearch::relist_itemNew_foundAndItsFolderWalked()
                           "c.jpg in C", "deep.jpg in A/A1", "top.jpg"}));
     QCOMPARE(FolderOrder(search), (QStringList{"", "A", "A/A1", "B", "C"}));
     QCOMPARE(backend_->GetListCount(), listed + 2);  // the folder, and C: not A or B again
+}
+
+void TestSubfolderSearch::relist_foldersAndArchivesOnly_theNewOtherItemsNotKept()
+{
+    // M29-10: listed again after a file operation, as walked.
+    SubfolderSearch search(*vfs_);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/lib")), 5, SortOptions{}, true);
+    QVERIFY(finished.wait());
+    backend_->AddFolder(QStringLiteral("D:/lib/C"),
+                        {{QStringLiteral("c.jpg")}, {QStringLiteral("C1"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/lib/C/C1"),
+                        {{QStringLiteral("c1.txt"), NodeKind::Other}});
+    backend_->AddFolder(QStringLiteral("D:/lib"), {{QStringLiteral("top.jpg"), NodeKind::Image},
+                                                   {QStringLiteral("new.jpg"), NodeKind::Image},
+                                                   {QStringLiteral("B"), NodeKind::Folder},
+                                                   {QStringLiteral("C"), NodeKind::Folder},
+                                                   {QStringLiteral("x.zip"), NodeKind::Archive},
+                                                   {QStringLiteral("A"), NodeKind::Folder}});
+    search.Relist({QStringLiteral("D:/lib")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Ordered(search), (QStringList{"A", "A1 in A", "B", "C", "C1 in C", "x.zip"}));
+    QCOMPARE(FolderOrder(search), (QStringList{"", "A", "A/A1", "B", "C", "C/C1"}));
 }
 
 void TestSubfolderSearch::relist_folderRenamed_theOldGoneTheNewWalked()

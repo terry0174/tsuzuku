@@ -179,11 +179,12 @@ struct Relisted {
 
 // Lists the folders walked among hosts again: items and folders, what was
 // found before, ordered by order (live items only), and whether the folders
-// hold images (holds); what is new walked down to levels, max_items in all.
+// hold images (holds); what is new walked down to levels, max_items in all;
+// containers_only, the folders and archives only, as walked.
 Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch::Item> items,
                        QList<SubfolderSearch::Folder> folders, QList<std::optional<bool>> holds,
                        const QList<int>& order, int levels, const SortOptions& sort, int max_items,
-                       const std::atomic<bool>& stopped)
+                       bool containers_only, const std::atomic<bool>& stopped)
 {
     using Item = SubfolderSearch::Item;
     using Folder = SubfolderSearch::Folder;
@@ -301,6 +302,9 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
         QHash<QString, int>& names = here[folder];
         bool full = false;  // at the limit: nothing more found, what is there still there
         for (const VfsNode& node : listing.nodes) {
+            if (containers_only && !node.IsContainer()) {
+                continue;  // not kept; one kept as a folder before, gone below
+            }
             if (const auto known = names.constFind(node.name); known != names.cend()) {
                 Item& item = items[*known];
                 if (item.size != node.size || item.modified != node.modified ||
@@ -334,6 +338,9 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
             continue;
         }
         for (const VfsNode& node : listing.nodes) {
+            if (containers_only && !node.IsContainer()) {
+                continue;
+            }
             if (!add(node, folder)) {
                 break;
             }
@@ -403,6 +410,7 @@ void SubfolderSearch::Clear()
     partial_ = false;
     root_ = VfsPath();
     levels_ = 0;
+    containers_only_ = false;
     items_.clear();
     folders_.clear();
     holds_images_.clear();
@@ -523,9 +531,9 @@ void SubfolderSearch::StartRelisting()
     work_ = Work::Relisting;
     pool_.start([this, job, vfs = &vfs_, hosts = std::exchange(relist_, {}), items = items_,
                  folders = folders_, holds = holds_images_, order = order_, levels = levels_,
-                 sort = sort_, max_items = max_items_] {
+                 sort = sort_, max_items = max_items_, containers_only = containers_only_] {
         Relisted result = RelistFolders(*vfs, hosts, items, folders, holds, order, levels, sort,
-                                        max_items, job->stopped);
+                                        max_items, containers_only, job->stopped);
         if (job->stopped) {
             return;
         }
@@ -552,7 +560,8 @@ void SubfolderSearch::StartRelisting()
     });
 }
 
-void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& sort)
+void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& sort,
+                            bool containers_only)
 {
     Clear();
     auto job = std::make_shared<Job>();
@@ -561,12 +570,13 @@ void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& 
     work_ = Work::Walking;
     root_ = root;
     levels_ = levels;
+    containers_only_ = containers_only;
     sort_ = sort;
     wanted_sort_ = sort;
     Vfs* vfs = &vfs_;
     const int max_items = max_items_;
     const int batch_ms = batch_ms_;
-    pool_.start([this, vfs, job, root, levels, sort, max_items, batch_ms] {
+    pool_.start([this, vfs, job, root, levels, sort, max_items, batch_ms, containers_only] {
         const NaturalCollator collator(sort.natural);
         QList<Item> items;
         QList<Folder> folders;
@@ -649,6 +659,9 @@ void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& 
                     continue;  // skipped; logged by Vfs::List()
                 }
                 for (const VfsNode& node : listing.nodes) {
+                    if (containers_only && !node.IsContainer()) {
+                        continue;  // not kept, not counted (M29-10)
+                    }
                     if (listed == max_items) {
                         partial = true;
                         break;
@@ -685,8 +698,9 @@ void SubfolderSearch::Start(const VfsPath& root, int levels, const SortOptions& 
             return;
         }
         hand_over();
-        qCInfo(lcVfs).noquote() << "Searched" << listed << "items in" << folders.size()
-                                << "folders of" << root.ToDisplayString()
+        qCInfo(lcVfs).noquote() << "Searched" << listed
+                                << (containers_only ? "folders and archives in" : "items in")
+                                << folders.size() << "folders of" << root.ToDisplayString()
                                 << (partial ? "(stopped at the limit)" : "");
         QMetaObject::invokeMethod(
             this,

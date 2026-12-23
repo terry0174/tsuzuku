@@ -1464,6 +1464,7 @@ void ThumbnailPanel::SetSearchOptions(const SearchOptions& options)
         return;
     }
     const bool subfolders = options.subfolders != search_options_.subfolders;
+    const bool kind = options.kind != search_options_.kind;
     search_options_ = options;
     bool changed = IsFiltered();
     if (subfolders) {
@@ -1475,6 +1476,10 @@ void ThumbnailPanel::SetSearchOptions(const SearchOptions& options)
         } else {
             changed = DropSubfolderSearch() || changed;
         }
+    } else if (kind && searching_subfolders_ && subfolder_search_->IsStarted() &&
+               !WalkSuits(options)) {
+        // Found for another kind (M29-10): walked again for this one.
+        RefreshSubfolderSearch();
     }
     if (IsFiltered()) {
         ApplyFilter();
@@ -1493,6 +1498,23 @@ void ThumbnailPanel::SetShowSearchConditions(bool shown)
 bool ThumbnailPanel::IsShowingSearchConditions() const
 {
     return search_bar_->IsConditionsShown();
+}
+
+bool ThumbnailPanel::WalksContainersOnly(const SearchOptions& options)
+{
+    return options.kind == SearchKind::FoldersAndArchives;
+}
+
+bool ThumbnailPanel::WalkSuits(const SearchOptions& options) const
+{
+    if (subfolder_search_->IsContainersOnly()) {
+        return WalksContainersOnly(options);  // no images or other files kept
+    }
+    // All of them found: for folders and archives too, once found to the
+    // end; stopped at the limit (or still going), walked again counting
+    // those only, to go further.
+    return !WalksContainersOnly(options) ||
+           (!subfolder_search_->IsRunning() && !subfolder_search_->IsPartial());
 }
 
 bool ThumbnailPanel::ExcludesFoldersWithoutImages() const
@@ -1566,7 +1588,8 @@ void ThumbnailPanel::StartSubfolderSearch()
     search_tag_ = tag;
     walk_tag_ = tag;
     folded_.clear();  // a new search: every group unfolded
-    subfolder_search_->Start(navigator_.GetLocation(), search_levels_, navigator_.GetSortOptions());
+    subfolder_search_->Start(navigator_.GetLocation(), search_levels_, navigator_.GetSortOptions(),
+                             WalksContainersOnly(search_options_));
 }
 
 void ThumbnailPanel::SetSearchLevels(int levels)
@@ -1595,7 +1618,8 @@ void ThumbnailPanel::RefreshSubfolderSearch()
         results_view_ = SearchAsItIs();
     }
     walk_tag_ = search_tag_;
-    subfolder_search_->Start(navigator_.GetLocation(), search_levels_, navigator_.GetSortOptions());
+    subfolder_search_->Start(navigator_.GetLocation(), search_levels_, navigator_.GetSortOptions(),
+                             WalksContainersOnly(search_options_));
     if (IsShowingSubfolderResults()) {
         UpdateResults(ResultsUpdate::Now);
     }
@@ -2025,12 +2049,13 @@ void ThumbnailPanel::RestoreSubfolderSearch(quint64 tag, const ParkedSearch& par
     const VfsPath location = navigator_.GetLocation();
     if (walk_tag_ == tag && subfolder_search_->IsStarted() &&
         IsSameLocation(subfolder_search_->GetRoot(), location) &&
-        subfolder_search_->GetLevels() == search_levels_) {
+        subfolder_search_->GetLevels() == search_levels_ && WalkSuits(parked.options)) {
         // What was found, kept (設計重點 2.7): in the order there is now.
         subfolder_search_->SetSort(navigator_.GetSortOptions());
     } else {
         walk_tag_ = tag;
-        subfolder_search_->Start(location, search_levels_, navigator_.GetSortOptions());
+        subfolder_search_->Start(location, search_levels_, navigator_.GetSortOptions(),
+                                 WalksContainersOnly(parked.options));
     }
     ApplyFilter();
     emit FilterChanged();
