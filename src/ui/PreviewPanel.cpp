@@ -1625,9 +1625,39 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     // nothing across either.
     QPoint angle = event->angleDelta();
     const bool ctrl = event->modifiers().testFlag(Qt::ControlModifier);
-    const bool wider = geometry_.GetMaxScroll().x() > 0;
+    const QPointF max = geometry_.GetMaxScroll();
+    const bool wider = max.x() > 0;
     if (!ctrl && wider && event->modifiers().testFlag(Qt::ShiftModifier) && angle.x() == 0) {
         angle = QPoint(angle.y(), 0);
+    }
+    // A pause ends a swipe (M23): what was left of a step goes.
+    const quint64 time = event->timestamp();
+    if (!wheel_time_ || time < *wheel_time_ || time - *wheel_time_ >= kWheelPauseMs) {
+        wheel_delta_ = 0;
+        zoom_wheel_delta_ = 0;
+        wheel_whole_ = true;
+        wheel_axis_.reset();
+    }
+    wheel_time_ = time;
+    // Each step of the wheel comes whole; a touchpad gives now and then an
+    // amount of whole steps too, and an event the other way as the finger is
+    // lifted (M26-02): only a swipe of whole steps alone is the wheel's.
+    wheel_whole_ = wheel_whole_ && angle.x() % QWheelEvent::DefaultDeltasPerStep == 0 &&
+                   angle.y() % QWheelEvent::DefaultDeltasPerStep == 0;
+    // A touchpad on a page only wider than the view, where down and up
+    // scroll along it as across does: one way a swipe, the way it started
+    // (the more of its first event), so that its drift does not scroll the
+    // page against it (code review, M29.5-04).
+    if (!ctrl && !wheel_whole_ && wider && max.y() <= 0) {
+        if (!wheel_axis_) {
+            wheel_axis_ =
+                std::abs(angle.x()) >= std::abs(angle.y()) ? Qt::Horizontal : Qt::Vertical;
+        }
+        if (*wheel_axis_ == Qt::Horizontal) {
+            angle.setY(0);
+        } else {
+            angle.setX(0);
+        }
     }
     if (angle.x() != 0 && !ctrl && wider) {
         ScrollAcross(angle.x());
@@ -1636,18 +1666,6 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     if (delta == 0) {
         return;  // across only
     }
-    // A pause ends a swipe (M23): what was left of a step goes.
-    const quint64 time = event->timestamp();
-    if (!wheel_time_ || time < *wheel_time_ || time - *wheel_time_ >= kWheelPauseMs) {
-        wheel_delta_ = 0;
-        zoom_wheel_delta_ = 0;
-        wheel_whole_ = true;
-    }
-    wheel_time_ = time;
-    // Each step of the wheel comes whole; a touchpad gives now and then an
-    // amount of whole steps too, and an event the other way as the finger is
-    // lifted (M26-02): only a swipe of whole steps alone is the wheel's.
-    wheel_whole_ = wheel_whole_ && delta % QWheelEvent::DefaultDeltasPerStep == 0;
     // A step for each step of the wheel; a touchpad's small steps add up to
     // one, for zooming and for turning apart: what was left of the other
     // goes when one is used (M23). Towards the user (a negative delta) is

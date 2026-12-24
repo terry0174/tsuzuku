@@ -813,6 +813,8 @@ private:
     int zoom_wheel_delta_ = 0;
     std::optional<quint64> wheel_time_;
     bool wheel_whole_ = true;
+    // The way a touchpad's swipe goes on a page only wider than the view.
+    std::optional<Qt::Orientation> wheel_axis_;
     bool wheel_zooms_ = false;
     ClickLayout click_layout_ = ClickLayout::ByReadingDirection;
     ArrowKeyTurn arrow_key_turn_ = ArrowKeyTurn::RightNext;                    // M26.5

@@ -409,6 +409,7 @@ private slots:
     void wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn();
     void wheel_across_scrollsAWidePageSidewaysOnly();
     void wheel_acrossOnAPageAsWideAsTheView_nothingAndShiftAsWithout();
+    void wheel_touchpadAcrossAPageOnlyWider_itsDriftDownDoesNotScroll();
     void wheel_swipedDownAndALittleAcross_scrollsDownOnly();
     void click_halves_theNextPageAsTheReadingGoes_data();
     void click_halves_theNextPageAsTheReadingGoes();
@@ -3271,6 +3272,24 @@ void TestPreviewPanel::wheel_acrossOnAPageAsWideAsTheView_nothingAndShiftAsWitho
     QCOMPARE(panel->GetPageIndex(), 0);
     QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
     WheelBy(*panel, QPoint(0, -120), 3000, Qt::ShiftModifier);
+    QCOMPARE(panel->GetPageIndex(), 1);
+}
+
+void TestPreviewPanel::wheel_touchpadAcrossAPageOnlyWider_itsDriftDownDoesNotScroll()
+{
+    // Code review (M29.5-04): a page only wider than the view, swiped across
+    // on a touchpad drifting down a little: across only; the drift down,
+    // which goes along the page as across, does not scroll it too. 64×48 in
+    // 16×48: 48 to scroll, 20 a step.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(16, 48));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    panel->SetDisplayMode(DisplayMode::FitHeight);  // from the left
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
+    SwipeBy(*panel, QPoint(-30, -20), 8, 1000);  // across 240 (two steps), down 160
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 40.0);
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 
