@@ -24,10 +24,12 @@ Searching the subfolders, covers and sorting; finding in the folder tree, redo a
 - **Empty folders**: right-clicking an empty folder (or where nothing was found) shows the menu of the empty space: a new folder, pasting, refreshing
 - **Pictures put back**: a picture deleted elsewhere and put back (from the Recycle Bin) gets its thumbnail again once its folder is opened again, or once it is viewed
 - **Redo**: Edit → Redo (Ctrl+Shift+Z or Ctrl+Y) does again what Undo undid: renames again, deletes again, moves again, puts copies and new folders back from the Recycle Bin. As undoing, not what would change where you are or the pages being viewed, and the bottom right says what was redone. A new file operation takes it away
-- **Finding in the folder tree**: with the keys in the folder tree, Ctrl+F shows a find bar under its title: the next folder listed whose name holds the text is selected as you type; Enter, F3 and ↓ go to the next one, Shift+Enter, Shift+F3 and ↑ to the one before; Esc closes it, and Enter then opens the folder found
+- **Finding in the folder tree**: with the keys in the folder tree, Ctrl+F shows a find bar under its title: the next folder listed whose name holds the text is selected as you type; Enter, F3 and ↓ go to the next one, Shift+Enter, Shift+F3 and ↑ to the one before; Esc closes it, and Enter then opens the folder found. The field shows how many match and which one is selected (2/8), and the parts of their names that match are highlighted
 - **Scroll bars over the content**: the thumbnails, the pages of the preview and the reading mode and the folder tree have scroll bars drawn over them: thin while scrolling, wider when the mouse comes to the edge (drag them, or click the track to go there), fading out after. They take no room: the thumbnails use the whole width
-- **Going to a page**: with Ctrl+G, a click on one of the thumbnails shown (or its page number) goes to that page, or to that pair of pages
-- **The folder tree scrolls sideways** to show a name that goes on past the right, and the folders inside where you are when it goes there. It gets there faster in large folders (below a folder of 3,000 folders: about 0.55 → 0.2 seconds)
+- **Going to a page**: with Ctrl+G, a click on one of the thumbnails shown (or its page number) goes to that page, or to that pair of pages. The wheel moves a page a step meanwhile (a touchpad: swipe sideways), the thumbnails can be dragged sideways, and the page slider dragged stays where you let it go until Enter
+- **The folder tree scrolls sideways** to show a name that goes on past the right (at once as you click it), and the folders inside where you are when it goes there. It gets there faster in large folders (below a folder of 3,000 folders: about 0.55 → 0.2 seconds)
+- **Scrolling sideways**: in the preview mode, a page wider than the window scrolls sideways with the wheel tilted, a touchpad swiped sideways or Shift+wheel
+- **Touchpads**: in the preview mode, a touchpad's swipe only scrolls a page larger than the window, and no longer turns pages (nor over the page slider); the mouse wheel still turns a page a step
 - **Archives**: libarchive 3.8.12 and xz 5.8.5, with fixes for some RAR5 and TAR archives
 
 **Downloads**:
@@ -59,10 +61,12 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **空的資料夾**：在空的資料夾（或搜尋沒有符合的時候）按右鍵，顯示空白處的選單：新增資料夾、貼上、重新整理等
 - **還原的圖片**：在別處刪除又從資源回收筒還原的圖片，再次進入資料夾或看過它之後，縮圖會重新產生
 - **重做**：「編輯 → 重做」（Ctrl+Shift+Z 或 Ctrl+Y）再做一次剛復原的操作：再改名、再刪除、再移動，複製與新增資料夾從資源回收筒放回。規則同復原：不做會改到目前的位置或正在看的頁的操作，右下角會提示重做了什麼。做了新的檔案操作就不能重做
-- **在資料夾樹中尋找**：鍵盤在資料夾樹中時按 Ctrl+F，標題下面出現尋找列：邊打字邊選取下一個名稱包含那些字的資料夾；Enter、F3、↓ 到下一個，Shift+Enter、Shift+F3、↑ 到上一個；按 Esc 關閉，再按 Enter 開啟找到的資料夾
+- **在資料夾樹中尋找**：鍵盤在資料夾樹中時按 Ctrl+F，標題下面出現尋找列：邊打字邊選取下一個名稱包含那些字的資料夾；Enter、F3、↓ 到下一個，Shift+Enter、Shift+F3、↑ 到上一個；按 Esc 關閉，再按 Enter 開啟找到的資料夾。輸入框中顯示符合的個數與選取的是第幾個（2/8），名稱中符合的字會標示出來
 - **浮在內容上的捲軸**：縮圖、預覽與閱讀模式的頁、資料夾樹的捲軸浮在內容上：捲動時是細條，滑鼠移到邊緣時變成粗條（可以拖曳，按在軌道上直接跳到那裡），之後淡出。不佔空間：縮圖用到整個寬度
-- **跳頁**：按 Ctrl+G 時，按上方顯示的縮圖（或它的頁碼）前往那一頁，雙頁時那一組
-- **資料夾樹的橫向捲動**：名稱超出右邊時往右捲到看得到，到了目前的位置時也看得到它裡面的資料夾。在大的資料夾中更快到達（3,000 個資料夾的下一層：約 0.55 → 0.2 秒）
+- **跳頁**：按 Ctrl+G 時，按上方顯示的縮圖（或它的頁碼）前往那一頁，雙頁時那一組。這時滾輪一格移動一頁（觸控板左右滑動），縮圖可以左右拖曳，拖曳滑桿放開時停在那裡，按 Enter 才前往
+- **資料夾樹的橫向捲動**：名稱超出右邊時往右捲到看得到（點選時立刻捲動），到了目前的位置時也看得到它裡面的資料夾。在大的資料夾中更快到達（3,000 個資料夾的下一層：約 0.55 → 0.2 秒）
+- **左右捲動**：預覽模式中頁面比視窗寬時，滾輪左右傾斜、觸控板左右滑動或 Shift＋滾輪可以左右捲動
+- **觸控板**：預覽模式中觸控板的滑動只捲動比視窗大的頁，不再翻頁（在頁面滑桿上也是）；滑鼠滾輪照舊一格一頁
 - **壓縮檔**：libarchive 3.8.12 與 xz 5.8.5，修正了部分 RAR5 與 TAR 壓縮檔的問題
 
 **下載**：
