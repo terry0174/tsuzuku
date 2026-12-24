@@ -22,7 +22,9 @@ class ReadingHistory : public QObject {
     Q_OBJECT
 
 public:
-    static constexpr int kMaxEntries = 10;
+    // How many entries it keeps unless set (SetMaxEntries()): 10 before
+    // docs/milestones/M30-startup-history.md (設計重點 3.1).
+    static constexpr int kDefaultMaxEntries = 200;
     // How long after a change it is written, unless set (SetSaveDelay()).
     static constexpr int kSaveDelayMs = 3000;
 
@@ -56,15 +58,22 @@ public:
     // skipped.
     LoadResult Load();
 
-    // Newest first, at most kMaxEntries.
+    // Newest first, at most GetMaxEntries().
     const QList<Entry>& GetEntries() const { return entries_; }
+
+    // How many entries it keeps, at least one (viewer.reading_history.
+    // max_entries): those past it are dropped, the oldest, now (written after
+    // the save delay, as a page turned) and when loaded. Set before Load(),
+    // for as many of the file's entries to be kept.
+    void SetMaxEntries(int count);
+    int GetMaxEntries() const { return max_entries_; }
 
     // The entry of location (IsSameLocation()), or null.
     const Entry* Find(const VfsPath& location) const;
 
     // The page at page_index (from 0) of the page_count pages of location,
     // named page_name, was seen in mode: the location's entry comes first,
-    // and the oldest goes past kMaxEntries. Written after the save delay,
+    // and the oldest goes past GetMaxEntries(). Written after the save delay,
     // unless the first entry says so already. Nothing for a location without
     // pages.
     void Update(const VfsPath& location, const QString& page_name, int page_index, int page_count,
@@ -72,6 +81,12 @@ public:
 
     // Forgets every entry, and writes that at once.
     void Clear();
+
+    // Forgets the entries of locations (IsSameLocation()), and writes that at
+    // once, as Clear() does (docs/milestones/M30-startup-history.md, 設計重點
+    // 3.3: those chosen in the whole history deleted). Nothing when none of
+    // them is listed.
+    void Remove(const QList<VfsPath>& locations);
 
     // Writes the history now if it changed since it was written. Refused,
     // without replacing the file, when the file could not be read or moved
@@ -108,6 +123,7 @@ private:
 
     QString file_path_;
     QList<Entry> entries_;
+    int max_entries_ = kDefaultMaxEntries;
     QTimer save_timer_;
     bool dirty_ = false;
     bool save_refused_ = false;  // the file could not be read or moved aside

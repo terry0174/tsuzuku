@@ -303,6 +303,10 @@ qt_add_library(tsuzuku_ui STATIC
     ui/PageSliderPreview.h
     ui/PreviewPanel.cpp
     ui/PreviewPanel.h
+    ui/ReadingHistoryDialog.cpp
+    ui/ReadingHistoryDialog.h
+    ui/ReadingHistoryText.cpp
+    ui/ReadingHistoryText.h
     ui/ReadingPanel.cpp
     ui/ReadingPanel.h
     ui/ResultsTag.cpp

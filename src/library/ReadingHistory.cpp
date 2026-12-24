@@ -160,7 +160,7 @@ ReadingHistory::LoadResult ReadingHistory::Load()
                                    .arg(why);
             continue;
         }
-        if (entries_.size() < kMaxEntries) {
+        if (entries_.size() < max_entries_) {
             entries_.append(*entry);
         }
     }
@@ -197,10 +197,19 @@ void ReadingHistory::Update(const VfsPath& location, const QString& page_name, i
         [&location](const Entry& entry) { return IsSameLocation(entry.location, location); });
     entries_.prepend(
         Entry{location, page_name, page_index, page_count, QDateTime::currentDateTimeUtc(), mode});
-    if (entries_.size() > kMaxEntries) {
-        entries_.resize(kMaxEntries);
+    if (entries_.size() > max_entries_) {
+        entries_.resize(max_entries_);
     }
     OnChanged();
+}
+
+void ReadingHistory::SetMaxEntries(int count)
+{
+    max_entries_ = std::max(count, 1);
+    if (entries_.size() > max_entries_) {
+        entries_.resize(max_entries_);
+        OnChanged();
+    }
 }
 
 void ReadingHistory::Clear()
@@ -209,6 +218,20 @@ void ReadingHistory::Clear()
         return;
     }
     entries_.clear();
+    OnChanged();
+    SaveNow();
+}
+
+void ReadingHistory::Remove(const QList<VfsPath>& locations)
+{
+    const qsizetype removed = entries_.removeIf([&locations](const Entry& entry) {
+        return std::any_of(locations.begin(), locations.end(), [&entry](const VfsPath& location) {
+            return IsSameLocation(entry.location, location);
+        });
+    });
+    if (removed == 0) {
+        return;
+    }
     OnChanged();
     SaveNow();
 }

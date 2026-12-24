@@ -28,6 +28,9 @@ enum class KeyAction {
     Refresh,
     ShowImageInfo,
     ShowErrorList,
+    // The whole reading history (docs/milestones/M30-startup-history.md,
+    // 設計重點 3.2).
+    AllReadingHistory,
     ToggleDebugOverlay,
     CopyImage,
     Cut,

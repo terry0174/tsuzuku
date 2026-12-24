@@ -86,6 +86,12 @@ private slots:
     void load_fileIsAFolder_refusesToSave();
     void saveNow_fileRefused_logsNothingMore();
     void setSaveEnabled_off_keepsTheFileAsItIs();
+    void maxEntries_notSet_is200();
+    void setMaxEntries_fewerThanListed_dropsTheOldestAndWritesIt();
+    void setMaxEntries_more_changesNothing();
+    void setMaxEntries_beforeLoad_keepsThatManyOfTheFile();
+    void remove_locations_areGoneAndWrittenAtOnce();
+    void remove_noneListed_changesNothing();
 
 private:
     QString HistoryFile() const { return dir_->filePath(QStringLiteral("data/history.json")); }
@@ -174,13 +180,15 @@ void TestReadingHistory::update_pastTheLimit_dropsTheOldest()
 {
     ReadingHistory history(HistoryFile());
     history.Load();
-    for (int i = 1; i <= ReadingHistory::kMaxEntries + 1; ++i) {
+    // 200 since M30 (docs/milestones/M30-startup-history.md, 設計重點 3.1).
+    const int most = ReadingHistory::kDefaultMaxEntries;
+    for (int i = 1; i <= most + 1; ++i) {
         history.Update(Book(QStringLiteral("第%1卷").arg(i)), QStringLiteral("001.jpg"), 0, 20);
     }
 
     const QList<ReadingHistory::Entry>& entries = history.GetEntries();
-    QCOMPARE(entries.size(), ReadingHistory::kMaxEntries);
-    QCOMPARE(entries.first().location, Book(QStringLiteral("第11卷")));
+    QCOMPARE(entries.size(), most);
+    QCOMPARE(entries.first().location, Book(QStringLiteral("第%1卷").arg(most + 1)));
     QCOMPARE(entries.last().location, Book(QStringLiteral("第2卷")));
 }
 
@@ -450,7 +458,8 @@ void TestReadingHistory::load_tooManyEntries_keepsTheNewest()
 {
     QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
     QJsonArray entries;
-    for (int i = 0; i < ReadingHistory::kMaxEntries + 2; ++i) {
+    const int most = ReadingHistory::kDefaultMaxEntries;
+    for (int i = 0; i < most + 2; ++i) {
         entries.append(EntryJson(QStringLiteral("D:/%1").arg(i), QStringLiteral("1.jpg"), 0, 10));
     }
     WriteFile(HistoryFile(), HistoryJson(entries));
@@ -458,10 +467,9 @@ void TestReadingHistory::load_tooManyEntries_keepsTheNewest()
     ReadingHistory history(HistoryFile());
     history.Load();
 
-    QCOMPARE(history.GetEntries().size(), ReadingHistory::kMaxEntries);
+    QCOMPARE(history.GetEntries().size(), most);
     QCOMPARE(history.GetEntries().first().location.host, QStringLiteral("D:/0"));
-    QCOMPARE(history.GetEntries().last().location.host,
-             QStringLiteral("D:/%1").arg(ReadingHistory::kMaxEntries - 1));
+    QCOMPARE(history.GetEntries().last().location.host, QStringLiteral("D:/%1").arg(most - 1));
 }
 
 void TestReadingHistory::load_fileIsAFolder_refusesToSave()
@@ -521,6 +529,122 @@ void TestReadingHistory::setSaveEnabled_off_keepsTheFileAsItIs()
         QVERIFY(!history.IsSavePending());
     }
     QCOMPARE(ReadFile(HistoryFile()), before);
+}
+
+void TestReadingHistory::maxEntries_notSet_is200()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 3.1: 10 before.
+    ReadingHistory history(HistoryFile());
+    QCOMPARE(history.GetMaxEntries(), 200);
+    QCOMPARE(ReadingHistory::kDefaultMaxEntries, 200);
+}
+
+void TestReadingHistory::setMaxEntries_fewerThanListed_dropsTheOldestAndWritesIt()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    for (int i = 1; i <= 5; ++i) {
+        history.Update(Book(QStringLiteral("第%1卷").arg(i)), QStringLiteral("001.jpg"), 0, 20);
+    }
+    QVERIFY(history.Save());
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+
+    history.SetMaxEntries(3);
+
+    QCOMPARE(history.GetMaxEntries(), 3);
+    QCOMPARE(changed.count(), 1);
+    const QList<ReadingHistory::Entry>& entries = history.GetEntries();
+    QCOMPARE(entries.size(), 3);
+    QCOMPARE(entries.first().location, Book(QStringLiteral("第5卷")));
+    QCOMPARE(entries.last().location, Book(QStringLiteral("第3卷")));
+    QVERIFY(history.IsSavePending());  // written after the delay, as a page turned
+    // The next one read: still three.
+    history.Update(Book(QStringLiteral("第6卷")), QStringLiteral("001.jpg"), 0, 20);
+    QCOMPARE(history.GetEntries().size(), 3);
+    QCOMPARE(history.GetEntries().last().location, Book(QStringLiteral("第4卷")));
+}
+
+void TestReadingHistory::setMaxEntries_more_changesNothing()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(Book(QStringLiteral("第1卷")), QStringLiteral("001.jpg"), 0, 20);
+    QVERIFY(history.Save());
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+
+    history.SetMaxEntries(1000);
+    history.SetMaxEntries(1);  // as many as there are
+
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(history.GetEntries().size(), 1);
+    QVERIFY(!history.IsSavePending());
+    // At least one.
+    history.SetMaxEntries(0);
+    QCOMPARE(history.GetMaxEntries(), 1);
+    QCOMPARE(history.GetEntries().size(), 1);
+}
+
+void TestReadingHistory::setMaxEntries_beforeLoad_keepsThatManyOfTheFile()
+{
+    // Set before loading (the window: from the settings), so that the file's
+    // entries past the default are kept.
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    QJsonArray entries;
+    for (int i = 0; i < 300; ++i) {
+        entries.append(EntryJson(QStringLiteral("D:/%1").arg(i), QStringLiteral("1.jpg"), 0, 10));
+    }
+    WriteFile(HistoryFile(), HistoryJson(entries));
+
+    ReadingHistory history(HistoryFile());
+    history.SetMaxEntries(500);
+    history.Load();
+    QCOMPARE(history.GetEntries().size(), 300);
+
+    ReadingHistory fewer(HistoryFile());
+    fewer.SetMaxEntries(20);
+    fewer.Load();
+    QCOMPARE(fewer.GetEntries().size(), 20);
+    QCOMPARE(fewer.GetEntries().last().location.host, QStringLiteral("D:/19"));
+    QVERIFY(!fewer.IsSavePending());  // the file as it was until a change
+}
+
+void TestReadingHistory::remove_locations_areGoneAndWrittenAtOnce()
+{
+    // The whole history's Delete (docs/milestones/M30-startup-history.md,
+    // 設計重點 3.3): several at once, as Clear() writes at once.
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    for (int i = 1; i <= 4; ++i) {
+        history.Update(Book(QStringLiteral("第%1卷").arg(i)), QStringLiteral("001.jpg"), 0, 20);
+    }
+    QVERIFY(history.Save());
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+
+    history.Remove({Book(QStringLiteral("第2卷")), Book(QStringLiteral("第4卷")),
+                    Book(QStringLiteral("第9卷"))});  // not listed: nothing
+
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(history.GetEntries().size(), 2);
+    QCOMPARE(history.GetEntries()[0].location, Book(QStringLiteral("第3卷")));
+    QCOMPARE(history.GetEntries()[1].location, Book(QStringLiteral("第1卷")));
+    QVERIFY(!history.IsSavePending());
+    ReadingHistory again(HistoryFile());
+    again.Load();
+    QCOMPARE(again.GetEntries().size(), 2);
+}
+
+void TestReadingHistory::remove_noneListed_changesNothing()
+{
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(Book(QStringLiteral("第1卷")), QStringLiteral("001.jpg"), 0, 20);
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+
+    history.Remove({Book(QStringLiteral("第9卷"))});
+    history.Remove({});
+
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(history.GetEntries().size(), 1);
 }
 
 }  // namespace tsuzuku

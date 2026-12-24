@@ -53,6 +53,7 @@ class FolderTreeView;
 class FrozenView;
 class IconBar;
 class PanelShadow;
+class ReadingHistoryDialog;
 class SidePanel;
 class TreeFindBar;
 class ImageInfoDialog;
@@ -351,9 +352,15 @@ private:
     // each such module once (CrashHandler::Reinstall(), M10-02).
     void KeepCrashHandler();
     // The Reading History menu (docs/milestones/M10-progress-diagnostics.md,
-    // 圖 4), made again each time it opens: the entries, newest first, with
-    // the page read to, and the item that clears them.
+    // 圖 4), made again each time it opens: the newest entries (ten, docs/
+    // milestones/M30-startup-history.md, 設計重點 3.2), with the page read
+    // to, then the whole history and the item that clears it.
     void UpdateHistoryMenu();
+    // The whole reading history (設計重點 3.3): made the first time, then
+    // shown again. An entry opened there as one of the menu.
+    void ShowAllHistory();
+    // The whole history cleared, once confirmed.
+    void ClearHistory();
     // The Bookmarks menu (docs/milestones/M18-bookmarks.md, 圖 3): its
     // actions, then every bookmark, its folders as submenus.
     void UpdateBookmarksMenu();
@@ -947,6 +954,8 @@ private:
     QAction* show_filenames_ = nullptr;
     QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode
     QMenu* history_menu_ = nullptr;
+    QAction* all_history_action_ = nullptr;           // Ctrl+H (M30)
+    ReadingHistoryDialog* history_dialog_ = nullptr;  // made the first time
     QMenu* bookmarks_menu_ = nullptr;
     QAction* image_info_action_ = nullptr;   // Ctrl+I
     QAction* error_list_action_ = nullptr;   // Ctrl+E

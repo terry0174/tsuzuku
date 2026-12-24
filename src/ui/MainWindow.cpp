@@ -81,6 +81,8 @@
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
+#include "ui/ReadingHistoryDialog.h"
+#include "ui/ReadingHistoryText.h"
 #include "ui/ReadingPanel.h"
 #include "ui/ResultsTag.h"
 #include "ui/SettingsDialog.h"
@@ -216,6 +218,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     setWindowTitle(QStringLiteral("Tsuzuku"));
     setAcceptDrops(true);
 
+    // As many as kept, before the file's entries are read (docs/milestones/
+    // M30-startup-history.md, 設計重點 3.1).
+    history_.SetMaxEntries(settings_.GetReadingHistoryLimit());
     for (const QString& warning : history_.Load().warnings) {
         qCWarning(lcLibrary).noquote() << "Reading history:" << warning;
     }
@@ -1474,6 +1479,10 @@ void MainWindow::CreateActions()
     connect(image_info_action_, &QAction::triggered, this, &MainWindow::ShowImageInfo);
     error_list_action_ = make(KeyAction::ShowErrorList, tr("&Error List"));
     connect(error_list_action_, &QAction::triggered, this, &MainWindow::ShowErrorList);
+    // In the History menu (docs/milestones/M30-startup-history.md, 設計重點
+    // 3.2); Ctrl+H, as the browsers'.
+    all_history_action_ = make(KeyAction::AllReadingHistory, tr("&All Reading History…"));
+    connect(all_history_action_, &QAction::triggered, this, &MainWindow::ShowAllHistory);
     back_to_thumbnails_ = new QAction(tr("Back to &Thumbnails"), this);  // ShowKeyOfLeaving()
     back_to_thumbnails_->setObjectName(QStringLiteral("actionBackToThumbnails"));
     connect(back_to_thumbnails_, &QAction::triggered, this, &MainWindow::LeaveViewer);
@@ -4134,12 +4143,15 @@ void MainWindow::ShowErrorItem(const VfsPath& path)
 void MainWindow::UpdateHistoryMenu()
 {
     history_menu_->clear();
-    const QList<ReadingHistory::Entry>& entries = history_.GetEntries();
+    // The newest; the whole history has the rest (docs/milestones/
+    // M30-startup-history.md, 設計重點 3.2).
+    const QList<ReadingHistory::Entry> entries =
+        history_.GetEntries().mid(0, kRecentHistoryEntries);
     if (entries.isEmpty()) {
         history_menu_->addAction(tr("No Reading History"))->setEnabled(false);
     }
-    // A name that more entries have shows the folder above it too (two
-    // works with a 第01卷 each).
+    // A name that more entries of the menu have shows the folder above it
+    // too (two works with a 第01卷 each).
     QHash<QString, int> name_counts;
     for (const ReadingHistory::Entry& entry : entries) {
         ++name_counts[entry.location.GetName()];
@@ -4154,17 +4166,46 @@ void MainWindow::UpdateHistoryMenu()
         // Numbered 1-9 and 0 for the keys; the page read to where a key's
         // text would be.
         QAction* action = history_menu_->addAction(
-            QStringLiteral("&%1 %2\t%3 / %4")
+            QStringLiteral("&%1 %2\t%3")
                 .arg(QString::number((i + 1) % 10), name.replace(u'&', QStringLiteral("&&")),
-                     QString::number(entry.page_index + 1), QString::number(entry.page_count)));
+                     HistoryPageText(entry)));
         action->setToolTip(entry.location.ToDisplayString());
         connect(action, &QAction::triggered, this, [this, entry] { OpenHistoryEntry(entry); });
     }
     history_menu_->addSeparator();
+    history_menu_->addAction(all_history_action_);
+    // Asked first, as there may be many (設計重點 3.3).
     QAction* clear =
-        history_menu_->addAction(tr("&Clear Reading History"), &history_, &ReadingHistory::Clear);
+        history_menu_->addAction(tr("&Clear Reading History…"), this, &MainWindow::ClearHistory);
     clear->setObjectName(QStringLiteral("actionClearHistory"));
     clear->setEnabled(!entries.isEmpty());
+}
+
+void MainWindow::ShowAllHistory()
+{
+    if (history_dialog_ == nullptr) {
+        history_dialog_ = new ReadingHistoryDialog(history_, this);
+        history_dialog_->setObjectName(QStringLiteral("readingHistoryDialog"));
+        // Closed by then: in front of the window, it would hide what opens.
+        connect(history_dialog_, &ReadingHistoryDialog::OpenRequested, this,
+                [this](const VfsPath& location) {
+                    if (const ReadingHistory::Entry* entry = history_.Find(location)) {
+                        const ReadingHistory::Entry chosen = *entry;  // a copy: it may move
+                        OpenHistoryEntry(chosen);
+                    }
+                });
+    }
+    history_dialog_->show();
+    history_dialog_->raise();
+    history_dialog_->activateWindow();
+}
+
+void MainWindow::ClearHistory()
+{
+    const auto count = static_cast<int>(history_.GetEntries().size());
+    if (count > 0 && ConfirmClearReadingHistory(this, count)) {
+        history_.Clear();
+    }
 }
 
 void MainWindow::UpdateBookmarksMenu()
@@ -5138,6 +5179,12 @@ void MainWindow::ApplySettings()
         toasts_->Remove(ThumbnailPanel::LimitNotice());  // walked again as far as set (M29-09)
     }
     thumbnails_->SetSearchLevels(settings_.GetSearchLevels());  // the walks from now on
+    // Once the settings close: a lower count passed on the way, as the
+    // slider is moved, does not drop the entries past it (docs/milestones/
+    // M30-startup-history.md, 設計重點 3.1).
+    if (!settings_open_) {
+        history_.SetMaxEntries(settings_.GetReadingHistoryLimit());
+    }
     debug_overlay_->setChecked(settings_.GetShowDebugOverlay());
     file_actions_->OnSettingsChanged();
     scheduler_->SetThreadCount(TaskScheduler::Lane::Read, settings_.GetReadThreadCount());

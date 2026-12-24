@@ -97,6 +97,7 @@ const QString kSearchShowConditions = QStringLiteral("viewer.search.show_conditi
 const QString kSearchLevels = QStringLiteral("viewer.search.levels");
 const QString kSearchGroupByFolder = QStringLiteral("viewer.search.group_by_folder");
 const QString kSearchGroupDescending = QStringLiteral("viewer.search.group_descending");
+const QString kReadingHistoryLimit = QStringLiteral("viewer.reading_history.max_entries");  // M30
 // 1.3.0's, as the preview mode's (kAutoHideTopBar).
 const QString kReadingAutoHideTopBar = QStringLiteral("viewer.reading_mode.auto_hide_top_bar");
 const QString kReadingAutoHideBottomBar =
@@ -223,6 +224,9 @@ constexpr int kDefaultMaxLogFiles = 10;
 constexpr int kLargestMaxLogFiles = 100;
 constexpr int kDefaultSearchLevels = 5;  // M29
 constexpr int kLargestSearchLevels = 20;
+constexpr int kDefaultReadingHistoryLimit = 200;  // M30
+constexpr int kSmallestReadingHistoryLimit = 10;
+constexpr int kLargestReadingHistoryLimit = 1000;
 constexpr int kSmallestFontSize = 8;
 constexpr int kLargestFontSize = 32;
 constexpr int kDefaultThumbnailSize = 200;
@@ -368,6 +372,11 @@ bool IsSearchKind(const QJsonValue& value)
 bool IsSearchLevels(const QJsonValue& value)
 {
     return IsWholeNumber(value, 1, kLargestSearchLevels);
+}
+
+bool IsReadingHistoryLimit(const QJsonValue& value)
+{
+    return IsWholeNumber(value, kSmallestReadingHistoryLimit, kLargestReadingHistoryLimit);
 }
 
 bool IsDisplayMode(const QJsonValue& value)
@@ -666,6 +675,7 @@ QList<KnownKey> MakeKnownKeys()
         {kSearchLevels, kDefaultSearchLevels, IsSearchLevels},
         {kSearchGroupByFolder, true, IsBool},
         {kSearchGroupDescending, false, IsBool},
+        {kReadingHistoryLimit, kDefaultReadingHistoryLimit, IsReadingHistoryLimit},
         {kPreviewWheel, QStringLiteral("turn_page"), IsPreviewWheel},
         {kPreviewClickToTurn, true, IsBool},
         {kPreviewClickLayout, QStringLiteral("by_reading_direction"), IsClickLayout},
@@ -1123,6 +1133,17 @@ SearchGrouping Settings::GetSearchGrouping() const
 {
     return SearchGrouping{ValidValue(root_, kSearchGroupByFolder).toBool(),
                           ValidValue(root_, kSearchGroupDescending).toBool()};
+}
+
+int Settings::GetReadingHistoryLimit() const
+{
+    return ValidValue(root_, kReadingHistoryLimit).toInt();
+}
+
+void Settings::SetReadingHistoryLimit(int entries)
+{
+    SetValueAt(root_, kReadingHistoryLimit,
+               std::clamp(entries, kSmallestReadingHistoryLimit, kLargestReadingHistoryLimit));
 }
 
 void Settings::SetSearchGrouping(const SearchGrouping& grouping)

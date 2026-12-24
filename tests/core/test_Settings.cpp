@@ -69,6 +69,9 @@ private slots:
     void load_invalidValues_useDefaults();
     void load_maxLogFilesOutOfRange_usesDefault_data();
     void load_maxLogFilesOutOfRange_usesDefault();
+    void load_readingHistoryLimit_checksRange_data();
+    void load_readingHistoryLimit_checksRange();
+    void setReadingHistoryLimit_outOfRange_isClamped();
     void load_logLevel_readsEveryLevel_data();
     void load_logLevel_readsEveryLevel();
     void load_corruptFile_backsUpAndUsesDefaults();
@@ -482,6 +485,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!settings.GetShowSearchConditions());
     QCOMPARE(settings.GetSearchLevels(), 5);
     QCOMPARE(settings.GetSearchGrouping(), (SearchGrouping{true, false}));
+    QCOMPARE(settings.GetReadingHistoryLimit(), 200);  // M30
 }
 
 void TestSettings::save_thenLoad_keepsValues()
@@ -498,6 +502,7 @@ void TestSettings::save_thenLoad_keepsValues()
         settings.SetShowSearchConditions(true);
         settings.SetSearchLevels(8);
         settings.SetSearchGrouping(SearchGrouping{false, true});
+        settings.SetReadingHistoryLimit(500);
         settings.SetLastLocation(VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()});
         QString error;
         QVERIFY2(settings.Save(&error), qPrintable(error));
@@ -515,6 +520,7 @@ void TestSettings::save_thenLoad_keepsValues()
     QVERIFY(settings.GetShowSearchConditions());
     QCOMPARE(settings.GetSearchLevels(), 8);
     QCOMPARE(settings.GetSearchGrouping(), (SearchGrouping{false, true}));
+    QCOMPARE(settings.GetReadingHistoryLimit(), 500);
     QCOMPARE(settings.GetLastLocation(), (VfsPath{QStringLiteral("D:/漫畫/作品A"), QString()}));
 }
 
@@ -1080,6 +1086,8 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(sort.value(QStringLiteral("key")).toString(), QStringLiteral("name"));
     QCOMPARE(sort.value(QStringLiteral("descending")), QJsonValue(false));
     QCOMPARE(sort.value(QStringLiteral("natural")), QJsonValue(true));
+    const QJsonObject history = viewer.value(QStringLiteral("reading_history")).toObject();
+    QCOMPARE(history.value(QStringLiteral("max_entries")).toInt(), 200);  // M30
     const QJsonObject last = viewer.value(QStringLiteral("last_location")).toObject();
     QCOMPARE(last.value(QStringLiteral("host")), QJsonValue(QString()));
     QCOMPARE(last.value(QStringLiteral("inner")), QJsonValue(QString()));
@@ -1196,6 +1204,49 @@ void TestSettings::load_maxLogFilesOutOfRange_usesDefault()
     const Settings::LoadResult result = settings.Load();
     QCOMPARE(settings.GetMaxLogFiles(), 10);
     QCOMPARE(result.warnings.size(), 1);
+}
+
+void TestSettings::load_readingHistoryLimit_checksRange_data()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 3.1: 10 to 1000, the
+    // values between the steps too.
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<int>("expected");
+    QTest::addColumn<bool>("warned");
+    QTest::newRow("smallest") << QByteArray("10") << 10 << false;
+    QTest::newRow("largest") << QByteArray("1000") << 1000 << false;
+    QTest::newRow("between the steps") << QByteArray("37") << 37 << false;
+    QTest::newRow("too few") << QByteArray("9") << 200 << true;
+    QTest::newRow("too many") << QByteArray("1001") << 200 << true;
+    QTest::newRow("fraction") << QByteArray("20.5") << 200 << true;
+    QTest::newRow("not a number") << QByteArray(R"("many")") << 200 << true;
+}
+
+void TestSettings::load_readingHistoryLimit_checksRange()
+{
+    QFETCH(QByteArray, value);
+    QFETCH(int, expected);
+    QFETCH(bool, warned);
+    WriteSettingsFile(R"({ "viewer": { "reading_history": { "max_entries": )" + value + "} } }");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(settings.GetReadingHistoryLimit(), expected);
+    QCOMPARE(result.warnings.size(), warned ? 1 : 0);
+    if (warned) {
+        QVERIFY2(
+            result.warnings.first().contains(QLatin1String("viewer.reading_history.max_entries")),
+            qPrintable(result.warnings.first()));
+    }
+}
+
+void TestSettings::setReadingHistoryLimit_outOfRange_isClamped()
+{
+    Settings settings(SettingsPath());
+    settings.Load();
+    settings.SetReadingHistoryLimit(5);
+    QCOMPARE(settings.GetReadingHistoryLimit(), 10);
+    settings.SetReadingHistoryLimit(5000);
+    QCOMPARE(settings.GetReadingHistoryLimit(), 1000);
 }
 
 void TestSettings::load_logLevel_readsEveryLevel_data()

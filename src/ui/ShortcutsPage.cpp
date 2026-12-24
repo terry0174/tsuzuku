@@ -74,6 +74,7 @@ const QList<ListedGroup>& ListedGroups()
           KeyAction::FocusLocation,  // M28
           KeyAction::NextFolder,
           KeyAction::PreviousFolder,
+          KeyAction::AllReadingHistory,  // M30
           KeyAction::ShowImageInfo,
           KeyAction::ShowErrorList,
           KeyAction::ToggleDebugOverlay,
@@ -564,6 +565,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Image Information");
         case KeyAction::ShowErrorList:
             return tr("Error List");
+        case KeyAction::AllReadingHistory:
+            return tr("All Reading History");
         case KeyAction::ToggleDebugOverlay:
             return tr("Debug Overlay");
         case KeyAction::CopyImage:

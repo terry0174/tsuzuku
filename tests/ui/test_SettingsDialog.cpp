@@ -92,6 +92,7 @@ private slots:
     void general_openImageMode_thePreviewOrTheReadingMode();
     void general_openFolderMode_theThreeModes();
     void general_showHiddenItems_isAppliedAtOnce();
+    void general_readingHistoryLimit_isWrittenAndRestored();
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
@@ -991,7 +992,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
         {QStringLiteral("&General"),
          {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
           {QStringLiteral("Opening"),
-           {"openFolderModeCombo", "openImageModeCombo", "showHiddenItemsCheck"}},
+           {"openFolderModeCombo", "openImageModeCombo", "showHiddenItemsCheck",
+            "readingHistoryLimitSlider"}},  // M30
           // M28-01: the layout's bars first.
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
            {"layoutTopBarCheck", "layoutBottomBarCheck", "interpolationCombo", "shrinkOnlyCheck",
@@ -1660,6 +1662,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                          "Go to the Location Field",  // M28
                                          "Next Folder",
                                          "Previous Folder",
+                                         "All Reading History",  // M30
                                          "Image Information",
                                          "Error List",
                                          "Debug Overlay",
@@ -2874,6 +2877,30 @@ void TestSettingsDialog::general_openFolderMode_theThreeModes()
 // viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計
 // 重點 6; 圖 6): in the Opening group after the images', off at first,
 // applied at once.
+void TestSettingsDialog::general_readingHistoryLimit_isWrittenAndRestored()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 3.1: in the Opening
+    // group, the last; 10 to 1000, 200 at first. The window applies it once
+    // the settings close (test_MainWindow).
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* slider = Find<QSlider>(dialog, "readingHistoryLimitSlider");
+    QCOMPARE(GroupOf(slider), QStringLiteral("Opening"));
+    QCOMPARE(LabelOf(slider), QStringLiteral("Reading history ma&ximum:"));
+    QCOMPARE(Find<QLabel>(dialog, "readingHistoryLimitValue")->text(),
+             QStringLiteral("200 entries"));
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: viewer.reading_history.max_entries = 10");
+    slider->setValue(slider->minimum());
+    QCOMPARE(settings_->GetReadingHistoryLimit(), 10);
+    QCOMPARE(Find<QLabel>(dialog, "readingHistoryLimitValue")->text(),
+             QStringLiteral("10 entries"));
+    slider->setValue(slider->maximum());
+    QCOMPARE(settings_->GetReadingHistoryLimit(), 1000);
+    QCOMPARE(changed.count(), 2);
+    Find<QPushButton>(dialog, "appearanceDefaults")->click();
+    QCOMPARE(settings_->GetReadingHistoryLimit(), 200);
+}
+
 void TestSettingsDialog::general_showHiddenItems_isAppliedAtOnce()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -3093,9 +3120,9 @@ void TestSettingsDialog::general_layout_firstOfViewingABoxForEachBarWrittenAtOnc
         QCOMPARE(bottom->x(), top->x());
         QCOMPARE(left->x(), top->x());
     }
-    // Tab as they are laid out: after opening (its last, the hidden items
-    // since M29), before the interpolation.
-    Find<QCheckBox>(dialog, "showHiddenItemsCheck")->setFocus();
+    // Tab as they are laid out: after opening (its last, the reading
+    // history's since M30), before the interpolation.
+    Find<QSlider>(dialog, "readingHistoryLimitSlider")->setFocus();
     QStringList order;
     for (int step = 0; step < 4; ++step) {
         QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
@@ -3148,7 +3175,7 @@ void TestSettingsDialog::general_interpolation_isListedWithSpeedAndQualityAndApp
     QCOMPARE(GroupOf(interpolation), QStringLiteral("Viewing (Preview and Reading Modes)"));
     const QFormLayout* form = FormOf(interpolation);
     QCOMPARE(FormRow(form, Find<QCheckBox>(dialog, "layoutTopBarCheck")),
-             FormRow(form, Find<QCheckBox>(dialog, "showHiddenItemsCheck")) + 2);  // its title
+             FormRow(form, Find<QSlider>(dialog, "readingHistoryLimitSlider")) + 2);  // its title
     QCOMPARE(FormRow(form, interpolation),
              FormRow(form, Find<QCheckBox>(dialog, "layoutTopBarCheck")) + 1);
     // Its note right under it, in its row.
@@ -4854,6 +4881,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingSmoothScrolling(false);
     settings_->SetOpenImageMode(ViewMode::Reading);
     settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    settings_->SetReadingHistoryLimit(50);  // M30
     settings_->SetDetectFilenameEncoding(false);
     settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
@@ -4867,8 +4895,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetTheme(), defaults.GetTheme());
     QCOMPARE(settings_->GetFontSize(), defaults.GetFontSize());
     QCOMPARE(Find<QComboBox>(dialog, "fontSizeCombo")->currentText(), QStringLiteral("System"));
-    QCOMPARE(settings_->GetOpenImageMode(), defaults.GetOpenImageMode());    // M14-08
-    QCOMPARE(settings_->GetOpenFolderMode(), defaults.GetOpenFolderMode());  // M14-07
+    QCOMPARE(settings_->GetOpenImageMode(), defaults.GetOpenImageMode());              // M14-08
+    QCOMPARE(settings_->GetOpenFolderMode(), defaults.GetOpenFolderMode());            // M14-07
+    QCOMPARE(settings_->GetReadingHistoryLimit(), defaults.GetReadingHistoryLimit());  // M30
     // What both page modes share, on General since M15.
     QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
     QCOMPARE(settings_->GetShrinkOnly(), defaults.GetShrinkOnly());  // M27
@@ -5515,8 +5544,8 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
         line + listed(QStringLiteral("Global")) + line + listed(QStringLiteral("File Operations")) +
         line + listed(QStringLiteral("Bookmarks")) + line + listed(QStringLiteral("Animation"));
     // 圖 1; M28 the location field, M28.5 the folder tree and immersive mode,
-    // M29.5 redoing.
-    QCOMPARE(others.size(), 4 + 22 + 11 + 3 + 8);
+    // M29.5 redoing, M30 the whole reading history.
+    QCOMPARE(others.size(), 4 + 23 + 11 + 3 + 8);
     for (const MouseList& each : MouseLists()) {
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;

@@ -51,11 +51,13 @@ const SteppedSetting& SettingAt(int index)
          &Settings::GetPreviewAnimationFramesAtOnce},
         {"search levels", kSearchLevelsSteps, QStringLiteral("viewer.search.levels"),
          &Settings::GetSearchLevels},
+        {"reading history", kReadingHistoryLimitSteps,
+         QStringLiteral("viewer.reading_history.max_entries"), &Settings::GetReadingHistoryLimit},
     };
     return settings[index];
 }
 
-constexpr int kSteppedSettingCount = 12;
+constexpr int kSteppedSettingCount = 13;
 
 // A settings.json with value at a dotted path.
 QByteArray JsonWith(const QString& path, int value)

@@ -85,6 +85,8 @@
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
+#include "ui/ReadingHistoryDialog.h"
+#include "ui/ReadingHistoryText.h"
 #include "ui/ReadingPanel.h"
 #include "ui/ResultsTag.h"
 #include "ui/SearchBar.h"
@@ -625,7 +627,12 @@ private slots:
     void historyMenu_entryWhileReadingAnother_opensItsPage();
     void historyMenu_pageGone_opensThePageAtItsPlace();
     void historyMenu_folderWithoutImagesNow_saysSo();
-    void historyMenu_clear_forgetsTheEntries();
+    void historyMenu_clear_asksAndForgetsTheEntries();
+    void historyMenu_sameNameOnlyPastTheTen_showsTheNameAlone();
+    void allHistory_key_opensTheWindowOnce();
+    void allHistory_entryOpened_opensItsPageAndCloses();
+    void readingHistory_limitOfTheSettings_appliedBeforeLoading();
+    void readingHistory_limitLowered_appliedOnceTheSettingsClose();
     void thumbnails_bookReadLast_showsThePageReadTo();
     void toasts_folderNoLongerInItsParent_saysSoInBothModes();
     void imageInfo_ctrlI_showsTheCurrentImageAndFollowsIt();
@@ -12028,13 +12035,16 @@ void TestMainWindow::historyMenu_entries_showNamesAndPagesNewestFirst()
 
     QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuHistory"))->title(),
              QStringLiteral("Hi&story"));
+    // The whole history and clearing it below them (docs/milestones/
+    // M30-startup-history.md, 設計重點 3.2), asked first since then.
     QCOMPARE(OpenHistoryMenu(window), (QStringList{
                                           QStringLiteral("&1 Tom && Jerry\t1 / 8"),
                                           QStringLiteral("&2 作品A 第03巻\t12 / 200"),
                                           QStringLiteral("&3 第02卷.zip\t45 / 180"),
                                           QStringLiteral("&4 第01卷.zip\t180 / 180"),
                                           QStringLiteral("-"),
-                                          QStringLiteral("&Clear Reading History"),
+                                          QStringLiteral("&All Reading History…"),
+                                          QStringLiteral("&Clear Reading History…"),
                                       }));
     // The whole path when the mouse is over an item.
     const auto* menu = window.findChild<QMenu*>(QStringLiteral("menuHistory"));
@@ -12042,14 +12052,19 @@ void TestMainWindow::historyMenu_entries_showNamesAndPagesNewestFirst()
     QCOMPARE(menu->actions().at(1)->toolTip(),
              (VfsPath{QStringLiteral("D:/漫畫/作品A/第03卷.zip"), QStringLiteral("作品A 第03巻")}
                   .ToDisplayString()));
-    // Ten at most: the tenth is 0.
+    // Ten at most, the newest: the tenth is 0. The whole history has the
+    // rest (M30: kept to 200 by default).
     for (int i = 5; i <= 12; ++i) {
         history.Update(VfsPath{QStringLiteral("D:/漫畫/卷%1").arg(i), QString()},
                        QStringLiteral("1.jpg"), 0, 8);
     }
+    QCOMPARE(history.GetEntries().size(), 12);
     const QStringList texts = OpenHistoryMenu(window);
-    QCOMPARE(texts.size(), ReadingHistory::kMaxEntries + 2);
+    QCOMPARE(texts.size(), kRecentHistoryEntries + 3);
+    QCOMPARE(texts.at(0), QStringLiteral("&1 卷12\t1 / 8"));
     QVERIFY2(texts.at(9).startsWith(QLatin1String("&0 ")), qPrintable(texts.at(9)));
+    QCOMPARE(texts.at(9), QStringLiteral("&0 作品A 第03巻\t12 / 200"));
+    QCOMPARE(texts.at(10), QStringLiteral("-"));
 }
 
 void TestMainWindow::historyMenu_sameNames_showTheFolderAbove()
@@ -12078,10 +12093,12 @@ void TestMainWindow::historyMenu_empty_saysSoAndCannotBeCleared()
 
     QCOMPARE(OpenHistoryMenu(window),
              (QStringList{QStringLiteral("No Reading History"), QStringLiteral("-"),
-                          QStringLiteral("&Clear Reading History")}));
+                          QStringLiteral("&All Reading History…"),
+                          QStringLiteral("&Clear Reading History…")}));
     const QList<QAction*> actions =
         window.findChild<QMenu*>(QStringLiteral("menuHistory"))->actions();
     QVERIFY(!actions.first()->isEnabled());
+    QVERIFY(actions.at(2)->isEnabled());  // the window, empty
     QVERIFY(!actions.last()->isEnabled());
 }
 
@@ -12166,17 +12183,148 @@ void TestMainWindow::historyMenu_folderWithoutImagesNow_saysSo()
     QCOMPARE(Toasts(window), QStringList{QStringLiteral("There are no images in this folder")});
 }
 
-void TestMainWindow::historyMenu_clear_forgetsTheEntries()
+void TestMainWindow::historyMenu_clear_asksAndForgetsTheEntries()
 {
+    // Asked first since M30 (docs/milestones/M30-startup-history.md, 設計重點
+    // 3.3): it may be many entries, and cannot be undone.
     MainWindow window(*settings_, paths_);
     window.GetReadingHistory().Update(VfsPath{Data(QStringLiteral("作品A")), QString()},
                                       QStringLiteral("001.jpg"), 0, 2);
-    QCOMPARE(OpenHistoryMenu(window).size(), 3);
+    QCOMPARE(OpenHistoryMenu(window).size(), 4);
 
+    const std::shared_ptr<QString> asked = AnswerNextMessageBox(false);
     Action(window, "actionClearHistory")->trigger();
+    QCOMPARE(*asked, QStringLiteral("Clear the one entry of the reading history?"));
+    QCOMPARE(window.GetReadingHistory().GetEntries().size(), 1);
 
+    AnswerNextMessageBox(true);
+    Action(window, "actionClearHistory")->trigger();
     QVERIFY(window.GetReadingHistory().GetEntries().isEmpty());
     QCOMPARE(OpenHistoryMenu(window).first(), QStringLiteral("No Reading History"));
+}
+
+void TestMainWindow::historyMenu_sameNameOnlyPastTheTen_showsTheNameAlone()
+{
+    // The folder above a name only when the menu has it more than once: one
+    // past the ten it lists does not count.
+    MainWindow window(*settings_, paths_);
+    ReadingHistory& history = window.GetReadingHistory();
+    history.Update(VfsPath{QStringLiteral("D:/漫畫/作品B/第01卷"), QString()},
+                   QStringLiteral("1.jpg"), 0, 20);
+    for (int i = 1; i <= kRecentHistoryEntries - 1; ++i) {
+        history.Update(VfsPath{QStringLiteral("D:/漫畫/卷%1").arg(i), QString()},
+                       QStringLiteral("1.jpg"), 0, 8);
+    }
+    history.Update(VfsPath{QStringLiteral("D:/漫畫/作品A/第01卷"), QString()},
+                   QStringLiteral("1.jpg"), 0, 20);
+
+    QCOMPARE(OpenHistoryMenu(window).first(), QStringLiteral("&1 第01卷\t1 / 20"));
+}
+
+void TestMainWindow::allHistory_key_opensTheWindowOnce()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 3.2: Ctrl+H, as the
+    // browsers', in the History menu.
+    MainWindow window(*settings_, paths_);
+    QAction* all = Action(window, "action_global_all_reading_history");
+    QVERIFY(all != nullptr);
+    QCOMPARE(all->text(), QStringLiteral("&All Reading History…"));
+    QCOMPARE(all->shortcut(), QKeySequence(QStringLiteral("Ctrl+H")));
+    QVERIFY(window.actions().contains(all));  // with the menu bar hidden too
+    OpenHistoryMenu(window);
+    QVERIFY(window.findChild<QMenu*>(QStringLiteral("menuHistory"))->actions().contains(all));
+
+    all->trigger();
+    auto* dialog = window.findChild<ReadingHistoryDialog*>(QStringLiteral("readingHistoryDialog"));
+    QVERIFY(dialog != nullptr);
+    QVERIFY(dialog->isVisible());
+    QVERIFY(!dialog->isModal());
+    dialog->close();
+    all->trigger();
+    QVERIFY(dialog->isVisible());
+    QCOMPARE(window.findChildren<ReadingHistoryDialog*>().size(), 1);
+}
+
+void TestMainWindow::allHistory_entryOpened_opensItsPageAndCloses()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    window.GetReadingHistory().Update(VfsPath{album, QString()}, QStringLiteral("002.png"), 1, 3);
+    Action(window, "action_global_all_reading_history")->trigger();
+    auto* dialog = window.findChild<ReadingHistoryDialog*>(QStringLiteral("readingHistoryDialog"));
+    QVERIFY(dialog != nullptr);
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+
+    // The newest chosen as it shows: Open.
+    dialog->findChild<QPushButton*>(QStringLiteral("openButton"))->click();
+    QVERIFY(!dialog->isVisible());
+    QVERIFY(finished.wait());
+
+    // As the menu's entries: its page, in the mode it was read in.
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{album, QString()}));
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
+}
+
+void TestMainWindow::readingHistory_limitOfTheSettings_appliedBeforeLoading()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 3.1: as many of the
+    // file's entries as set kept (the default, 200, would drop them).
+    QJsonArray entries;
+    for (int i = 0; i < 250; ++i) {
+        entries.append(QJsonObject{
+            {QStringLiteral("location"),
+             QJsonObject{{QStringLiteral("host"), QStringLiteral("D:/漫畫/卷%1").arg(i)},
+                         {QStringLiteral("inner"), QString()}}},
+            {QStringLiteral("page_name"), QStringLiteral("1.jpg")},
+            {QStringLiteral("page_index"), 0},
+            {QStringLiteral("total_pages"), 8},
+        });
+    }
+    QVERIFY(QDir().mkpath(paths_.GetDataDir()));
+    QFile file(QDir(paths_.GetDataDir()).filePath(QStringLiteral("history.json")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")},
+                                         {QStringLiteral("entries"), entries}})
+                   .toJson());
+    file.close();
+    settings_->SetReadingHistoryLimit(500);
+
+    MainWindow window(*settings_, paths_);
+
+    QCOMPARE(window.GetReadingHistory().GetMaxEntries(), 500);
+    QCOMPARE(window.GetReadingHistory().GetEntries().size(), 250);
+}
+
+void TestMainWindow::readingHistory_limitLowered_appliedOnceTheSettingsClose()
+{
+    // Not as the slider moves: a lower count passed on the way would drop
+    // the entries past it (設計重點 3.1).
+    MainWindow window(*settings_, paths_);
+    ReadingHistory& history = window.GetReadingHistory();
+    for (int i = 1; i <= 12; ++i) {
+        history.Update(VfsPath{QStringLiteral("D:/漫畫/卷%1").arg(i), QString()},
+                       QStringLiteral("1.jpg"), 0, 8);
+    }
+    QCOMPARE(history.GetMaxEntries(), 200);
+
+    qsizetype while_open = -1;
+    ChangeSettings(window, [&history, &while_open](QWidget& dialog) {
+        auto* slider = dialog.findChild<QSlider*>(QStringLiteral("readingHistoryLimitSlider"));
+        QVERIFY(slider != nullptr);
+        slider->setValue(slider->minimum());  // 10
+        while_open = history.GetEntries().size();
+    });
+
+    QCOMPARE(while_open, 12);
+    QCOMPARE(settings_->GetReadingHistoryLimit(), 10);
+    QCOMPARE(history.GetMaxEntries(), 10);
+    QCOMPARE(history.GetEntries().size(), 10);
+    QCOMPARE(history.GetEntries().last().location.host, QStringLiteral("D:/漫畫/卷3"));
 }
 
 void TestMainWindow::thumbnails_bookReadLast_showsThePageReadTo()
@@ -12208,6 +12356,7 @@ void TestMainWindow::thumbnails_bookReadLast_showsThePageReadTo()
     QCOMPARE(label(1), QStringLiteral("1 / 2"));
 
     OpenHistoryMenu(window);
+    AnswerNextMessageBox(true);  // asked first since M30
     Action(window, "actionClearHistory")->trigger();
     QVERIFY(label(1).isEmpty());
 }

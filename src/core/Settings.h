@@ -313,6 +313,11 @@ public:
     // by folder, the groups in the reverse order (設計重點 2.5)
     SearchGrouping GetSearchGrouping() const;
     void SetSearchGrouping(const SearchGrouping& grouping);
+    // viewer.reading_history.max_entries: how many books the reading history
+    // keeps, 10 to 1000, default 200 (docs/milestones/M30-startup-history.md,
+    // 設計重點 3.1)
+    int GetReadingHistoryLimit() const;
+    void SetReadingHistoryLimit(int entries);
     // viewer.show_hidden_items: the hidden files and folders listed too, in
     // the thumbnails, the folder tree and the pages, drawn faint; default
     // false (docs/milestones/M29-search-covers-sort.md, 設計重點 6).

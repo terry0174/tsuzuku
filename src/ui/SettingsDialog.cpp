@@ -1369,6 +1369,24 @@ QWidget* SettingsDialog::CreateGeneralPage()
            Stack({show_hidden, Note(tr("Listed in the thumbnails, the folder tree and the pages, "
                                        "drawn faint; the system's files stay unlisted"),
                                     page)}));
+    // How many books the reading history keeps (docs/milestones/
+    // M30-startup-history.md, 設計重點 3.1): the window applies it when the
+    // settings close, so that a lower count passed on the way drops nothing.
+    auto* history_limit = new StepSlider(
+        QStringLiteral("readingHistoryLimit"), kReadingHistoryLimitSteps,
+        settings_.GetReadingHistoryLimit(),
+        [](int entries) { return SettingsDialog::tr("%1 entries").arg(entries); },
+        [this](int entries) {
+            settings_.SetReadingHistoryLimit(entries);
+            Changed("viewer.reading_history.max_entries");
+        },
+        page);
+    // X: the other letters of its words are the page's or the tabs'.
+    AddRow(form, tr("Reading history ma&ximum:"), history_limit,
+           Stack({history_limit,
+                  Note(tr("The History menu lists the newest 10. Lowered, the oldest past it are "
+                          "forgotten when the settings close"),
+                       page)}));
 
     // What the preview and the reading modes share (M15: on the Preview tab
     // before). The interpolation as the menu names them (docs/milestones/
@@ -1546,9 +1564,9 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, open_folder, open_image, show_hidden, top_bar, bottom_bar, left_bar,
-         interpolation, shrink_only, set_background, at_last_page, previous_folder_page,
-         thumbnails] {
+        [language, theme, font, open_folder, open_image, show_hidden, history_limit, top_bar,
+         bottom_bar, left_bar, interpolation, shrink_only, set_background, at_last_page,
+         previous_folder_page, thumbnails] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
@@ -1558,6 +1576,7 @@ QWidget* SettingsDialog::CreateGeneralPage()
             open_image->setCurrentIndex(
                 open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
             show_hidden->setChecked(defaults.GetShowHiddenItems());
+            history_limit->SetValue(defaults.GetReadingHistoryLimit());
             top_bar->setChecked(defaults.GetBarMode(LayoutBar::Top) == BarMode::Shown);
             bottom_bar->setChecked(defaults.GetBarMode(LayoutBar::Bottom) == BarMode::Shown);
             left_bar->setChecked(defaults.GetBarMode(LayoutBar::Left) == BarMode::Shown);
