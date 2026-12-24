@@ -13,7 +13,7 @@
 
 class QCheckBox;
 class QLabel;
-class QLineEdit;
+class QTreeWidget;
 class QTabWidget;
 
 namespace tsuzuku {
@@ -51,6 +51,13 @@ public:
     void SetColorPicker(std::function<std::optional<QColor>(const QColor&)> pick)
     {
         color_picker_ = std::move(pick);
+    }
+    // What chooses an external program to add (docs/milestones/
+    // M30-startup-history.md, 設計重點 4.1), from folder: its path, or none
+    // when cancelled. A file dialog unless set (tests choose it).
+    void SetProgramChooser(std::function<std::optional<QString>(const QString& folder)> choose)
+    {
+        program_chooser_ = std::move(choose);
     }
 
     // The search history's Clear button (docs/milestones/
@@ -110,7 +117,14 @@ private:
     void Changed(const char* key);
     // The same for settings changed together, SettingsChanged() once.
     void Changed(std::initializer_list<const char*> keys);
-    void OnBrowseProgram();
+    // The external programs' list from the settings, row current chosen.
+    void ShowPrograms(int current);
+    // The list's programs written to the settings, as shown.
+    void ApplyPrograms();
+    void AddProgram();
+    // The current program moved by step rows (-1 up, 1 down).
+    void MoveProgram(int step);
+    void UpdateProgramButtons();
     // Restore All: once asked, every tab's Restore Defaults and the
     // shortcuts' Reset All, as if each were pressed.
     void OnRestoreAll();
@@ -134,7 +148,11 @@ private:
     QLabel* reading_width_note_ = nullptr;
     QLabel* debug_overlay_note_ = nullptr;
     QCheckBox* confirm_trash_ = nullptr;
-    QLineEdit* external_program_ = nullptr;
+    QTreeWidget* external_programs_ = nullptr;
+    QPushButton* remove_program_ = nullptr;
+    QPushButton* move_program_up_ = nullptr;
+    QPushButton* move_program_down_ = nullptr;
+    std::function<std::optional<QString>(const QString&)> program_chooser_;
     QPushButton* clear_search_history_ = nullptr;  // SetSearchHistoryClear()
     std::function<void()> clear_search_history_action_;
     // Give the values of the sliders of each page the same width, again

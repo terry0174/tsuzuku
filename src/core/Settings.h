@@ -12,6 +12,7 @@
 #include "core/AutoRotation.h"
 #include "core/DisplayMode.h"
 #include "core/DoublePageAnimation.h"
+#include "core/ExternalProgram.h"
 #include "core/Interpolation.h"
 #include "core/KeyAction.h"
 #include "core/MouseInput.h"
@@ -428,11 +429,16 @@ public:
     bool GetUseTrash() const;
     void SetUseTrash(bool use);
 
-    // file_operations.external_program: the program that "Open with External
-    // Program" starts; empty (the default) for the one the system associates
-    // with the file
-    QString GetExternalProgram() const;
-    void SetExternalProgram(const QString& program);
+    // file_operations.external_programs: the programs to open files with, in
+    // order, each an object with its name and its path (docs/milestones/
+    // M30-startup-history.md, 設計重點 4): the first is the one "Open with
+    // External Program" starts; with none (the default), the program the
+    // system associates with the file. A program without a name is named by
+    // its file. Without the list (1.5.0's settings), the one program of
+    // file_operations.external_program is its first; that key is written
+    // with the list's first (or empty), for 1.5.0 to start it.
+    QList<ExternalProgram> GetExternalPrograms() const;
+    void SetExternalPrograms(const QList<ExternalProgram>& programs);
 
     // keyboard_shortcuts: the shortcuts the user changed, by context and
     // action; KeyboardShortcutManager checks the entries

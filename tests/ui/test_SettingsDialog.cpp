@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFont>
@@ -94,6 +95,7 @@ private slots:
     void general_showHiddenItems_isAppliedAtOnce();
     void general_readingHistoryLimit_isWrittenAndRestored();
     void general_startup_threeChoicesFirstInOpening();
+    void fileOperations_programs_addRemoveMoveAndRename();
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
@@ -152,7 +154,7 @@ private slots:
     void restoreAll_cancelled_nothingChanges();
     void labels_withAMnemonic_giveTheirControlTheFocus();
     void labels_withAMnemonic_haveABuddy();
-    void enterKey_inTheProgramBox_appliesItAndPressesNoButton();
+    void enterKey_inTheProgramsList_pressesNoButton();
     void restoreDefaults_eachTab_resetsOnlyItsSettings();
     void useTrash_off_disablesTheConfirmation();
     void deleteMethod_isALabelledRowAboveTheConfirmation();
@@ -487,9 +489,8 @@ private:
                  return QVariant(settings.GetDoublePageWidePageRatio());
              },
              1.3},  // M27
-            {"externalProgramEdit", QStringLiteral("viewer.exe"),
-             [](const Settings& settings) { return QVariant(settings.GetExternalProgram()); },
-             QStringLiteral("viewer.exe")},
+            // The external program's field a list since M30 (圖 3): chosen,
+            // not typed.
         };
     }
     // Shows dialog on the tab of field, which gets the focus, and types text
@@ -1025,7 +1026,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
               {QStringLiteral("Decoding"), {"framesAtOnceSlider"}}}},
             {QStringLiteral("&File Operations"),
              {{QStringLiteral("Deleting"), {"deleteMethodCombo", "confirmTrashCheck"}},
-              {QStringLiteral("Opening"), {"externalProgramEdit"}}}},
+              {QStringLiteral("Opening"), {"externalProgramsList"}}}},  // M30: a list
             // The pixel limit with the memory since M18.5 (待確認問題 14); the
             // memory on its own tab since M18.5-03.
             {QStringLiteral("Memor&y"),
@@ -2897,6 +2898,74 @@ void TestSettingsDialog::showShortcutsTab_withOrWithoutTheShortcuts_showsItsTabI
     QCOMPARE(Find<QTabWidget>(dialog, "settingsTabs")->currentIndex(), 0);
 }
 
+void TestSettingsDialog::fileOperations_programs_addRemoveMoveAndRename()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 4.1, 圖 3.
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QTreeWidget* list = Find<QTreeWidget>(dialog, "externalProgramsList");
+    QCOMPARE(LabelOf(list), QStringLiteral("&External programs:"));
+    QCOMPARE(list->headerItem()->text(0), QStringLiteral("Name"));
+    QCOMPARE(list->headerItem()->text(1), QStringLiteral("Program"));
+    QPushButton* add = Find<QPushButton>(dialog, "addProgramButton");
+    QPushButton* remove = Find<QPushButton>(dialog, "removeProgramButton");
+    QPushButton* up = Find<QPushButton>(dialog, "moveProgramUpButton");
+    QPushButton* down = Find<QPushButton>(dialog, "moveProgramDownButton");
+    QVERIFY(!remove->isEnabled() && !up->isEnabled() && !down->isEnabled());
+    QStringList chosen{QStringLiteral("C:/Programs/Photoshop.exe"),
+                       QStringLiteral("C:/Programs/xnview.exe")};
+    QString asked_folder;
+    dialog.SetProgramChooser([&chosen, &asked_folder](const QString& folder) {
+        asked_folder = folder;
+        return chosen.isEmpty() ? std::optional<QString>() : std::optional(chosen.takeFirst());
+    });
+
+    add->click();
+    add->click();
+    QCOMPARE(asked_folder, QStringLiteral("C:/Programs"));  // where the last one is
+    using Programs = QList<ExternalProgram>;
+    const ExternalProgram photoshop{QStringLiteral("Photoshop"),
+                                    QStringLiteral("C:/Programs/Photoshop.exe")};
+    const ExternalProgram xnview{QStringLiteral("xnview"),
+                                 QStringLiteral("C:/Programs/xnview.exe")};
+    QCOMPARE(settings_->GetExternalPrograms(), (Programs{photoshop, xnview}));
+    QCOMPARE(list->currentItem(), list->topLevelItem(1));  // the one added
+    QVERIFY(up->isEnabled() && !down->isEnabled() && remove->isEnabled());
+    // Cancelled: nothing.
+    add->click();
+    QCOMPARE(settings_->GetExternalPrograms().size(), 2);
+
+    up->click();
+    QCOMPARE(settings_->GetExternalPrograms(), (Programs{xnview, photoshop}));
+    QCOMPARE(list->currentItem(), list->topLevelItem(0));
+    down->click();
+    QCOMPARE(settings_->GetExternalPrograms(), (Programs{photoshop, xnview}));
+
+    // The name, edited where it is (F2); empty, the file's again.
+    ShowOnTab(dialog, QStringLiteral("&File Operations"));
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    list->setCurrentItem(list->topLevelItem(1));
+    list->setFocus();
+    QTest::keyClick(list, Qt::Key_F2);
+    QTRY_VERIFY(list->viewport()->findChild<QLineEdit*>() != nullptr);
+    list->topLevelItem(1)->setText(0, QStringLiteral(" XnView MP "));
+    QCOMPARE(settings_->GetExternalPrograms().at(1).name, QStringLiteral("XnView MP"));
+    list->topLevelItem(1)->setText(0, QString());
+    QCOMPARE(settings_->GetExternalPrograms().at(1).name, QStringLiteral("xnview"));
+    QCOMPARE(list->topLevelItem(1)->text(0), QStringLiteral("xnview"));
+
+    // Removed: the one after it chosen, else the one before.
+    list->setCurrentItem(list->topLevelItem(0));
+    remove->click();
+    QCOMPARE(settings_->GetExternalPrograms(), Programs{xnview});
+    QCOMPARE(list->currentItem(), list->topLevelItem(0));
+    remove->click();
+    QVERIFY(settings_->GetExternalPrograms().isEmpty());
+    QVERIFY(!remove->isEnabled());
+    QVERIFY(changed.count() >= 7);
+}
+
 void TestSettingsDialog::general_startup_threeChoicesFirstInOpening()
 {
     // docs/milestones/M30-startup-history.md, 設計重點 1.1, 待確認問題 2.
@@ -2978,7 +3047,7 @@ void TestSettingsDialog::controls_showTheSettings()
     settings_->SetSliderThumbnails(false);
     settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
     settings_->SetConfirmMoveToTrash(false);
-    settings_->SetExternalProgram(QStringLiteral("C:/viewer.exe"));
+    settings_->SetExternalPrograms({{QStringLiteral("Viewer"), QStringLiteral("C:/viewer.exe")}});
     settings_->SetReadThreadCount(1);
     settings_->SetThreadCount(6);
     settings_->SetThumbnailMemoryLimitMb(1024);
@@ -3015,8 +3084,11 @@ void TestSettingsDialog::controls_showTheSettings()
     QVERIFY(!Find<QCheckBox>(dialog, "layoutTopBarCheck")->isChecked());
     QVERIFY(Find<QCheckBox>(dialog, "layoutBottomBarCheck")->isChecked());
     QVERIFY(!Find<QCheckBox>(dialog, "confirmTrashCheck")->isChecked());
-    QCOMPARE(Find<QLineEdit>(dialog, "externalProgramEdit")->text(),
-             QStringLiteral("C:/viewer.exe"));
+    const QTreeWidget* programs = Find<QTreeWidget>(dialog, "externalProgramsList");
+    QCOMPARE(programs->topLevelItemCount(), 1);
+    QCOMPARE(programs->topLevelItem(0)->text(0), QStringLiteral("Viewer"));
+    QCOMPARE(programs->topLevelItem(0)->text(1),
+             QDir::toNativeSeparators(QStringLiteral("C:/viewer.exe")));
     QCOMPARE(Find<QLabel>(dialog, "readThreadsValue")->text(), QStringLiteral("1"));
     QCOMPARE(Find<QLabel>(dialog, "decodeThreadsValue")->text(), QStringLiteral("6"));
     QCOMPARE(Find<QLabel>(dialog, "thumbnailMemoryValue")->text(), QStringLiteral("1024 MB"));
@@ -4073,10 +4145,13 @@ void TestSettingsDialog::fileOperations_changes_areWrittenAndSignalled()
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     Find<QCheckBox>(dialog, "confirmTrashCheck")->setChecked(false);
     QVERIFY(!settings_->GetConfirmMoveToTrash());
-    QLineEdit* program = Find<QLineEdit>(dialog, "externalProgramEdit");
-    program->setText(QStringLiteral("C:/Programs/viewer.exe"));
-    emit program->editingFinished();  // written when the typing is done
-    QCOMPARE(settings_->GetExternalProgram(), QStringLiteral("C:/Programs/viewer.exe"));
+    // A program chosen (M30: added to the list), named by its file.
+    dialog.SetProgramChooser(
+        [](const QString&) { return std::optional(QStringLiteral("C:/Programs/viewer.exe")); });
+    Find<QPushButton>(dialog, "addProgramButton")->click();
+    QCOMPARE(settings_->GetExternalPrograms(),
+             (QList<ExternalProgram>{
+                 {QStringLiteral("viewer"), QStringLiteral("C:/Programs/viewer.exe")}}));
     Choose(Find<QComboBox>(dialog, "deleteMethodCombo"), false);  // for good
     QVERIFY(!settings_->GetUseTrash());
     QCOMPARE(changed.count(), 3);
@@ -4839,10 +4914,11 @@ void TestSettingsDialog::labels_withAMnemonic_haveABuddy()
     }
 }
 
-void TestSettingsDialog::enterKey_inTheProgramBox_appliesItAndPressesNoButton()
+void TestSettingsDialog::enterKey_inTheProgramsList_pressesNoButton()
 {
-    // Enter applies what was typed. In a dialog it also presses the default
-    // button, which would be "Browse…" here (the first button): there is none.
+    // In a dialog Enter presses the default button, which would be "Add…"
+    // here (the first button; the program's field before M30): there is none.
+    settings_->SetExternalPrograms({{QStringLiteral("Viewer"), QStringLiteral("C:/viewer.exe")}});
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
     for (int i = 0; i < tabs->count(); ++i) {
@@ -4852,16 +4928,15 @@ void TestSettingsDialog::enterKey_inTheProgramBox_appliesItAndPressesNoButton()
     }
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    QPushButton* browse = Find<QPushButton>(dialog, "externalProgramBrowse");
-    disconnect(browse, &QPushButton::clicked, &dialog, nullptr);  // no file dialog in a test
-    QSignalSpy browsed(browse, &QPushButton::clicked);
-    QLineEdit* program = Find<QLineEdit>(dialog, "externalProgramEdit");
-    program->setFocus();
-    QTest::keyClicks(program, QStringLiteral("C:/Tools/viewer.exe"));
-    QTest::keyClick(program, Qt::Key_Return);
-    QCOMPARE(settings_->GetExternalProgram(), QStringLiteral("C:/Tools/viewer.exe"));
-    QCOMPARE(browsed.count(), 0);
+    QPushButton* add = Find<QPushButton>(dialog, "addProgramButton");
+    dialog.SetProgramChooser([](const QString&) { return std::optional<QString>(); });
+    QSignalSpy added(add, &QPushButton::clicked);
+    QTreeWidget* programs = Find<QTreeWidget>(dialog, "externalProgramsList");
+    programs->setFocus();
+    QTest::keyClick(programs, Qt::Key_Return);
+    QCOMPARE(added.count(), 0);
     QVERIFY(dialog.isVisible());
+    QCOMPARE(settings_->GetExternalPrograms().size(), 1);
     for (const QPushButton* button : dialog.findChildren<QPushButton*>()) {
         QVERIFY2(!button->isDefault() && !button->autoDefault(), qPrintable(button->text()));
     }
@@ -4908,7 +4983,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     }
     settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);  // M28.5, auto-hidden by default
     settings_->SetConfirmMoveToTrash(false);
-    settings_->SetExternalProgram(QStringLiteral("C:/Tools/viewer.exe"));
+    settings_->SetExternalPrograms(
+        {{QStringLiteral("Viewer"), QStringLiteral("C:/Tools/viewer.exe")}});
     settings_->SetReadThreadCount(4);
     settings_->SetThreadCount(8);
     settings_->SetThumbnailMemoryLimitMb(1024);
@@ -5022,8 +5098,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetUseTrash(), defaults.GetUseTrash());
     QVERIFY(Find<QCheckBox>(dialog, "confirmTrashCheck")->isEnabled());
     QCOMPARE(settings_->GetConfirmMoveToTrash(), defaults.GetConfirmMoveToTrash());
-    QCOMPARE(settings_->GetExternalProgram(), defaults.GetExternalProgram());
-    QVERIFY(Find<QLineEdit>(dialog, "externalProgramEdit")->text().isEmpty());
+    QCOMPARE(settings_->GetExternalPrograms(), defaults.GetExternalPrograms());
+    QCOMPARE(Find<QTreeWidget>(dialog, "externalProgramsList")->topLevelItemCount(), 0);
     QCOMPARE(settings_->GetReadThreadCount(), 4);
     QCOMPARE(settings_->GetPreloadPages(), 7);
 
@@ -5105,7 +5181,7 @@ void TestSettingsDialog::deleteMethod_isALabelledRowAboveTheConfirmation()
         return widget->mapTo(&dialog, QPoint()).y();
     };
     QVERIFY(top(method) < top(Find<QCheckBox>(dialog, "confirmTrashCheck")));
-    QVERIFY(top(method) < top(Find<QLineEdit>(dialog, "externalProgramEdit")));
+    QVERIFY(top(method) < top(Find<QTreeWidget>(dialog, "externalProgramsList")));
     QVERIFY(Find<QCheckBox>(dialog, "useTrashCheck") == nullptr);
 }
 void TestSettingsDialog::language_other_showsTheRestartNote()

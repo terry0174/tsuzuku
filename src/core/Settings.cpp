@@ -230,7 +230,9 @@ const QString kDetectFilenameEncoding = QStringLiteral("archive.detect_filename_
 const QString kFallbackFilenameEncoding = QStringLiteral("archive.fallback_filename_encoding");
 const QString kConfirmMoveToTrash = QStringLiteral("file_operations.confirm_move_to_trash");
 const QString kUseTrash = QStringLiteral("file_operations.use_trash");
+// 1.5.0's one program, written with the first of the list since (M30).
 const QString kExternalProgram = QStringLiteral("file_operations.external_program");
+const QString kExternalPrograms = QStringLiteral("file_operations.external_programs");
 const QString kKeyboardShortcuts = QStringLiteral("keyboard_shortcuts");
 
 constexpr int kDefaultMaxLogFiles = 10;
@@ -440,6 +442,29 @@ bool IsLeftPanelWidth(const QJsonValue& value)
 bool IsViewMode(const QJsonValue& value)
 {
     return IsOneOf(value, {"thumbnail", "preview", "reading"});
+}
+
+// file_operations.external_programs: objects with a path (not blank) and
+// maybe a name, text both.
+bool IsExternalPrograms(const QJsonValue& value)
+{
+    if (!value.isArray()) {
+        return false;
+    }
+    const QJsonArray programs = value.toArray();
+    return std::all_of(programs.begin(), programs.end(), [](const QJsonValue& program) {
+        const QJsonObject object = program.toObject();
+        const QJsonValue path = object.value(QStringLiteral("path"));
+        const QJsonValue name = object.value(QStringLiteral("name"));
+        return program.isObject() && path.isString() && !path.toString().trimmed().isEmpty() &&
+               (name.isUndefined() || name.isString());
+    });
+}
+
+// The name of a program with none: its file's, without the extension.
+QString ProgramName(const QString& path)
+{
+    return QFileInfo(path).completeBaseName();
 }
 
 bool IsStartupOpen(const QJsonValue& value)
@@ -720,6 +745,7 @@ QList<KnownKey> MakeKnownKeys()
         {kConfirmMoveToTrash, true, IsBool},
         {kUseTrash, true, IsBool},
         {kExternalProgram, QString(), IsString},
+        {kExternalPrograms, QJsonArray(), IsExternalPrograms},
         {kKeyboardShortcuts, QJsonObject(), IsObject},
     };
     for (const MouseKey& mouse : kMouseKeys) {
@@ -873,6 +899,17 @@ Settings::LoadResult Settings::Load(Invalid invalid)
     }
 
     root_ = document.object();
+    // 1.5.0's one external program became the first of a list (docs/
+    // milestones/M30-startup-history.md, 設計重點 4.3): taken over unless the
+    // list is set, named by its file.
+    if (const QJsonValue one = ValueAt(root_, kExternalProgram);
+        ValueAt(root_, kExternalPrograms).isUndefined() && one.isString() &&
+        !one.toString().trimmed().isEmpty()) {
+        const QString path = one.toString().trimmed();
+        SetValueAt(root_, kExternalPrograms,
+                   QJsonArray{QJsonObject{{QStringLiteral("name"), ProgramName(path)},
+                                          {QStringLiteral("path"), path}}});
+    }
     // viewer.reading_mode.open_images became viewer.open_image_mode (M14-08):
     // taken over unless that is set, and not written again.
     if (const QJsonValue open_images = ValueAt(root_, kReadingOpenImages);
@@ -1920,14 +1957,32 @@ void Settings::SetUseTrash(bool use)
     SetValueAt(root_, kUseTrash, use);
 }
 
-QString Settings::GetExternalProgram() const
+QList<ExternalProgram> Settings::GetExternalPrograms() const
 {
-    return ValidValue(root_, kExternalProgram).toString();
+    QList<ExternalProgram> programs;
+    for (const QJsonValue& value : ValidValue(root_, kExternalPrograms).toArray()) {
+        const QJsonObject object = value.toObject();
+        ExternalProgram program;
+        program.path = object.value(QStringLiteral("path")).toString().trimmed();
+        program.name = object.value(QStringLiteral("name")).toString().trimmed();
+        if (program.name.isEmpty()) {
+            program.name = ProgramName(program.path);
+        }
+        programs << program;
+    }
+    return programs;
 }
 
-void Settings::SetExternalProgram(const QString& program)
+void Settings::SetExternalPrograms(const QList<ExternalProgram>& programs)
 {
-    SetValueAt(root_, kExternalProgram, program);
+    QJsonArray list;
+    for (const ExternalProgram& program : programs) {
+        list.append(QJsonObject{{QStringLiteral("name"), program.name},
+                                {QStringLiteral("path"), program.path}});
+    }
+    SetValueAt(root_, kExternalPrograms, list);
+    SetValueAt(root_, kExternalProgram,
+               programs.isEmpty() ? QString() : programs.constFirst().path);
 }
 
 QJsonObject Settings::GetKeyboardShortcuts() const

@@ -1628,6 +1628,9 @@ void MainWindow::CreateMenus()
     file_menu->addAction(open_folder_);
     file_menu->addSeparator();
     file_menu->addAction(file_actions_->GetAction(KeyAction::OpenExternally));
+    // Each program and the system's (docs/milestones/M30-startup-history.md,
+    // 設計重點 4.2, 待確認問題 7).
+    file_menu->addMenu(file_actions_->GetOpenWithMenu());
     file_menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
     file_menu->addSeparator();
     file_menu->addAction(file_actions_->GetAction(KeyAction::NewFolder));  // M10-03
@@ -1637,6 +1640,7 @@ void MainWindow::CreateMenus()
     // The preview mode works on the image shown: there is nothing to open
     // with another program or rename (docs/milestones/M7-preview-mode.md, 圖 7).
     thumbnail_only_ << file_actions_->GetAction(KeyAction::OpenExternally)
+                    << file_actions_->GetOpenWithMenu()->menuAction()
                     << file_actions_->GetAction(KeyAction::NewFolder)
                     << file_actions_->GetAction(KeyAction::Rename);
     file_menu->addSeparator();
@@ -4701,6 +4705,7 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     if (on_item) {
         menu->addAction(thumbnails_->GetAction(KeyAction::OpenSelected));
         menu->addAction(file_actions_->GetAction(KeyAction::OpenExternally));
+        menu->addMenu(file_actions_->GetOpenWithMenu());  // M30
         menu->addAction(show_in_file_manager);
         AddContainingFolderAction(menu);
         AddBookmarkItemAction(menu);

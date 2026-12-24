@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -76,6 +77,11 @@ private slots:
     void setStartupOpen_eachValue_isSavedByItsName();
     void setLastView_values_areSavedAndReadBack();
     void load_startupAndLastViewInvalid_useDefaults();
+    void setExternalPrograms_list_isSavedWithTheFirstForBefore();
+    void load_oneExternalProgramOfBefore_becomesTheFirst();
+    void load_oneExternalProgramAndAList_theListIsKept();
+    void load_externalProgramsInvalid_useNone_data();
+    void load_externalProgramsInvalid_useNone();
     void load_logLevel_readsEveryLevel_data();
     void load_logLevel_readsEveryLevel();
     void load_corruptFile_backsUpAndUsesDefaults();
@@ -479,7 +485,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QCOMPARE(settings.GetPreloadPages(), 3);
     QVERIFY(settings.GetConfirmMoveToTrash());
     QVERIFY(settings.GetUseTrash());
-    QVERIFY(settings.GetExternalProgram().isEmpty());
+    QVERIFY(settings.GetExternalPrograms().isEmpty());  // the system's (M30: a list)
     QCOMPARE(settings.GetSortOptions(), SortOptions{});
     QVERIFY(settings.GetLastLocation().host.isEmpty());
     QVERIFY(settings.GetKeyboardShortcuts().isEmpty());
@@ -1127,6 +1133,7 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(files.value(QStringLiteral("confirm_move_to_trash")), QJsonValue(true));
     QCOMPARE(files.value(QStringLiteral("use_trash")), QJsonValue(true));
     QCOMPARE(files.value(QStringLiteral("external_program")), QJsonValue(QString()));
+    QCOMPARE(files.value(QStringLiteral("external_programs")), QJsonValue(QJsonArray()));  // M30
     QVERIFY(root.value(QStringLiteral("keyboard_shortcuts")).isObject());
     const QJsonObject archive = root.value(QStringLiteral("archive")).toObject();
     QCOMPARE(archive.value(QStringLiteral("detect_filename_encoding")), QJsonValue(true));
@@ -1346,6 +1353,95 @@ void TestSettings::load_startupAndLastViewInvalid_useDefaults()
           "viewer.last_location.page_index", "viewer.last_location.selected"}) {
         QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
     }
+}
+
+void TestSettings::setExternalPrograms_list_isSavedWithTheFirstForBefore()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 4: in order, the
+    // first the one Open with External Program starts; 1.5.0's one program
+    // written with it, which 1.5.0 then starts.
+    const QList<ExternalProgram> programs{
+        {QStringLiteral("Photoshop"), QStringLiteral("C:/Programs/Adobe/Photoshop.exe")},
+        {QStringLiteral("XnView"), QStringLiteral("C:/Programs/XnView/xnview.exe")},
+    };
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetExternalPrograms(programs);
+        QVERIFY(settings.Save());
+    }
+    const QJsonObject files =
+        ReadSettingsFile().value(QStringLiteral("file_operations")).toObject();
+    QCOMPARE(files.value(QStringLiteral("external_program")).toString(),
+             QStringLiteral("C:/Programs/Adobe/Photoshop.exe"));
+    const QJsonArray list = files.value(QStringLiteral("external_programs")).toArray();
+    QCOMPARE(list.size(), 2);
+    QCOMPARE(list.at(1).toObject().value(QStringLiteral("name")).toString(),
+             QStringLiteral("XnView"));
+    QCOMPARE(list.at(1).toObject().value(QStringLiteral("path")).toString(),
+             QStringLiteral("C:/Programs/XnView/xnview.exe"));
+    Settings settings(SettingsPath());
+    QVERIFY(settings.Load().warnings.isEmpty());
+    QCOMPARE(settings.GetExternalPrograms(), programs);
+    // None: the system's, and 1.5.0's empty too.
+    settings.SetExternalPrograms({});
+    QVERIFY(settings.Save());
+    QCOMPARE(ReadSettingsFile()
+                 .value(QStringLiteral("file_operations"))
+                 .toObject()
+                 .value(QStringLiteral("external_program")),
+             QJsonValue(QString()));
+}
+
+void TestSettings::load_oneExternalProgramOfBefore_becomesTheFirst()
+{
+    // 設計重點 4.3: 1.5.0's settings, named by its file.
+    WriteSettingsFile(
+        R"({ "file_operations": { "external_program": "C:/Programs/XnView/xnview.exe" } })");
+    Settings settings(SettingsPath());
+    QVERIFY(settings.Load().warnings.isEmpty());
+    QCOMPARE(settings.GetExternalPrograms(),
+             (QList<ExternalProgram>{
+                 {QStringLiteral("xnview"), QStringLiteral("C:/Programs/XnView/xnview.exe")}}));
+    // Spaces alone: none.
+    WriteSettingsFile(R"({ "file_operations": { "external_program": "  " } })");
+    Settings blank(SettingsPath());
+    blank.Load();
+    QVERIFY(blank.GetExternalPrograms().isEmpty());
+}
+
+void TestSettings::load_oneExternalProgramAndAList_theListIsKept()
+{
+    // Written by 1.6.0, the list set: the one program is its first, or
+    // nothing (1.5.0 changed it since: the list stays).
+    WriteSettingsFile(R"({ "file_operations": { "external_program": "C:/old.exe",
+        "external_programs": [ { "name": "Viewer", "path": "C:/viewer.exe" } ] } })");
+    Settings settings(SettingsPath());
+    QVERIFY(settings.Load().warnings.isEmpty());
+    QCOMPARE(settings.GetExternalPrograms(),
+             (QList<ExternalProgram>{{QStringLiteral("Viewer"), QStringLiteral("C:/viewer.exe")}}));
+}
+
+void TestSettings::load_externalProgramsInvalid_useNone_data()
+{
+    QTest::addColumn<QByteArray>("value");
+    QTest::newRow("not a list") << QByteArray(R"("C:/viewer.exe")");
+    QTest::newRow("not an object") << QByteArray(R"([ "C:/viewer.exe" ])");
+    QTest::newRow("no path") << QByteArray(R"([ { "name": "Viewer" } ])");
+    QTest::newRow("empty path") << QByteArray(R"([ { "name": "Viewer", "path": " " } ])");
+    QTest::newRow("name not text") << QByteArray(R"([ { "name": 5, "path": "C:/viewer.exe" } ])");
+}
+
+void TestSettings::load_externalProgramsInvalid_useNone()
+{
+    QFETCH(QByteArray, value);
+    WriteSettingsFile(R"({ "file_operations": { "external_programs": )" + value + "} }");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QVERIFY(settings.GetExternalPrograms().isEmpty());
+    QCOMPARE(result.warnings.size(), 1);
+    QVERIFY2(result.warnings.first().contains(QLatin1String("file_operations.external_programs")),
+             qPrintable(result.warnings.first()));
 }
 
 void TestSettings::load_logLevel_readsEveryLevel_data()
@@ -1892,7 +1988,7 @@ void TestSettings::load_fileOperationsAndNamesInvalidValues_useDefaults()
     QCOMPARE(result.warnings.size(), 4);
     QVERIFY(settings.GetConfirmMoveToTrash());
     QVERIFY(settings.GetUseTrash());
-    QVERIFY(settings.GetExternalProgram().isEmpty());
+    QVERIFY(settings.GetExternalPrograms().isEmpty());
     QVERIFY(settings.GetShowFilenames());
 }
 
@@ -1950,7 +2046,7 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
         settings.SetPreviewClickToTurn(false);
         settings.SetConfirmMoveToTrash(false);
         settings.SetUseTrash(false);
-        settings.SetExternalProgram(program);
+        settings.SetExternalPrograms({{QStringLiteral("viewer"), program}});  // M30: a list
         settings.SetReadThreadCount(1);
         settings.SetThreadCount(6);
         settings.SetDecodeMemoryLimitMb(512);
@@ -1984,7 +2080,8 @@ void TestSettings::setters_thenSaveAndLoad_keepTheValues()
     QVERIFY(!settings.GetPreviewClickToTurn());
     QVERIFY(!settings.GetConfirmMoveToTrash());
     QVERIFY(!settings.GetUseTrash());
-    QCOMPARE(settings.GetExternalProgram(), program);
+    QCOMPARE(settings.GetExternalPrograms(),
+             (QList<ExternalProgram>{{QStringLiteral("viewer"), program}}));
     QCOMPARE(settings.GetReadThreadCount(), 1);
     QCOMPARE(settings.GetThreadCount(), 6);
     QCOMPARE(settings.GetDecodeMemoryLimitMb(), 512);

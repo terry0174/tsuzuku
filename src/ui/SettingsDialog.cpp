@@ -5,6 +5,7 @@
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QEvent>
 #include <QFileDialog>
@@ -14,6 +15,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QJsonDocument>
 #include <QKeyEvent>
 #include <QLabel>
@@ -27,6 +29,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -41,6 +44,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QtMath>
@@ -770,6 +774,38 @@ private:
     }
 
     QWidget* control_;
+};
+
+// The external programs' list (docs/milestones/M30-startup-history.md, 圖 3):
+// as high as its header and five rows of its font, not the views' usual.
+class ProgramList : public QTreeWidget {
+public:
+    using QTreeWidget::QTreeWidget;
+
+    QSize sizeHint() const override
+    {
+        const int rows = 5 * (fontMetrics().height() + 4);
+        return QSize(QTreeWidget::sizeHint().width(),
+                     header()->sizeHint().height() + rows + 2 * frameWidth());
+    }
+
+    // The names' column as wide as the widest, and two characters apart
+    // from the paths.
+    void FitNames()
+    {
+        resizeColumnToContents(0);
+        setColumnWidth(0, columnWidth(0) + 2 * fontMetrics().averageCharWidth());
+    }
+
+protected:
+    // In the new font too (the style sheet's, given after the list is made).
+    void changeEvent(QEvent* event) override
+    {
+        QTreeWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange) {
+            FitNames();
+        }
+    }
 };
 
 // A setting's row (M15): its label on the left, whose mnemonic's key goes to
@@ -2179,41 +2215,200 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
            Stack({delete_method, Indented(confirm_trash_),
                   Note(tr("Deleting for good cannot be undone; Tsuzuku asks every time."), page)}));
 
+    // The programs to open files with (docs/milestones/M30-startup-history.md,
+    // 設計重點 4.1, 圖 3): each a name and a path, the first the one of Open
+    // with External Program; the names edited where they are (F2, a double
+    // click). The buttons beside the list, without letters: those of their
+    // words are the page's or the tabs'.
     AddSection(form, tr("Opening"));
-    external_program_ = new QLineEdit(settings_.GetExternalProgram(), page);
-    external_program_->setObjectName(QStringLiteral("externalProgramEdit"));
-    external_program_->setClearButtonEnabled(true);
-    connect(external_program_, &QLineEdit::editingFinished, this, [this] {
-        const QString program = external_program_->text().trimmed();
-        if (program == settings_.GetExternalProgram()) {
-            return;
+    external_programs_ = new ProgramList(page);
+    external_programs_->setObjectName(QStringLiteral("externalProgramsList"));
+    external_programs_->setHeaderLabels({tr("Name"), tr("Program")});
+    external_programs_->setRootIsDecorated(false);
+    external_programs_->setUniformRowHeights(true);
+    external_programs_->setSelectionMode(QAbstractItemView::SingleSelection);
+    external_programs_->setEditTriggers(QAbstractItemView::NoEditTriggers);  // the name only
+    external_programs_->setTextElideMode(Qt::ElideMiddle);                   // the paths
+    external_programs_->header()->setStretchLastSection(true);
+    connect(external_programs_, &QTreeWidget::currentItemChanged, this,
+            &SettingsDialog::UpdateProgramButtons);
+    connect(external_programs_, &QTreeWidget::itemDoubleClicked, this,
+            [this](QTreeWidgetItem* item) { external_programs_->editItem(item, 0); });
+    auto* rename = new QShortcut(QKeySequence(Qt::Key_F2), external_programs_, nullptr, nullptr,
+                                 Qt::WidgetShortcut);
+    connect(rename, &QShortcut::activated, this, [this] {
+        if (QTreeWidgetItem* item = external_programs_->currentItem()) {
+            external_programs_->editItem(item, 0);
         }
-        settings_.SetExternalProgram(program);
-        Changed("file_operations.external_program");
     });
-    auto* browse = new QPushButton(tr("&Browse…"), page);
-    browse->setObjectName(QStringLiteral("externalProgramBrowse"));
-    connect(browse, &QPushButton::clicked, this, &SettingsDialog::OnBrowseProgram);
-    auto* program_row = new QWidget(page);
-    program_row->setFocusProxy(external_program_);
-    auto* program_layout = new QHBoxLayout(program_row);
-    program_layout->setContentsMargins(0, 0, 0, 0);
-    program_layout->addWidget(external_program_, 1);
-    program_layout->addWidget(browse);
-    AddRow(form, tr("&External program:"), external_program_,
-           Stack({program_row, Note(tr("Leave it empty to open files with the program the system "
-                                       "associates with them."),
-                                    page)}));
+    // A name edited: as typed, without the spaces around it, or the file's
+    // without one. The item kept (it is the one telling of its change).
+    connect(external_programs_, &QTreeWidget::itemChanged, this,
+            [this](QTreeWidgetItem* item, int column) {
+                if (column != 0) {
+                    return;
+                }
+                const QString typed = item->text(0).trimmed();
+                const QString name =
+                    typed.isEmpty()
+                        ? QFileInfo(item->data(1, Qt::UserRole).toString()).completeBaseName()
+                        : typed;
+                if (name != item->text(0)) {
+                    const QSignalBlocker blocker(external_programs_);
+                    item->setText(0, name);
+                }
+                ApplyPrograms();
+            });
+    auto* add = new QPushButton(tr("Add…"), page);
+    add->setObjectName(QStringLiteral("addProgramButton"));
+    connect(add, &QPushButton::clicked, this, &SettingsDialog::AddProgram);
+    remove_program_ = new QPushButton(tr("Remove"), page);
+    remove_program_->setObjectName(QStringLiteral("removeProgramButton"));
+    connect(remove_program_, &QPushButton::clicked, this, [this] {
+        const int row = external_programs_->indexOfTopLevelItem(external_programs_->currentItem());
+        if (row >= 0) {
+            delete external_programs_->takeTopLevelItem(row);
+            ApplyPrograms();
+            ShowPrograms(std::min(row, external_programs_->topLevelItemCount() - 1));
+        }
+    });
+    move_program_up_ = new QPushButton(tr("Move Up"), page);
+    move_program_up_->setObjectName(QStringLiteral("moveProgramUpButton"));
+    connect(move_program_up_, &QPushButton::clicked, this, [this] { MoveProgram(-1); });
+    move_program_down_ = new QPushButton(tr("Move Down"), page);
+    move_program_down_->setObjectName(QStringLiteral("moveProgramDownButton"));
+    connect(move_program_down_, &QPushButton::clicked, this, [this] { MoveProgram(1); });
+    auto* buttons = new QVBoxLayout;
+    buttons->setContentsMargins(0, 0, 0, 0);
+    for (QPushButton* button : {add, remove_program_, move_program_up_, move_program_down_}) {
+        buttons->addWidget(button);
+    }
+    buttons->addStretch();
+    auto* programs_row = new QWidget(page);
+    programs_row->setFocusProxy(external_programs_);
+    auto* programs_layout = new QHBoxLayout(programs_row);
+    programs_layout->setContentsMargins(0, 0, 0, 0);
+    programs_layout->addWidget(external_programs_, 1);
+    programs_layout->addLayout(buttons);
+    QWidget* programs_field = Stack(
+        {programs_row, Note(tr("The first opens the files with Open with External Program; without "
+                               "any, the program the system associates with them does."),
+                            page)});
+    // Level with the list and its buttons, as high as the list is with them
+    // beside it; its key to the list. Its text beside the list's top, its
+    // header, not in the middle of its height.
+    auto* programs_label = new RowLabel(tr("&External programs:"), programs_row);
+    programs_label->setBuddy(external_programs_);
+    programs_label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    programs_label->setContentsMargins(0, external_programs_->frameWidth() + 2, 0, 0);
+    form->addRow(programs_label, programs_field);
+    ShowPrograms(0);
 
     connect(AddRestoreButton(page, QStringLiteral("fileOperationsDefaults")), &QPushButton::clicked,
             this, [this, delete_method] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 delete_method->setCurrentIndex(delete_method->findData(defaults.GetUseTrash()));
                 confirm_trash_->setChecked(defaults.GetConfirmMoveToTrash());
-                external_program_->setText(defaults.GetExternalProgram());
-                emit external_program_->editingFinished();  // applied as when typed
+                if (settings_.GetExternalPrograms() != defaults.GetExternalPrograms()) {
+                    settings_.SetExternalPrograms(defaults.GetExternalPrograms());
+                    Changed("file_operations.external_programs");
+                    ShowPrograms(0);
+                }
             });
     return page;
+}
+
+void SettingsDialog::ShowPrograms(int current)
+{
+    const QSignalBlocker blocker(external_programs_);  // not itemChanged()
+    external_programs_->clear();
+    for (const ExternalProgram& program : settings_.GetExternalPrograms()) {
+        auto* item = new QTreeWidgetItem(external_programs_,
+                                         {program.name, QDir::toNativeSeparators(program.path)});
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+        item->setToolTip(1, QDir::toNativeSeparators(program.path));
+        item->setData(1, Qt::UserRole, program.path);
+    }
+    static_cast<ProgramList*>(external_programs_)->FitNames();
+    if (QTreeWidgetItem* item = external_programs_->topLevelItem(current)) {
+        external_programs_->setCurrentItem(item);
+    }
+    UpdateProgramButtons();
+}
+
+void SettingsDialog::ApplyPrograms()
+{
+    QList<ExternalProgram> programs;
+    for (int row = 0; row < external_programs_->topLevelItemCount(); ++row) {
+        const QTreeWidgetItem* item = external_programs_->topLevelItem(row);
+        const QString path = item->data(1, Qt::UserRole).toString();
+        QString name = item->text(0).trimmed();
+        if (name.isEmpty()) {
+            name = QFileInfo(path).completeBaseName();  // as the settings name it
+        }
+        programs << ExternalProgram{name, path};
+    }
+    if (programs != settings_.GetExternalPrograms()) {
+        settings_.SetExternalPrograms(programs);
+        Changed("file_operations.external_programs");
+    }
+}
+
+void SettingsDialog::AddProgram()
+{
+    const QList<ExternalProgram> programs = settings_.GetExternalPrograms();
+    // Where the last one is.
+    const QString folder =
+        programs.isEmpty() ? QString() : QFileInfo(programs.constLast().path).absolutePath();
+    std::optional<QString> path;
+    if (program_chooser_) {
+        path = program_chooser_(folder);
+    } else {
+#ifdef Q_OS_WIN
+        // Shortcuts too: the program they point to is started (FileOperations).
+        const QString filter = tr("Programs (*.exe *.lnk)");
+#else
+        const QString filter;
+#endif
+        const QString chosen =
+            QFileDialog::getOpenFileName(this, tr("Choose a Program"), folder, filter);
+        if (!chosen.isEmpty()) {
+            path = chosen;
+        }
+    }
+    external_programs_->setFocus();  // after the dialog, the keys on the list
+    if (!path || path->trimmed().isEmpty()) {
+        return;
+    }
+    QList<ExternalProgram> added = programs;
+    added << ExternalProgram{QFileInfo(*path).completeBaseName(),
+                             QDir::fromNativeSeparators(*path)};
+    settings_.SetExternalPrograms(added);
+    Changed("file_operations.external_programs");
+    ShowPrograms(static_cast<int>(added.size()) - 1);
+}
+
+void SettingsDialog::MoveProgram(int step)
+{
+    const int row = external_programs_->indexOfTopLevelItem(external_programs_->currentItem());
+    const int to = row + step;
+    if (row < 0 || to < 0 || to >= external_programs_->topLevelItemCount()) {
+        return;
+    }
+    QList<ExternalProgram> programs = settings_.GetExternalPrograms();
+    programs.move(row, to);
+    settings_.SetExternalPrograms(programs);
+    Changed("file_operations.external_programs");
+    ShowPrograms(to);
+}
+
+void SettingsDialog::UpdateProgramButtons()
+{
+    const int row = external_programs_->indexOfTopLevelItem(external_programs_->currentItem());
+    const int count = external_programs_->topLevelItemCount();
+    remove_program_->setEnabled(row >= 0);
+    move_program_up_->setEnabled(row > 0);
+    move_program_down_->setEnabled(row >= 0 && row + 1 < count);
 }
 
 QWidget* SettingsDialog::CreateMousePage()
@@ -2873,11 +3068,6 @@ bool SettingsDialog::DropTyped(QWidget* field)
         spin->setValue(spin->value());
         return spin->text() != typed;
     }
-    if (field == external_program_) {
-        const QString typed = external_program_->text();
-        external_program_->setText(settings_.GetExternalProgram());
-        return external_program_->text() != typed;
-    }
     return false;
 }
 
@@ -2945,25 +3135,6 @@ QString SettingsDialog::GetDebugOverlayNote() const
     return key.isEmpty() ? tr("What each page takes, in the preview mode.")
                          : tr("%1: what each page takes, in the preview mode.")
                                .arg(key.toString(QKeySequence::NativeText));
-}
-
-void SettingsDialog::OnBrowseProgram()
-{
-    const QString current = external_program_->text();
-#ifdef Q_OS_WIN
-    // Shortcuts too: the program they point to is started (FileOperations).
-    const QString filter = tr("Programs (*.exe *.lnk)");
-#else
-    const QString filter;
-#endif
-    const QString program = QFileDialog::getOpenFileName(
-        this, tr("Choose a Program"),
-        current.isEmpty() ? QString() : QFileInfo(current).absolutePath(), filter);
-    if (program.isEmpty()) {
-        return;
-    }
-    external_program_->setText(program);
-    emit external_program_->editingFinished();
 }
 
 }  // namespace tsuzuku

@@ -7,6 +7,7 @@
 #include <QGuiApplication>
 #include <QLineEdit>
 #include <QListView>
+#include <QMenu>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
@@ -222,6 +223,10 @@ private slots:
     void previewMode_pageInArchive_cannotBeDeleted();
     void archive_inItsFolder_isAFileLikeAnother();
     void openExternally_moreThanTen_asksFirst();
+    void openExternally_programs_startsTheFirst();
+    void openWithMenu_listsTheProgramsThenTheSystems();
+    void openWithMenu_programOrTheSystems_opensWithIt();
+    void openWithMenu_enabled_asOpenWithExternalProgram();
 #ifdef Q_OS_WIN
     void openExternally_batchFile_saysWhyAndStartsNothing();
 #endif
@@ -2173,12 +2178,86 @@ void TestFileActions::openExternally_moreThanTen_asksFirst()
     QCOMPARE(shell_.opened.size(), 13);
 }
 
+void TestFileActions::openExternally_programs_startsTheFirst()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 4.1: the first of the
+    // list; none, the system's (as before).
+    settings_->SetExternalPrograms({{QStringLiteral("Viewer"), QStringLiteral("C:/viewer.exe")},
+                                    {QStringLiteral("Editor"), QStringLiteral("C:/editor.exe")}});
+    NavigateAndWait();
+    Select({1});
+    actions_->OpenExternally();
+    QCOMPARE(shell_.started.size(), 1);
+    QCOMPARE(shell_.started.first().first, QStringLiteral("C:/viewer.exe"));
+    QVERIFY(shell_.opened.isEmpty());
+    settings_->SetExternalPrograms({});
+    actions_->OpenExternally();
+    QCOMPARE(shell_.opened.size(), 1);
+}
+
+void TestFileActions::openWithMenu_listsTheProgramsThenTheSystems()
+{
+    // 設計重點 4.2: each program by its name (an ampersand as it is), then
+    // the system's.
+    settings_->SetExternalPrograms({{QStringLiteral("Viewer"), QStringLiteral("C:/viewer.exe")},
+                                    {QStringLiteral("R&D Tool"), QStringLiteral("C:/rd.exe")}});
+    QMenu* menu = actions_->GetOpenWithMenu();
+    QVERIFY(menu != nullptr);
+    QCOMPARE(menu->objectName(), QStringLiteral("menuOpenWith"));
+    QCOMPARE(menu->title(), QStringLiteral("Open Wit&h"));
+    emit menu->aboutToShow();
+    QStringList texts;
+    for (const QAction* action : menu->actions()) {
+        texts << (action->isSeparator() ? QStringLiteral("-") : action->text());
+    }
+    QCOMPARE(texts, (QStringList{QStringLiteral("Viewer"), QStringLiteral("R&&D Tool"),
+                                 QStringLiteral("-"), QStringLiteral("&System Default Program")}));
+    // None: the system's alone.
+    settings_->SetExternalPrograms({});
+    emit menu->aboutToShow();
+    QCOMPARE(menu->actions().size(), 1);
+    QCOMPARE(menu->actions().first()->text(), QStringLiteral("&System Default Program"));
+}
+
+void TestFileActions::openWithMenu_programOrTheSystems_opensWithIt()
+{
+    settings_->SetExternalPrograms({{QStringLiteral("Viewer"), QStringLiteral("C:/viewer.exe")},
+                                    {QStringLiteral("Editor"), QStringLiteral("C:/editor.exe")}});
+    NavigateAndWait();
+    Select({1, 2});
+    QMenu* menu = actions_->GetOpenWithMenu();
+    emit menu->aboutToShow();
+    menu->actions().at(1)->trigger();    // Editor
+    QCOMPARE(shell_.started.size(), 2);  // a start each
+    QCOMPARE(shell_.started.first().first, QStringLiteral("C:/editor.exe"));
+    QVERIFY(shell_.opened.isEmpty());
+    menu->actions().constLast()->trigger();  // the system's
+    QCOMPARE(shell_.opened.size(), 2);
+    QCOMPARE(shell_.started.size(), 2);
+}
+
+void TestFileActions::openWithMenu_enabled_asOpenWithExternalProgram()
+{
+    QAction* menu = actions_->GetOpenWithMenu()->menuAction();
+    NavigateAndWait();
+    Select({1});
+    QVERIFY(menu->isEnabled());
+    Select({});
+    QVERIFY(!menu->isEnabled());
+    // Not on the page of the preview mode (as Open with External Program).
+    Select({1});
+    actions_->SetPreviewMode(true);
+    QVERIFY(!menu->isEnabled());
+    actions_->SetPreviewMode(false);
+    QVERIFY(menu->isEnabled());
+}
+
 #ifdef Q_OS_WIN
 void TestFileActions::openExternally_batchFile_saysWhyAndStartsNothing()
 {
     // docs/milestones/M24-core-fixes.md, 安全性的修正 2.
     WriteFile(Other(QStringLiteral("run.cmd")), "@echo off");
-    settings_->SetExternalProgram(Other(QStringLiteral("run.cmd")));
+    settings_->SetExternalPrograms({{QStringLiteral("run"), Other(QStringLiteral("run.cmd"))}});
     NavigateAndWait();
     Select({1});
     QSignalSpy status(actions_.get(), &FileActions::StatusMessage);

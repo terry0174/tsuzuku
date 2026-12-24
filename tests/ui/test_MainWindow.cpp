@@ -1788,6 +1788,11 @@ void TestMainWindow::contextMenu_forItems_hasTheItemActions()
         QVERIFY2(menu->actions().contains(Action(window, name)), name);
     }
     QVERIFY(!menu->actions().contains(Action(window, "action_global_paste")));
+    // M30: the programs to open with, under opening with the first.
+    const QList<QAction*> actions = menu->actions();
+    const qsizetype open_with =
+        actions.indexOf(window.GetFileActions().GetOpenWithMenu()->menuAction());
+    QCOMPARE(open_with, actions.indexOf(Action(window, "action_global_open_externally")) + 1);
 }
 
 void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
@@ -4928,12 +4933,13 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
     // and the new folder since M10 (docs/milestones/
     // M10-progress-diagnostics.md, 圖 4, M10-03).
     MainWindow window(*settings_, paths_);
+    // M30: the programs to open with under opening with the first.
     QCOMPARE(ShownItems(Menu(window, "menuFile")),
-             (QStringList{"action_global_open_file", "action_global_open_folder",
-                          "action_global_open_externally", "action_global_show_in_explorer",
-                          "action_global_new_folder", "action_global_move_to_trash",
-                          "action_global_rename", "action_global_show_image_info",
-                          "action_global_settings", "action_global_quit"}));
+             (QStringList{
+                 "action_global_open_file", "action_global_open_folder",
+                 "action_global_open_externally", "menuOpenWith", "action_global_show_in_explorer",
+                 "action_global_new_folder", "action_global_move_to_trash", "action_global_rename",
+                 "action_global_show_image_info", "action_global_settings", "action_global_quit"}));
     // The search (M16.6) in the thumbnail mode only.
     QCOMPARE(ShownItems(Menu(window, "menuEdit")),
              (QStringList{"action_global_undo", "action_global_redo", "action_global_cut",

@@ -26,6 +26,7 @@
 #include "vfs/VfsPath.h"
 
 class QAction;
+class QMenu;
 class QWidget;
 
 namespace tsuzuku {
@@ -150,6 +151,10 @@ public:
     // The action of KeyAction::OpenExternally, ShowInExplorer, CopyImage,
     // Cut, Copy, Paste, MoveToTrash or Rename, for the menus.
     QAction* GetAction(KeyAction action) const;
+    // The programs to open the selected items with (docs/milestones/
+    // M30-startup-history.md, 設計重點 4.2): each external program, then the
+    // system's; filled as it opens, enabled as Open with External Program.
+    QMenu* GetOpenWithMenu() const { return open_with_menu_; }
     // All the actions here: they work on files.
     QList<KeyAction> GetActionKinds() const;
 
@@ -197,7 +202,12 @@ public:
     static QString ProtectionHint();
 
     // What the actions do; public for the tests.
+    // With the first external program, or the system's with none.
     void OpenExternally();
+    // The selected items opened with program (its path), or with the
+    // program the system associates with them when it is empty: a batch
+    // file is refused, more than ten asked about first.
+    void OpenWith(const QString& program);
     void ShowInFileManager();
     // Decodes the image in the background, then puts it on the clipboard.
     void CopyImage();
@@ -376,6 +386,7 @@ private:
     const ImageLoader& loader_;
     TaskScheduler& scheduler_;
     std::map<KeyAction, QAction*> actions_;
+    QMenu* open_with_menu_ = nullptr;
     int copy_generation_ = 0;  // only the last copy started ends on the clipboard
     QPointer<FileJob> job_;    // the file operation that runs; a child of this object
     bool preview_ = false;

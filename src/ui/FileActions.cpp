@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSet>
@@ -650,6 +651,28 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
     };
     make(KeyAction::OpenExternally, &FileActions::OpenExternally)
         ->setText(tr("Open with E&xternal Program"));
+    // Under it in the menus (docs/milestones/M30-startup-history.md, 設計重點
+    // 4.2): the programs as they are when it opens.
+    open_with_menu_ = new QMenu(tr("Open Wit&h"), window);
+    open_with_menu_->setObjectName(QStringLiteral("menuOpenWith"));
+    open_with_menu_->menuAction()->setObjectName(QStringLiteral("actionOpenWith"));
+    connect(open_with_menu_, &QMenu::aboutToShow, this, [this] {
+        open_with_menu_->clear();
+        const QList<ExternalProgram> programs = settings_.GetExternalPrograms();
+        for (const ExternalProgram& program : programs) {
+            QString name = program.name;
+            QAction* action = open_with_menu_->addAction(name.replace(u'&', QStringLiteral("&&")));
+            action->setToolTip(QDir::toNativeSeparators(program.path));
+            connect(action, &QAction::triggered, this,
+                    [this, path = program.path] { OpenWith(path); });
+        }
+        if (!programs.isEmpty()) {
+            open_with_menu_->addSeparator();
+        }
+        connect(open_with_menu_->addAction(tr("&System Default Program")), &QAction::triggered,
+                this, [this] { OpenWith(QString()); });
+    });
+    open_with_menu_->setToolTipsVisible(true);  // the program's path
     make(KeyAction::ShowInExplorer, &FileActions::ShowInFileManager)
         ->setText(ShowInFileManagerText());
     make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("Copy to Clip&board"));
@@ -760,6 +783,7 @@ void FileActions::UpdateActions()
                                      KeyAction::Paste, KeyAction::Rename, KeyAction::NewFolder}) {
             actions_[kind]->setEnabled(false);
         }
+        open_with_menu_->menuAction()->setEnabled(false);
         actions_[KeyAction::ShowInExplorer]->setEnabled(page);
         actions_[KeyAction::CopyImage]->setEnabled(GetImageTarget() != nullptr);
         actions_[KeyAction::MoveToTrash]->setEnabled(page && free && !in_archive);
@@ -771,6 +795,7 @@ void FileActions::UpdateActions()
     const bool selected = panel_.HasSelection() && !IsLocationInArchive();
     const bool listed = !navigator_.GetLocation().host.isEmpty() && !navigator_.GetError();
     actions_[KeyAction::OpenExternally]->setEnabled(selected);
+    open_with_menu_->menuAction()->setEnabled(selected);
     actions_[KeyAction::ShowInExplorer]->setEnabled(listed);
     actions_[KeyAction::CopyImage]->setEnabled(GetImageTarget() != nullptr);
     actions_[KeyAction::Cut]->setEnabled(selected && free);
@@ -1396,11 +1421,16 @@ void FileActions::RefreshSelecting(const QStringList& paths)
 
 void FileActions::OpenExternally()
 {
+    const QList<ExternalProgram> programs = settings_.GetExternalPrograms();
+    OpenWith(programs.isEmpty() ? QString() : programs.constFirst().path);
+}
+
+void FileActions::OpenWith(const QString& program)
+{
     const QList<VfsNode> items = panel_.GetSelectedNodes();
     if (preview_ || items.isEmpty() || AnyInArchive(items)) {
         return;
     }
-    const QString program = settings_.GetExternalProgram();
     if (!FileOperations::CanBeExternalProgram(program)) {
         emit StatusMessage(
             tr("A batch file (.bat, .cmd) cannot be the external program: choose "
