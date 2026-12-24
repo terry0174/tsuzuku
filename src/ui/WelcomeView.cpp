@@ -33,6 +33,7 @@ public:
     WelcomeBook(const ReadingHistory::Entry& entry, QWidget* parent)
         : QAbstractButton(parent),
           location_(entry.location),
+          name_(entry.location.GetName()),
           page_(HistoryPageText(entry)),
           time_(HistoryTimeText(entry.updated, QDateTime::currentDateTime()))
     {
@@ -43,7 +44,10 @@ public:
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         const bool archive = KindFromFileName(entry.location.GetName()) == NodeKind::Archive;
         icon_ = ThemedIcon(archive ? QStringLiteral("archive") : QStringLiteral("folder"));
-        setText(entry.location.GetName());  // its name, also for a screen reader
+        // Its name as the button's text with "&" doubled: not a key (code
+        // review). Drawn as it is; a screen reader reads it so.
+        setText(QString(name_).replace(u'&', QStringLiteral("&&")));
+        setAccessibleName(name_);
         setAccessibleDescription(time_.isEmpty() ? page_ : page_ + QStringLiteral(", ") + time_);
         setToolTip(entry.location.ToDisplayString());
     }
@@ -64,7 +68,7 @@ public:
     QSize sizeHint() const override
     {
         const QFontMetrics metrics = fontMetrics();
-        return QSize(LeftOfName() + metrics.horizontalAdvance(text()) + kColumnGap + page_width_ +
+        return QSize(LeftOfName() + metrics.horizontalAdvance(name_) + kColumnGap + page_width_ +
                          kColumnGap + time_width_ + kPadding,
                      metrics.height() + 2 * kVertical);
     }
@@ -99,7 +103,7 @@ protected:
         const QRect name(left, 0, std::max(0, page.left() - kColumnGap - left), height());
         painter.setPen(palette().color(QPalette::Text));
         painter.drawText(name, Qt::AlignLeft | Qt::AlignVCenter,
-                         metrics.elidedText(text(), Qt::ElideRight, name.width()));
+                         metrics.elidedText(name_, Qt::ElideRight, name.width()));
         painter.setPen(palette().color(QPalette::PlaceholderText));  // the secondary text
         painter.drawText(page, Qt::AlignRight | Qt::AlignVCenter, page_);
         painter.drawText(time, Qt::AlignRight | Qt::AlignVCenter, time_);
@@ -133,6 +137,7 @@ private:
 
     VfsPath location_;
     QIcon icon_;
+    QString name_;
     QString page_;
     QString time_;
     int page_width_ = 0;
@@ -306,6 +311,22 @@ QList<VfsPath> WelcomeView::GetListedLocations() const
         locations << book->GetLocation();
     }
     return locations;
+}
+
+bool WelcomeView::event(QEvent* event)
+{
+    // The focus in it (a key event goes up from the focus to its parents):
+    // its own, as the button's or the book's key press.
+    if (event->type() == QEvent::ShortcutOverride) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        const bool press = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
+                           key->key() == Qt::Key_Space;
+        if (press && (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
+            event->accept();
+            return true;
+        }
+    }
+    return QScrollArea::event(event);
 }
 
 void WelcomeView::changeEvent(QEvent* event)

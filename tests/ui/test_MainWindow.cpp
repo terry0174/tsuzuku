@@ -611,6 +611,7 @@ private slots:
     void welcome_allHistoryLink_opensTheWindowWithItsKey();
     void welcome_userGuide_opensThisVersionsGuideInItsLanguage();
     void welcome_shortcutsLink_opensTheSettingsOnTheKeys();
+    void welcome_enterOnABookOrALink_opensIt();
     void startup_welcome_showsItWithoutOpening();
     void startup_lastFolder_opensItInTheThumbnailsWhateverTheMode();
     void startup_lastLocation_opensThePageInItsMode_data();
@@ -11963,6 +11964,38 @@ void TestMainWindow::close_eachMode_keepsHowItWasShown()
     }
     QCOMPARE(settings_->GetLastView(),
              (LastView{ViewMode::Thumbnail, QString(), 0, QStringLiteral("003.png")}));
+}
+
+void TestMainWindow::welcome_enterOnABookOrALink_opensIt()
+{
+    // In the thumbnails' place, the welcome screen's keys are its own: not
+    // the thumbnail mode's Enter (Open, of no item) or arrows (code review).
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.GetReadingHistory().Update(VfsPath{album, QString()}, QStringLiteral("002.png"), 1, 2);
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    window.OpenLastLocation();
+    WelcomeView* welcome = Thumbnails(window)->GetWelcomeView();
+    auto* link = welcome->findChild<QPushButton*>(QStringLiteral("welcomeAllHistory"));
+    link->setFocus();
+    QTest::keyClick(link, Qt::Key_Return);
+    auto* dialog = window.findChild<ReadingHistoryDialog*>(QStringLiteral("readingHistoryDialog"));
+    QVERIFY(dialog != nullptr && dialog->isVisible());
+    dialog->close();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+
+    auto* book = welcome->findChild<QAbstractButton*>(QStringLiteral("welcomeBook"));
+    book->setFocus();
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+    QTest::keyClick(book, Qt::Key_Return);
+    QVERIFY(finished.wait());
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
 }
 
 void TestMainWindow::welcome_shortcutsLink_opensTheSettingsOnTheKeys()

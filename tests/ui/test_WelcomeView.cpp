@@ -1,6 +1,7 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -40,6 +41,7 @@ private slots:
     void construct_buttonsHintAndLinks_asDesigned();
     void setEntries_moreThanTen_listsTheNewestTen();
     void setEntries_book_hasItsNamePageTimeAndPath();
+    void setEntries_nameWithAmpersand_takesNoKeyAndShowsAsItIs();
     void setEntries_none_saysSoWithoutTheWholeHistory();
     void setEntries_whileHidden_listedAsItShows();
     void setEntries_focusOnABook_staysAtItsPlace();
@@ -152,6 +154,20 @@ void TestWelcomeView::setEntries_book_hasItsNamePageTimeAndPath()
              QStringLiteral("12 / 180, ") + HistoryTimeText(entry.updated, now));
     QCOMPARE(book->toolTip(), entry.location.ToDisplayString());
     QVERIFY(book->accessibleDescription().contains(QLatin1String("Today ")));
+}
+
+void TestWelcomeView::setEntries_nameWithAmpersand_takesNoKeyAndShowsAsItIs()
+{
+    // An ampersand in a name is not a key (Alt+J would open "Tom&Jerry", or
+    // take Alt+F from the File menu; code review).
+    view_->SetEntries({Entry(QStringLiteral("D:/漫畫/Tom&Jerry"), 0, 10)});
+    Show();
+    QAbstractButton* book = Books().first();
+    QVERIFY2(QKeySequence::mnemonic(book->text()).isEmpty(), qPrintable(book->text()));
+    QCOMPARE(book->accessibleName(), QStringLiteral("Tom&Jerry"));
+    QSignalSpy open(view_, &WelcomeView::EntryRequested);
+    QTest::keyClick(window_.get(), Qt::Key_J, Qt::AltModifier);
+    QCOMPARE(open.count(), 0);
 }
 
 void TestWelcomeView::setEntries_none_saysSoWithoutTheWholeHistory()

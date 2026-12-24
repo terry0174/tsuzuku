@@ -70,6 +70,8 @@ protected:
     // The rows as the history is now (today's times as of now), the field
     // empty, the newest chosen; the locations checked again.
     void showEvent(QShowEvent* event) override;
+    // The check of the locations stopped: nothing to show it on.
+    void hideEvent(QHideEvent* event) override;
 
 private:
     // The rows again from the history: those chosen kept chosen, the field's
@@ -88,11 +90,14 @@ private:
     void DeleteSelected();
     void ClearAll();
     void ShowContextMenu(const QPoint& pos);
-    // Checks in the background whether each of the hosts is there (their
-    // own files or folders: in an archive, the archive), in place of a check
-    // still running; told back one by one, those found as before not told.
+    // Checks in the background whether the hosts of the rows not checked
+    // since the window showed are there (their own files or folders: in an
+    // archive, the archive), after those asked for before; told back one by
+    // one, those found as before not told. Not those on a network drive: one
+    // that does not answer would hold the check for long, and the program
+    // closing waits for it (code review); they are never drawn faint.
     void CheckLocations();
-    void OnChecked(quint64 run, const QString& host, bool gone);
+    void OnChecked(quint64 generation, const QString& host, bool gone);
     // The row of each host marked as gone or not.
     void MarkGone();
 
@@ -111,9 +116,11 @@ private:
     QList<VfsPath> locations_;  // each row's, as listed
     QList<QString> paths_;      // each row's path, normalized for the field (NameFilter)
     QSet<QString> gone_;        // the hosts found gone
-    QThreadPool pool_;          // the check of the locations
-    std::shared_ptr<std::atomic<bool>> stop_check_;
-    quint64 check_run_ = 0;
+    QSet<QString> checked_;     // the hosts checked, or to be, since the window showed
+    QThreadPool pool_;          // the check of the locations, one host at a time
+    // Of the checks asked for: those of an older one stop and are not told.
+    std::shared_ptr<std::atomic<quint64>> check_generation_ =
+        std::make_shared<std::atomic<quint64>>(0);
 };
 
 // The question before the whole reading history, of count entries, is

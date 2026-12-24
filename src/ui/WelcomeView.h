@@ -52,6 +52,9 @@ signals:
     void SettingsRequested();
 
 protected:
+    // Enter and Space for its buttons, books and links, before the keys of
+    // the thumbnail mode around it (Open, of no item there; code review).
+    bool event(QEvent* event) override;
     // A new font: the column's width and the books' columns again.
     void changeEvent(QEvent* event) override;
     void showEvent(QShowEvent* event) override;

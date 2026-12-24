@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollBar>
 #include <QShowEvent>
 #include <QStyledItemDelegate>
 #include <QTreeWidget>
@@ -25,6 +26,13 @@
 #include "ui/Icons.h"
 #include "ui/ReadingHistoryText.h"
 #include "vfs/VfsNode.h"
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace tsuzuku {
 
@@ -57,6 +65,22 @@ protected:
 bool IsArchive(const VfsPath& location)
 {
     return KindFromFileName(location.GetName()) == NodeKind::Archive;
+}
+
+// Whether host is on a network drive: a share (//server/share), or on
+// Windows a drive mapped to one. Told without asking the network.
+bool IsOnNetwork(const QString& host)
+{
+    if (host.startsWith(QLatin1String("//")) || host.startsWith(QLatin1String("\\\\"))) {
+        return true;
+    }
+#ifdef Q_OS_WIN
+    if (host.size() >= 2 && host.at(1) == u':' && host.at(0).isLetter()) {
+        const std::wstring root = QStringLiteral("%1:\\").arg(host.at(0)).toStdWString();
+        return GetDriveTypeW(root.c_str()) == DRIVE_REMOTE;
+    }
+#endif
+    return false;
 }
 
 }  // namespace
@@ -176,9 +200,7 @@ ReadingHistoryDialog::ReadingHistoryDialog(ReadingHistory& history, QWidget* par
 
 ReadingHistoryDialog::~ReadingHistoryDialog()
 {
-    if (stop_check_) {
-        *stop_check_ = true;
-    }
+    ++*check_generation_;  // the one running stops after its host (a local one)
     pool_.waitForDone();
 }
 
@@ -237,7 +259,8 @@ void ReadingHistoryDialog::showEvent(QShowEvent* event)
         search_->clear();
     }
     tree_->clearSelection();
-    UpdateRows();  // today's times as of now; the locations checked
+    checked_.clear();  // all checked again, as they are now
+    UpdateRows();      // today's times as of now; the locations checked
     // The newest chosen: Enter opens it again.
     if (tree_->topLevelItemCount() > 0) {
         tree_->setCurrentItem(tree_->topLevelItem(0));
@@ -246,8 +269,17 @@ void ReadingHistoryDialog::showEvent(QShowEvent* event)
     search_->setFocus();
 }
 
+void ReadingHistoryDialog::hideEvent(QHideEvent* event)
+{
+    QDialog::hideEvent(event);
+    ++*check_generation_;
+}
+
 void ReadingHistoryDialog::UpdateRows()
 {
+    // Where the list is scrolled to: kept (a page turned in the window
+    // meanwhile changes the first entry; code review).
+    const int scrolled = tree_->verticalScrollBar()->value();
     // Those chosen and the current one, by their locations.
     QSet<VfsPath> selected;
     for (const int row : SelectedRows()) {
@@ -290,8 +322,11 @@ void ReadingHistoryDialog::UpdateRows()
         tree_->topLevelItem(row)->setSelected(selected.contains(locations_.at(row)));
     }
     Filter();
+    // Laid out now, for the scroll bar to have its range again.
+    tree_->doItemsLayout();
+    tree_->verticalScrollBar()->setValue(scrolled);
     if (isVisible()) {
-        CheckLocations();  // those new among them too
+        CheckLocations();  // those new among them
     }
 }
 
@@ -416,38 +451,38 @@ void ReadingHistoryDialog::ShowContextMenu(const QPoint& pos)
 
 void ReadingHistoryDialog::CheckLocations()
 {
-    if (stop_check_) {
-        *stop_check_ = true;  // the one before: these in its place
-    }
-    auto stop = std::make_shared<std::atomic<bool>>(false);
-    stop_check_ = stop;
-    const quint64 run = ++check_run_;
     QStringList hosts;
-    for (const VfsPath& location : locations_) {
-        if (!hosts.contains(location.host)) {
+    for (const VfsPath& location : std::as_const(locations_)) {
+        if (!checked_.contains(location.host) && !IsOnNetwork(location.host)) {
+            checked_.insert(location.host);
             hosts << location.host;
         }
     }
-    // Waited for when the window is destroyed (the destructor).
-    pool_.start([this, stop, run, hosts, known = gone_] {
+    if (hosts.isEmpty()) {
+        return;
+    }
+    const quint64 generation = *check_generation_;
+    // Waited for when the window is destroyed (the destructor): local hosts
+    // only, quick.
+    pool_.start([this, generation, current = check_generation_, hosts, known = gone_] {
         for (const QString& host : hosts) {
-            if (*stop) {
-                return;
+            if (*current != generation) {
+                return;  // hidden since
             }
             const bool gone = !QFileInfo::exists(host);
             if (gone != known.contains(host)) {
                 QMetaObject::invokeMethod(
-                    this, [this, run, host, gone] { OnChecked(run, host, gone); },
+                    this, [this, generation, host, gone] { OnChecked(generation, host, gone); },
                     Qt::QueuedConnection);
             }
         }
     });
 }
 
-void ReadingHistoryDialog::OnChecked(quint64 run, const QString& host, bool gone)
+void ReadingHistoryDialog::OnChecked(quint64 generation, const QString& host, bool gone)
 {
-    if (run != check_run_) {
-        return;  // checked again since
+    if (generation != *check_generation_) {
+        return;  // hidden since
     }
     if (gone) {
         gone_.insert(host);

@@ -8,6 +8,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -44,6 +45,9 @@ private slots:
     void delete_inTheField_editsTheText();
     void clearAll_asked_clearsOnlyWhenConfirmed();
     void historyChanged_whileShown_rowsFollowAndTheChoiceStays();
+    void historyChanged_whileShown_keepsWhereTheListIsScrolled();
+    void historyChanged_whileShown_newLocationsChecked();
+    void gone_networkLocation_notChecked();
     void gone_locationMissing_drawnFaint();
     void gone_locationBack_notFaintOnceCheckedAgain();
     void contextMenu_onRow_openAndDelete();
@@ -411,6 +415,50 @@ void TestReadingHistoryDialog::historyChanged_whileShown_rowsFollowAndTheChoiceS
     QCOMPARE(dialog_->GetShownLocations(), (QList<VfsPath>{third, second_, first_}));
     QCOMPARE(List()->topLevelItem(0)->text(ReadingHistoryDialog::PageColumn),
              QStringLiteral("4 / 24"));
+}
+
+void TestReadingHistoryDialog::historyChanged_whileShown_keepsWhereTheListIsScrolled()
+{
+    // Not modal: the pages turned in the window meanwhile change the first
+    // entry; the list stays where it was scrolled to (code review).
+    for (int i = 1; i <= 300; ++i) {
+        history_->Update(VfsPath{Data(QStringLiteral("作品D/卷%1").arg(i)), QString()},
+                         QStringLiteral("001.jpg"), 0, 20);
+    }
+    Show();
+    QScrollBar* bar = List()->verticalScrollBar();
+    QVERIFY(bar->maximum() > 0);
+    const int middle = bar->maximum() / 2;
+    bar->setValue(middle);
+    history_->Update(VfsPath{Data(QStringLiteral("作品D/卷300")), QString()},
+                     QStringLiteral("002.jpg"), 1, 20);
+    QCOMPARE(bar->value(), middle);
+}
+
+void TestReadingHistoryDialog::historyChanged_whileShown_newLocationsChecked()
+{
+    Show();
+    dialog_->WaitForCheck();
+    const VfsPath missing{Data(QStringLiteral("作品E/沒有")), QString()};
+    history_->Update(missing, QStringLiteral("001.jpg"), 0, 5);
+    dialog_->WaitForCheck();
+    QVERIFY(dialog_->IsGone(missing));
+    QVERIFY(dialog_->IsGone(gone_));  // still
+    QVERIFY(!dialog_->IsGone(first_));
+}
+
+void TestReadingHistoryDialog::gone_networkLocation_notChecked()
+{
+    // A network drive that does not answer would stop the check, and the
+    // program as it closes and waits for it (code review): not looked at,
+    // never drawn faint. The name is not looked up either (no network in
+    // the tests).
+    const VfsPath share{QStringLiteral("//tsuzuku-test-server.invalid/share/卷1"), QString()};
+    history_->Update(share, QStringLiteral("001.jpg"), 0, 5);
+    Show();
+    dialog_->WaitForCheck();
+    QVERIFY(!dialog_->IsGone(share));
+    QVERIFY(dialog_->IsGone(gone_));
 }
 
 void TestReadingHistoryDialog::gone_locationMissing_drawnFaint()
