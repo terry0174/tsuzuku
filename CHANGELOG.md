@@ -4,6 +4,52 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.6.0
+
+A welcome screen, opening where you left off, all the reading history and more external programs. / 歡迎畫面、啟動時回到上次的位置、全部的閱讀歷史與多個外部程式。
+
+### English
+
+- **Welcome screen**: with nothing open (the first time, or when the last location cannot be opened), the thumbnails' place shows the welcome screen: Open Folder and Open File, the 10 volumes read last (click one to go back to its page, in the mode it was read in), all the reading history, and links to the User Guide, the keyboard shortcuts and the settings. Tab goes through them, Enter opens
+- **At startup**: Settings → General → At startup chooses what opens when Tsuzuku starts without a file or folder: the last folder in the thumbnail mode (as before), the last location and mode (back at the page and in the mode it was closed in; in the thumbnail mode, with the item selected then), or the welcome screen. When the last location cannot be opened (an external drive not connected), the welcome screen shows, and the bottom right says so. Opening a file or folder with Tsuzuku opens that one, as before
+- **All reading history**: History → All Reading History… (Ctrl+H) lists every volume of the reading history with its folder, page, mode and when; the field above it searches their names and folders. Open one (double-click or Enter), delete those selected (Delete) or clear them all; those no longer there are drawn faint. The History menu still lists the 10 read last, and Clear Reading History asks first now
+- **More volumes in the history**: Settings → General → Reading history maximum keeps 10 to 1,000 volumes (200 at first; 10 before)
+- **More external programs**: Settings → File Operations lists the programs to open files with, each with a name you can change: the first is Open with External Program's, and File → Open With (and the context menu of the thumbnails) lists them all, with the system's default program. The program set in 1.5.0 is the first
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.6.0-windows-x64-setup.exe` (the installer), `Tsuzuku-1.6.0-windows-x64-portable.zip` (the portable version). Installed over 1.5.0 or an earlier version, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.6.0-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+
+### 正體中文
+
+- **歡迎畫面**：沒有開啟任何位置時（第一次執行、上次的位置打不開時），縮圖的位置顯示歡迎畫面：開啟資料夾、開啟檔案、最近閱讀的 10 本（按一下回到那一頁與模式）、全部的閱讀歷史，以及使用手冊、快速鍵與設定的連結。Tab 在它們之間移動，Enter 開啟
+- **啟動時開啟**：「設定 → 通用 → 啟動時」選擇沒有指定檔案或資料夾時開啟什麼：上次的資料夾（縮圖模式，同之前）、上次的位置與模式（回到關閉時的那一頁與模式；縮圖模式時選取當時的項目），或歡迎畫面。上次的位置打不開時（例如外接硬碟沒有接上），顯示歡迎畫面，右下角會提示。以 Tsuzuku 開啟檔案或資料夾時，照舊開啟那一個
+- **全部的閱讀歷史**：「閱讀歷史 → 全部的閱讀歷史…」（Ctrl+H）列出閱讀歷史中的每一本：名稱、所在的資料夾、頁、模式與時間，上方的搜尋框可以找名稱與資料夾。可以開啟（雙擊或 Enter）、刪除選取的（Delete）或全部清除；位置已經不在的畫淡。「閱讀歷史」選單照舊列出最近的 10 本，「清除閱讀歷史」改為先問
+- **閱讀歷史保留更多**：「設定 → 通用 → 閱讀歷史最多保留」10～1000 本（一開始 200 本，之前是 10 本）
+- **多個外部程式**：「設定 → 檔案操作」列出開啟檔案用的程式，每個有名稱（可以改）：第一個是「以外部程式開啟」用的，「檔案 → 以…開啟」（與縮圖的右鍵選單）列出全部與系統預設的程式。1.5.0 設定的那一個程式成為第一個
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.6.0-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.6.0-windows-x64-portable.zip`（可攜版）。安裝在 1.5.0 或更早的版本上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.6.0-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+
 ## 1.5.0
 
 Searching the subfolders, covers and sorting; finding in the folder tree, redo and scroll bars over the content. / 搜尋子資料夾、封面與排序；資料夾樹的尋找、重做與浮在內容上的捲軸。

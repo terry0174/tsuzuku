@@ -75,7 +75,9 @@ The release's `SHA256SUMS.txt` lists the SHA-256 sums of its files too.
 - File → Open File (Ctrl+O), File → Open Folder (Ctrl+Shift+O)
 - Type a path in the location field of the toolbar (Ctrl+L or Alt+D goes there) and press Enter; a path inside an archive works too
 - From the command line: `tsuzuku <path>`
-- Started without a path, it opens where you were last time
+- Started without a path, it opens what Settings → General → At startup says: the last folder in the thumbnail mode (the default), the last location and mode (back at the page and in the mode it was closed in; in the thumbnail mode, with the item selected then), or the welcome screen. When the last location cannot be opened (an external drive not connected), the welcome screen shows, and the bottom right says so
+
+**The welcome screen**: shown with nothing open: Open Folder and Open File, the 10 volumes read last (click one to go back to its page, in its mode), all the reading history, and links to this User Guide, the keyboard shortcuts and the settings. Tab goes through them, Enter opens.
 
 A folder or archive with pictures opens in the preview mode at its first page; one without pictures (a folder of volumes, say) in the thumbnail mode. A picture opens at that picture, among the others of its folder. Which mode they open in can be changed in Settings → General.
 
@@ -157,7 +159,7 @@ The folder icon of the left bar opens the folder tree (View → Folder Tree, in 
 
 ## Bookmarks and reading history
 
-- **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page
+- **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page, in the mode it was read in. All Reading History (Ctrl+H, also in the History menu) lists every volume kept, with its folder, page, mode and when; the field above it searches their names and folders. Open one (double-click or Enter), delete those selected (Delete) or clear them all; those no longer there are drawn faint. How many are kept is in Settings → General (10 to 1,000; 200 at first)
 - **Bookmarks**: Ctrl+D or the star at the end of the location field bookmarks the folder, archive or page you are at. The bookmarks are on the bookmarks bar (Ctrl+Shift+B shows it), in the Bookmarks menu and in the Bookmark Manager, in folders you arrange by dragging; they can be exported and imported
 
 ## Keyboard shortcuts
@@ -192,6 +194,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | Ctrl+D | Bookmark |
 | Ctrl+O, Ctrl+Shift+O | Open a file, a folder |
 | Ctrl+I, Ctrl+E | Image information, error list |
+| Ctrl+H | All reading history |
 | Ctrl+, | Settings |
 | Alt+F4, Ctrl+Q | Exit |
 
@@ -212,10 +215,10 @@ Settings → Mouse changes them for each mode: the double-click and the middle, 
 
 File → Settings (Ctrl+,):
 
-- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, the mode folders and pictures open in, whether hidden files and folders are listed, which bars hide in the preview and the reading mode (Layout: above, below, at the left), interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
+- **General**: language (English, Traditional Chinese), theme (dark, light, as the system), font size, what opens at startup, the mode folders and pictures open in, whether hidden files and folders are listed, how many volumes the reading history keeps, which bars hide in the preview and the reading mode (Layout: above, below, at the left), interpolation, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, and where turning back past the first page opens the previous folder
 - **Thumbnail Mode**, **Preview Mode**, **Reading Mode**: each mode's options, such as the thumbnail size, the page turn direction, auto-rotate, the gap between pages
 - **Animation**: playback speed, autoplay, looping
-- **File Operations**: whether to ask before deleting, an external program
+- **File Operations**: whether to ask before deleting, the external programs: several, each with a name (F2 or a double-click in the list changes it); the first is Open with External Program's, and File → Open With (and the thumbnails' context menu) lists them all, with the system's default program. With none, the program the system associates with the file opens it
 - **Keyboard Shortcuts**: the keys of each action, up to three; Show All lists every action
 - **Mouse**: what the mouse does in the preview and the reading mode (see [The mouse](#the-mouse))
 - **Memory**: the size of the caches of pages and thumbnails
