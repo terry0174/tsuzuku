@@ -94,6 +94,7 @@
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
 #include "ui/TreeFindBar.h"
+#include "ui/WelcomeView.h"
 #include "utils/TaskScheduler.h"
 
 namespace tsuzuku {
@@ -202,6 +203,17 @@ private:
     QMenu* menu_;
     std::function<bool(const QWidget*)> there_;
 };
+
+// The user guide on GitHub (docs/milestones/M30-startup-history.md, 待確認
+// 問題 5): of this version, its tag's, so that it tells what this one does;
+// in Chinese with the Chinese interface.
+QUrl UserGuideUrl(const QString& language)
+{
+    const QString file = language == QLatin1String("zh-TW") ? QStringLiteral("USER_GUIDE.zh-TW.md")
+                                                            : QStringLiteral("USER_GUIDE.md");
+    return QUrl(QStringLiteral("https://github.com/terry0174/tsuzuku/blob/v%1/docs/%2")
+                    .arg(QStringLiteral(TSUZUKU_VERSION), file));
+}
 
 }  // namespace
 
@@ -484,6 +496,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     CreateActions();
     CreateMenus();
     CreateToolBar();
+    ConnectWelcome();
     bookmark_prompts_ = std::make_unique<BookmarkPrompts>();
     // The bookmarks bar on a row of its own below the toolbar
     // (docs/milestones/M18-bookmarks.md, 圖 2).
@@ -4200,6 +4213,39 @@ void MainWindow::ShowAllHistory()
     history_dialog_->activateWindow();
 }
 
+void MainWindow::ConnectWelcome()
+{
+    WelcomeView* welcome = thumbnails_->GetWelcomeView();
+    // As the File menu's (its keys, Ctrl+Shift+O and Ctrl+O).
+    connect(welcome, &WelcomeView::OpenFolderRequested, open_folder_, &QAction::trigger);
+    connect(welcome, &WelcomeView::OpenFileRequested, open_file_, &QAction::trigger);
+    // As the History menu's: its page, in the mode it was read in.
+    connect(welcome, &WelcomeView::EntryRequested, this, [this](const VfsPath& location) {
+        if (const ReadingHistory::Entry* entry = history_.Find(location)) {
+            const ReadingHistory::Entry chosen = *entry;  // a copy: it may move
+            OpenHistoryEntry(chosen);
+        }
+    });
+    connect(welcome, &WelcomeView::AllHistoryRequested, this, &MainWindow::ShowAllHistory);
+    connect(welcome, &WelcomeView::UserGuideRequested, this, &MainWindow::OpenUserGuide);
+    connect(welcome, &WelcomeView::ShortcutsRequested, this, [this] { OpenSettings(true); });
+    connect(welcome, &WelcomeView::SettingsRequested, this, &MainWindow::OnSettings);
+    const auto list_books = [this, welcome] {
+        welcome->SetEntries(history_.GetEntries());
+    };
+    list_books();
+    connect(&history_, &ReadingHistory::Changed, welcome, list_books);
+    welcome->SetAllHistoryKey(all_history_action_->shortcut());
+    connect(all_history_action_, &QAction::changed, welcome,
+            [this, welcome] { welcome->SetAllHistoryKey(all_history_action_->shortcut()); });
+}
+
+void MainWindow::OpenUserGuide()
+{
+    SystemOpen::OpenWeb(this, UserGuideUrl(startup_language_),
+                        tr("The user guide could not be opened."));
+}
+
 void MainWindow::ClearHistory()
 {
     const auto count = static_cast<int>(history_.GetEntries().size());
@@ -5126,7 +5172,15 @@ bool MainWindow::AskToRestart(const QStringList& settings)
 
 void MainWindow::OnSettings()
 {
+    OpenSettings(false);
+}
+
+void MainWindow::OpenSettings(bool shortcuts_tab)
+{
     SettingsDialog dialog(settings_, startup_language_, &shortcuts_, this);
+    if (shortcuts_tab) {
+        dialog.ShowShortcutsTab();
+    }
     connect(&dialog, &SettingsDialog::SettingsChanged, this, &MainWindow::ApplySettings);
     // The thumbnails' searches and the folder tree's finds both (M29.5-07).
     dialog.SetSearchHistoryClear(

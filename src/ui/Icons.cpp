@@ -30,8 +30,12 @@ namespace {
 // failure icons, the program's icon).
 class ThemedIconEngine : public QIconEngine {
 public:
-    ThemedIconEngine(QString name, QByteArray svg, bool faint = false)
-        : name_(std::move(name)), svg_(std::move(svg)), faint_(faint)
+    // How it is drawn whatever the mode asked for: faint as disabled unless
+    // selected, or on an accent as selected unless disabled.
+    enum class Tint { AsAsked, Faint, OnAccent };
+
+    ThemedIconEngine(QString name, QByteArray svg, Tint tint = Tint::AsAsked)
+        : name_(std::move(name)), svg_(std::move(svg)), tint_(tint)
     {
     }
 
@@ -51,8 +55,14 @@ public:
     QPixmap scaledPixmap(const QSize& size, QIcon::Mode asked, QIcon::State /*state*/,
                          qreal scale) override
     {
-        // Faint: as disabled, unless selected.
-        const QIcon::Mode mode = faint_ && asked != QIcon::Selected ? QIcon::Disabled : asked;
+        // Faint: as disabled, unless selected. On an accent: as selected,
+        // unless disabled.
+        QIcon::Mode mode = asked;
+        if (tint_ == Tint::Faint && asked != QIcon::Selected) {
+            mode = QIcon::Disabled;
+        } else if (tint_ == Tint::OnAccent && asked != QIcon::Disabled) {
+            mode = QIcon::Selected;
+        }
         const QColor color = ColorFor(mode);
         const QColor accent = mode == QIcon::Disabled ? color
                                                       : QGuiApplication::palette().color(
@@ -91,7 +101,7 @@ public:
 
     QString iconName() override { return name_; }
     QString key() const override { return QStringLiteral("tsuzuku.themed"); }
-    QIconEngine* clone() const override { return new ThemedIconEngine(name_, svg_, faint_); }
+    QIconEngine* clone() const override { return new ThemedIconEngine(name_, svg_, tint_); }
     bool isNull() override { return svg_.isEmpty(); }
 
 private:
@@ -112,30 +122,35 @@ private:
 
     QString name_;
     QByteArray svg_;
-    bool faint_ = false;
+    Tint tint_ = Tint::AsAsked;
     QHash<QString, QPixmap> pixmaps_;
 };
 
-QIcon MakeThemedIcon(const QString& name, bool faint)
+QIcon MakeThemedIcon(const QString& name, ThemedIconEngine::Tint tint)
 {
     QFile file(QStringLiteral(":/icons/%1.svg").arg(name));
     if (!file.open(QIODevice::ReadOnly)) {
         qCWarning(lcUi).noquote() << "No icon named" << name;
         return {};
     }
-    return QIcon(new ThemedIconEngine(name, file.readAll(), faint));
+    return QIcon(new ThemedIconEngine(name, file.readAll(), tint));
 }
 
 }  // namespace
 
 QIcon ThemedIcon(const QString& name)
 {
-    return MakeThemedIcon(name, false);
+    return MakeThemedIcon(name, ThemedIconEngine::Tint::AsAsked);
 }
 
 QIcon FaintThemedIcon(const QString& name)
 {
-    return MakeThemedIcon(name, true);
+    return MakeThemedIcon(name, ThemedIconEngine::Tint::Faint);
+}
+
+QIcon OnAccentThemedIcon(const QString& name)
+{
+    return MakeThemedIcon(name, ThemedIconEngine::Tint::OnAccent);
 }
 
 QIcon AppIcon()

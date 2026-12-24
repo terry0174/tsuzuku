@@ -35,6 +35,7 @@
 #include "ui/Theme.h"
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
+#include "ui/WelcomeView.h"
 #include "vfs/FolderImagesCheck.h"
 #include "vfs/SubfolderSearch.h"
 
@@ -429,9 +430,14 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     message_layout->addWidget(error_view_, 1);
     message_layout->addStretch();
 
+    // No location: the welcome screen (docs/milestones/
+    // M30-startup-history.md, 設計重點 2).
+    welcome_ = new WelcomeView(this);
+
     pages_ = new QStackedLayout(this);
     pages_->addWidget(list_);
     pages_->addWidget(message_page_);
+    pages_->addWidget(welcome_);
     // Focusing the view (back from the preview mode) puts the keys in the list.
     setFocusProxy(list_);
     // Over the list or the message, not in their layout; hidden until asked
@@ -723,7 +729,7 @@ void ThumbnailPanel::RefreshThumbnails(const QList<VfsNode>& nodes)
 void ThumbnailPanel::ShowWelcome()
 {
     model_->SetNodes({});
-    ShowMessage(tr("Drop a folder or image here, or open one from the File menu"));
+    ShowPage(welcome_);
     emit SelectionChanged();
     if (first_screen_pending_) {
         FinishFirstScreen();  // no location: nothing to show
@@ -2736,39 +2742,43 @@ void ThumbnailPanel::OnSearchAccepted()
 
 void ThumbnailPanel::FocusItems()
 {
-    if (pages_->currentWidget() == list_) {
-        list_->setFocus(Qt::OtherFocusReason);
-    } else {
-        message_page_->setFocus(Qt::OtherFocusReason);
-    }
+    pages_->currentWidget()->setFocus(Qt::OtherFocusReason);  // the welcome's: Open Folder
+}
+
+bool ThumbnailPanel::IsShowingWelcome() const
+{
+    return pages_->currentWidget() == welcome_;
 }
 
 void ThumbnailPanel::ShowList()
 {
-    // The message page itself too (FocusItems(), a click: M18-01).
-    const QWidget* focus = QApplication::focusWidget();
-    const bool had_focus = focus == message_page_ || message_page_->isAncestorOf(focus);
-    pages_->setCurrentWidget(list_);
-    setFocusProxy(list_);  // the view given the keys: the list
-    if (had_focus || QApplication::focusWidget() == nullptr) {
-        list_->setFocus();
-    }
+    ShowPage(list_);
     PlaceSearchBar();  // left of the scroll bar
 }
 
 void ThumbnailPanel::ShowMessagePage()
 {
-    // The keys stay in the panel as the list goes, not on to the next widget;
-    // and the view given the keys gives them to the message: the hidden list
-    // would leave them where they were, the location field (M18-01).
-    const QWidget* focus = QApplication::focusWidget();
-    const bool had_focus = focus == list_ || list_->isAncestorOf(focus);
-    pages_->setCurrentWidget(message_page_);
-    setFocusProxy(message_page_);
-    if (had_focus || QApplication::focusWidget() == nullptr) {
-        message_page_->setFocus(Qt::OtherFocusReason);
-    }
+    ShowPage(message_page_);
     PlaceSearchBar();  // no scroll bar
+}
+
+void ThumbnailPanel::ShowPage(QWidget* page)
+{
+    // The keys stay in the panel as a page goes, not on to the next widget;
+    // and the view given the keys gives them to the page shown: a hidden
+    // page would leave them where they were, the location field (M18-01).
+    // The message page itself too (FocusItems(), a click).
+    const QWidget* focus = QApplication::focusWidget();
+    bool had_focus = false;
+    for (const QWidget* each :
+         {static_cast<QWidget*>(list_), message_page_, static_cast<QWidget*>(welcome_)}) {
+        had_focus = had_focus || focus == each || each->isAncestorOf(focus);
+    }
+    pages_->setCurrentWidget(page);
+    setFocusProxy(page);  // the welcome's gives them to Open Folder
+    if (had_focus || QApplication::focusWidget() == nullptr) {
+        page->setFocus(Qt::OtherFocusReason);
+    }
 }
 
 void ThumbnailPanel::ShowMessage(const QString& message)

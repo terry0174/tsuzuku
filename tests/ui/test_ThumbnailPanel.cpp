@@ -33,6 +33,7 @@
 #include "ui/ThumbnailDelegate.h"
 #include "ui/ThumbnailModel.h"
 #include "ui/ThumbnailPanel.h"
+#include "ui/WelcomeView.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/ContentNavigator.h"
 #include "vfs/FolderImagesCheck.h"
@@ -60,7 +61,7 @@ private slots:
     void itemsReady_archiveCannotBeOpened_saysWhy();
     void itemsReady_afterAnError_showsTheMessageAlone();
     void locationChanged_slowListing_emptyListUntilListed();
-    void showWelcome_noLocation_showsPrompt();
+    void showWelcome_noLocation_showsTheWelcomeScreen();
     void doubleClick_onItem_emitsItemActivated();
     void returnKey_onItem_emitsItemActivated();
     void setCurrentIndex_otherItem_reportsSelectionChange();
@@ -748,12 +749,20 @@ void TestThumbnailPanel::locationChanged_slowListing_emptyListUntilListed()
     QVERIFY(IsShowingList());
 }
 
-void TestThumbnailPanel::showWelcome_noLocation_showsPrompt()
+void TestThumbnailPanel::showWelcome_noLocation_showsTheWelcomeScreen()
 {
+    // docs/milestones/M30-startup-history.md, 設計重點 2: in place of the
+    // one line before; gone as a location is listed.
     panel_->ShowWelcome();
     QVERIFY(!IsShowingList());
-    QCOMPARE(Message()->text(),
-             QStringLiteral("Drop a folder or image here, or open one from the File menu"));
+    QVERIFY(panel_->IsShowingWelcome());
+    QVERIFY(panel_->GetWelcomeView()->isVisible());
+    QVERIFY(!Message()->isVisible());
+
+    NavigateAndWait(work_);
+    QVERIFY(IsShowingList());
+    QVERIFY(!panel_->IsShowingWelcome());
+    QVERIFY(!panel_->GetWelcomeView()->isVisible());
 }
 
 void TestThumbnailPanel::doubleClick_onItem_emitsItemActivated()

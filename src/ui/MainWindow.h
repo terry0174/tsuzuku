@@ -721,6 +721,16 @@ private:
     void OnOpenLogFolder();
     void OnAbout();
     void OnSettings();
+    // The settings dialog, on the keyboard shortcuts' tab when shortcuts_tab
+    // (the welcome screen's link, docs/milestones/M30-startup-history.md,
+    // 設計重點 2.2).
+    void OpenSettings(bool shortcuts_tab);
+    // The user guide on GitHub, of this version, in the interface's language
+    // (待確認問題 5): in the browser.
+    void OpenUserGuide();
+    // The welcome screen's buttons, books and links (設計重點 2); its books
+    // follow the reading history, its link's key the shortcut.
+    void ConnectWelcome();
 
     Settings& settings_;
     const AppPaths& paths_;

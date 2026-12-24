@@ -34,7 +34,17 @@ std::function<bool()>& TestHasOpener()
 
 bool SystemOpen::Open(QWidget* parent, const QString& path, const QString& failure)
 {
-    const QUrl url = QUrl::fromLocalFile(path);
+    return OpenUrl(parent, QUrl::fromLocalFile(path), QDir::toNativeSeparators(path), failure);
+}
+
+bool SystemOpen::OpenWeb(QWidget* parent, const QUrl& url, const QString& failure)
+{
+    return OpenUrl(parent, url, url.toString(), failure);
+}
+
+bool SystemOpen::OpenUrl(QWidget* parent, const QUrl& url, const QString& place,
+                         const QString& failure)
+{
     const Opener& opener = TestOpener();
     // Not only what openUrl() answers: on Wayland it is true before Qt has
     // tried, and without a program to open it, Qt fails later (M21-02). It
@@ -44,7 +54,6 @@ bool SystemOpen::Open(QWidget* parent, const QString& path, const QString& failu
     if ((opener ? opener(url) : QDesktopServices::openUrl(url)) && has_opener) {
         return true;
     }
-    const QString place = QDir::toNativeSeparators(path);
     qCWarning(lcUi).noquote() << "Cannot open with the system's program:" << place;
 
     // A warning as the others (Cannot Paste...). All in the main text, plain

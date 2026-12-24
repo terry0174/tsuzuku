@@ -24,6 +24,11 @@ public:
     // could not be opened."), parented to parent. Returns whether it opened.
     static bool Open(QWidget* parent, const QString& path, const QString& failure);
 
+    // Opens url, a web page, in the system's browser (the user guide,
+    // docs/milestones/M30-startup-history.md, 設計重點 2.2); when it cannot,
+    // as Open() does, the address said in place of the location.
+    static bool OpenWeb(QWidget* parent, const QUrl& url, const QString& failure);
+
     // Whether the system has a program to open files and folders with, as Qt
     // looks for one on Linux and the other Unix systems but macOS (6.12's
     // QDesktopUnixServices): the desktop portal (its D-Bus service),
@@ -42,6 +47,12 @@ public:
     static void SetOpenerForTesting(Opener opener);
     // For the tests: what HasOpener() answers; an empty function puts it back.
     static void SetHasOpenerForTesting(std::function<bool()> has_opener);
+
+private:
+    // url opened with the system's program; when it cannot, the message
+    // with failure and place (where it is, to be copied).
+    static bool OpenUrl(QWidget* parent, const QUrl& url, const QString& place,
+                        const QString& failure);
 };
 
 }  // namespace tsuzuku

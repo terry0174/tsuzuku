@@ -41,6 +41,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -97,6 +98,7 @@
 #include "ui/ThumbnailPanel.h"
 #include "ui/ToastStack.h"
 #include "ui/TreeFindBar.h"
+#include "ui/WelcomeView.h"
 #include "utils/TaskScheduler.h"
 
 #ifdef Q_OS_WIN
@@ -602,8 +604,13 @@ private slots:
     void drop_webAddress_isRefused();
     void openLastLocation_existing_opensIt();
     void openLastLocation_uncleanPath_isCleaned();
-    void openLastLocation_gone_showsPrompt();
-    void openLastLocation_none_showsPrompt();
+    void openLastLocation_gone_showsTheWelcomeScreen();
+    void openLastLocation_none_showsTheWelcomeScreen();
+    void welcome_noLocation_listsTheNewestBooksAsTheyChange();
+    void welcome_book_opensItsPageInItsMode();
+    void welcome_allHistoryLink_opensTheWindowWithItsKey();
+    void welcome_userGuide_opensThisVersionsGuideInItsLanguage();
+    void welcome_shortcutsLink_opensTheSettingsOnTheKeys();
     void close_withLocation_savesLastLocation();
     void thumbnails_failedImages_areReportedAndClearedOnNavigation();
     void isLoading_untilTheFirstScreenIsShown();
@@ -1065,10 +1072,6 @@ private:
         window.OpenPaths(paths);
         QVERIFY(ready.wait());
     }
-    static QString MessageText(MainWindow& window)
-    {
-        return window.findChild<QLabel*>(QStringLiteral("messageLabel"))->text();
-    }
     // The title of the error in place of the thumbnails (a location that
     // cannot be opened, M17-01); empty when none is shown.
     static QString ErrorTitle(MainWindow& window)
@@ -1099,6 +1102,10 @@ private:
     static QListView* List(MainWindow& window)
     {
         return window.findChild<QListView*>(QStringLiteral("thumbnailList"));
+    }
+    static ThumbnailPanel* Thumbnails(MainWindow& window)
+    {
+        return window.findChild<ThumbnailPanel*>();
     }
     // The thumbnail called name made the current one.
     static void MakeCurrent(MainWindow& window, const QString& name)
@@ -11641,9 +11648,10 @@ void TestMainWindow::openLastLocation_uncleanPath_isCleaned()
     QVERIFY(window.GetNavigator().CanGoUp());
 }
 
-void TestMainWindow::openLastLocation_gone_showsPrompt()
+void TestMainWindow::openLastLocation_gone_showsTheWelcomeScreen()
 {
-    // For example an external drive that is not connected: no error, just the prompt.
+    // For example an external drive that is not connected: no error, the
+    // welcome screen (docs/milestones/M30-startup-history.md, 設計重點 2.1).
     settings_->SetLastLocation(VfsPath{Data(QStringLiteral("已刪除")), QString()});
     MainWindow window(*settings_, paths_);
     window.show();
@@ -11652,21 +11660,150 @@ void TestMainWindow::openLastLocation_gone_showsPrompt()
     QTRY_COMPARE(location_changed.count(), 2);  // the last location, then none
     QVERIFY(window.GetNavigator().GetLocation().host.isEmpty());
     QCOMPARE(window.windowTitle(), QStringLiteral("Tsuzuku"));
-    QCOMPARE(MessageText(window),
-             QStringLiteral("Drop a folder or image here, or open one from the File menu"));
+    QTRY_VERIFY(Thumbnails(window)->IsShowingWelcome());
     // The location stays saved for next time, when the drive may be back.
     window.close();
     QCOMPARE(settings_->GetLastLocation().host, Data(QStringLiteral("已刪除")));
 }
 
-void TestMainWindow::openLastLocation_none_showsPrompt()
+void TestMainWindow::openLastLocation_none_showsTheWelcomeScreen()
 {
     MainWindow window(*settings_, paths_);
     window.show();
     window.OpenLastLocation();
     QVERIFY(!IsShowingList(window));
-    QCOMPARE(MessageText(window),
-             QStringLiteral("Drop a folder or image here, or open one from the File menu"));
+    QVERIFY(Thumbnails(window)->IsShowingWelcome());
+    QVERIFY(Thumbnails(window)->GetWelcomeView()->isVisible());
+}
+
+void TestMainWindow::welcome_noLocation_listsTheNewestBooksAsTheyChange()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 2.2: the newest ten,
+    // as the History menu.
+    MainWindow window(*settings_, paths_);
+    ReadingHistory& history = window.GetReadingHistory();
+    for (int i = 1; i <= 12; ++i) {
+        history.Update(VfsPath{QStringLiteral("D:/漫畫/卷%1").arg(i), QString()},
+                       QStringLiteral("1.jpg"), 0, 8);
+    }
+    window.show();
+    window.OpenLastLocation();
+    const WelcomeView* welcome = Thumbnails(window)->GetWelcomeView();
+    QVERIFY(welcome->isVisible());
+    QCOMPARE(welcome->GetListedLocations().size(), kRecentHistoryEntries);
+    QCOMPARE(welcome->GetListedLocations().first(),
+             (VfsPath{QStringLiteral("D:/漫畫/卷12"), QString()}));
+    // Another read (or deleted in the whole history): as the history is.
+    history.Remove({VfsPath{QStringLiteral("D:/漫畫/卷12"), QString()}});
+    QCOMPARE(welcome->GetListedLocations().first(),
+             (VfsPath{QStringLiteral("D:/漫畫/卷11"), QString()}));
+}
+
+void TestMainWindow::welcome_book_opensItsPageInItsMode()
+{
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.GetReadingHistory().Update(VfsPath{album, QString()}, QStringLiteral("002.png"), 1, 3);
+    window.show();
+    window.OpenLastLocation();
+    auto* book = Thumbnails(window)->GetWelcomeView()->findChild<QAbstractButton*>(
+        QStringLiteral("welcomeBook"));
+    QVERIFY(book != nullptr);
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+
+    book->click();
+    QVERIFY(finished.wait());
+
+    // As the History menu's entries: its page, in the mode it was read in.
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{album, QString()}));
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
+    QVERIFY(!Thumbnails(window)->IsShowingWelcome());
+}
+
+void TestMainWindow::welcome_allHistoryLink_opensTheWindowWithItsKey()
+{
+    MainWindow window(*settings_, paths_);
+    window.GetReadingHistory().Update(VfsPath{QStringLiteral("D:/漫畫/卷1"), QString()},
+                                      QStringLiteral("1.jpg"), 0, 8);
+    window.show();
+    window.OpenLastLocation();
+    auto* link = Thumbnails(window)->GetWelcomeView()->findChild<QPushButton*>(
+        QStringLiteral("welcomeAllHistory"));
+    QCOMPARE(link->text(),
+             QStringLiteral("All Reading History… (%1)")
+                 .arg(QKeySequence(QStringLiteral("Ctrl+H")).toString(QKeySequence::NativeText)));
+    // Set to another key: said so.
+    Action(window, "action_global_all_reading_history")
+        ->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+H")));
+    QCOMPARE(
+        link->text(),
+        QStringLiteral("All Reading History… (%1)")
+            .arg(QKeySequence(QStringLiteral("Ctrl+Shift+H")).toString(QKeySequence::NativeText)));
+
+    link->click();
+    auto* dialog = window.findChild<ReadingHistoryDialog*>(QStringLiteral("readingHistoryDialog"));
+    QVERIFY(dialog != nullptr);
+    QVERIFY(dialog->isVisible());
+}
+
+void TestMainWindow::welcome_userGuide_opensThisVersionsGuideInItsLanguage()
+{
+    // 待確認問題 5: on GitHub, of this version (its tag), in Chinese with
+    // the Chinese interface.
+    QList<QUrl> opened;
+    SystemOpen::SetOpenerForTesting([&opened](const QUrl& url) {
+        opened << url;
+        return true;
+    });
+    const auto restore = qScopeGuard([] { SystemOpen::SetOpenerForTesting({}); });
+    {
+        MainWindow window(*settings_, paths_);
+        window.show();
+        window.OpenLastLocation();
+        Thumbnails(window)
+            ->GetWelcomeView()
+            ->findChild<QPushButton*>(QStringLiteral("welcomeUserGuide"))
+            ->click();
+    }
+    settings_->SetLanguage(QStringLiteral("en"));
+    {
+        MainWindow window(*settings_, paths_);
+        window.show();
+        window.OpenLastLocation();
+        Thumbnails(window)
+            ->GetWelcomeView()
+            ->findChild<QPushButton*>(QStringLiteral("welcomeUserGuide"))
+            ->click();
+    }
+    const QString base = QStringLiteral("https://github.com/terry0174/tsuzuku/blob/v%1/docs/")
+                             .arg(QStringLiteral(TSUZUKU_VERSION));
+    QCOMPARE(opened, (QList<QUrl>{QUrl(base + QStringLiteral("USER_GUIDE.zh-TW.md")),
+                                  QUrl(base + QStringLiteral("USER_GUIDE.md"))}));
+}
+
+void TestMainWindow::welcome_shortcutsLink_opensTheSettingsOnTheKeys()
+{
+    MainWindow window(*settings_, paths_);
+    window.show();
+    window.OpenLastLocation();
+    QString shown;
+    QTimer::singleShot(0, &window, [&shown] {
+        QPointer<QWidget> dialog = QApplication::activeModalWidget();
+        if (dialog) {
+            const auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("settingsTabs"));
+            shown = tabs->tabText(tabs->currentIndex());
+            dialog->close();
+        }
+    });
+    Thumbnails(window)
+        ->GetWelcomeView()
+        ->findChild<QPushButton*>(QStringLiteral("welcomeShortcuts"))
+        ->click();  // returns when closed
+    QCOMPARE(shown, QStringLiteral("&Keyboard Shortcuts"));
 }
 
 void TestMainWindow::close_withLocation_savesLastLocation()

@@ -462,6 +462,28 @@ QPushButton:focus {
 QPushButton:disabled {
     color: {disabled};
 }
+/* The welcome screen (M30): what is said beside, in the secondary colour;
+   the links as links (after the buttons' rules: not their background on
+   hover), framed with the focus; the line under its title. */
+QLabel[welcomeNote="true"] {
+    color: {text_secondary};
+}
+QPushButton[welcomeLink="true"] {
+    background: transparent;
+    color: {link};
+    border: 1px solid transparent;
+    padding: 1px 3px;
+}
+QPushButton[welcomeLink="true"]:hover {
+    background: transparent;
+    text-decoration: underline;
+}
+QPushButton[welcomeLink="true"]:focus {
+    border-color: {accent};
+}
+QFrame#welcomeLine {
+    color: {border};
+}
 
 QLabel#detailLabel {
     color: {text_secondary};
@@ -475,6 +497,7 @@ QLabel#detailLabel {
         {"disabled", BlendOver(colors.text_disabled, colors.content)},
         {"menu_disabled", BlendOver(colors.text_disabled, colors.menu_background)},
         {"accent", colors.accent},
+        {"link", colors.link},
         {"hover", colors.hover},
         {"pressed", colors.pressed},
         {"input_background", colors.input_background},

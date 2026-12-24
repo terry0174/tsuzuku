@@ -503,6 +503,10 @@ tsuzuku_add_test(test_ReadingHistoryDialog
     SOURCES ui/test_ReadingHistoryDialog.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_WelcomeView
+    SOURCES ui/test_WelcomeView.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_ShowAnimation
     SOURCES ui/test_ShowAnimation.cpp
     LIBRARIES tsuzuku_ui

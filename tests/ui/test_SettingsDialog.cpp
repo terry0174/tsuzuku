@@ -198,6 +198,7 @@ private slots:
     void lists_windowDestroyedOnceClosed_openChooseAndCloseAgain();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_showAll_theBasicActionsOrAllInOrder();
+    void showShortcutsTab_withOrWithoutTheShortcuts_showsItsTabIfAny();
     void shortcuts_list_everyActionThatCanHaveAKey();
     void shortcuts_search_byTheNameOrTheKey();
     void shortcuts_searchHidesTheSelected_noneSelected();
@@ -2877,6 +2878,23 @@ void TestSettingsDialog::general_openFolderMode_theThreeModes()
 // viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計
 // 重點 6; 圖 6): in the Opening group after the images', off at first,
 // applied at once.
+void TestSettingsDialog::showShortcutsTab_withOrWithoutTheShortcuts_showsItsTabIfAny()
+{
+    // The welcome screen's link (docs/milestones/M30-startup-history.md,
+    // 設計重點 2.2).
+    {
+        SettingsDialog dialog(*settings_, QStringLiteral("en"), shortcuts_.get());
+        QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+        QCOMPARE(tabs->currentIndex(), 0);
+        dialog.ShowShortcutsTab();
+        QCOMPARE(tabs->currentWidget(), TabPage(dialog, QStringLiteral("&Keyboard Shortcuts")));
+    }
+    // No tab of them: the one shown stays.
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    dialog.ShowShortcutsTab();
+    QCOMPARE(Find<QTabWidget>(dialog, "settingsTabs")->currentIndex(), 0);
+}
+
 void TestSettingsDialog::general_readingHistoryLimit_isWrittenAndRestored()
 {
     // docs/milestones/M30-startup-history.md, 設計重點 3.1: in the Opening

@@ -2652,6 +2652,13 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     return page;
 }
 
+void SettingsDialog::ShowShortcutsTab()
+{
+    if (auto* page = tabs_->findChild<ShortcutsPage*>()) {
+        tabs_->setCurrentWidget(page);
+    }
+}
+
 void SettingsDialog::showEvent(QShowEvent* event)
 {
     if (!event->spontaneous() && !fitted_) {

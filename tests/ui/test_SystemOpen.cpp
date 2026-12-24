@@ -32,6 +32,8 @@ private slots:
     void open_copyLocation_putsItOnTheClipboard();
     void open_escape_closesTheMessage();
     void open_reportedButNoProgramToOpenIt_saysWhereItIs();
+    void openWeb_opened_asksForTheAddress();
+    void openWeb_notOpened_saysTheAddress();
     void hasOpener_programsOrPortal_lookedForOnLinux();
 
 private:
@@ -223,6 +225,49 @@ void TestSystemOpen::open_reportedButNoProgramToOpenIt_saysWhereItIs()
     QVERIFY(!opened);
     QVERIFY2(text.endsWith(QStringLiteral("\n") + QDir::toNativeSeparators(path)),
              qPrintable(text));
+}
+
+void TestSystemOpen::openWeb_opened_asksForTheAddress()
+{
+    // The user guide (docs/milestones/M30-startup-history.md, 設計重點 2.2):
+    // in the browser, as it is.
+    QList<QUrl> asked;
+    SystemOpen::SetOpenerForTesting([&asked](const QUrl& url) {
+        asked << url;
+        return true;
+    });
+    const QUrl url(QStringLiteral("https://example.com/guide.md"));
+
+    const bool shown = WithMessageBox(
+        [&url] {
+            QVERIFY(SystemOpen::OpenWeb(nullptr, url, QStringLiteral("Not shown.")));
+            QCoreApplication::processEvents();
+        },
+        {});
+
+    QVERIFY(!shown);
+    QCOMPARE(asked, QList<QUrl>{url});
+}
+
+void TestSystemOpen::openWeb_notOpened_saysTheAddress()
+{
+    SystemOpen::SetOpenerForTesting([](const QUrl&) { return false; });
+    const QUrl url(QStringLiteral("https://example.com/guide.md"));
+    QString text;
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("Cannot open with the system's program")));
+
+    const bool shown = WithMessageBox(
+        [&] {
+            QVERIFY(!SystemOpen::OpenWeb(nullptr, url,
+                                         QStringLiteral("The user guide could not be opened.")));
+        },
+        [&text](QMessageBox& box) { text = box.text(); });
+
+    QVERIFY(shown);
+    QVERIFY2(text.startsWith(QStringLiteral("The user guide could not be opened.\n")),
+             qPrintable(text));
+    QVERIFY2(text.endsWith(QStringLiteral("\nhttps://example.com/guide.md")), qPrintable(text));
 }
 
 void TestSystemOpen::hasOpener_programsOrPortal_lookedForOnLinux()

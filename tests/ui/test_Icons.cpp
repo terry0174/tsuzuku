@@ -74,6 +74,7 @@ private slots:
     void appIcon_eitherTheme_keepsItsOwnColours();
     void appIcon_eachSize_isDrawnAtThatSize();
     void themedIcon_hiddenMark_isTheSameInEitherTheme();
+    void onAccentIcon_eitherTheme_isTheButtonsTextColour();
 };
 
 void TestIcons::themedIcon_everyToolBarIcon_exists_data()
@@ -217,6 +218,26 @@ void TestIcons::appIcon_eachSize_isDrawnAtThatSize()
 // The mark of a hidden item on a cover (docs/milestones/
 // M29-search-covers-sort.md, 設計重點 6): colours of its own, which show on
 // any cover, not the theme's.
+void TestIcons::onAccentIcon_eitherTheme_isTheButtonsTextColour()
+{
+    // On a primary button (docs/milestones/M30-startup-history.md, 設計重點
+    // 2.5): as its text, white on the accent in either theme; not the
+    // theme's text colour, dark in the light theme.
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        const ThemeColors& colors = theme == ThemePreference::Dark ? DarkTheme() : LightTheme();
+        const QIcon icon = OnAccentThemedIcon(QStringLiteral("folder"));
+        for (const QIcon::Mode mode : {QIcon::Normal, QIcon::Active, QIcon::Selected}) {
+            QVERIFY(AllNear(SolidColors(icon.pixmap(kLargeSize, mode)), colors.button_text));
+        }
+        // Disabled, as the others.
+        const QColor disabled =
+            QApplication::palette().color(QPalette::Disabled, QPalette::WindowText);
+        QVERIFY(AllNear(SolidColors(icon.pixmap(kLargeSize, QIcon::Disabled)), disabled));
+    }
+    ApplyTheme(ThemePreference::Dark);
+}
+
 void TestIcons::themedIcon_hiddenMark_isTheSameInEitherTheme()
 {
     const QIcon icon = ThemedIcon(QStringLiteral("hidden"));

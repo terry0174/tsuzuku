@@ -42,6 +42,7 @@ class ThumbnailDelegate;
 class ThumbnailListView;
 class ThumbnailModel;
 class ThumbnailService;
+class WelcomeView;
 
 // The thumbnail view (docs/project_plan.md, 縮圖模式; M3 figures 1 to 3): the
 // items of the current location in a grid, or a message when there is nothing
@@ -124,8 +125,13 @@ public:
     // its items are asked for once listed, not those gone.
     void RequestThumbnailsAgain();
 
-    // The prompt to open something: there is no location yet.
+    // The welcome screen in place of the items: there is no location
+    // (docs/milestones/M30-startup-history.md, 設計重點 2). The keys with it
+    // when the panel had them.
     void ShowWelcome();
+    bool IsShowingWelcome() const;
+    // The welcome screen, for the window to fill and follow.
+    WelcomeView* GetWelcomeView() const { return welcome_; }
 
     // The item with the focus: what Enter opens, and what a refresh or a new
     // sort order keeps in view; nullptr when none.
@@ -396,6 +402,9 @@ private:
     void ShowList();
     // The message page in place of the list, the keys with it (M18-01).
     void ShowMessagePage();
+    // page in place of the list or the message: the keys with it when one of
+    // the pages had them, or nothing did.
+    void ShowPage(QWidget* page);
     void ShowMessage(const QString& message);
     // Why the location cannot be listed, under title, as a page's error
     // (PageErrorView): detail is the library's or system's message, empty
@@ -577,6 +586,7 @@ private:
     QWidget* message_page_ = nullptr;
     QLabel* message_ = nullptr;
     PageErrorView* error_view_ = nullptr;  // in place of message_ (M17-01)
+    WelcomeView* welcome_ = nullptr;       // no location (M30)
     QStackedLayout* pages_ = nullptr;
 
     QPointer<ThumbnailService> service_;

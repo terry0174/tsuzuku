@@ -59,6 +59,10 @@ public:
     // unless set.
     void SetSearchHistoryClear(bool has_entries, std::function<void()> clear);
 
+    // The keyboard shortcuts' tab shown, when there is one (the welcome
+    // screen's link, docs/milestones/M30-startup-history.md, 設計重點 2.2).
+    void ShowShortcutsTab();
+
     // The title bar's × drops what is being typed and not yet applied (the
     // font size, the numbers, the program): its setting stays (M23-01, the
     // owner; it applied before). Close applies it, as leaving the field

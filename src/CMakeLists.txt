@@ -339,6 +339,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/ToastStack.h
     ui/TreeFindBar.cpp
     ui/TreeFindBar.h
+    ui/WelcomeView.cpp
+    ui/WelcomeView.h
     ui/WindowSight.cpp
     ui/WindowSight.h
 )
