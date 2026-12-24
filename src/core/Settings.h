@@ -18,6 +18,7 @@
 #include "core/PageBackground.h"
 #include "core/ReadingDirection.h"
 #include "core/SearchOptions.h"
+#include "core/Startup.h"
 #include "core/ThemePreference.h"
 #include "core/ViewMode.h"
 #include "core/WindowLayout.h"
@@ -111,6 +112,15 @@ public:
     // inner apart); an empty host when there is none
     VfsPath GetLastLocation() const;
     void SetLastLocation(const VfsPath& location);
+    // viewer.last_location's mode ("thumbnail", the default, "preview" or
+    // "reading"), page_name, page_index (from 0) and selected: how it was
+    // shown (docs/milestones/M30-startup-history.md, 設計重點 1.2)
+    LastView GetLastView() const;
+    void SetLastView(const LastView& view);
+    // viewer.startup: "welcome", "last_folder" (the default, as before) or
+    // "last_location" (設計重點 1.1)
+    StartupOpen GetStartupOpen() const;
+    void SetStartupOpen(StartupOpen open);
 
     // viewer.thumbnail_mode.thumbnail_size: 64-512 logical pixels, default 200
     // (the steps are in SettingSteps.h; values between them are valid too)

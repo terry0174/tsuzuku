@@ -72,6 +72,10 @@ private slots:
     void load_readingHistoryLimit_checksRange_data();
     void load_readingHistoryLimit_checksRange();
     void setReadingHistoryLimit_outOfRange_isClamped();
+    void setStartupOpen_eachValue_isSavedByItsName_data();
+    void setStartupOpen_eachValue_isSavedByItsName();
+    void setLastView_values_areSavedAndReadBack();
+    void load_startupAndLastViewInvalid_useDefaults();
     void load_logLevel_readsEveryLevel_data();
     void load_logLevel_readsEveryLevel();
     void load_corruptFile_backsUpAndUsesDefaults();
@@ -485,7 +489,9 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!settings.GetShowSearchConditions());
     QCOMPARE(settings.GetSearchLevels(), 5);
     QCOMPARE(settings.GetSearchGrouping(), (SearchGrouping{true, false}));
-    QCOMPARE(settings.GetReadingHistoryLimit(), 200);  // M30
+    QCOMPARE(settings.GetReadingHistoryLimit(), 200);              // M30
+    QCOMPARE(settings.GetStartupOpen(), StartupOpen::LastFolder);  // as before M30
+    QCOMPARE(settings.GetLastView(), LastView{});
 }
 
 void TestSettings::save_thenLoad_keepsValues()
@@ -1088,9 +1094,14 @@ void TestSettings::save_writesEveryKnownKey()
     QCOMPARE(sort.value(QStringLiteral("natural")), QJsonValue(true));
     const QJsonObject history = viewer.value(QStringLiteral("reading_history")).toObject();
     QCOMPARE(history.value(QStringLiteral("max_entries")).toInt(), 200);  // M30
+    QCOMPARE(viewer.value(QStringLiteral("startup")).toString(), QStringLiteral("last_folder"));
     const QJsonObject last = viewer.value(QStringLiteral("last_location")).toObject();
     QCOMPARE(last.value(QStringLiteral("host")), QJsonValue(QString()));
     QCOMPARE(last.value(QStringLiteral("inner")), QJsonValue(QString()));
+    QCOMPARE(last.value(QStringLiteral("mode")).toString(), QStringLiteral("thumbnail"));  // M30
+    QCOMPARE(last.value(QStringLiteral("page_name")), QJsonValue(QString()));
+    QCOMPARE(last.value(QStringLiteral("page_index")).toInt(-1), 0);
+    QCOMPARE(last.value(QStringLiteral("selected")), QJsonValue(QString()));
     const QJsonObject thumbnails = viewer.value(QStringLiteral("thumbnail_mode")).toObject();
     QCOMPARE(thumbnails.value(QStringLiteral("thumbnail_size")).toInt(), 200);
     QCOMPARE(thumbnails.value(QStringLiteral("filename_font_size")).toInt(-1), 0);
@@ -1247,6 +1258,94 @@ void TestSettings::setReadingHistoryLimit_outOfRange_isClamped()
     QCOMPARE(settings.GetReadingHistoryLimit(), 10);
     settings.SetReadingHistoryLimit(5000);
     QCOMPARE(settings.GetReadingHistoryLimit(), 1000);
+}
+
+void TestSettings::setStartupOpen_eachValue_isSavedByItsName_data()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 1.1.
+    QTest::addColumn<int>("value");
+    QTest::addColumn<QString>("name");
+    QTest::newRow("welcome") << int(StartupOpen::Welcome) << QStringLiteral("welcome");
+    QTest::newRow("last folder") << int(StartupOpen::LastFolder) << QStringLiteral("last_folder");
+    QTest::newRow("last location")
+        << int(StartupOpen::LastLocation) << QStringLiteral("last_location");
+}
+
+void TestSettings::setStartupOpen_eachValue_isSavedByItsName()
+{
+    QFETCH(int, value);
+    QFETCH(QString, name);
+    const auto open = static_cast<StartupOpen>(value);
+    {
+        Settings settings(SettingsPath());
+        settings.Load();
+        settings.SetStartupOpen(open);
+        QVERIFY(settings.Save());
+    }
+    QCOMPARE(ReadSettingsFile()
+                 .value(QStringLiteral("viewer"))
+                 .toObject()
+                 .value(QStringLiteral("startup"))
+                 .toString(),
+             name);
+    Settings settings(SettingsPath());
+    QVERIFY(settings.Load().warnings.isEmpty());
+    QCOMPARE(settings.GetStartupOpen(), open);
+}
+
+void TestSettings::setLastView_values_areSavedAndReadBack()
+{
+    // 設計重點 1.2: beside the last location.
+    const LastView preview{ViewMode::Preview, QStringLiteral("045.jpg"), 44, QString()};
+    const LastView thumbnails{ViewMode::Thumbnail, QString(), 0, QStringLiteral("第2卷.zip")};
+    for (const LastView& view : {preview, thumbnails}) {
+        {
+            Settings settings(SettingsPath());
+            settings.Load();
+            settings.SetLastView(view);
+            QVERIFY(settings.Save());
+        }
+        Settings settings(SettingsPath());
+        QVERIFY(settings.Load().warnings.isEmpty());
+        QCOMPARE(settings.GetLastView(), view);
+    }
+    const QJsonObject last = ReadSettingsFile()
+                                 .value(QStringLiteral("viewer"))
+                                 .toObject()
+                                 .value(QStringLiteral("last_location"))
+                                 .toObject();
+    QCOMPARE(last.value(QStringLiteral("selected")).toString(), QStringLiteral("第2卷.zip"));
+    // The reading mode's by its name.
+    Settings settings(SettingsPath());
+    settings.Load();
+    settings.SetLastView(LastView{ViewMode::Reading, QStringLiteral("1.jpg"), 0, QString()});
+    QVERIFY(settings.Save());
+    QCOMPARE(ReadSettingsFile()
+                 .value(QStringLiteral("viewer"))
+                 .toObject()
+                 .value(QStringLiteral("last_location"))
+                 .toObject()
+                 .value(QStringLiteral("mode"))
+                 .toString(),
+             QStringLiteral("reading"));
+}
+
+void TestSettings::load_startupAndLastViewInvalid_useDefaults()
+{
+    WriteSettingsFile(R"({ "viewer": { "startup": "sometimes",
+        "last_location": { "mode": "tv", "page_name": 3, "page_index": -1,
+                           "selected": [] } } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(settings.GetStartupOpen(), StartupOpen::LastFolder);
+    QCOMPARE(settings.GetLastView(), LastView{});
+    const QString warnings = result.warnings.join(QLatin1Char('\n'));
+    QCOMPARE(result.warnings.size(), 5);
+    for (const char* key :
+         {"viewer.startup", "viewer.last_location.mode", "viewer.last_location.page_name",
+          "viewer.last_location.page_index", "viewer.last_location.selected"}) {
+        QVERIFY2(warnings.contains(QLatin1String(key)), qPrintable(warnings));
+    }
 }
 
 void TestSettings::load_logLevel_readsEveryLevel_data()

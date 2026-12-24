@@ -93,6 +93,7 @@ private slots:
     void general_openFolderMode_theThreeModes();
     void general_showHiddenItems_isAppliedAtOnce();
     void general_readingHistoryLimit_isWrittenAndRestored();
+    void general_startup_threeChoicesFirstInOpening();
     void controls_showTheSettings();
     void appearance_changes_areWrittenAndSignalled();
     void thumbnails_changes_areWrittenAndSignalled();
@@ -993,7 +994,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
         {QStringLiteral("&General"),
          {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
           {QStringLiteral("Opening"),
-           {"openFolderModeCombo", "openImageModeCombo", "showHiddenItemsCheck",
+           {"startupCombo",  // M30, first
+            "openFolderModeCombo", "openImageModeCombo", "showHiddenItemsCheck",
             "readingHistoryLimitSlider"}},  // M30
           // M28-01: the layout's bars first.
           {QStringLiteral("Viewing (Preview and Reading Modes)"),
@@ -2893,6 +2895,33 @@ void TestSettingsDialog::showShortcutsTab_withOrWithoutTheShortcuts_showsItsTabI
     SettingsDialog dialog(*settings_, QStringLiteral("en"));
     dialog.ShowShortcutsTab();
     QCOMPARE(Find<QTabWidget>(dialog, "settingsTabs")->currentIndex(), 0);
+}
+
+void TestSettingsDialog::general_startup_threeChoicesFirstInOpening()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 1.1, 待確認問題 2.
+    settings_->SetStartupOpen(StartupOpen::LastLocation);
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    auto* combo = Find<QComboBox>(dialog, "startupCombo");
+    QCOMPARE(GroupOf(combo), QStringLiteral("Opening"));
+    QCOMPARE(LabelOf(combo), QStringLiteral("At startup:"));
+    QCOMPARE(FormRow(FormOf(combo), Find<QComboBox>(dialog, "openFolderModeCombo")),
+             FormRow(FormOf(combo), combo) + 1);
+    QStringList items;
+    for (int i = 0; i < combo->count(); ++i) {
+        items << combo->itemText(i);
+    }
+    QCOMPARE(items, (QStringList{QStringLiteral("Welcome screen"),
+                                 QStringLiteral("Last folder (thumbnail mode)"),
+                                 QStringLiteral("Last location and mode")}));
+    QCOMPARE(combo->currentData().toInt(), int(StartupOpen::LastLocation));
+    QTest::ignoreMessage(QtInfoMsg, "Setting changed: viewer.startup = welcome");
+    Choose(combo, int(StartupOpen::Welcome));
+    QCOMPARE(settings_->GetStartupOpen(), StartupOpen::Welcome);
+    QCOMPARE(changed.count(), 1);
+    Find<QPushButton>(dialog, "appearanceDefaults")->click();
+    QCOMPARE(settings_->GetStartupOpen(), StartupOpen::LastFolder);
 }
 
 void TestSettingsDialog::general_readingHistoryLimit_isWrittenAndRestored()
@@ -4900,6 +4929,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetOpenImageMode(ViewMode::Reading);
     settings_->SetOpenFolderMode(ViewMode::Thumbnail);
     settings_->SetReadingHistoryLimit(50);  // M30
+    settings_->SetStartupOpen(StartupOpen::Welcome);
     settings_->SetDetectFilenameEncoding(false);
     settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
@@ -4916,6 +4946,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetOpenImageMode(), defaults.GetOpenImageMode());              // M14-08
     QCOMPARE(settings_->GetOpenFolderMode(), defaults.GetOpenFolderMode());            // M14-07
     QCOMPARE(settings_->GetReadingHistoryLimit(), defaults.GetReadingHistoryLimit());  // M30
+    QCOMPARE(settings_->GetStartupOpen(), defaults.GetStartupOpen());
     // What both page modes share, on General since M15.
     QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
     QCOMPARE(settings_->GetShrinkOnly(), defaults.GetShrinkOnly());  // M27

@@ -15,6 +15,7 @@
 #include "core/KeyboardShortcutManager.h"
 #include "core/MouseInput.h"
 #include "core/PagePairing.h"
+#include "core/Startup.h"
 #include "core/ThemePreference.h"
 #include "core/WindowLayout.h"
 #include "diagnostics/ErrorCenter.h"
@@ -161,9 +162,12 @@ public:
     // again after a while. A move, a press or the wheel shows it again.
     void HideCursorIfIdle();
 
-    // At startup without a path: the location of the last session. When it
+    // At startup without a path, as viewer.startup says (docs/milestones/
+    // M30-startup-history.md, 設計重點 1): the welcome screen; the location
+    // of the last session in the thumbnails; or that location as it was
+    // shown, in its mode at its page, or with the item chosen then. When it
     // is gone or cannot be read (an external drive that is not connected),
-    // the prompt to open something is shown instead of an error.
+    // the welcome screen and a toast instead of an error.
     void OpenLastLocation();
 
     // Shows the window in front, restored if it was minimized: another start
@@ -721,6 +725,9 @@ private:
     void OnOpenLogFolder();
     void OnAbout();
     void OnSettings();
+    // How the location is shown now, to be shown so again at the next start
+    // (docs/milestones/M30-startup-history.md, 設計重點 1.2).
+    LastView GetShownView() const;
     // The settings dialog, on the keyboard shortcuts' tab when shortcuts_tab
     // (the welcome screen's link, docs/milestones/M30-startup-history.md,
     // 設計重點 2.2).
@@ -890,6 +897,9 @@ private:
     // The entry of the Reading History menu chosen, until its location is
     // listed; going elsewhere first drops it.
     std::optional<ReadingHistory::Entry> history_jump_;
+    // The item chosen in the thumbnails as the program closed, chosen again
+    // once the last location is listed (M30); going elsewhere first drops it.
+    std::optional<QString> last_selected_;
     // From entering the preview or the reading mode until its pages are
     // shown and its location listed: LoadingFinished() is due.
     bool opening_viewer_ = false;

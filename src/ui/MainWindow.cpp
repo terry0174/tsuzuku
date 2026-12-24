@@ -881,16 +881,59 @@ void MainWindow::OpenLocation(const VfsPath& location)
 
 void MainWindow::OpenLastLocation()
 {
+    const StartupOpen open = settings_.GetStartupOpen();
     const VfsPath last = settings_.GetLastLocation();
+    if (open == StartupOpen::Welcome || last.host.isEmpty()) {
+        thumbnails_->ShowWelcome();
+        return;
+    }
     // Cleaned like a path from the user: settings.json may have been edited.
     std::optional<VfsPath> location = vfs_.Parse(last.host);
     if (!location) {
+        qCInfo(lcUi).noquote() << "The last location cannot be opened:"
+                               << QDir::toNativeSeparators(last.host);
         thumbnails_->ShowWelcome();
+        ShowToast(tr("The last location cannot be opened"));
         return;
     }
     location->inner = last.inner;
     navigator_.Navigate(*location);
-    opening_last_location_ = true;  // after Navigate(): OnLocationChanged() resets it
+    // After Navigate(): OnLocationChanged() resets them.
+    opening_last_location_ = true;
+    if (open == StartupOpen::LastLocation) {
+        const LastView view = settings_.GetLastView();
+        if (view.mode != ViewMode::Thumbnail) {
+            // Its page once listed, as a book of the reading history's.
+            ReadingHistory::Entry entry;
+            entry.location = *location;
+            entry.page_name = view.page_name;
+            entry.page_index = view.page_index;
+            entry.mode = view.mode == ViewMode::Reading ? ReadingHistory::Mode::Reading
+                                                        : ReadingHistory::Mode::Preview;
+            history_jump_ = entry;
+        } else if (!view.selected.isEmpty()) {
+            last_selected_ = view.selected;
+        }
+    }
+}
+
+LastView MainWindow::GetShownView() const
+{
+    LastView view;
+    if (IsPreviewMode()) {
+        view.mode = ViewMode::Preview;
+        view.page_name = preview_->GetPagePath().GetName();
+        view.page_index = std::max(preview_->GetPageIndex(), 0);
+    } else if (IsReadingMode()) {
+        view.mode = ViewMode::Reading;
+        if (const int current = reading_->GetCurrentPage(); current >= 0) {
+            view.page_name = reading_->GetPages().at(current).name;
+            view.page_index = current;
+        }
+    } else if (const VfsNode* current = thumbnails_->GetCurrentNode()) {
+        view.selected = current->name;
+    }
+    return view;
 }
 
 void MainWindow::BringToFront()
@@ -944,6 +987,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
     settings_.SetWindowGeometry(saveGeometry());
     if (!navigator_.GetLocation().host.isEmpty()) {
         settings_.SetLastLocation(navigator_.GetLocation());
+        settings_.SetLastView(GetShownView());  // M30
     }
     SaveSettings();
     history_.SaveNow();
@@ -3509,6 +3553,7 @@ void MainWindow::OnLocationChanged()
     reported_pages_.clear();
     history_.SaveNow();  // the page last seen there
     history_jump_.reset();
+    last_selected_.reset();
     UpdateErrorList();
     const VfsPath location = navigator_.GetLocation();
     // Another folder from the image opened from the results (the next one):
@@ -3546,7 +3591,9 @@ void MainWindow::OnItemsReady()
         opening_last_location_ = false;
         if (const std::optional<VfsError> error = navigator_.GetError()) {
             qCInfo(lcUi).noquote() << "The last location cannot be opened:" << error->ToLogString();
-            navigator_.Clear();  // the views show the prompt
+            navigator_.Clear();  // the welcome screen
+            // After the location changed, which takes the hints away.
+            ShowToast(tr("The last location cannot be opened"));
             return;
         }
     }
@@ -3567,6 +3614,16 @@ void MainWindow::OnItemsReady()
     FinishOpeningViewer();  // the page may have been shown before its folder was listed
     if (history_jump_) {
         ShowHistoryPage(*std::exchange(history_jump_, std::nullopt));
+    }
+    if (last_selected_) {
+        // The item chosen as the program closed, by its name (M30).
+        const QString name = *std::exchange(last_selected_, std::nullopt);
+        for (const VfsNode& node : navigator_.GetItems()) {
+            if (node.name == name) {
+                thumbnails_->SelectItems(QList<VfsPath>{node.path});
+                break;
+            }
+        }
     }
 }
 

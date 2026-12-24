@@ -1329,6 +1329,23 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // mode an image opened shows in (M14-08: the Reading tab's check box
     // before).
     AddSection(form, tr("Opening"));
+    // What opens when Tsuzuku starts (docs/milestones/M30-startup-history.md,
+    // 設計重點 1.1), first. No letter: those of its words are the page's or
+    // the tabs'.
+    auto* startup = new QComboBox(page);
+    startup->setObjectName(QStringLiteral("startupCombo"));
+    startup->addItem(tr("Welcome screen"), static_cast<int>(StartupOpen::Welcome));
+    startup->addItem(tr("Last folder (thumbnail mode)"), static_cast<int>(StartupOpen::LastFolder));
+    startup->addItem(tr("Last location and mode"), static_cast<int>(StartupOpen::LastLocation));
+    startup->setCurrentIndex(startup->findData(static_cast<int>(settings_.GetStartupOpen())));
+    connect(startup, &QComboBox::currentIndexChanged, this, [this, startup] {
+        settings_.SetStartupOpen(static_cast<StartupOpen>(startup->currentData().toInt()));
+        Changed("viewer.startup");
+    });
+    AddRow(form, tr("At startup:"), startup,
+           Stack({startup, Note(tr("Opening a file or a folder with Tsuzuku (from the file "
+                                   "explorer, for example) opens that one"),
+                                page)}));
     auto* open_folder = new QComboBox(page);
     open_folder->setObjectName(QStringLiteral("openFolderModeCombo"));
     open_folder->addItem(tr("Thumbnail mode"), static_cast<int>(ViewMode::Thumbnail));
@@ -1564,13 +1581,15 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, open_folder, open_image, show_hidden, history_limit, top_bar,
-         bottom_bar, left_bar, interpolation, shrink_only, set_background, at_last_page,
+        [language, theme, font, startup, open_folder, open_image, show_hidden, history_limit,
+         top_bar, bottom_bar, left_bar, interpolation, shrink_only, set_background, at_last_page,
          previous_folder_page, thumbnails] {
             const Settings defaults{QString()};  // never loaded: every value is the default
             language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
             font->SetValue(defaults.GetFontSize());
+            startup->setCurrentIndex(
+                startup->findData(static_cast<int>(defaults.GetStartupOpen())));
             open_folder->setCurrentIndex(
                 open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
             open_image->setCurrentIndex(

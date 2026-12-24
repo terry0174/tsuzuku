@@ -8,6 +8,7 @@
 #include <functional>
 #include <initializer_list>
 #include <iterator>
+#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -48,6 +49,12 @@ const QString kSortDescending = QStringLiteral("viewer.sort.descending");
 const QString kSortNatural = QStringLiteral("viewer.sort.natural");  // M29
 const QString kLastLocationHost = QStringLiteral("viewer.last_location.host");
 const QString kLastLocationInner = QStringLiteral("viewer.last_location.inner");
+// How it was shown there (M30), and what opens at startup.
+const QString kLastLocationMode = QStringLiteral("viewer.last_location.mode");
+const QString kLastLocationPageName = QStringLiteral("viewer.last_location.page_name");
+const QString kLastLocationPageIndex = QStringLiteral("viewer.last_location.page_index");
+const QString kLastLocationSelected = QStringLiteral("viewer.last_location.selected");
+const QString kStartupOpen = QStringLiteral("viewer.startup");
 const QString kThumbnailSize = QStringLiteral("viewer.thumbnail_mode.thumbnail_size");
 const QString kShowFilenames = QStringLiteral("viewer.thumbnail_mode.show_filenames");
 const QString kFilenameFontSize = QStringLiteral("viewer.thumbnail_mode.filename_font_size");
@@ -127,6 +134,12 @@ constexpr std::pair<ViewMode, const char*> kViewModeNames[] = {
     {ViewMode::Thumbnail, "thumbnail"},
     {ViewMode::Preview, "preview"},
     {ViewMode::Reading, "reading"},
+};
+
+constexpr std::pair<StartupOpen, const char*> kStartupOpenNames[] = {
+    {StartupOpen::Welcome, "welcome"},
+    {StartupOpen::LastFolder, "last_folder"},
+    {StartupOpen::LastLocation, "last_location"},
 };
 
 constexpr std::pair<AtLastPage, const char*> kAtLastPageNames[] = {
@@ -429,6 +442,16 @@ bool IsViewMode(const QJsonValue& value)
     return IsOneOf(value, {"thumbnail", "preview", "reading"});
 }
 
+bool IsStartupOpen(const QJsonValue& value)
+{
+    return IsOneOf(value, {"welcome", "last_folder", "last_location"});
+}
+
+bool IsPageIndex(const QJsonValue& value)
+{
+    return IsWholeNumber(value, 0, std::numeric_limits<int>::max());
+}
+
 bool IsAtLastPage(const QJsonValue& value)
 {
     return IsOneOf(value, {"next_folder", "first_page", "stay"});
@@ -636,6 +659,11 @@ QList<KnownKey> MakeKnownKeys()
         {kSortNatural, true, IsBool},
         {kLastLocationHost, QString(), IsString},
         {kLastLocationInner, QString(), IsString},
+        {kLastLocationMode, QStringLiteral("thumbnail"), IsViewMode},
+        {kLastLocationPageName, QString(), IsString},
+        {kLastLocationPageIndex, 0, IsPageIndex},
+        {kLastLocationSelected, QString(), IsString},
+        {kStartupOpen, QStringLiteral("last_folder"), IsStartupOpen},
         {kThumbnailSize, kDefaultThumbnailSize, IsThumbnailSize},
         {kShowFilenames, true, IsBool},
         {kFilenameFontSize, 0, IsFontSize},
@@ -1058,6 +1086,53 @@ void Settings::SetLastLocation(const VfsPath& location)
 {
     SetValueAt(root_, kLastLocationHost, location.host);
     SetValueAt(root_, kLastLocationInner, location.inner);
+}
+
+LastView Settings::GetLastView() const
+{
+    LastView view;
+    const QString mode = ValidValue(root_, kLastLocationMode).toString();
+    for (const auto& [each, name] : kViewModeNames) {
+        if (mode == QLatin1String(name)) {
+            view.mode = each;
+        }
+    }
+    view.page_name = ValidValue(root_, kLastLocationPageName).toString();
+    view.page_index = ValidValue(root_, kLastLocationPageIndex).toInt();
+    view.selected = ValidValue(root_, kLastLocationSelected).toString();
+    return view;
+}
+
+void Settings::SetLastView(const LastView& view)
+{
+    for (const auto& [each, name] : kViewModeNames) {
+        if (each == view.mode) {
+            SetValueAt(root_, kLastLocationMode, QLatin1String(name));
+        }
+    }
+    SetValueAt(root_, kLastLocationPageName, view.page_name);
+    SetValueAt(root_, kLastLocationPageIndex, std::max(view.page_index, 0));
+    SetValueAt(root_, kLastLocationSelected, view.selected);
+}
+
+StartupOpen Settings::GetStartupOpen() const
+{
+    const QString name = ValidValue(root_, kStartupOpen).toString();
+    for (const auto& [open, open_name] : kStartupOpenNames) {
+        if (name == QLatin1String(open_name)) {
+            return open;
+        }
+    }
+    return StartupOpen::LastFolder;
+}
+
+void Settings::SetStartupOpen(StartupOpen open)
+{
+    for (const auto& [each, name] : kStartupOpenNames) {
+        if (each == open) {
+            SetValueAt(root_, kStartupOpen, QLatin1String(name));
+        }
+    }
 }
 
 int Settings::GetThumbnailSize() const

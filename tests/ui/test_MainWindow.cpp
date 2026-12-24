@@ -611,6 +611,15 @@ private slots:
     void welcome_allHistoryLink_opensTheWindowWithItsKey();
     void welcome_userGuide_opensThisVersionsGuideInItsLanguage();
     void welcome_shortcutsLink_opensTheSettingsOnTheKeys();
+    void startup_welcome_showsItWithoutOpening();
+    void startup_lastFolder_opensItInTheThumbnailsWhateverTheMode();
+    void startup_lastLocation_opensThePageInItsMode_data();
+    void startup_lastLocation_opensThePageInItsMode();
+    void startup_lastLocationThumbnails_choosesTheItemAgain();
+    void startup_lastLocationGone_welcomeAndToast_data();
+    void startup_lastLocationGone_welcomeAndToast();
+    void startup_pathsGiven_openThemWhateverTheChoice();
+    void close_eachMode_keepsHowItWasShown();
     void close_withLocation_savesLastLocation();
     void thumbnails_failedImages_areReportedAndClearedOnNavigation();
     void isLoading_untilTheFirstScreenIsShown();
@@ -11783,6 +11792,171 @@ void TestMainWindow::welcome_userGuide_opensThisVersionsGuideInItsLanguage()
                              .arg(QStringLiteral(TSUZUKU_VERSION));
     QCOMPARE(opened, (QList<QUrl>{QUrl(base + QStringLiteral("USER_GUIDE.zh-TW.md")),
                                   QUrl(base + QStringLiteral("USER_GUIDE.md"))}));
+}
+
+void TestMainWindow::startup_welcome_showsItWithoutOpening()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 1.1.
+    settings_->SetStartupOpen(StartupOpen::Welcome);
+    settings_->SetLastLocation(VfsPath{Data(QStringLiteral("作品A")), QString()});
+    MainWindow window(*settings_, paths_);
+    window.show();
+    window.OpenLastLocation();
+    QVERIFY(Thumbnails(window)->IsShowingWelcome());
+    QVERIFY(window.GetNavigator().GetLocation().host.isEmpty());
+    QVERIFY(Toasts(window).isEmpty());
+    // Kept for when another choice is made.
+    window.close();
+    QCOMPARE(settings_->GetLastLocation().host, Data(QStringLiteral("作品A")));
+}
+
+void TestMainWindow::startup_lastFolder_opensItInTheThumbnailsWhateverTheMode()
+{
+    // The default, as before M30: in the thumbnails, also when it was read.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    QCOMPARE(settings_->GetStartupOpen(), StartupOpen::LastFolder);
+    settings_->SetLastLocation(VfsPath{album, QString()});
+    settings_->SetLastView(LastView{ViewMode::Preview, QStringLiteral("002.png"), 1, QString()});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.OpenLastLocation();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{album, QString()}));
+    QVERIFY(IsThumbnailMode(window));
+    QVERIFY(IsShowingList(window));
+}
+
+void TestMainWindow::startup_lastLocation_opensThePageInItsMode_data()
+{
+    QTest::addColumn<int>("mode");
+    QTest::addColumn<QString>("page_name");
+    QTest::addColumn<int>("page_index");
+    QTest::newRow("preview") << int(ViewMode::Preview) << QStringLiteral("002.png") << 1;
+    QTest::newRow("reading") << int(ViewMode::Reading) << QStringLiteral("002.png") << 1;
+    // Renamed since: the page at its place.
+    QTest::newRow("renamed") << int(ViewMode::Preview) << QStringLiteral("002b.png") << 1;
+}
+
+void TestMainWindow::startup_lastLocation_opensThePageInItsMode()
+{
+    // 設計重點 1.2: its mode, at its page.
+    QFETCH(int, mode);
+    QFETCH(QString, page_name);
+    QFETCH(int, page_index);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    settings_->SetStartupOpen(StartupOpen::LastLocation);
+    settings_->SetLastLocation(VfsPath{album, QString()});
+    settings_->SetLastView(LastView{static_cast<ViewMode>(mode), page_name, page_index, QString()});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.show();
+
+    window.OpenLastLocation();
+
+    if (static_cast<ViewMode>(mode) == ViewMode::Reading) {
+        QTRY_VERIFY(window.IsReadingMode());
+        QTRY_COMPARE(Reading(window)->GetCurrentPage(), 1);
+    } else {
+        QTRY_VERIFY(window.IsPreviewMode());
+        QTRY_COMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
+    }
+    QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{album, QString()}));
+}
+
+void TestMainWindow::startup_lastLocationThumbnails_choosesTheItemAgain()
+{
+    settings_->SetStartupOpen(StartupOpen::LastLocation);
+    settings_->SetLastLocation(VfsPath{Data(QStringLiteral("作品A")), QString()});
+    settings_->SetLastView(LastView{ViewMode::Thumbnail, QString(), 0, QStringLiteral("002.jpg")});
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.OpenLastLocation();
+    QVERIFY(ready.wait());
+    QVERIFY(IsThumbnailMode(window));
+    const VfsNode* current = Thumbnails(window)->GetCurrentNode();
+    QVERIFY(current != nullptr);
+    QCOMPARE(current->name, QStringLiteral("002.jpg"));
+    QCOMPARE(Thumbnails(window)->GetSelectedNodes().size(), 1);
+}
+
+void TestMainWindow::startup_lastLocationGone_welcomeAndToast_data()
+{
+    QTest::addColumn<int>("open");
+    QTest::newRow("last folder") << int(StartupOpen::LastFolder);
+    QTest::newRow("last location") << int(StartupOpen::LastLocation);
+}
+
+void TestMainWindow::startup_lastLocationGone_welcomeAndToast()
+{
+    // 設計重點 1.3: said, where only the log had it before.
+    QFETCH(int, open);
+    settings_->SetStartupOpen(static_cast<StartupOpen>(open));
+    settings_->SetLastLocation(VfsPath{Data(QStringLiteral("已刪除")), QString()});
+    settings_->SetLastView(LastView{ViewMode::Preview, QStringLiteral("002.png"), 1, QString()});
+    MainWindow window(*settings_, paths_);
+    window.show();
+    window.OpenLastLocation();
+    QTRY_VERIFY(Thumbnails(window)->IsShowingWelcome());
+    QTRY_COMPARE(Toasts(window), QStringList{QStringLiteral("The last location cannot be opened")});
+    QVERIFY(window.GetNavigator().GetLocation().host.isEmpty());
+    QVERIFY(IsThumbnailMode(window));
+}
+
+void TestMainWindow::startup_pathsGiven_openThemWhateverTheChoice()
+{
+    // 設計重點 1.4: opening with Tsuzuku (the command line) comes first.
+    settings_->SetStartupOpen(StartupOpen::Welcome);
+    settings_->SetLastLocation(VfsPath{Data(QStringLiteral("作品A/第1話")), QString()});
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    window.OpenPaths({Data(QStringLiteral("作品A"))});
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+    QVERIFY(!Thumbnails(window)->IsShowingWelcome());
+}
+
+void TestMainWindow::close_eachMode_keepsHowItWasShown()
+{
+    // 設計重點 1.2: kept beside the last location, whatever is chosen.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    {
+        MainWindow window(*settings_, paths_);
+        window.resize(800, 600);
+        EnterPreviewIn(window, album, 1);
+        window.close();
+    }
+    QCOMPARE(settings_->GetLastLocation(), (VfsPath{album, QString()}));
+    QCOMPARE(settings_->GetLastView(),
+             (LastView{ViewMode::Preview, QStringLiteral("002.png"), 1, QString()}));
+    {
+        MainWindow window(*settings_, paths_);
+        window.resize(800, 600);
+        EnterReadingIn(window, album, 1);
+        QTRY_COMPARE(Reading(window)->GetCurrentPage(), 1);  // the page at the middle
+        window.close();
+    }
+    QCOMPARE(settings_->GetLastView(),
+             (LastView{ViewMode::Reading, QStringLiteral("002.png"), 1, QString()}));
+    {
+        MainWindow window(*settings_, paths_);
+        window.resize(800, 600);
+        NavigateAndWait(window, album);
+        ShowWithFocusInList(window);
+        MakeCurrent(window, QStringLiteral("003.png"));
+        window.close();
+    }
+    QCOMPARE(settings_->GetLastView(),
+             (LastView{ViewMode::Thumbnail, QString(), 0, QStringLiteral("003.png")}));
 }
 
 void TestMainWindow::welcome_shortcutsLink_opensTheSettingsOnTheKeys()
