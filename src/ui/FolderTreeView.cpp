@@ -451,7 +451,52 @@ bool FolderTreeView::viewportEvent(QEvent* event)
         default:
             break;
     }
+    // A press on an item: scrolled sideways at once (M29.5-02).
+    if (event->type() == QEvent::MouseButtonPress) {
+        const QPoint pos = static_cast<QMouseEvent*>(event)->position().toPoint();
+        const bool result = QTreeView::viewportEvent(event);
+        ShiftSidewaysOnPress(pos);
+        return result;
+    }
+    // Its release, the second press of a double-click after it and that
+    // one's release: where they were in the items before the scroll, so that
+    // the item pressed is clicked and opens, not its arrow, which a scroll to
+    // the left brings under the mouse.
+    const bool second_press = event->type() == QEvent::MouseButtonDblClick && pressed_shift_ != 0 &&
+                              !pressed_shift_time_.hasExpired();
+    if (second_press || (event->type() == QEvent::MouseButtonRelease && shift_release_)) {
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        const QPointF offset(pressed_shift_, 0);
+        QMouseEvent moved(event->type(), mouse->position() - offset,
+                          mouse->scenePosition() - offset, mouse->globalPosition(), mouse->button(),
+                          mouse->buttons(), mouse->modifiers(), mouse->pointingDevice());
+        moved.setTimestamp(mouse->timestamp());
+        shift_release_ = second_press;
+        const bool result = QTreeView::viewportEvent(&moved);
+        event->setAccepted(moved.isAccepted());
+        return result;
+    }
     return QTreeView::viewportEvent(event);
+}
+
+void FolderTreeView::ShiftSidewaysOnPress(const QPoint& pos)
+{
+    pressed_shift_ = 0;
+    shift_release_ = false;
+    const QModelIndex index = indexAt(pos);
+    if (!index.isValid() || index != currentIndex() || pos.x() < visualRect(index).left()) {
+        return;
+    }
+    QScrollBar* sideways = horizontalScrollBar();
+    const int before = sideways->value();
+    if (const int shift = SidewaysShiftTo(index); shift != 0) {
+        sideways->setValue(before + shift);
+    }
+    pressed_shift_ = sideways->value() - before;
+    shift_release_ = pressed_shift_ != 0;
+    if (pressed_shift_ != 0) {
+        pressed_shift_time_.setRemainingTime(QApplication::doubleClickInterval());
+    }
 }
 
 QPixmap FolderTreeView::DragImageOf(const QModelIndex& index) const

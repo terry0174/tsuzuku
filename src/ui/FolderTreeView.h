@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QList>
 #include <QPersistentModelIndex>
@@ -163,6 +164,11 @@ private:
     // items, those in sight under it (expanded: the location's) are seen as
     // far as their names go too.
     int SidewaysShiftTo(const QModelIndex& index, bool with_items = false) const;
+    // After a press at pos: the item it made current scrolled sideways at
+    // once, as far as SidewaysShiftTo() says, rather than after a double
+    // click's time as Qt's delayed auto scroll does (docs/milestones/
+    // M29.5-tree-jump-redo.md, M29.5-02). Not on its arrow.
+    void ShiftSidewaysOnPress(const QPoint& pos);
     // The location gone to scrolled sideways to be seen with its items
     // (SidewaysShiftTo()), once the column has its width.
     void ScrollSidewaysTo(const QModelIndex& index);
@@ -190,6 +196,13 @@ private:
     QPersistentModelIndex press_index_;
     QPoint press_pos_;
     bool drag_requested_ = false;  // DragRequested() until the button is let go
+    // The sideways scroll the last press made (ShiftSidewaysOnPress()): its
+    // release, the second press of a double-click within
+    // pressed_shift_time_ and that one's release (shift_release_ until they
+    // come) are taken where they were in the items.
+    int pressed_shift_ = 0;
+    QDeadlineTimer pressed_shift_time_;
+    bool shift_release_ = false;
     QTimer hold_paint_timer_;
     QElapsedTimer held_for_;  // since the loading look showed
     QTimer least_timer_;      // the rest of kLeastLoadingMs, at the location

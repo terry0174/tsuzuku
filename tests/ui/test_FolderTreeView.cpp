@@ -42,6 +42,8 @@ private slots:
     void scrollTo_belowTheTree_scrolledDownOnly();
     void scrollTo_nameEndOutOfSightAtTheRight_scrolledSoItsEndIsSeen();
     void scrollTo_nameWiderThanTheTree_itsArrowAtTheLeft();
+    void press_deeperItemCutOffAtTheRight_scrolledToItsEndAtOnce();
+    void doubleClick_afterTheScrollAtThePress_opensTheItemPressed();
     void click_deeperItemCutOffAtTheRight_scrolledToItsEnd();
     void reveal_deepLocation_itsItemsUnderItSeenToo();
     void reveal_itemsListedAfter_seenTooUnlessTheTreeWasUsed();
@@ -265,6 +267,56 @@ void TestFolderTreeView::scrollTo_nameWiderThanTheTree_itsArrowAtTheLeft()
     QVERIFY(IsStartInSight(volume));
     tree_->scrollTo(volume);
     QCOMPARE(tree_->visualRect(volume).left(), tree_->indentation());
+}
+
+void TestFolderTreeView::press_deeperItemCutOffAtTheRight_scrolledToItsEndAtOnce()
+{
+    // M29.5-02 (docs/milestones/M29.5-tree-jump-redo.md): at the press, not
+    // a moment after it as Qt's delayed auto scroll (after a double click's
+    // time).
+    QScrollBar* sideways = tree_->horizontalScrollBar();
+    sideways->setValue(0);
+    const int width = tree_->viewport()->width();
+    const QModelIndex index = FirstCutOffAtTheRight();
+    QVERIFY(index.isValid());
+    const QPoint at = tree_->visualRect(index).topLeft() + QPoint(4, 4);
+    QTest::mousePress(tree_->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(tree_->currentIndex(), index);
+    QCOMPARE(EndOf(index), width);
+    QTest::mouseRelease(tree_->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(EndOf(index), width);
+}
+
+void TestFolderTreeView::doubleClick_afterTheScrollAtThePress_opensTheItemPressed()
+{
+    // M29.5-02: scrolled at the first press, the second of a double-click is
+    // taken where it was in the items: the item opens, rather than its
+    // arrow, which the scroll (to the left, its start out of sight there)
+    // brought under the mouse, being clicked.
+    QScrollBar* sideways = tree_->horizontalScrollBar();
+    sideways->setValue(sideways->maximum());
+    QModelIndex level;
+    for (QModelIndex index = model_->index(0, 0); index.isValid() && index != deepest_;
+         index = model_->index(0, 0, index)) {
+        const int left = tree_->visualRect(index).left();
+        if (left > -tree_->sizeHintForIndex(index).width() + 10 && left < -5) {
+            level = index;
+            break;
+        }
+    }
+    QVERIFY(level.isValid());
+    QVERIFY(tree_->isExpanded(level));
+    const QPoint at(5, tree_->visualRect(level).center().y());
+    QVERIFY(at.y() > 0 && at.y() < tree_->viewport()->height());
+    QSignalSpy opened(tree_.get(), &FolderTreeView::OpenRequested);
+    QTest::mouseClick(tree_->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(tree_->currentIndex(), level);
+    QCOMPARE(tree_->visualRect(level).left(), tree_->indentation());  // its arrow at the left
+    QTest::mouseDClick(tree_->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QTest::mouseRelease(tree_->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(opened.count(), 1);
+    QCOMPARE(opened.first().first().value<QModelIndex>(), level);
+    QVERIFY(tree_->isExpanded(level));
 }
 
 void TestFolderTreeView::click_deeperItemCutOffAtTheRight_scrolledToItsEnd()
