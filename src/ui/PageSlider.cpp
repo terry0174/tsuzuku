@@ -106,6 +106,7 @@ void PageSlider::AcceptKeyboard(int position)
     }
     MoveTo(position);
     const int accepted = sliderPosition();
+    EndDragQuietly();
     EndKeyboard();
     emit KeyboardAccepted(accepted);
 }
@@ -117,14 +118,20 @@ void PageSlider::CancelKeyboard()
     }
     // Dragged meanwhile: the drag ends too, the rest of it not followed;
     // cancelled once, as the keys' (M29.5-01).
-    if (isSliderDown()) {
-        keyboard_drag_ = false;
-        const QSignalBlocker blocker(this);
-        CancelDrag();
-    }
+    EndDragQuietly();
     EndKeyboard();
     setSliderPosition(value());
     emit KeyboardCanceled();
+}
+
+void PageSlider::EndDragQuietly()
+{
+    keyboard_drag_ = false;
+    if (!isSliderDown()) {
+        return;
+    }
+    const QSignalBlocker blocker(this);
+    CancelDrag();
 }
 
 void PageSlider::MoveKeyboard(int position)
@@ -293,7 +300,10 @@ void PageSlider::keyPressEvent(QKeyEvent* event)
             break;
         case Qt::Key_Return:
         case Qt::Key_Enter: {
+            // Dragged meanwhile: where the handle is, once; the rest of the
+            // drag and its release go nowhere (code review, M29.5-01).
             const int position = sliderPosition();
+            EndDragQuietly();
             EndKeyboard();
             emit KeyboardAccepted(position);
             break;

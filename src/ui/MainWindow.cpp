@@ -1140,8 +1140,15 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         const auto* key = static_cast<QKeyEvent*>(event);
         if (widget != nullptr && widget->window() == this && key->key() == Qt::Key_Escape &&
             key->modifiers() == Qt::NoModifier) {
+            // The keys operating it too (docs/milestones/
+            // M29.5-tree-jump-redo.md, M29.5-01): cancelled with the drag, as
+            // Esc without it (code review).
             if (event->type() == QEvent::KeyPress) {
-                page_slider_->CancelDrag();
+                if (page_slider_->IsKeyboardActive()) {
+                    page_slider_->CancelKeyboard();
+                } else {
+                    page_slider_->CancelDrag();
+                }
             }
             event->accept();
             return true;

@@ -82,6 +82,7 @@
 #include "ui/ImageInfoDialog.h"
 #include "ui/LoadingIndicator.h"
 #include "ui/MainWindow.h"
+#include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingPanel.h"
@@ -354,6 +355,7 @@ private slots:
     void previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile();
     void previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle();
     void previewMode_goToPage_sliderDragged_letGoStillChoosing();
+    void previewMode_goToPage_sliderDraggedEscape_cancelsTheKeysToo();
     void previewMode_goToPage_otherWindowActive_cancels();
     void previewMode_goToPage_fullScreen_cancels();
     void previewMode_goToPage_bottomBarHiddenAgain_cancels();
@@ -4459,6 +4461,35 @@ void TestMainWindow::previewMode_goToPage_sliderDragged_letGoStillChoosing()
     QCOMPARE(Preview(window)->GetPageIndex(), 2);
     QVERIFY(!SliderThumbnails(window)->isVisible());
     QCOMPARE(page_name->GetFullText(), QStringLiteral("003.png"));
+}
+
+void TestMainWindow::previewMode_goToPage_sliderDraggedEscape_cancelsTheKeysToo()
+{
+    // Code review (M29.5-01): Esc while the slider is dragged with the keys
+    // operating it cancels both, as Esc without the drag: the keys go back
+    // to the page, the thumbnails and the hint go, no page is gone to when
+    // the button is let go.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    auto* slider = static_cast<PageSlider*>(Slider(window));
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    PressSliderAtTheEnd(window);
+    QVERIFY(slider->isSliderDown());
+    QVERIFY(slider->IsKeyboardActive());
+    QTest::keyClick(slider, Qt::Key_Escape);
+    QVERIFY(!slider->IsKeyboardActive());
+    QVERIFY(!slider->isSliderDown());
+    QVERIFY(!SliderThumbnails(window)->isVisible());
+    QCOMPARE(page_name->GetFullText(), QStringLiteral("001.png"));
+    QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier,
+                        QPoint(slider->width() * 19 / 20, slider->height() / 2));
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+    QVERIFY(!slider->IsKeyboardActive());
 }
 
 void TestMainWindow::previewMode_goToPage_otherWindowActive_cancels()

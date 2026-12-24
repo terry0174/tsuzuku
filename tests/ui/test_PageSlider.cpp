@@ -27,6 +27,7 @@ private slots:
     void keyPressed_whileTheKeysOperateIt_theSwipeMovesNoMore();
     void mouseDragged_whileTheKeysOperateIt_letGoTheKeysOperateItThere();
     void escape_whileTheKeysOperateItAndItIsDragged_cancelsBoth();
+    void enter_whileTheKeysOperateItAndItIsDragged_acceptsOnceTheDragEnded();
     void wheel_notWhileTheKeysOperateIt_aStepTurnsAPageATouchpadNone();
 
 private:
@@ -237,6 +238,27 @@ void TestPageSlider::escape_whileTheKeysOperateItAndItIsDragged_cancelsBoth()
     QTest::mouseRelease(slider_, Qt::LeftButton, {}, PointOf(18));
     QCOMPARE(slider_->sliderPosition(), 5);
     QCOMPARE(slider_->value(), 5);
+    QCOMPARE(released.count(), 0);
+}
+
+void TestPageSlider::enter_whileTheKeysOperateItAndItIsDragged_acceptsOnceTheDragEnded()
+{
+    // Code review (M29.5-01): Enter while the mouse drags it goes where the
+    // handle is, once; the rest of the drag and its release go nowhere (the
+    // release went to a second page).
+    QSignalSpy accepted(slider_, &PageSlider::KeyboardAccepted);
+    QSignalSpy released(slider_, &QAbstractSlider::sliderReleased);
+    QTest::mousePress(slider_, Qt::LeftButton, {}, PointOf(5));
+    QTest::mouseMove(slider_, PointOf(12));
+    const int position = slider_->sliderPosition();
+    QTest::keyClick(slider_, Qt::Key_Return);
+    QCOMPARE(accepted.count(), 1);
+    QCOMPARE(accepted.first().first().toInt(), position);
+    QVERIFY(!slider_->IsKeyboardActive());
+    QVERIFY(!slider_->isSliderDown());
+    QTest::mouseMove(slider_, PointOf(18));
+    QTest::mouseRelease(slider_, Qt::LeftButton, {}, PointOf(18));
+    QCOMPARE(accepted.count(), 1);
     QCOMPARE(released.count(), 0);
 }
 

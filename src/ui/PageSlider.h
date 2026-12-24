@@ -124,6 +124,10 @@ private:
     void MoveTo(int position);
     // Out of the keyboard's operation, the focus back where it was.
     void EndKeyboard();
+    // Dragged while the keys operate it: the drag ended quietly, the rest of
+    // it not followed, nothing gone to as it is let go (M29.5-01). Its
+    // position back to the value.
+    void EndDragQuietly();
     // The focus to the widget that had it before the keys operated the
     // slider; nowhere when it is gone.
     void GiveFocusBack();
