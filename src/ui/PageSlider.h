@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <functional>
+#include <optional>
 #include <utility>
 
 namespace tsuzuku {
@@ -43,9 +44,13 @@ public:
     // modes); other keys do nothing, the window's shortcuts work (F11).
     // Losing the focus (a click elsewhere, another window) cancels, and so
     // do a press of the mouse on it, whose drag goes on as any other, and
-    // being hidden. The focus goes back where it was, also when Qt gives it
-    // back to the slider later (the menu bar left after Alt). False, without
-    // starting, while it is dragged, disabled or hidden.
+    // being hidden. A press of the mouse on it drags the handle as the keys
+    // move it, and let go, the keys operate it still, from there (docs/
+    // milestones/M29.5-tree-jump-redo.md, M29.5-01): no sliderReleased();
+    // KeyboardMoved() as it is let go. The focus goes back where it was,
+    // also when Qt gives it back to the slider later (the menu bar left
+    // after Alt). False, without starting, while it is dragged, disabled or
+    // hidden.
     bool StartKeyboard();
     bool IsKeyboardActive() const { return keyboard_; }
     // Where a page number typed (from 1) takes the handle: that position
@@ -60,6 +65,23 @@ public:
     void AcceptKeyboard(int position);
     // As Esc; nothing when not active.
     void CancelKeyboard();
+    // The handle to position as the keys move it (KeyboardMoved()): the
+    // thumbnails dragged (M29.5-01). Nothing when not active.
+    void MoveKeyboard(int position);
+    // The wheel while the keys operate it (M29.5-01), over the slider or
+    // anywhere in its window (the window passes it on): the page under it
+    // does not move meanwhile. A step of the wheel moves the handle a
+    // position, down (towards the user) on; tilted across, a position a
+    // step, right on. A touchpad, told by its small steps (M23, M26-02):
+    // down and up nothing; across a position for each
+    // kTouchpadDeltasPerPosition of it, right on. With Ctrl (a pinch)
+    // nothing. Nothing when not active or while it is dragged.
+    void TakeWheel(const QWheelEvent& event);
+    // What is left of the swipes going on (their inertia) moves nothing
+    // more, until a pause starts another: a press of the mouse or a key
+    // meanwhile (M29.5-01).
+    void StopSwipe();
+    static constexpr int kTouchpadDeltasPerPosition = 1000;
     // Either: the pages it is at are gone (another folder, listed again).
     void Cancel();
 
@@ -79,10 +101,24 @@ protected:
     void focusOutEvent(QFocusEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
 
 private:
+    // The events of the wheel or a touchpad along one way (down and up, or
+    // across), a swipe while they come less than a pause apart (M23). Of
+    // whole steps alone it is the wheel's; any smaller step makes it a
+    // touchpad's: Windows tells no more (M26-02).
+    struct Swipe {
+        std::optional<quint64> time;  // of its last event
+        bool whole = true;
+        bool stopped = false;  // StopSwipe()
+        int delta = 0;         // across, not moved by yet
+        // An event of amount at timestamp: a new swipe after a pause.
+        void Add(quint64 timestamp, int amount);
+    };
+
     // The handle to position, within the pages; KeyboardMoved().
     void MoveTo(int position);
     // Out of the keyboard's operation, the focus back where it was.
@@ -93,6 +129,9 @@ private:
 
     int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
     bool keyboard_ = false;
+    bool keyboard_drag_ = false;  // dragged by the mouse while the keys operate it
+    Swipe down_;                  // the wheel while the keys operate it
+    Swipe across_;
     QString typed_;  // the digits of the page number typed
     std::function<int(int)> position_of_page_;
     int position_before_typing_ = 0;  // where the handle was before them

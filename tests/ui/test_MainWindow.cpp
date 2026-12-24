@@ -345,13 +345,15 @@ private slots:
     void previewMode_goToPage_clickOnThePage_onlyCancels();
     void previewMode_goToPage_thumbnailClicked_goesThere();
     void previewMode_goToPage_thumbnailDoubleClicked_goesThereOnly();
+    void previewMode_goToPage_wheelAnywhere_movesTheTargetNotThePage();
+    void previewMode_goToPage_thumbnailsDragged_moveTheTargetLetGoStillChoosing();
     void previewMode_goToPage_emptyPlaceOrAnotherButton_cancels();
     void previewMode_goToPage_sliderThumbnailsOff_hintWithoutTheClick();
     void previewMode_sliderDragged_thumbnailsLetTheMouseThrough();
     void doublePage_goToPage_thumbnailClicked_goesToItsSpread();
     void previewMode_goToPage_autoHiddenBottomBar_isShownMeanwhile();
     void previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle();
-    void previewMode_goToPage_sliderPressed_theMouseTakesOver();
+    void previewMode_goToPage_sliderDragged_letGoStillChoosing();
     void previewMode_goToPage_otherWindowActive_cancels();
     void previewMode_goToPage_fullScreen_cancels();
     void previewMode_goToPage_bottomBarHiddenAgain_cancels();
@@ -4164,6 +4166,119 @@ void TestMainWindow::previewMode_goToPage_thumbnailDoubleClicked_goesThereOnly()
     QVERIFY(!window.isFullScreen());
 }
 
+void TestMainWindow::previewMode_goToPage_wheelAnywhere_movesTheTargetNotThePage()
+{
+    // While the keys operate the slider (docs/milestones/
+    // M29.5-tree-jump-redo.md, M29.5-01), the wheel anywhere in the window
+    // moves the target as → does, the page under it staying; a touchpad
+    // down and up nothing, across by its amount; a press stops what is left
+    // of its swipe.
+    const QString album = Data(QStringLiteral("畫冊"));
+    QStringList names;
+    for (int i = 1; i <= 9; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateImages(album, names);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 4);
+    PageSliderPreview* strip = SliderThumbnails(window);
+    QSlider* slider = Slider(window);
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    const auto wheel = [](QWidget* widget, QPoint angle, quint64 time) {
+        const QPointF at(widget->width() / 2.0, widget->height() / 2.0);
+        QWheelEvent event(at, widget->mapToGlobal(at), QPoint(), angle, Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        event.setTimestamp(time);
+        QApplication::sendEvent(widget, &event);
+    };
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(slider->hasFocus());
+    QVERIFY2(page_name->GetFullText().contains(QLatin1String("wheel")) &&
+                 page_name->GetFullText().contains(QLatin1String("Drag the thumbnails: Move")),
+             qPrintable(page_name->GetFullText()));
+    // The wheel over the page: down, on.
+    wheel(Preview(window)->viewport(), QPoint(0, -120), 1000);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 6 of 9"));
+    QCOMPARE(Preview(window)->GetPageIndex(), 4);
+    const int middle = int(strip->GetPlaces().size() / 2);
+    QCOMPARE(strip->GetPlaces().at(middle), 5);
+    // A touchpad down: nothing.
+    quint64 time = 1500;
+    for (int i = 0; i < 20; ++i, time += 10) {
+        wheel(Preview(window)->viewport(), QPoint(0, -30), time);
+    }
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 6 of 9"));
+    // Tilted over the thumbnails: right, on.
+    wheel(strip, QPoint(-120, 0), 2000);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 7 of 9"));
+    // A touchpad across: a page for each thousand; a press meanwhile stops
+    // the rest of the swipe.
+    time = 3000;
+    for (int i = 0; i < 20; ++i, time += 10) {
+        wheel(Preview(window)->viewport(), QPoint(-50, 0), time);
+    }
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 8 of 9"));
+    const QPoint handle_at =
+        slider->mapTo(&window, QPoint(slider->width() * 7 / 8, slider->height() / 2));
+    QTest::mousePress(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, handle_at);
+    QTest::mouseRelease(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, handle_at);
+    QVERIFY(slider->hasFocus());  // still choosing
+    const QString after_press = PageNumber(window)->text();
+    for (int i = 0; i < 40; ++i, time += 10) {
+        wheel(Preview(window)->viewport(), QPoint(-50, 0), time);
+    }
+    QCOMPARE(PageNumber(window)->text(), after_press);
+    // The press on the slider may have put the handle under it: Enter goes
+    // where the handle is.
+    const int target = slider->sliderPosition() - 1;
+    QTest::keyClick(slider, Qt::Key_Return);
+    QCOMPARE(Preview(window)->GetPageIndex(), target);
+    QVERIFY(!strip->isVisible());
+}
+
+void TestMainWindow::previewMode_goToPage_thumbnailsDragged_moveTheTargetLetGoStillChoosing()
+{
+    // M29.5-01: the thumbnails dragged across follow the mouse, the target
+    // with them; let go, the page is not gone to, the keys go on from there.
+    const QString album = Data(QStringLiteral("畫冊"));
+    QStringList names;
+    for (int i = 1; i <= 9; ++i) {
+        names << QStringLiteral("%1.png").arg(i, 3, 10, QLatin1Char('0'));
+    }
+    CreateImages(album, names);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 4);
+    QWindow* handle = window.windowHandle();
+    PageSliderPreview* strip = SliderThumbnails(window);
+    QSlider* slider = Slider(window);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(strip->isVisible());
+    const int middle = int(strip->GetPlaces().size() / 2);
+    QVERIFY(middle >= 2);
+    const int step =
+        strip->GetPlaceRect(middle + 2).left() - strip->GetPlaceRect(middle + 1).left();
+    const QPoint start = strip->mapTo(&window, strip->GetPlaceRect(middle).center());
+    QTest::mouseMove(handle, QPoint(5, 5));
+    QTest::mousePress(handle, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(handle, start - QPoint(step, 0));
+    QTest::mouseMove(handle, start - QPoint(2 * step + step / 4, 0));
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 7 of 9"));
+    QCOMPARE(strip->GetPlaces().at(middle), 6);
+    QCOMPARE(strip->cursor().shape(), Qt::ClosedHandCursor);
+    QTest::mouseRelease(handle, Qt::LeftButton, Qt::NoModifier,
+                        start - QPoint(2 * step + step / 4, 0));
+    QCOMPARE(Preview(window)->GetPageIndex(), 4);
+    QVERIFY(strip->isVisible());
+    QVERIFY(slider->hasFocus());
+    QTest::keyClick(slider, Qt::Key_Right);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 8 of 9"));
+    QTest::keyClick(slider, Qt::Key_Return);
+    QCOMPARE(Preview(window)->GetPageIndex(), 7);
+    QVERIFY(!strip->isVisible());
+}
+
 void TestMainWindow::previewMode_goToPage_emptyPlaceOrAnotherButton_cancels()
 {
     // A place beyond the first page, or another button than the left: as a
@@ -4309,10 +4424,11 @@ void TestMainWindow::previewMode_goToPage_sliderThumbnailsOff_movesOnlyTheHandle
     QCOMPARE(Preview(window)->GetPageIndex(), 2);
 }
 
-void TestMainWindow::previewMode_goToPage_sliderPressed_theMouseTakesOver()
+void TestMainWindow::previewMode_goToPage_sliderDragged_letGoStillChoosing()
 {
-    // Pressed while the keys operate it: dragged as any other time, and the
-    // page it is let go at is shown; the keys are the page's again.
+    // Dragged while the keys operate it (docs/milestones/
+    // M29.5-tree-jump-redo.md, M29.5-01): let go, the page is not gone to;
+    // the keys operate it still from there, until Enter.
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
                          QStringLiteral("003.png"), QStringLiteral("004.png")});
@@ -4320,19 +4436,28 @@ void TestMainWindow::previewMode_goToPage_sliderPressed_theMouseTakesOver()
     window.resize(800, 600);
     EnterPreviewIn(window, album, 0);
     QSlider* slider = Slider(window);
+    const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
     QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
     QTest::keyClick(slider, Qt::Key_Right);
     PressSliderAtTheEnd(window);
     QVERIFY(slider->isSliderDown());
-    QVERIFY(window.focusWidget() == Preview(window));
+    QVERIFY(slider->hasFocus());
     QVERIFY(SliderThumbnails(window)->isVisible());
     QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 4 of 4"));
     QTest::mouseRelease(slider, Qt::LeftButton, Qt::NoModifier,
                         QPoint(slider->width() * 19 / 20, slider->height() / 2));
-    QCOMPARE(Preview(window)->GetPageIndex(), 3);
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+    QVERIFY(SliderThumbnails(window)->isVisible());
+    QVERIFY(slider->hasFocus());
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 4 of 4"));
+    QVERIFY2(page_name->GetFullText().contains(QLatin1String("Enter")),
+             qPrintable(page_name->GetFullText()));
+    QTest::keyClick(slider, Qt::Key_Left);
+    QCOMPARE(PageNumber(window)->text(), QStringLiteral("Page 3 of 4"));
+    QTest::keyClick(slider, Qt::Key_Return);
+    QCOMPARE(Preview(window)->GetPageIndex(), 2);
     QVERIFY(!SliderThumbnails(window)->isVisible());
-    QCOMPARE(window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"))->GetFullText(),
-             QStringLiteral("004.png"));
+    QCOMPARE(page_name->GetFullText(), QStringLiteral("003.png"));
 }
 
 void TestMainWindow::previewMode_goToPage_otherWindowActive_cancels()

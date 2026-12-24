@@ -31,6 +31,8 @@ private slots:
     void places_width_decidesHowManyWholeThumbnailsFit();
     void placeAt_thumbnailOrItsNumber_itsPlaceNotTheEmptyOnes();
     void setClickable_aPlaceLitAndClicked();
+    void setClickable_draggedAcross_theThumbnailsFollowAPlaceAtATime();
+    void setClickable_pressedWhereThereIsNoPlace_emptyClickedUnlessDragged();
     void setTarget_nearTheEnds_leavesThePlacesBeyondEmpty();
     void places_rightToLeftLayout_stillGoLeftToRight();
     void sizeHint_isAsHighAsTheTargetAndItsNumber();
@@ -273,6 +275,76 @@ void TestPageSliderPreview::setClickable_aPlaceLitAndClicked()
     strip_->SetClickable(false);
     QVERIFY(strip_->testAttribute(Qt::WA_TransparentForMouseEvents));
     QCOMPARE(strip_->GetHoveredPlace(), -1);
+}
+
+void TestPageSliderPreview::setClickable_draggedAcross_theThumbnailsFollowAPlaceAtATime()
+{
+    // Pressed and dragged across (docs/milestones/M29.5-tree-jump-redo.md,
+    // M29.5-01): a place for each side place's width and gap, leftwards the
+    // next pages to the middle, with a closed hand; let go, nothing clicked.
+    ShowWith(1000, many_, 10);
+    strip_->SetClickable(true);
+    QSignalSpy dragged(strip_.get(), &PageSliderPreview::TargetDragged);
+    QSignalSpy clicked(strip_.get(), &PageSliderPreview::PlaceClicked);
+    QSignalSpy empty(strip_.get(), &PageSliderPreview::EmptyClicked);
+    // The owner sets the target, as the page slider's handle moves.
+    connect(strip_.get(), &PageSliderPreview::TargetDragged, strip_.get(),
+            &PageSliderPreview::SetTarget);
+    const int middle = int(strip_->GetPlaces().size() / 2);
+    const int step =
+        strip_->GetPlaceRect(middle + 2).left() - strip_->GetPlaceRect(middle + 1).left();
+    QVERIFY(step > 0);
+    const QPoint start = strip_->GetPlaceRect(middle).center();
+    QTest::mousePress(strip_.get(), Qt::LeftButton, {}, start);
+    // Less than the distance of a drag: still a press.
+    QTest::mouseMove(strip_.get(), start - QPoint(2, 0));
+    QCOMPARE(dragged.count(), 0);
+    QTest::mouseMove(strip_.get(), start - QPoint(2 * step + step / 4, 0));
+    QCOMPARE(strip_->cursor().shape(), Qt::ClosedHandCursor);
+    QVERIFY(!dragged.isEmpty());
+    QCOMPARE(dragged.last().first().toInt(), 12);
+    QCOMPARE(strip_->GetPlaces().at(middle), 12);
+    // Back past where it was pressed: the pages before.
+    QTest::mouseMove(strip_.get(), start + QPoint(3 * step, 0));
+    QCOMPARE(dragged.last().first().toInt(), 7);
+    // Out of them, on: still the drag's.
+    QTest::mouseMove(strip_.get(), QPoint(start.x() + 4 * step, strip_->height() + 40));
+    QCOMPARE(dragged.last().first().toInt(), 6);
+    QTest::mouseRelease(strip_.get(), Qt::LeftButton, {}, strip_->GetPlaceRect(middle).center());
+    QCOMPARE(clicked.count(), 0);
+    QCOMPARE(empty.count(), 0);
+    QCOMPARE(strip_->GetPlaces().at(middle), 6);
+    QCOMPARE(strip_->cursor().shape(), Qt::PointingHandCursor);  // over a place again
+    // Not past the first page.
+    QTest::mousePress(strip_.get(), Qt::LeftButton, {}, start);
+    QTest::mouseMove(strip_.get(), start + QPoint(20 * step, 0));
+    QTest::mouseRelease(strip_.get(), Qt::LeftButton, {}, start + QPoint(20 * step, 0));
+    QCOMPARE(dragged.last().first().toInt(), 0);
+    QCOMPARE(clicked.count(), 0);
+}
+
+void TestPageSliderPreview::setClickable_pressedWhereThereIsNoPlace_emptyClickedUnlessDragged()
+{
+    ShowWith(1000, many_, 0);  // the places before the first page empty
+    strip_->SetClickable(true);
+    QSignalSpy clicked(strip_.get(), &PageSliderPreview::PlaceClicked);
+    QSignalSpy empty(strip_.get(), &PageSliderPreview::EmptyClicked);
+    const int middle = int(strip_->GetPlaces().size() / 2);
+    QCOMPARE(strip_->GetPlaces().at(middle - 1), -1);
+    const QPoint none = strip_->GetPlaceRect(middle - 1).center();
+    QTest::mouseClick(strip_.get(), Qt::LeftButton, {}, none);
+    QCOMPARE(empty.count(), 1);
+    QCOMPARE(clicked.count(), 0);
+    // A place: clicked, not empty.
+    QTest::mouseClick(strip_.get(), Qt::LeftButton, {}, strip_->GetPlaceRect(middle + 1).center());
+    QCOMPARE(clicked.count(), 1);
+    QCOMPARE(empty.count(), 1);
+    // Pressed where there is none, then dragged: a drag, nothing clicked.
+    QTest::mousePress(strip_.get(), Qt::LeftButton, {}, none);
+    QTest::mouseMove(strip_.get(), none - QPoint(60, 0));
+    QTest::mouseRelease(strip_.get(), Qt::LeftButton, {}, none - QPoint(60, 0));
+    QCOMPARE(empty.count(), 1);
+    QCOMPARE(clicked.count(), 1);
 }
 
 void TestPageSliderPreview::setTarget_nearTheEnds_leavesThePlacesBeyondEmpty()

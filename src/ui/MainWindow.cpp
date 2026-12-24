@@ -42,6 +42,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <QWindow>
 
 #include "archive/ArchiveDataCache.h"
@@ -1081,13 +1082,15 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         page_slider_ != nullptr && page_slider_->IsKeyboardActive()) {
         const auto* mouse = static_cast<QMouseEvent*>(event);
         const QWidget* target = childAt(mouse->position().toPoint());
-        // A thumbnail, or its number, clicked: goes to its page (docs/
-        // milestones/M29.5-tree-jump-redo.md, 設計重點 1). Their places left
-        // empty cancel as elsewhere.
+        // What is left of a swipe moving the handle (its inertia) moves it no
+        // more (docs/milestones/M29.5-tree-jump-redo.md, M29.5-01).
+        page_slider_->StopSwipe();
+        // The thumbnails with the left button: a thumbnail, or its number,
+        // clicked goes to its page (設計重點 1); dragged, they move the
+        // handle; their places left empty, clicked, cancel as elsewhere
+        // (M29.5-01). They say which as the button is let go.
         if (target == slider_thumbnails_ && mouse->button() == Qt::LeftButton &&
-            slider_thumbnails_->IsClickable() &&
-            slider_thumbnails_->PlaceAt(
-                slider_thumbnails_->mapFrom(this, mouse->position().toPoint())) >= 0) {
+            slider_thumbnails_->IsClickable()) {
             return false;
         }
         if (target != page_slider_) {
@@ -1224,6 +1227,19 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             if (used && (cursor_hidden_ || widget->window() == this)) {
                 WakeCursor();
             }
+        }
+    }
+    // While the keys operate the page slider, the wheel anywhere in this
+    // window moves its handle as over it; the page under it does not move
+    // meanwhile (docs/milestones/M29.5-tree-jump-redo.md, M29.5-01). Over the
+    // slider, its own wheelEvent() does it.
+    if (event->type() == QEvent::Wheel && page_slider_ != nullptr &&
+        page_slider_->IsKeyboardActive()) {
+        if (auto* widget = qobject_cast<QWidget*>(watched);
+            widget != nullptr && widget != page_slider_ && widget->window() == this) {
+            page_slider_->TakeWheel(*static_cast<QWheelEvent*>(event));
+            event->accept();
+            return true;
         }
     }
     // The auto-hidden control bars of the preview mode: where the mouse is
@@ -2083,13 +2099,27 @@ void MainWindow::CreatePreviewBars()
     connect(page_slider_, &PageSlider::KeyboardCanceled, this,
             [this] { EndSliderOperation(std::nullopt); });
     // A thumbnail clicked while the keys operate it: its page (spread), as
-    // Enter there (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 1).
-    connect(slider_thumbnails_, &PageSliderPreview::PlaceClicked, this, [this](int index) {
+    // Enter there (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 1). A
+    // place left empty clicked: cancelled, as a click elsewhere (M29.5-01).
+    // Either way they are gone: the second click of a double-click does
+    // nothing on the page under them.
+    const auto clicked_away = [this] {
         thumbnail_clicked_area_ =
             QRect(slider_thumbnails_->mapTo(this, QPoint(0, 0)), slider_thumbnails_->size());
         thumbnail_clicked_.setRemainingTime(QApplication::doubleClickInterval());
-        page_slider_->AcceptKeyboard(index + 1);
+    };
+    connect(slider_thumbnails_, &PageSliderPreview::PlaceClicked, this,
+            [this, clicked_away](int index) {
+                clicked_away();
+                page_slider_->AcceptKeyboard(index + 1);
+            });
+    connect(slider_thumbnails_, &PageSliderPreview::EmptyClicked, this, [this, clicked_away] {
+        clicked_away();
+        page_slider_->CancelKeyboard();
     });
+    // Dragged: the handle to the place in the middle, as the keys move it.
+    connect(slider_thumbnails_, &PageSliderPreview::TargetDragged, this,
+            [this](int index) { page_slider_->MoveKeyboard(index + 1); });
     // The wheel over it turns the pages (M7-05) as → and ← do: past the last
     // one as the settings say in the preview mode; at the end of the reading
     // mode, the key that goes on said (M27-02).
@@ -2441,16 +2471,16 @@ void MainWindow::StartGoingToPage()
     slider_thumbnails_->SetClickable(thumbnails);
     QString hint;
     if (slider_spreads_.isEmpty()) {
-        hint = thumbnails ? tr("← →: One page   PageUp/PageDown: Ten pages   "
-                               "Digits: Page number   Enter: Go   Click a thumbnail: Go   "
-                               "Esc: Cancel")
-                          : tr("← →: One page   PageUp/PageDown: Ten pages   "
+        hint = thumbnails ? tr("← →, wheel: One page   PageUp/PageDown: Ten pages   "
+                               "Digits: Page number   Drag the thumbnails: Move   Enter: Go   "
+                               "Click a thumbnail: Go   Esc: Cancel")
+                          : tr("← →, wheel: One page   PageUp/PageDown: Ten pages   "
                                "Digits: Page number   Enter: Go   Esc: Cancel");
     } else {
-        hint = thumbnails ? tr("← →: One spread   PageUp/PageDown: Ten spreads   "
-                               "Digits: Page number   Enter: Go   Click a thumbnail: Go   "
-                               "Esc: Cancel")
-                          : tr("← →: One spread   PageUp/PageDown: Ten spreads   "
+        hint = thumbnails ? tr("← →, wheel: One spread   PageUp/PageDown: Ten spreads   "
+                               "Digits: Page number   Drag the thumbnails: Move   Enter: Go   "
+                               "Click a thumbnail: Go   Esc: Cancel")
+                          : tr("← →, wheel: One spread   PageUp/PageDown: Ten spreads   "
                                "Digits: Page number   Enter: Go   Esc: Cancel");
     }
     page_name_->SetFullText(hint);

@@ -2,9 +2,12 @@
 
 #include <QIcon>
 #include <QList>
+#include <QPoint>
 #include <QRect>
 #include <QSize>
 #include <QWidget>
+
+#include <optional>
 
 #include "core/PagePairing.h"
 #include "core/ReadingDirection.h"
@@ -90,8 +93,11 @@ public:
     // M29.5-tree-jump-redo.md, 設計重點 1): the thumbnails take the mouse,
     // the place under it lit (as a toolbar button) with a pointing hand, and
     // a click of the left button on a place, its thumbnail or its number,
-    // PlaceClicked(). Otherwise, as while the slider is dragged, the mouse
-    // goes through them to what is under them.
+    // PlaceClicked(); elsewhere on them, EmptyClicked(). Pressed anywhere on
+    // them and dragged across (M29.5-01), they follow the mouse a place at a
+    // time with a closed hand (TargetDragged()), and nothing is clicked as
+    // the button is let go. Otherwise, as while the slider is dragged, the
+    // mouse goes through them to what is under them.
     void SetClickable(bool clickable);
     bool IsClickable() const { return clickable_; }
     // The place (in the order of GetPlaces()) whose thumbnail or number is at
@@ -108,6 +114,11 @@ signals:
     // The page (from 0), or the spread with SetSpreads(), of the place
     // clicked.
     void PlaceClicked(int index);
+    // Clicked where there is no place (SetClickable()).
+    void EmptyClicked();
+    // Dragged (SetClickable()): the page (from 0), or the spread, that the
+    // drag brings to the middle. The owner sets the target (SetTarget()).
+    void TargetDragged(int index);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -153,6 +164,8 @@ private:
     QRect GetPlaceArea(int place) const;
     // The place lit: -1 for none; the pointing hand over one.
     void SetHovered(int place);
+    // Out of a press: no drag, the cursor of the place under pos.
+    void EndPress(const QPoint& pos);
 
     ThumbnailService* service_ = nullptr;
     QList<VfsNode> pages_;
@@ -166,8 +179,11 @@ private:
     QIcon too_large_icon_;    // failed on a limit (M25-02)
     QIcon cloud_icon_;        // only in the cloud, not read (M25-01)
     bool clickable_ = false;
-    int hovered_ = -1;  // the place under the mouse
-    int pressed_ = -1;  // the place the left button was pressed on
+    int hovered_ = -1;                      // the place under the mouse
+    int pressed_ = -1;                      // the place the left button was pressed on
+    std::optional<QPoint> press_position_;  // where it was pressed, anywhere on them
+    int press_target_ = 0;                  // the target then
+    bool dragging_ = false;
 };
 
 }  // namespace tsuzuku

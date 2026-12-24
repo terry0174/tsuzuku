@@ -1,5 +1,6 @@
 #include "ui/PageSliderPreview.h"
 
+#include <QApplication>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QMouseEvent>
@@ -119,8 +120,12 @@ void PageSliderPreview::SetClickable(bool clickable)
     setAttribute(Qt::WA_TransparentForMouseEvents, !clickable);
     setMouseTracking(clickable);
     pressed_ = -1;
+    press_position_.reset();
+    dragging_ = false;
     // Lit once the mouse moves over them: Qt gives them the mouse then.
-    SetHovered(-1);
+    hovered_ = -1;
+    unsetCursor();
+    update();
 }
 
 int PageSliderPreview::PlaceAt(const QPoint& pos) const
@@ -165,10 +170,48 @@ void PageSliderPreview::leaveEvent(QEvent* event)
     SetHovered(-1);
 }
 
+void PageSliderPreview::EndPress(const QPoint& pos)
+{
+    pressed_ = -1;
+    press_position_.reset();
+    dragging_ = false;
+    hovered_ = -1;
+    unsetCursor();
+    SetHovered(PlaceAt(pos));
+    update();
+}
+
 void PageSliderPreview::mouseMoveEvent(QMouseEvent* event)
 {
+    const QPoint pos = event->position().toPoint();
+    if (clickable_ && press_position_ && event->buttons().testFlag(Qt::LeftButton)) {
+        // Far enough from where it was pressed: dragged, a place at a time
+        // for each side place's width and gap the mouse goes across, the
+        // thumbnails following it (docs/milestones/M29.5-tree-jump-redo.md,
+        // M29.5-01). Leftwards brings the next pages to the middle.
+        if (!dragging_ &&
+            (pos - *press_position_).manhattanLength() >= QApplication::startDragDistance()) {
+            dragging_ = true;
+            pressed_ = -1;
+            hovered_ = -1;
+            setCursor(Qt::ClosedHandCursor);
+            update();
+        }
+        if (dragging_) {
+            const int step = std::max(1, GetPlaceWidth(GetSideSize()) + kGap);
+            const int places = static_cast<int>(
+                std::lround(static_cast<double>(press_position_->x() - pos.x()) / step));
+            const int last = std::max(0, GetPlaceCount() - 1);
+            const int target = std::clamp(press_target_ + places, 0, last);
+            if (target != target_) {
+                emit TargetDragged(target);
+            }
+            event->accept();
+            return;
+        }
+    }
     if (clickable_) {
-        SetHovered(PlaceAt(event->position().toPoint()));
+        SetHovered(PlaceAt(pos));
     }
     QWidget::mouseMoveEvent(event);
 }
@@ -177,6 +220,9 @@ void PageSliderPreview::mousePressEvent(QMouseEvent* event)
 {
     if (clickable_ && event->button() == Qt::LeftButton) {
         pressed_ = PlaceAt(event->position().toPoint());
+        press_position_ = event->position().toPoint();
+        press_target_ = target_;
+        dragging_ = false;
         update();
         event->accept();
         return;
@@ -187,15 +233,24 @@ void PageSliderPreview::mousePressEvent(QMouseEvent* event)
 void PageSliderPreview::mouseReleaseEvent(QMouseEvent* event)
 {
     if (clickable_ && event->button() == Qt::LeftButton) {
-        // Let go on the place pressed: as a button, moved away it is not
-        // clicked.
-        const int pressed = std::exchange(pressed_, -1);
-        update();
+        const QPoint pos = event->position().toPoint();
+        const bool dragged = dragging_;
+        const bool pressed_here = press_position_.has_value();
+        const int pressed = pressed_;
+        EndPress(pos);
         event->accept();
+        if (dragged || !pressed_here) {
+            return;  // a drag clicks nothing
+        }
+        // Let go on the place pressed: as a button, moved away it is not
+        // clicked. Pressed where there is none, and let go: elsewhere.
         const QList<int> places = GetPlaces();
-        if (pressed >= 0 && pressed == PlaceAt(event->position().toPoint()) &&
-            pressed < places.size() && places.at(pressed) >= 0) {
-            emit PlaceClicked(places.at(pressed));
+        if (pressed >= 0) {
+            if (pressed == PlaceAt(pos) && pressed < places.size() && places.at(pressed) >= 0) {
+                emit PlaceClicked(places.at(pressed));
+            }
+        } else {
+            emit EmptyClicked();
         }
         return;
     }
@@ -440,6 +495,10 @@ void PageSliderPreview::changeEvent(QEvent* event)
 void PageSliderPreview::hideEvent(QHideEvent* event)
 {
     QWidget::hideEvent(event);
+    // Hidden while pressed or dragged (Esc): the press ends with them.
+    pressed_ = -1;
+    press_position_.reset();
+    dragging_ = false;
     // The drag ended: the page shown next, rather than thumbnails no longer
     // wanted. Those being decoded are kept, in the cache, for the next drag.
     if (service_ != nullptr) {

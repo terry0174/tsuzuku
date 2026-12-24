@@ -21,6 +21,9 @@ namespace {
 
 // Pages the PageDown and PageUp keys move the handle by.
 constexpr int kKeyboardPageStep = 10;
+// A pause between two events of the wheel or a touchpad ends a swipe (as the
+// preview mode's, M23).
+constexpr quint64 kWheelPauseMs = 100;
 // Digits of a page number: more would not fit an int.
 constexpr int kMaxTypedDigits = 9;
 
@@ -112,9 +115,75 @@ void PageSlider::CancelKeyboard()
     if (!keyboard_) {
         return;
     }
+    // Dragged meanwhile: the drag ends too, the rest of it not followed;
+    // cancelled once, as the keys' (M29.5-01).
+    if (isSliderDown()) {
+        keyboard_drag_ = false;
+        const QSignalBlocker blocker(this);
+        CancelDrag();
+    }
     EndKeyboard();
     setSliderPosition(value());
     emit KeyboardCanceled();
+}
+
+void PageSlider::MoveKeyboard(int position)
+{
+    if (!keyboard_) {
+        return;
+    }
+    typed_.clear();  // a number typed after this is a new one
+    MoveTo(position);
+}
+
+void PageSlider::Swipe::Add(quint64 timestamp, int amount)
+{
+    if (!time || timestamp < *time || timestamp - *time >= kWheelPauseMs) {
+        whole = true;
+        stopped = false;
+        delta = 0;
+    }
+    time = timestamp;
+    whole = whole && amount % QWheelEvent::DefaultDeltasPerStep == 0;
+}
+
+void PageSlider::TakeWheel(const QWheelEvent& event)
+{
+    if (!keyboard_ || isSliderDown() || event.modifiers().testFlag(Qt::ControlModifier)) {
+        return;
+    }
+    const QPoint angle = event.angleDelta();
+    const quint64 time = event.timestamp();
+    int positions = 0;
+    if (angle.y() != 0) {
+        down_.Add(time, angle.y());
+        // The wheel's steps only; towards the user (negative) is on.
+        if (down_.whole && !down_.stopped) {
+            positions -= angle.y() / QWheelEvent::DefaultDeltasPerStep;
+        }
+    }
+    if (angle.x() != 0) {
+        across_.Add(time, angle.x());
+        if (!across_.stopped) {
+            // A step of the wheel a position; a touchpad, by its amount. To
+            // the right (negative) is on, as the slider goes.
+            const int per =
+                across_.whole ? QWheelEvent::DefaultDeltasPerStep : kTouchpadDeltasPerPosition;
+            across_.delta += angle.x();
+            const int steps = across_.delta / per;
+            across_.delta -= steps * per;
+            positions -= steps;
+        }
+    }
+    if (positions != 0) {
+        MoveKeyboard(sliderPosition() + positions);
+    }
+}
+
+void PageSlider::StopSwipe()
+{
+    down_.stopped = true;
+    across_.stopped = true;
 }
 
 void PageSlider::Cancel()
@@ -177,6 +246,7 @@ void PageSlider::keyPressEvent(QKeyEvent* event)
         return;
     }
     event->accept();  // other keys do nothing meanwhile
+    StopSwipe();      // the inertia of a swipe moves no more (M29.5-01)
     if (!IsKeyboardKey(*event)) {
         return;
     }
@@ -281,8 +351,13 @@ void PageSlider::paintEvent(QPaintEvent* event)
 
 void PageSlider::mousePressEvent(QMouseEvent* event)
 {
-    // The mouse takes over from the keyboard: the drag below goes on as any.
-    CancelKeyboard();
+    // While the keys operate it, the left button drags the handle as they
+    // move it, and they operate it still once it is let go (M29.5-01).
+    // Another button takes over from them: the drag below goes on as any.
+    keyboard_drag_ = keyboard_ && event->button() == Qt::LeftButton;
+    if (!keyboard_drag_) {
+        CancelKeyboard();
+    }
     QStyleOptionSlider option;
     initStyleOption(&option);
     QRect handle =
@@ -315,12 +390,38 @@ void PageSlider::mousePressEvent(QMouseEvent* event)
     event->setAccepted(press.isAccepted());
 }
 
+void PageSlider::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (!keyboard_drag_ || !keyboard_ || event->button() != Qt::LeftButton) {
+        QSlider::mouseReleaseEvent(event);
+        return;
+    }
+    // Let go while the keys operate it: they go on from there, the page
+    // shown (the value) as it was, no page gone to (M29.5-01).
+    keyboard_drag_ = false;
+    const int shown = value();
+    const int position = sliderPosition();
+    {
+        const QSignalBlocker blocker(this);
+        QSlider::mouseReleaseEvent(event);
+        setValue(shown);
+        setSliderPosition(position);
+    }
+    typed_.clear();
+    emit KeyboardMoved(sliderPosition());
+}
+
 void PageSlider::wheelEvent(QWheelEvent* event)
 {
     // A page for each step, as over the page; a touchpad's small steps add up
-    // to one. While it is dragged, the drag says where to go.
+    // to one. While it is dragged, the drag says where to go; while the keys
+    // operate it, the wheel moves the handle as they do (TakeWheel()).
     event->accept();
-    if (isSliderDown() || keyboard_) {
+    if (keyboard_) {
+        TakeWheel(*event);
+        return;
+    }
+    if (isSliderDown()) {
         return;
     }
     wheel_delta_ += event->angleDelta().y();
