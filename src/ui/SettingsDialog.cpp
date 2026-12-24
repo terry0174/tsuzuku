@@ -2357,9 +2357,10 @@ void SettingsDialog::ApplyPrograms()
 void SettingsDialog::AddProgram()
 {
     const QList<ExternalProgram> programs = settings_.GetExternalPrograms();
-    // Where the last one is.
+    // Where the last one is, as its path says (not made absolute from the
+    // program's own folder).
     const QString folder =
-        programs.isEmpty() ? QString() : QFileInfo(programs.constLast().path).absolutePath();
+        programs.isEmpty() ? QString() : QFileInfo(programs.constLast().path).path();
     std::optional<QString> path;
     if (program_chooser_) {
         path = program_chooser_(folder);
