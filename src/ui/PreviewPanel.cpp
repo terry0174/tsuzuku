@@ -1617,10 +1617,22 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
 void PreviewPanel::wheelEvent(QWheelEvent* event)
 {
     event->accept();
-    // Down and up only, as in 1.0: tilting the wheel or swiping a touchpad
-    // sideways neither turns nor scrolls (M26-08; it turned the pages during
-    // M26); of an event both ways, down and up count.
-    const int delta = event->angleDelta().y();
+    // Across (docs/milestones/M29.5-tree-jump-redo.md, M29.5-04): the wheel
+    // tilted, a touchpad swiped sideways, or the wheel with Shift scroll a
+    // page wider than the view sideways, to its edge; they never turn the
+    // page (as the reading mode, M14-01). On a page as wide as the view,
+    // nothing across, as in 1.0 (M26-08), and Shift does nothing. With Ctrl,
+    // nothing across either.
+    QPoint angle = event->angleDelta();
+    const bool ctrl = event->modifiers().testFlag(Qt::ControlModifier);
+    const bool wider = geometry_.GetMaxScroll().x() > 0;
+    if (!ctrl && wider && event->modifiers().testFlag(Qt::ShiftModifier) && angle.x() == 0) {
+        angle = QPoint(angle.y(), 0);
+    }
+    if (angle.x() != 0 && !ctrl && wider) {
+        ScrollAcross(angle.x());
+    }
+    const int delta = angle.y();
     if (delta == 0) {
         return;  // across only
     }
@@ -2301,6 +2313,20 @@ bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizo
     geometry_.SetScroll(target);
     OnScrolled();
     return true;
+}
+
+void PreviewPanel::ScrollAcross(int angle)
+{
+    const double step = std::max(kMinScrollStep, GetViewRect().width() / 10.0);
+    const QPointF scroll = geometry_.GetScroll();
+    constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
+    const double x =
+        std::clamp(scroll.x() - angle * step / kDeltasPerStep, 0.0, geometry_.GetMaxScroll().x());
+    if (x == scroll.x()) {
+        return;  // at its edge
+    }
+    geometry_.SetScroll(QPointF(x, scroll.y()));
+    OnScrolled();
 }
 
 double PreviewPanel::GetScrollStep() const

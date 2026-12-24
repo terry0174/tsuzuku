@@ -407,7 +407,8 @@ private slots:
     void wheel_reversedAfterPartOfAStep_turnsBackAtOnce();
     void wheel_pauseAfterPartOfAStep_startsAgain();
     void wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn();
-    void wheel_across_neitherTurnsNorScrolls();
+    void wheel_across_scrollsAWidePageSidewaysOnly();
+    void wheel_acrossOnAPageAsWideAsTheView_nothingAndShiftAsWithout();
     void wheel_swipedDownAndALittleAcross_scrollsDownOnly();
     void click_halves_theNextPageAsTheReadingGoes_data();
     void click_halves_theNextPageAsTheReadingGoes();
@@ -3220,12 +3221,13 @@ void TestPreviewPanel::wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn()
     QCOMPARE(panel->GetPageIndex(), 0);
 }
 
-void TestPreviewPanel::wheel_across_neitherTurnsNorScrolls()
+void TestPreviewPanel::wheel_across_scrollsAWidePageSidewaysOnly()
 {
-    // As 1.0 (M26-08; across turned the pages during M26): tilting the
-    // wheel or swiping a touchpad sideways (on Windows, Alt+wheel too) does
-    // nothing, not even across a wide page, nor zooms with Ctrl; of an event
-    // both ways, down and up count.
+    // docs/milestones/M29.5-tree-jump-redo.md, M29.5-04 (changing M26-08):
+    // the wheel tilted, a touchpad swiped sideways or the wheel with Shift
+    // scroll a page wider than the view sideways, as the reading mode does,
+    // a tenth of the view (here the least, 20) a step, to its edge; they
+    // never turn the page. With Ctrl, nothing across, nor zoomed by it.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(32, 48));
     QVERIFY(panel);
@@ -3233,19 +3235,45 @@ void TestPreviewPanel::wheel_across_neitherTurnsNorScrolls()
     panel->SetDisplayMode(DisplayMode::FitHeight);  // 64×48 in 32×48, from the left
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     const double scale = panel->GetGeometry().GetScale();
-    for (int i = 0; i < 3; ++i) {
-        WheelBy(*panel, QPoint(-120, 0), 1000 + 1000 * i);  // right
-    }
-    WheelBy(*panel, QPoint(120, 0), 4000);                           // left
-    const quint64 time = SwipeBy(*panel, QPoint(-30, 0), 20, 5000);  // a touchpad, right
-    SwipeBy(*panel, QPoint(30, 0), 20, time + 300);                  // and left
-    WheelBy(*panel, QPoint(-120, 0), 7000, Qt::ControlModifier);
-    QCOMPARE(panel->GetPageIndex(), 1);
-    QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
-    QCOMPARE(panel->GetGeometry().GetScale(), scale);
-    // Down, the most across: along the wide page in the reading direction.
-    WheelBy(*panel, QPoint(-240, -120), 8000);
+    WheelBy(*panel, QPoint(-120, 0), 1000);  // right
     QCOMPARE(panel->GetGeometry().GetScroll().x(), 20.0);
+    WheelBy(*panel, QPoint(-120, 0), 2000);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 32.0);  // its edge
+    WheelBy(*panel, QPoint(-120, 0), 3000);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 32.0);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    WheelBy(*panel, QPoint(120, 0), 4000);  // left
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 12.0);
+    // A touchpad, by its amount: a step's worth.
+    SwipeBy(*panel, QPoint(30, 0), 4, 5000);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    // The wheel with Shift: across.
+    WheelBy(*panel, QPoint(0, -120), 6000, Qt::ShiftModifier);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 20.0);
+    WheelBy(*panel, QPoint(-120, 0), 7000, Qt::ControlModifier);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 20.0);
+    QCOMPARE(panel->GetGeometry().GetScale(), scale);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    // Down and across at once: both, along in the reading direction and
+    // across.
+    WheelBy(*panel, QPoint(120, -120), 8000);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 20.0);  // left 20, along 20
+}
+
+void TestPreviewPanel::wheel_acrossOnAPageAsWideAsTheView_nothingAndShiftAsWithout()
+{
+    // A page as wide as the view: across nothing, as in 1.0; the wheel with
+    // Shift as without it.
+    QVERIFY(NavigateToLongFolder());
+    const auto panel = MakePanel(QSize(320, 240));  // the pages fit
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
+    WheelBy(*panel, QPoint(-120, 0), 1000);
+    SwipeBy(*panel, QPoint(-30, 0), 20, 2000);
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 0.0);
+    WheelBy(*panel, QPoint(0, -120), 3000, Qt::ShiftModifier);
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 

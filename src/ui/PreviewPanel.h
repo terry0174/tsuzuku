@@ -555,6 +555,11 @@ private:
     // vertical_step, or along one only wider by horizontal_step, in the
     // reading direction. False at its end.
     bool ScrollAlong(bool forward, double vertical_step, double horizontal_step);
+    // Scrolls a page wider than the view sideways by angle (QWheelEvent::
+    // angleDelta(), to the right negative), a tenth of the view (at least
+    // kMinScrollStep) a step of the wheel, to its edge (docs/milestones/
+    // M29.5-tree-jump-redo.md, M29.5-04).
+    void ScrollAcross(int angle);
     // How far ↓ and ↑ scroll.
     double GetScrollStep() const;
     // Where the page is laid out and drawn, in the viewport's coordinates:
