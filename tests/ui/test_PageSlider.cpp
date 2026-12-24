@@ -27,6 +27,7 @@ private slots:
     void keyPressed_whileTheKeysOperateIt_theSwipeMovesNoMore();
     void mouseDragged_whileTheKeysOperateIt_letGoTheKeysOperateItThere();
     void escape_whileTheKeysOperateItAndItIsDragged_cancelsBoth();
+    void wheel_notWhileTheKeysOperateIt_aStepTurnsAPageATouchpadNone();
 
 private:
     // A wheel event at time: angle as QWheelEvent::angleDelta() (y towards
@@ -237,6 +238,27 @@ void TestPageSlider::escape_whileTheKeysOperateItAndItIsDragged_cancelsBoth()
     QCOMPARE(slider_->sliderPosition(), 5);
     QCOMPARE(slider_->value(), 5);
     QCOMPARE(released.count(), 0);
+}
+
+void TestPageSlider::wheel_notWhileTheKeysOperateIt_aStepTurnsAPageATouchpadNone()
+{
+    // The wheel over it turns the pages, a page a step (M7-05); a touchpad's
+    // swipe none (docs/milestones/M29.5-tree-jump-redo.md, M29.5-05); across
+    // nothing.
+    slider_->CancelKeyboard();
+    QSignalSpy turned(slider_, &PageSlider::PagesTurned);
+    Wheel(QPoint(0, -120), 1000);
+    QCOMPARE(turned.count(), 1);
+    QCOMPARE(turned.last().first().toInt(), 1);
+    Wheel(QPoint(0, 240), 1500);
+    QCOMPARE(turned.count(), 2);
+    QCOMPARE(turned.last().first().toInt(), -2);
+    const quint64 time = Swipe(QPoint(0, -30), 20, 2000);
+    Swipe(QPoint(-40, 0), 30, time + 300);
+    QCOMPARE(turned.count(), 2);
+    Wheel(QPoint(-120, 0), time + 1000);
+    QCOMPARE(turned.count(), 2);
+    QCOMPARE(slider_->value(), 5);  // turned by the owner, not the slider
 }
 
 }  // namespace tsuzuku

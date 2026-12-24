@@ -805,14 +805,13 @@ private:
     QPointF press_position_;
     QPointF press_scroll_;
     // The wheel (M7, M23): a touchpad's small steps, until they make a step
-    // of the wheel, for turning and for zooming apart; when the last came
-    // (QInputEvent::timestamp()). Until the swipe pauses (M26-02, M26-03):
-    // whether it scrolled or turned the page, and whether its amounts were
-    // all whole steps, as the wheel's.
+    // of the wheel, for scrolling and for zooming apart; when the last came
+    // (QInputEvent::timestamp()). Until the swipe pauses (M26-02): whether
+    // its amounts were all whole steps, as the wheel's (a touchpad's swipe
+    // turns no page, M29.5-05).
     int wheel_delta_ = 0;
     int zoom_wheel_delta_ = 0;
     std::optional<quint64> wheel_time_;
-    bool wheel_moved_ = false;
     bool wheel_whole_ = true;
     bool wheel_zooms_ = false;
     ClickLayout click_layout_ = ClickLayout::ByReadingDirection;

@@ -413,9 +413,11 @@ void PageSlider::mouseReleaseEvent(QMouseEvent* event)
 
 void PageSlider::wheelEvent(QWheelEvent* event)
 {
-    // A page for each step, as over the page; a touchpad's small steps add up
-    // to one. While it is dragged, the drag says where to go; while the keys
-    // operate it, the wheel moves the handle as they do (TakeWheel()).
+    // A page for each step of the wheel, as over the page; a touchpad's swipe
+    // turns none (docs/milestones/M29.5-tree-jump-redo.md, M29.5-05), told by
+    // its small steps. While it is dragged, the drag says where to go; while
+    // the keys operate it, the wheel moves the handle as they do
+    // (TakeWheel()).
     event->accept();
     if (keyboard_) {
         TakeWheel(*event);
@@ -424,11 +426,13 @@ void PageSlider::wheelEvent(QWheelEvent* event)
     if (isSliderDown()) {
         return;
     }
-    wheel_delta_ += event->angleDelta().y();
-    const int steps = wheel_delta_ / QWheelEvent::DefaultDeltasPerStep;
-    wheel_delta_ -= steps * QWheelEvent::DefaultDeltasPerStep;
-    if (steps != 0) {
-        emit PagesTurned(-steps);  // towards the user (negative) is on
+    const int delta = event->angleDelta().y();
+    if (delta == 0) {
+        return;
+    }
+    down_.Add(event->timestamp(), delta);
+    if (down_.whole) {
+        emit PagesTurned(-delta / QWheelEvent::DefaultDeltasPerStep);  // towards the user is on
     }
 }
 

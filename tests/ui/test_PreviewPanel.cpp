@@ -396,15 +396,15 @@ private slots:
     void wheel_tallPage_scrollsThenTurns();
     void wheel_widePage_scrollsInTheReadingDirection();
     void wheel_zoomSetting_zoomsAndCtrlWheelTurns();
-    void wheel_touchpadSwipe_turnsOnePage();
+    void wheel_touchpadSwipe_turnsNoPage();
     void wheel_stepsOfTheWheelInARow_turnAPageEach();
-    void wheel_touchpadSwipeOverATallPage_stopsAtItsEndAndTheNextTurns();
-    void wheel_touchpadSwipeAlongAWidePage_stopsAtItsEdgeAndTheNextTurns();
-    void wheel_touchpadSwipesATenthOfASecondApart_turnAPageEach();
-    void wheel_touchpadLiftedTheOtherWay_turnsNoMore();
+    void wheel_touchpadSwipeOverATallPage_scrollsToItsEndOnly();
+    void wheel_touchpadSwipeAlongAWidePage_scrollsToItsEdgeOnly();
+    void wheel_stepOfTheWheelATenthOfASecondAfterASwipe_turns();
+    void wheel_touchpadLiftedTheOtherWay_turnsNothing();
     void wheel_touchpadWholeStepsInASwipe_areNotTheWheels();
-    void wheel_touchpadSwipesRecorded_turnAPageEach();
-    void wheel_reversedAfterPartOfAStep_turnsBackAtOnce();
+    void wheel_touchpadSwipesRecorded_turnNoPage();
+    void wheel_reversedAfterPartOfAStep_zoomsBackAtOnce();
     void wheel_pauseAfterPartOfAStep_startsAgain();
     void wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn();
     void wheel_across_scrollsAWidePageSidewaysOnly();
@@ -2928,15 +2928,17 @@ void TestPreviewPanel::wheel_fittingPage_turnsAPagePerStep()
     QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
     WheelAt(*panel, -120, 1000);  // down: the next page
     QCOMPARE(panel->GetPageIndex(), 1);
-    // Half a step, from a touchpad, after a pause: another swipe (M23).
+    // Half a step, from a touchpad, after a pause: another swipe, a
+    // touchpad's, which turns no page (docs/milestones/
+    // M29.5-tree-jump-redo.md, M29.5-05; it turned one from M23).
     WheelAt(*panel, -60, 2000);
     QCOMPARE(panel->GetPageIndex(), 1);
     WheelAt(*panel, -60, 2010);
-    QCOMPARE(panel->GetPageIndex(), 2);
-    WheelAt(*panel, 120, 3000);  // up: the page before
     QCOMPARE(panel->GetPageIndex(), 1);
+    WheelAt(*panel, 120, 3000);  // up: the page before
+    QCOMPARE(panel->GetPageIndex(), 0);
     WheelAt(*panel, -360, 4000);  // three steps at once: one page, the rest go with it
-    QCOMPARE(panel->GetPageIndex(), 2);
+    QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::wheel_tallPage_scrollsThenTurns()
@@ -2987,21 +2989,22 @@ void TestPreviewPanel::wheel_zoomSetting_zoomsAndCtrlWheelTurns()
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 
-void TestPreviewPanel::wheel_touchpadSwipe_turnsOnePage()
+void TestPreviewPanel::wheel_touchpadSwipe_turnsNoPage()
 {
-    // A swipe of a touchpad is many small steps: each time they made up a
-    // step of the wheel, a page turned (twenty of 30: five pages). One swipe
-    // turns one page (M23, changing M7's 決定 6); after a pause, the next
-    // swipe the next page.
+    // docs/milestones/M29.5-tree-jump-redo.md, M29.5-05 (changing M23): a
+    // swipe of a touchpad, many small steps, turns no page, down or up; the
+    // steps of the wheel still do (wheel_fittingPage_turnsAPagePerStep).
     QVERIFY(NavigateToLongFolder());
     const auto panel = MakePanel(QSize(320, 240));  // the pages fit
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
     quint64 time = Swipe(*panel, -30, 20, 1000);
-    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(panel->GetPageIndex(), 0);
     time = Swipe(*panel, -30, 20, time + 300);
-    QCOMPARE(panel->GetPageIndex(), 2);
-    Swipe(*panel, 30, 20, time + 300);  // up: the page before
+    QCOMPARE(panel->GetPageIndex(), 0);
+    time = Swipe(*panel, 30, 20, time + 300);  // up
+    QCOMPARE(panel->GetPageIndex(), 0);
+    WheelAt(*panel, -120, time + 300);  // the wheel
     QCOMPARE(panel->GetPageIndex(), 1);
 }
 
@@ -3019,13 +3022,12 @@ void TestPreviewPanel::wheel_stepsOfTheWheelInARow_turnAPageEach()
     QCOMPARE(panel->GetPageIndex(), 3);
 }
 
-void TestPreviewPanel::wheel_touchpadSwipeOverATallPage_stopsAtItsEndAndTheNextTurns()
+void TestPreviewPanel::wheel_touchpadSwipeOverATallPage_scrollsToItsEndOnly()
 {
-    // A page taller than the view scrolls to its end (M7). The swipe of a
-    // touchpad that scrolled it stops there; the next swipe turns (M26-03,
-    // the owner: the same swipe turned). The swipe that turned goes on
-    // scrolling the next page, but does not turn it (M23). 64×48 as wide as
-    // the view, 64×24: 24 to scroll, 20 a step.
+    // A page taller than the view: a touchpad's swipe scrolls it to its end
+    // and stops there; the next swipe turns no page either (M29.5-05,
+    // changing M26-03). 64×48 as wide as the view, 64×24: 24 to scroll, 20
+    // a step.
     QVERIFY(NavigateToLongFolder());
     const auto panel = MakePanel(QSize(64, 24));
     QVERIFY(panel);
@@ -3034,24 +3036,20 @@ void TestPreviewPanel::wheel_touchpadSwipeOverATallPage_stopsAtItsEndAndTheNextT
     quint64 time = Swipe(*panel, -40, 9, 1000);  // three steps: to its end, and on
     QCOMPARE(panel->GetGeometry().GetScroll().y(), 24.0);
     QCOMPARE(panel->GetPageIndex(), 0);
-    QSignalSpy shown(panel.get(), &PreviewPanel::PageShown);
-    time = Swipe(*panel, -40, 3, time + 100);  // after a pause: the next page
-    QCOMPARE(panel->GetPageIndex(), 1);
-    QVERIFY(shown.wait(kTimeoutMs));
-    QCOMPARE(panel->GetGeometry().GetScroll().y(), 0.0);
-    time = Swipe(*panel, -40, 9, time);  // three steps more: to its end, and on
+    time = Swipe(*panel, -40, 3, time + 100);  // after a pause
+    QCOMPARE(panel->GetPageIndex(), 0);
     QCOMPARE(panel->GetGeometry().GetScroll().y(), 24.0);
-    QCOMPARE(panel->GetPageIndex(), 1);
-    Swipe(*panel, -40, 3, time + 100);  // after a pause
-    QCOMPARE(panel->GetPageIndex(), 2);
+    Swipe(*panel, 40, 3, time + 100);  // up a step
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 4.0);
+    QCOMPARE(panel->GetPageIndex(), 0);
 }
 
-void TestPreviewPanel::wheel_touchpadSwipeAlongAWidePage_stopsAtItsEdgeAndTheNextTurns()
+void TestPreviewPanel::wheel_touchpadSwipeAlongAWidePage_scrollsToItsEdgeOnly()
 {
     // A page only wider than the view scrolls along in the reading direction
-    // (M7); the swipe of a touchpad that scrolled it stops at its edge, and
-    // the next turns (M26-03). Left to right: from the left; 32 to scroll,
-    // 20 a step.
+    // (M7); a touchpad's swipe stops at its edge, and the next turns no page
+    // either (M29.5-05). Left to right: from the left; 32 to scroll, 20 a
+    // step.
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(32, 48));
     QVERIFY(panel);
@@ -3061,67 +3059,64 @@ void TestPreviewPanel::wheel_touchpadSwipeAlongAWidePage_stopsAtItsEdgeAndTheNex
     const quint64 time = Swipe(*panel, -40, 12, 1000);     // four steps down
     QCOMPARE(panel->GetGeometry().GetScroll().x(), 32.0);  // the right edge
     QCOMPARE(panel->GetPageIndex(), 1);
-    QVERIFY(TurnAndWait(*panel, [&panel, time] {
-        Swipe(*panel, -40, 3, time - 10 + 100);  // the next swipe
-    }));
-    QCOMPARE(panel->GetPageIndex(), 2);
+    Swipe(*panel, -40, 3, time - 10 + 100);  // the next swipe
+    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(panel->GetGeometry().GetScroll().x(), 32.0);
 }
 
-void TestPreviewPanel::wheel_touchpadSwipesATenthOfASecondApart_turnAPageEach()
+void TestPreviewPanel::wheel_stepOfTheWheelATenthOfASecondAfterASwipe_turns()
 {
-    // M26-02: the next swipe often starts less than 0.25 s after the
-    // inertia of one ends, which ended a swipe; within one, the events come
-    // at most 47 ms apart. A tenth of a second ends it now.
+    // A pause of a tenth of a second ends a swipe (M26-02): a step of the
+    // wheel then is the wheel's and turns; sooner, it is taken for the
+    // swipe's (a touchpad gives whole steps now and then) and turns none
+    // (M29.5-05).
     QVERIFY(NavigateToLongFolder());
     const auto panel = MakePanel(QSize(320, 240));  // the pages fit
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
-    quint64 time = Swipe(*panel, -30, 20, 1000);  // down
+    const quint64 time = Swipe(*panel, -30, 20, 1000);  // Swipe(): 10 ms after its last
+    WheelAt(*panel, -120, time - 10 + 90);              // less: the same swipe
+    QCOMPARE(panel->GetPageIndex(), 0);
+    WheelAt(*panel, -120, time - 10 + 90 + 100);  // a tenth after it
     QCOMPARE(panel->GetPageIndex(), 1);
-    // Swipe() gives the time 10 ms after its last event.
-    time = Swipe(*panel, -30, 20, time - 10 + 100);
-    QCOMPARE(panel->GetPageIndex(), 2);
-    Swipe(*panel, -30, 20, time - 10 + 90);  // less: the same swipe
-    QCOMPARE(panel->GetPageIndex(), 2);
 }
 
-void TestPreviewPanel::wheel_touchpadLiftedTheOtherWay_turnsNoMore()
+void TestPreviewPanel::wheel_touchpadLiftedTheOtherWay_turnsNothing()
 {
     // M26-02: as the finger is lifted, a touchpad gives an event the other
-    // way, and then the inertia of the swipe: the page turned back, and
-    // again. A swipe that turned turns no more, whichever way.
+    // way (here more than a step), and then the inertia of the swipe: none
+    // of them turns a page (M29.5-05).
     QVERIFY(NavigateToLongFolder());
     const auto panel = MakePanel(QSize(320, 240));  // the pages fit
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("02.png"))));
-    quint64 time = Swipe(*panel, -30, 5, 1000);  // down: the next page
-    QCOMPARE(panel->GetPageIndex(), 2);
+    quint64 time = Swipe(*panel, -30, 5, 1000);  // down
+    QCOMPARE(panel->GetPageIndex(), 1);
     WheelAt(*panel, 130, time);  // lifted: more than a step up
-    QCOMPARE(panel->GetPageIndex(), 2);
-    time = Swipe(*panel, -30, 20, time + 16);  // the inertia
-    QCOMPARE(panel->GetPageIndex(), 2);
-    Swipe(*panel, -30, 5, time - 10 + 100);  // the next swipe
-    QCOMPARE(panel->GetPageIndex(), 3);
+    QCOMPARE(panel->GetPageIndex(), 1);
+    Swipe(*panel, -30, 20, time + 16);  // the inertia
+    QCOMPARE(panel->GetPageIndex(), 1);
 }
 
 void TestPreviewPanel::wheel_touchpadWholeStepsInASwipe_areNotTheWheels()
 {
     // M26-02: now and then a touchpad gives an amount of whole steps of the
-    // wheel, which turned another page. Only a swipe of whole steps alone is
-    // the wheel's, a page a step (wheel_stepsOfTheWheelInARow_turnAPageEach).
+    // wheel. Only a swipe of whole steps alone is the wheel's, a page a step
+    // (wheel_stepsOfTheWheelInARow_turnAPageEach); in a touchpad's swipe
+    // they turn none (M29.5-05).
     QVERIFY(NavigateToLongFolder());
     const auto panel = MakePanel(QSize(320, 240));  // the pages fit
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
-    const quint64 time = Swipe(*panel, -30, 5, 1000);  // the next page
-    QCOMPARE(panel->GetPageIndex(), 1);
+    const quint64 time = Swipe(*panel, -30, 5, 1000);
+    QCOMPARE(panel->GetPageIndex(), 0);
     WheelAt(*panel, -240, time);  // two steps at once
-    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(panel->GetPageIndex(), 0);
     Swipe(*panel, -30, 10, time + 16);
-    QCOMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(panel->GetPageIndex(), 0);
 }
 
-void TestPreviewPanel::wheel_touchpadSwipesRecorded_turnAPageEach()
+void TestPreviewPanel::wheel_touchpadSwipesRecorded_turnNoPage()
 {
     // M26-02: four swipes of a precision touchpad on Windows, as recorded
     // (the owner): for each, its events up to the next swipe, with its
@@ -3131,7 +3126,8 @@ void TestPreviewPanel::wheel_touchpadSwipesRecorded_turnAPageEach()
     // first two have an event the other way as the finger is lifted (98,
     // 89), the first one of whole steps (-240); the last two each start
     // less than 0.25 s after the inertia of the one before ends. Before
-    // M26-02, they turned 3, 2, 0 and 0 pages.
+    // M26-02, they turned 3, 2, 0 and 0 pages; from M26-02 a page each; a
+    // touchpad's swipe turns none now (M29.5-05).
     static const QList<QList<std::pair<int, int>>> kSwipes{
         {{0, -418},   {15, -117},  {15, -148},  {31, -141},  {31, -132},  {31, -73},   {47, 98},
          {78, -186},  {94, -186},  {109, -240}, {125, -183}, {140, -187}, {156, -159}, {172, -185},
@@ -3165,42 +3161,43 @@ void TestPreviewPanel::wheel_touchpadSwipesRecorded_turnAPageEach()
     const auto panel = MakePanel(QSize(320, 240));  // the pages fit
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
-    int pages = 0;
     for (const QList<std::pair<int, int>>& swipe : kSwipes) {
         for (const auto& [ms, amount] : swipe) {
             WheelAt(*panel, amount, 1000 + ms);
         }
-        QCOMPARE(panel->GetPageIndex(), ++pages);
+        QCOMPARE(panel->GetPageIndex(), 0);
     }
 }
 
-void TestPreviewPanel::wheel_reversedAfterPartOfAStep_turnsBackAtOnce()
+void TestPreviewPanel::wheel_reversedAfterPartOfAStep_zoomsBackAtOnce()
 {
-    // Part of a step down, then a step up: the page before at once (M23: the
-    // part down was taken off the step up, which then did not turn).
-    QVERIFY(NavigateToLongFolder());
-    const auto panel = MakePanel(QSize(320, 240));
+    // Part of a step one way, then a step the other: that way at once (M23:
+    // the part was taken off the step, which then did nothing). Zooming
+    // (Ctrl), as a touchpad's small steps turn no page (M29.5-05).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 48));  // fits at 100%
     QVERIFY(panel);
-    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("03.png"))));
-    WheelAt(*panel, -100, 1000);
-    QCOMPARE(panel->GetPageIndex(), 2);
-    WheelAt(*panel, 120, 1050);
-    QCOMPARE(panel->GetPageIndex(), 1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    WheelAt(*panel, -100, 1000, Qt::ControlModifier);  // part of a step out
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    WheelAt(*panel, 120, 1050, Qt::ControlModifier);  // a step in
+    QVERIFY(panel->GetGeometry().GetScale() > 1.0);
 }
 
 void TestPreviewPanel::wheel_pauseAfterPartOfAStep_startsAgain()
 {
-    // What was left of a step goes after a pause (M23: the next swipe turned
-    // the page sooner).
-    QVERIFY(NavigateToLongFolder());
-    const auto panel = MakePanel(QSize(320, 240));
+    // What was left of a step goes after a pause (M23: the next swipe went
+    // on sooner). Zooming (Ctrl), as a touchpad's small steps turn no page
+    // (M29.5-05).
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(64, 48));  // fits at 100%
     QVERIFY(panel);
-    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
-    WheelAt(*panel, -100, 1000);
-    WheelAt(*panel, -20, 1500);
-    QCOMPARE(panel->GetPageIndex(), 0);
-    WheelAt(*panel, -100, 1510);
-    QCOMPARE(panel->GetPageIndex(), 1);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("001.jpg")));
+    WheelAt(*panel, -100, 1000, Qt::ControlModifier);
+    WheelAt(*panel, -20, 1500, Qt::ControlModifier);
+    QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
+    WheelAt(*panel, -100, 1510, Qt::ControlModifier);
+    QVERIFY(panel->GetGeometry().GetScale() < 1.0);
 }
 
 void TestPreviewPanel::wheel_zoomAfterPartOfATurn_eachAddsUpItsOwn()

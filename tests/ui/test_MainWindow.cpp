@@ -4830,7 +4830,9 @@ void TestMainWindow::previewMode_relistedWhileDraggingTheSlider_endsTheDrag()
 void TestMainWindow::previewMode_wheelOverThePageSlider_turnsThePages()
 {
     // M7-05: a page for each step, down the next one, whatever the wheel does
-    // over the page (here it zooms). Not while the slider is dragged.
+    // over the page (here it zooms). Not while the slider is dragged. A
+    // touchpad's swipe turns none (docs/milestones/M29.5-tree-jump-redo.md,
+    // M29.5-05).
     settings_->SetPreviewWheelZooms(true);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
@@ -4839,24 +4841,27 @@ void TestMainWindow::previewMode_wheelOverThePageSlider_turnsThePages()
     window.resize(800, 600);
     EnterPreviewIn(window, album, 0);
     QSlider* slider = Slider(window);
-    const auto wheel = [slider](int delta) {
+    const auto wheel = [slider](int delta, quint64 time) {
         const QPointF at(slider->width() / 2.0, slider->height() / 2.0);
         QWheelEvent event(at, slider->mapToGlobal(at), QPoint(), QPoint(0, delta), Qt::NoButton,
                           Qt::NoModifier, Qt::NoScrollPhase, false);
+        event.setTimestamp(time);
         QApplication::sendEvent(slider, &event);
     };
-    wheel(-120);  // down
+    wheel(-120, 1000);  // down
     QCOMPARE(Preview(window)->GetPageIndex(), 1);
-    wheel(-240);  // two steps at once
+    wheel(-240, 2000);  // two steps at once
     QCOMPARE(Preview(window)->GetPageIndex(), 3);
-    wheel(60);  // half a step, from a touchpad
+    for (int i = 0; i < 6; ++i) {
+        wheel(60, 3000 + 10 * i);  // a touchpad's swipe up: none
+    }
     QCOMPARE(Preview(window)->GetPageIndex(), 3);
-    wheel(60);
+    wheel(120, 4000);  // up
     QCOMPARE(Preview(window)->GetPageIndex(), 2);
     QVERIFY(!Preview(window)->GetGeometry().IsZoomedManually());
 
     slider->setSliderDown(true);
-    wheel(-120);
+    wheel(-120, 5000);
     QCOMPARE(Preview(window)->GetPageIndex(), 2);
     slider->setSliderDown(false);
 }

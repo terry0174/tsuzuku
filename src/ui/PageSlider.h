@@ -18,7 +18,8 @@ namespace tsuzuku {
 // passed (sliderMoved()), and the page is loaded on sliderReleased(). It takes
 // no focus, the keys stay with the page, but while the keyboard operates it
 // (StartKeyboard()). The wheel over it turns the pages, a page for each step
-// (PagesTurned()), whatever the wheel does over the page.
+// (PagesTurned()), whatever the wheel does over the page; a touchpad's swipe
+// turns none (docs/milestones/M29.5-tree-jump-redo.md, M29.5-05).
 class PageSlider : public QSlider {
     Q_OBJECT
 
@@ -127,12 +128,11 @@ private:
     // slider; nowhere when it is gone.
     void GiveFocusBack();
 
-    int wheel_delta_ = 0;  // a touchpad's small steps, until they make a step of the wheel
     bool keyboard_ = false;
     bool keyboard_drag_ = false;  // dragged by the mouse while the keys operate it
-    Swipe down_;                  // the wheel while the keys operate it
-    Swipe across_;
-    QString typed_;  // the digits of the page number typed
+    Swipe down_;                  // the wheel down and up
+    Swipe across_;                // and across, while the keys operate it
+    QString typed_;               // the digits of the page number typed
     std::function<int(int)> position_of_page_;
     int position_before_typing_ = 0;  // where the handle was before them
     QPointer<QWidget> focus_before_;  // kept after: Qt may give the focus back later

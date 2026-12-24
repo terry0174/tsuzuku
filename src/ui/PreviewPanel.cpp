@@ -1636,21 +1636,17 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     if (delta == 0) {
         return;  // across only
     }
-    // A pause ends a swipe of a touchpad (M23): what was left of a step goes,
-    // and the next swipe may turn the page. Turning the other way no longer
-    // does (M26-02): as the finger is lifted, a touchpad gives an event the
-    // other way, and then the inertia of the swipe.
+    // A pause ends a swipe (M23): what was left of a step goes.
     const quint64 time = event->timestamp();
     if (!wheel_time_ || time < *wheel_time_ || time - *wheel_time_ >= kWheelPauseMs) {
         wheel_delta_ = 0;
         zoom_wheel_delta_ = 0;
-        wheel_moved_ = false;
         wheel_whole_ = true;
     }
     wheel_time_ = time;
     // Each step of the wheel comes whole; a touchpad gives now and then an
-    // amount of whole steps too (M26-02): only a swipe of whole steps alone
-    // is the wheel's.
+    // amount of whole steps too, and an event the other way as the finger is
+    // lifted (M26-02): only a swipe of whole steps alone is the wheel's.
     wheel_whole_ = wheel_whole_ && delta % QWheelEvent::DefaultDeltasPerStep == 0;
     // A step for each step of the wheel; a touchpad's small steps add up to
     // one, for zooming and for turning apart: what was left of the other
@@ -1679,26 +1675,22 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     // A page larger than the view scrolls first; at its end, the page turns.
     // Once it turned, the rest of the steps go: never several pages at once
     // (M7). A step of the wheel turns a page each. A swipe of a touchpad,
-    // many small steps, turns one page (M23, changing M7's 決定 6), and only
-    // if it has not scrolled: one that scrolled stops at the end, and the
-    // next swipe turns (M26-03). Once a swipe scrolled or turned, its steps
-    // still scroll, whichever way, but do not turn.
+    // many small steps, only scrolls, to the end of the page, and turns none
+    // (docs/milestones/M29.5-tree-jump-redo.md, M29.5-05: from M23 it turned
+    // one a swipe, which went otherwise with other touchpads and computers).
     const bool forward = steps < 0;
     const double horizontal_step = std::max(kMinScrollStep, GetViewRect().width() / 10.0);
     for (int i = 0; i < std::abs(steps); ++i) {
         if (ScrollAlong(forward, GetScrollStep(), horizontal_step)) {
-            wheel_moved_ = true;
             continue;
         }
         sum = 0;
-        if (wheel_moved_ && !wheel_whole_) {
-            break;  // the same swipe
-        }
-        wheel_moved_ = true;
-        if (forward) {
-            NextPage();
-        } else {
-            PreviousPage();
+        if (wheel_whole_) {
+            if (forward) {
+                NextPage();
+            } else {
+                PreviousPage();
+            }
         }
         break;
     }
