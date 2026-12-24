@@ -2810,6 +2810,8 @@ void MainWindow::CreateLeftBar()
     connect(tree_find_bar_, &TreeFindBar::PreviousRequested, this,
             [this] { FindInTree(false, false); });
     connect(tree_find_bar_, &TreeFindBar::CloseRequested, this, &MainWindow::CloseTreeFind);
+    // Its count and the parts matched follow the rows seen (M29.5-03).
+    connect(folder_tree_, &FolderTreeView::FindRowsChanged, this, &MainWindow::UpdateTreeFind);
 #ifdef Q_OS_WIN
     MakeFolderTreeModel(FolderTreeModel::SystemRoots(), &FolderTreeModel::ReadVolumeLabel);
 #else
@@ -3132,15 +3134,18 @@ void MainWindow::FindInTree(bool forward, bool from_current)
     const NameFilter filter(tree_find_bar_->GetText());
     if (filter.IsEmpty()) {
         tree_find_bar_->SetNoMatch(false);  // nothing looked for
+        UpdateTreeFind();
         return;
     }
     const FolderTreeView::Found found = folder_tree_->Find(filter, forward, from_current);
     // None: the field framed, the selection where it was (設計重點 2.5).
     tree_find_bar_->SetNoMatch(!found.index.isValid());
     if (!found.index.isValid()) {
+        UpdateTreeFind();
         return;
     }
     folder_tree_->setCurrentIndex(found.index);
+    UpdateTreeFind();
     // Gone on from the other end (設計重點 2.3).
     if (found.wrapped) {
         ShowToast(forward ? tr("Reached the last folder, found from the top again")
@@ -3148,10 +3153,24 @@ void MainWindow::FindInTree(bool forward, bool from_current)
     }
 }
 
+void MainWindow::UpdateTreeFind()
+{
+    // What the bar looks for while it is open: the parts of the names seen
+    // that it matches, and how many there are (docs/milestones/
+    // M29.5-tree-jump-redo.md, M29.5-03).
+    const NameFilter filter(tree_find_bar_->IsOpen() ? tree_find_bar_->GetText() : QString());
+    folder_tree_->SetFindHighlight(filter);
+    if (!filter.IsEmpty()) {
+        const FolderTreeView::FindCount count = folder_tree_->CountMatches(filter);
+        tree_find_bar_->SetCount(count.current, count.total);
+    }
+}
+
 void MainWindow::CloseTreeFind()
 {
     const bool keys_in_it = tree_find_bar_->isAncestorOf(QApplication::focusWidget());
     tree_find_bar_->Close();
+    UpdateTreeFind();
     UpdateLeftBar();  // as wide as it was
     // The keys back in the tree, the folder found selected: Enter opens it.
     if (keys_in_it) {
@@ -3245,6 +3264,7 @@ void MainWindow::SetOpenPanel(LeftPanel panel, bool focus)
     // Its find bar closes with it.
     if (panel == LeftPanel::None) {
         tree_find_bar_->Close();
+        UpdateTreeFind();
     }
     folder_tree_action_->setChecked(panel == LeftPanel::FolderTree);
     if (settings_.GetLeftPanelPinned()) {

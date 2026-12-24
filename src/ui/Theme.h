@@ -33,6 +33,9 @@ struct ThemeColors {
     QColor input_border;        // input.border
     QColor input_error_border;  // errorForeground: a field finding nothing (M29.5)
     QColor text_selection;      // editor.selectionBackground: selected text in fields
+    // editor.findMatchHighlightBackground (translucent): the parts of the
+    // names the folder tree's find matches (M29.5-03)
+    QColor find_match;
 
     QColor list_hover;                    // list.hoverBackground
     QColor list_selection;                // list.activeSelectionBackground

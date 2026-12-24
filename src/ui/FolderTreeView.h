@@ -10,13 +10,13 @@
 #include <QTimer>
 #include <QTreeView>
 
+#include "core/NameFilter.h"
 #include "ui/DropTarget.h"
 #include "vfs/VfsPath.h"
 
 namespace tsuzuku {
 
 class FolderTreeModel;
-class NameFilter;
 class OverlayScrollBar;
 
 // The folder tree in its panel (docs/milestones/M28.5-left-bar.md, 設計重點
@@ -82,6 +82,20 @@ public:
         bool wrapped = false;
     };
     Found Find(const NameFilter& filter, bool forward, bool from_current) const;
+    // How many of the rows seen (the levels expanded) filter matches, as
+    // Find() goes, and which of them is the current one (from 1; 0 when it
+    // is not one of them): the find bar's count (docs/milestones/
+    // M29.5-tree-jump-redo.md, M29.5-03).
+    struct FindCount {
+        int current = 0;
+        int total = 0;
+    };
+    FindCount CountMatches(const NameFilter& filter) const;
+    // The parts of the names seen that filter matches shown behind their
+    // text, in the theme's find_match, stronger on the selected row
+    // (M29.5-03); none for an empty filter. Meanwhile FindRowsChanged().
+    void SetFindHighlight(const NameFilter& filter);
+    const NameFilter& GetFindHighlight() const { return find_highlight_; }
 
     // A drag of items (the thumbnails', or its own, M28.5-19) over a folder
     // or a drive: framed, it takes them; an archive, their own folder, one
@@ -121,6 +135,11 @@ signals:
     // Until the button is let go, the mouse is the drag's; moved less, the
     // items it goes over are not selected.
     void DragRequested(const QModelIndex& index, const QPixmap& image, const QPoint& global);
+    // While a find highlight is set (SetFindHighlight()): the rows seen,
+    // their names or the current one may have changed (expanded, collapsed,
+    // listed, renamed, another selected), the count with them. Once, after
+    // all those at a time.
+    void FindRowsChanged();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -133,6 +152,14 @@ protected:
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    // The rows seen changing: FindRowsChanged() while a highlight is set.
+    void currentChanged(const QModelIndex& current, const QModelIndex& previous) override;
+    void dataChanged(const QModelIndex& top_left, const QModelIndex& bottom_right,
+                     const QList<int>& roles = QList<int>()) override;
+    void rowsInserted(const QModelIndex& parent, int start, int end) override;
+    void rowsAboutToBeRemoved(const QModelIndex& parent, int start, int end) override;
+    void reset() override;
+    void doItemsLayout() override;
     // The folder a drag would go into, framed.
     void drawRow(QPainter* painter, const QStyleOptionViewItem& option,
                  const QModelIndex& index) const override;
@@ -217,6 +244,8 @@ private:
     // Its scroll bars, over it (M29.5, 設計重點 6).
     OverlayScrollBar* vertical_bar_ = nullptr;
     OverlayScrollBar* horizontal_bar_ = nullptr;
+    NameFilter find_highlight_;  // SetFindHighlight()
+    QTimer find_rows_timer_;     // FindRowsChanged() once for many changes
 };
 
 }  // namespace tsuzuku

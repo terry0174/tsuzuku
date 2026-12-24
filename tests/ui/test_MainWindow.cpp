@@ -469,6 +469,7 @@ private slots:
     void folderTree_ctrlF_inTheTreeItsFindBarInTheThumbnailsTheirSearch();
     void folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened();
     void folderTree_find_panelClosed_theBarClosedWithIt();
+    void folderTree_find_countAndPartsFollowTheTree();
     void folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen();
     void folderTree_renameEditor_fileOperationKeysAreItsOwn();
     void folderTree_collapseAllThenLocate_backDownToTheLocation();
@@ -8017,6 +8018,48 @@ void TestMainWindow::folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened
     QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));
     QTest::keyClick(tree, Qt::Key_Return);
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/vol1"));
+}
+
+void TestMainWindow::folderTree_find_countAndPartsFollowTheTree()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, M29.5-03: the bar counts the
+    // folders seen that match and which is selected; the tree shows the
+    // parts matched; both follow the tree, and go with the bar.
+    const QString series = Data(QStringLiteral("series"));
+    for (const char* name : {"bonus", "vol1", "vol2"}) {
+        CreateImages(series + u'/' + QLatin1String(name), {QStringLiteral("001.png")});
+    }
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+    auto* tree = window.findChild<FolderTreeView*>(QStringLiteral("folderTree"));
+    auto* find_bar = window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QTRY_COMPARE(TreeCurrent(window), series);
+    const FolderTreeModel& model = window.GetFolderTreeModel();
+    QTRY_VERIFY(model.IndexOf(VfsPath{series + QStringLiteral("/vol2"), QString()}).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    QTest::keyClick(tree, Qt::Key_F, Qt::ControlModifier);
+    QLineEdit* field = find_bar->GetField();
+    QTest::keyClicks(field, QStringLiteral("vol"));
+    QCOMPARE(find_bar->GetCountText(), QStringLiteral("1/2"));
+    QVERIFY(!tree->GetFindHighlight().IsEmpty());
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(find_bar->GetCountText(), QStringLiteral("2/2"));
+    // Another selected in the tree: none of them.
+    tree->setCurrentIndex(model.IndexOf(VfsPath{series + QStringLiteral("/bonus"), QString()}));
+    QTRY_COMPARE(find_bar->GetCountText(), QStringLiteral("-/2"));
+    // Their level collapsed: not seen, none counted.
+    tree->collapse(model.IndexOf(VfsPath{series, QString()}));
+    QTRY_COMPARE(find_bar->GetCountText(), QStringLiteral("0/0"));
+    tree->expand(model.IndexOf(VfsPath{series, QString()}));
+    QTRY_COMPARE(find_bar->GetCountText(), QStringLiteral("-/2"));
+    QTest::keyClick(field, Qt::Key_Escape);
+    QVERIFY(tree->GetFindHighlight().IsEmpty());
+    QCOMPARE(find_bar->GetCountText(), QString());
 }
 
 void TestMainWindow::folderTree_find_panelClosed_theBarClosedWithIt()

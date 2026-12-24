@@ -1,4 +1,5 @@
 #include <QAction>
+#include <QLabel>
 #include <QLineEdit>
 #include <QSignalSpy>
 #include <QTest>
@@ -29,6 +30,7 @@ private slots:
     void setNoMatch_fieldFramedArrowsDisabled();
     void close_hidesClearsAndUnframesWithoutTextChanged();
     void setIconSide_theButtonsIcons();
+    void setCount_inTheFieldAtItsRightWhileItHasAText();
 
 private:
     QLineEdit* Field() const { return bar_->GetField(); }
@@ -218,6 +220,46 @@ void TestTreeFindBar::setIconSide_theButtonsIcons()
          {"treeFindPreviousButton", "treeFindNextButton", "treeFindCloseButton"}) {
         QCOMPARE(Button(name)->iconSize(), QSize(24, 24));
     }
+}
+
+void TestTreeFindBar::setCount_inTheFieldAtItsRightWhileItHasAText()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, M29.5-03: "2/8", "-/8" for
+    // none of them selected, "0/0" for none; in the field at its right, the
+    // text kept clear of it; not while the field is empty, nor after Close().
+    bar_->Open();
+    QTest::keyClicks(Field(), QStringLiteral("ab"));
+    QCOMPARE(bar_->GetCountText(), QString());  // not counted yet
+    bar_->SetCount(2, 8);
+    QCOMPARE(bar_->GetCountText(), QStringLiteral("2/8"));
+    auto* count = Field()->findChild<QLabel*>(QStringLiteral("treeFindCount"));
+    QVERIFY(count != nullptr);
+    QVERIFY(count->isVisible());
+    const QRect place = count->geometry();
+    QVERIFY2(place.right() < Field()->width() && place.left() > Field()->width() / 2,
+             qPrintable(QStringLiteral("%1-%2 of %3")
+                            .arg(place.left())
+                            .arg(place.right())
+                            .arg(Field()->width())));
+    QVERIFY(Field()->textMargins().right() > count->width());
+    bar_->SetCount(0, 8);
+    QCOMPARE(bar_->GetCountText(), QStringLiteral("-/8"));
+    bar_->SetCount(0, 0);
+    QCOMPARE(bar_->GetCountText(), QStringLiteral("0/0"));
+    // Wider: at its right still.
+    const int gap = Field()->width() - count->geometry().right();
+    bar_->resize(bar_->width() + 60, bar_->height());
+    QTRY_COMPARE(Field()->width() - count->geometry().right(), gap);
+    Field()->clear();
+    QCOMPARE(bar_->GetCountText(), QString());
+    QCOMPARE(Field()->textMargins().right(), 0);
+    QTest::keyClicks(Field(), QStringLiteral("a"));
+    QCOMPARE(bar_->GetCountText(), QStringLiteral("0/0"));  // until counted again
+    bar_->Close();
+    QCOMPARE(bar_->GetCountText(), QString());
+    bar_->Open();
+    QTest::keyClicks(Field(), QStringLiteral("a"));
+    QCOMPARE(bar_->GetCountText(), QString());
 }
 
 }  // namespace tsuzuku

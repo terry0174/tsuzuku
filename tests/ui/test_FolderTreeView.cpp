@@ -42,6 +42,9 @@ private slots:
     void scrollTo_belowTheTree_scrolledDownOnly();
     void scrollTo_nameEndOutOfSightAtTheRight_scrolledSoItsEndIsSeen();
     void scrollTo_nameWiderThanTheTree_itsArrowAtTheLeft();
+    void countMatches_rowsSeen_howManyAndWhichIsTheCurrent();
+    void setFindHighlight_thePartsMatched_otherRowsAsBefore();
+    void findRowsChanged_whileHighlighting_afterTheRowsChange();
     void press_deeperItemCutOffAtTheRight_scrolledToItsEndAtOnce();
     void doubleClick_afterTheScrollAtThePress_opensTheItemPressed();
     void click_deeperItemCutOffAtTheRight_scrolledToItsEnd();
@@ -119,6 +122,15 @@ private:
     int EndOf(const QModelIndex& index) const
     {
         return tree_->visualRect(index).left() + tree_->sizeHintForIndex(index).width();
+    }
+    // The folder of level (from 0) down to the volumes.
+    QModelIndex LevelAt(int level) const
+    {
+        QModelIndex index = model_->index(0, 0);
+        for (int i = 0; i < level; ++i) {
+            index = model_->index(0, 0, index);
+        }
+        return index;
     }
     // The first folder down from the top whose start is in sight and whose
     // name goes on past the right of the tree.
@@ -267,6 +279,73 @@ void TestFolderTreeView::scrollTo_nameWiderThanTheTree_itsArrowAtTheLeft()
     QVERIFY(IsStartInSight(volume));
     tree_->scrollTo(volume);
     QCOMPARE(tree_->visualRect(volume).left(), tree_->indentation());
+}
+
+void TestFolderTreeView::countMatches_rowsSeen_howManyAndWhichIsTheCurrent()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, M29.5-03: the rows of the
+    // levels expanded, as the find goes; the current one's place among them.
+    const NameFilter filter(QStringLiteral("Level 1"));  // 1, 10 to 15
+    FolderTreeView::FindCount count = tree_->CountMatches(filter);
+    QCOMPARE(count.total, 7);
+    QCOMPARE(count.current, 0);
+    tree_->setCurrentIndex(LevelAt(10));
+    count = tree_->CountMatches(filter);
+    QCOMPARE(count.total, 7);
+    QCOMPARE(count.current, 2);
+    tree_->setCurrentIndex(LevelAt(3));  // not one of them
+    QCOMPARE(tree_->CountMatches(filter).current, 0);
+    // Collapsed: the levels under it not seen.
+    tree_->collapse(LevelAt(11));
+    QCOMPARE(tree_->CountMatches(filter).total, 3);
+    QCOMPARE(tree_->CountMatches(NameFilter()).total, 0);
+}
+
+void TestFolderTreeView::setFindHighlight_thePartsMatched_otherRowsAsBefore()
+{
+    // M29.5-03: the rows whose names hold the words drawn otherwise (their
+    // parts behind the text); the others as before; none again without
+    // words.
+    tree_->horizontalScrollBar()->setValue(0);
+    tree_->verticalScrollBar()->setValue(0);
+    const auto row = [this](const QModelIndex& index, const QImage& image) {
+        const QRect rect = tree_->visualRect(index);
+        const qreal ratio = image.devicePixelRatio();
+        return image.copy(QRect(QPoint(0, int(rect.top() * ratio)),
+                                QSize(image.width(), int(rect.height() * ratio))));
+    };
+    const QImage before = tree_->viewport()->grab().toImage();
+    tree_->SetFindHighlight(NameFilter(QStringLiteral("Level 1")));
+    QCOMPARE(tree_->GetFindHighlight().IsEmpty(), false);
+    const QImage after = tree_->viewport()->grab().toImage();
+    QVERIFY(row(LevelAt(1), after) != row(LevelAt(1), before));
+    QCOMPARE(row(LevelAt(0), after), row(LevelAt(0), before));
+    QCOMPARE(row(LevelAt(2), after), row(LevelAt(2), before));
+    tree_->SetFindHighlight(NameFilter());
+    QCOMPARE(tree_->viewport()->grab().toImage(), before);
+}
+
+void TestFolderTreeView::findRowsChanged_whileHighlighting_afterTheRowsChange()
+{
+    // M29.5-03: while a highlight is set, the rows seen changing (expanded,
+    // collapsed, another current, a name) are told, after them; without
+    // one, not.
+    QSignalSpy changed(tree_.get(), &FolderTreeView::FindRowsChanged);
+    tree_->collapse(LevelAt(12));
+    QVERIFY(!changed.wait(200));
+    tree_->SetFindHighlight(NameFilter(QStringLiteral("Level")));
+    tree_->expand(LevelAt(12));
+    tree_->collapse(LevelAt(13));
+    tree_->setCurrentIndex(LevelAt(2));
+    QCOMPARE(changed.count(), 0);  // not at once
+    QVERIFY(changed.wait());
+    changed.clear();
+    model_->itemFromIndex(LevelAt(2))->setText(QStringLiteral("Level 2b"));
+    QVERIFY(changed.wait());
+    tree_->SetFindHighlight(NameFilter());
+    changed.clear();
+    tree_->collapse(LevelAt(3));
+    QVERIFY(!changed.wait(200));
 }
 
 void TestFolderTreeView::press_deeperItemCutOffAtTheRight_scrolledToItsEndAtOnce()

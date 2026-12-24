@@ -2,6 +2,7 @@
 
 #include <QWidget>
 
+class QLabel;
 class QLineEdit;
 class QToolButton;
 
@@ -32,6 +33,14 @@ public:
     void Close();
     void SetNoMatch(bool no_match);
     bool IsNoMatch() const { return no_match_; }
+    bool IsOpen() const { return !isHidden(); }
+    // How many of the folders listed match, and which of them is selected
+    // (from 1; 0 for none of them), in the field at its right (docs/
+    // milestones/M29.5-tree-jump-redo.md, M29.5-03): "2/8", "-/8", or "0/0"
+    // for none. Not while the field is empty; until Close().
+    void SetCount(int current, int total);
+    // What it shows: empty when it is not shown.
+    QString GetCountText() const;
     // The buttons' icons as large as the panel's title bar's.
     void SetIconSide(int side);
 
@@ -46,11 +55,16 @@ protected:
 
 private:
     void UpdateButtons();
+    // The count shown in the field, at its right, while it has a text; the
+    // field's text kept clear of it.
+    void PlaceCount();
 
     QLineEdit* field_ = nullptr;
     QToolButton* previous_ = nullptr;
     QToolButton* next_ = nullptr;
     QToolButton* close_ = nullptr;
+    QLabel* count_ = nullptr;
+    bool counted_ = false;  // SetCount() since it opened
     bool no_match_ = false;
 };
 

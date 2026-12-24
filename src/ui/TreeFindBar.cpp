@@ -3,6 +3,7 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QStyle>
 #include <QToolButton>
@@ -18,6 +19,9 @@ namespace {
 constexpr int kSide = 6;
 constexpr int kBottom = 6;
 constexpr int kSpacing = 1;
+// The count from the field's right edge: within its padding (the style
+// sheet's QLineEdit).
+constexpr int kCountInside = 6;
 
 enum class BarKey { None, Next, Previous, Close };
 
@@ -57,9 +61,15 @@ TreeFindBar::TreeFindBar(QWidget* parent) : QWidget(parent)
     field_->setObjectName(QStringLiteral("treeFindField"));
     field_->setToolTip(tr("Find a folder listed in the tree"));
     field_->installEventFilter(this);
+    // The count in it, at its right (M29.5-03); a click there is the field's.
+    count_ = new QLabel(field_);
+    count_->setObjectName(QStringLiteral("treeFindCount"));
+    count_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    count_->hide();
     // As typed: an input method's composition is not the text until chosen.
     connect(field_, &QLineEdit::textChanged, this, [this](const QString& text) {
         UpdateButtons();
+        PlaceCount();
         emit TextChanged(text);
     });
     row->addWidget(field_, 1);
@@ -100,8 +110,38 @@ void TreeFindBar::Close()
     hide();
     const QSignalBlocker blocker(field_);
     field_->clear();
+    counted_ = false;
+    PlaceCount();
     SetNoMatch(false);
     UpdateButtons();
+}
+
+void TreeFindBar::SetCount(int current, int total)
+{
+    count_->setText(total <= 0    ? QStringLiteral("0/0")
+                    : current > 0 ? QStringLiteral("%1/%2").arg(current).arg(total)
+                                  : QStringLiteral("-/%1").arg(total));
+    counted_ = true;
+    PlaceCount();
+}
+
+QString TreeFindBar::GetCountText() const
+{
+    return count_->isHidden() ? QString() : count_->text();
+}
+
+void TreeFindBar::PlaceCount()
+{
+    const bool shown = counted_ && !field_->text().trimmed().isEmpty();
+    count_->setVisible(shown);
+    if (!shown) {
+        field_->setTextMargins(0, 0, 0, 0);
+        return;
+    }
+    count_->adjustSize();
+    field_->setTextMargins(0, 0, count_->width() + kCountInside, 0);
+    count_->move(field_->width() - count_->width() - kCountInside,
+                 (field_->height() - count_->height()) / 2);
 }
 
 void TreeFindBar::SetNoMatch(bool no_match)
@@ -134,6 +174,9 @@ void TreeFindBar::UpdateButtons()
 
 bool TreeFindBar::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == field_ && event->type() == QEvent::Resize) {
+        PlaceCount();  // at its right still
+    }
     if (watched == field_ &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
         const BarKey key = BarKeyOf(*static_cast<QKeyEvent*>(event));

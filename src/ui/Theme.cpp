@@ -60,6 +60,7 @@ const ThemeColors& DarkTheme()
         c.input_border = Hex(0x3C3C3C);
         c.input_error_border = Hex(0xF14C4C);
         c.text_selection = Hex(0x264F78);
+        c.find_match = Hex(0xEA5C00, 0x55);
         c.list_hover = Hex(0x2A2D2E);
         c.list_selection = Hex(0x04395E);
         c.list_selection_text = Hex(0xFFFFFF);
@@ -109,6 +110,7 @@ const ThemeColors& LightTheme()
         c.input_border = Hex(0xCECECE);
         c.input_error_border = Hex(0xE51400);
         c.text_selection = Hex(0xADD6FF);
+        c.find_match = Hex(0xEA5C00, 0x55);
         c.list_hover = Hex(0xF2F2F2);
         c.list_selection = Hex(0xE8E8E8);
         c.list_selection_text = Hex(0x000000);
@@ -338,6 +340,11 @@ QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {
    M29.5-tree-jump-redo.md, 設計重點 2.5), focused or not. */
 QLineEdit[noMatch="true"], QLineEdit[noMatch="true"]:focus {
     border-color: {input_error_border};
+}
+/* How many folders the tree's find bar matches, in its field (M29.5-03). */
+QLabel#treeFindCount {
+    color: {text_secondary};
+    background: transparent;
 }
 
 QStatusBar {

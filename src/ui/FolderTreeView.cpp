@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QScrollBar>
 #include <QStyledItemDelegate>
+#include <QTextLayout>
 #include <QToolTip>
 
 #include "core/NameFilter.h"
@@ -79,6 +80,81 @@ public:
         const QSize measured(std::min(size.width(), *widest), size.height());
         measured_.insert(key, measured);
         return measured;
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override
+    {
+        const auto* view = qobject_cast<const FolderTreeView*>(option.widget);
+        if (view == nullptr || view->GetFindHighlight().IsEmpty()) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        // A name that the find matches (every word, as it counts and finds
+        // them): the parts of it as shown (shortened in the middle) that its
+        // words match (docs/milestones/M29.5-tree-jump-redo.md, M29.5-03).
+        QStyleOptionViewItem item = option;
+        initStyleOption(&item, index);
+        if (!view->GetFindHighlight().Matches(item.text)) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        const QStyle* style = StyleOf(option);
+        const int margin =
+            style->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, option.widget) + 1;
+        const QRect text = style->subElementRect(QStyle::SE_ItemViewItemText, &item, option.widget)
+                               .adjusted(margin, 0, -margin, 0);
+        const QString shown =
+            item.fontMetrics.elidedText(item.text, item.textElideMode, text.width());
+        const QList<std::pair<int, int>> parts = view->GetFindHighlight().FindIn(shown);
+        if (parts.isEmpty()) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        // All but the text: the selection, the icon, the focus.
+        QStyleOptionViewItem rest = item;
+        rest.text.clear();
+        style->drawControl(QStyle::CE_ItemViewItem, &rest, painter, option.widget);
+        // The parts behind the text, where its line lays them out.
+        QTextOption text_option;
+        text_option.setWrapMode(QTextOption::ManualWrap);
+        text_option.setTextDirection(item.direction);
+        QTextLayout layout(shown, item.font);
+        layout.setTextOption(text_option);
+        layout.beginLayout();
+        QTextLine line = layout.createLine();
+        line.setLineWidth(text.width());
+        layout.endLayout();
+        const qreal top = text.top() + (text.height() - line.height()) / 2.0;
+        QColor colour = CurrentTheme().find_match;
+        if (item.state.testFlag(QStyle::State_Selected)) {
+            colour.setAlpha(std::min(255, colour.alpha() * 2));  // seen on the selection
+        }
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(colour);
+        for (const auto& [start, length] : parts) {
+            const qreal left = text.left() + line.cursorToX(start);
+            const qreal right = text.left() + line.cursorToX(start + length);
+            // Within its row: a line as high as the row or higher does not
+            // reach the rows beside it.
+            const QRectF box = QRectF(left - 1, top, right - left + 2, line.height())
+                                   .intersected(QRectF(option.rect));
+            painter->drawRoundedRect(box, 2, 2);
+        }
+        painter->restore();
+        // The text over them as the style draws it, nothing behind it again:
+        // no selection (transparent), icon, focus or hover.
+        QStyleOptionViewItem words = item;
+        words.icon = QIcon();
+        words.backgroundBrush = Qt::NoBrush;
+        words.state &= ~(QStyle::State_HasFocus | QStyle::State_MouseOver);
+        for (const QPalette::ColorGroup group :
+             {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+            words.palette.setBrush(group, QPalette::Highlight, Qt::transparent);
+        }
+        style->drawControl(QStyle::CE_ItemViewItem, &words, painter, option.widget);
     }
 
     bool helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option,
@@ -148,6 +224,18 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     // middle (設計重點 4.5, M28.5-10): their ends (the volumes) seen.
     setItemDelegate(new NameDelegate(this));
     setTextElideMode(Qt::ElideMiddle);
+    // The rows seen changing while the find shows its parts: told once, after
+    // them (M29.5-03).
+    find_rows_timer_.setSingleShot(true);
+    find_rows_timer_.setInterval(0);
+    connect(&find_rows_timer_, &QTimer::timeout, this, &FolderTreeView::FindRowsChanged);
+    for (const auto signal : {&QTreeView::expanded, &QTreeView::collapsed}) {
+        connect(this, signal, this, [this] {
+            if (!find_highlight_.IsEmpty()) {
+                find_rows_timer_.start();
+            }
+        });
+    }
     // Its scroll bars drawn over it (docs/milestones/M29.5-tree-jump-redo.md,
     // 設計重點 6): Qt's off and followed. The tree scrolled by the user with
     // them, the wheel: where it is put (revealed_).
@@ -577,6 +665,83 @@ FolderTreeView::Found FolderTreeView::Find(const NameFilter& filter, bool forwar
         return {rows.at(at), wrapped};
     }
     return {};
+}
+
+FolderTreeView::FindCount FolderTreeView::CountMatches(const NameFilter& filter) const
+{
+    FindCount count;
+    if (filter.IsEmpty() || model() == nullptr) {
+        return count;
+    }
+    const QModelIndex current = currentIndex();
+    for (QModelIndex index = model()->index(0, 0); index.isValid(); index = indexBelow(index)) {
+        if (index.flags().testFlag(Qt::ItemIsEnabled) &&
+            filter.Matches(index.data(Qt::DisplayRole).toString())) {
+            ++count.total;
+            if (index == current) {
+                count.current = count.total;
+            }
+        }
+    }
+    return count;
+}
+
+void FolderTreeView::SetFindHighlight(const NameFilter& filter)
+{
+    find_highlight_ = filter;
+    if (filter.IsEmpty()) {
+        find_rows_timer_.stop();
+    }
+    viewport()->update();
+}
+
+void FolderTreeView::currentChanged(const QModelIndex& current, const QModelIndex& previous)
+{
+    QTreeView::currentChanged(current, previous);
+    if (!find_highlight_.IsEmpty()) {
+        find_rows_timer_.start();
+    }
+}
+
+void FolderTreeView::dataChanged(const QModelIndex& top_left, const QModelIndex& bottom_right,
+                                 const QList<int>& roles)
+{
+    QTreeView::dataChanged(top_left, bottom_right, roles);
+    if (!find_highlight_.IsEmpty()) {
+        find_rows_timer_.start();
+    }
+}
+
+void FolderTreeView::rowsInserted(const QModelIndex& parent, int start, int end)
+{
+    QTreeView::rowsInserted(parent, start, end);
+    if (!find_highlight_.IsEmpty()) {
+        find_rows_timer_.start();
+    }
+}
+
+void FolderTreeView::rowsAboutToBeRemoved(const QModelIndex& parent, int start, int end)
+{
+    QTreeView::rowsAboutToBeRemoved(parent, start, end);
+    if (!find_highlight_.IsEmpty()) {
+        find_rows_timer_.start();  // told after they are gone
+    }
+}
+
+void FolderTreeView::reset()
+{
+    QTreeView::reset();
+    if (!find_highlight_.IsEmpty()) {
+        find_rows_timer_.start();
+    }
+}
+
+void FolderTreeView::doItemsLayout()
+{
+    QTreeView::doItemsLayout();
+    if (!find_highlight_.IsEmpty()) {
+        find_rows_timer_.start();  // sorted again, among others
+    }
 }
 
 int FolderTreeView::SidewaysShiftTo(const QModelIndex& index, bool with_items) const

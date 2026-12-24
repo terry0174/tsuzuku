@@ -540,6 +540,9 @@ private:
     void OpenTreeFind();
     void FindInTree(bool forward, bool from_current);
     void CloseTreeFind();
+    // The tree's find: its count and the parts of the names it matches
+    // shown, while its bar is open with a text (M29.5-03).
+    void UpdateTreeFind();
     void NewFolderInTree(const QModelIndex& index);
     // Whether path is the location or a folder holding it (docs/milestones/
     // M28.5-left-bar.md, 設計重點 9.3): not renamed, deleted or moved in

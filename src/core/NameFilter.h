@@ -1,7 +1,10 @@
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QStringList>
+
+#include <utility>
 
 namespace tsuzuku {
 
@@ -26,6 +29,13 @@ public:
     bool Matches(const QString& name) const;
     // The same for a name already normalized by Normalize().
     bool MatchesNormalized(const QString& normalized_name) const;
+    // The parts of name its words match, to show them (docs/milestones/
+    // M29.5-tree-jump-redo.md, M29.5-03): (start, length) in name, in order,
+    // those overlapping or touching as one; none without words. Compared as
+    // Matches() does, a grapheme of name at a time (a letter with its marks,
+    // a half-width katakana with its voiced mark): a part is whole
+    // graphemes.
+    QList<std::pair<int, int>> FindIn(const QString& name) const;
 
 private:
     QStringList words_;  // normalized, not empty
