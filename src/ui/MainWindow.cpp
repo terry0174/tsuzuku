@@ -209,7 +209,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
       paths_(paths),
       history_(QDir(paths.GetDataDir()).filePath(QStringLiteral("history.json"))),
       bookmarks_(QDir(paths.GetDataDir()).filePath(QStringLiteral("bookmarks.json"))),
-      search_history_(QDir(paths.GetDataDir()).filePath(QStringLiteral("search_history.json")))
+      search_history_(QDir(paths.GetDataDir()).filePath(QStringLiteral("search_history.json"))),
+      tree_find_history_(
+          QDir(paths.GetDataDir()).filePath(QStringLiteral("tree_find_history.json")))
 {
     setWindowTitle(QStringLiteral("Tsuzuku"));
     setAcceptDrops(true);
@@ -222,6 +224,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     }
     for (const QString& warning : search_history_.Load().warnings) {
         qCWarning(lcLibrary).noquote() << "Search history:" << warning;
+    }
+    for (const QString& warning : tree_find_history_.Load().warnings) {
+        qCWarning(lcLibrary).noquote() << "Folder tree find history:" << warning;
     }
 
     // Those of an earlier version converted (M26.5, docs/milestones/
@@ -2819,6 +2824,11 @@ void MainWindow::CreateLeftBar()
     connect(tree_find_bar_, &TreeFindBar::CloseRequested, this, &MainWindow::CloseTreeFind);
     // Its count and the parts matched follow the rows seen (M29.5-03).
     connect(folder_tree_, &FolderTreeView::FindRowsChanged, this, &MainWindow::UpdateTreeFind);
+    // The texts found, kept in its own history (M29.5-07).
+    tree_find_bar_->SetHistory(tree_find_history_.GetEntries());
+    connect(tree_find_bar_, &TreeFindBar::TextUsed, &tree_find_history_, &SearchHistory::Add);
+    connect(&tree_find_history_, &SearchHistory::Changed, this,
+            [this] { tree_find_bar_->SetHistory(tree_find_history_.GetEntries()); });
 #ifdef Q_OS_WIN
     MakeFolderTreeModel(FolderTreeModel::SystemRoots(), &FolderTreeModel::ReadVolumeLabel);
 #else
@@ -5077,8 +5087,13 @@ void MainWindow::OnSettings()
 {
     SettingsDialog dialog(settings_, startup_language_, &shortcuts_, this);
     connect(&dialog, &SettingsDialog::SettingsChanged, this, &MainWindow::ApplySettings);
-    dialog.SetSearchHistoryClear(!search_history_.GetEntries().isEmpty(),
-                                 [this] { search_history_.Clear(); });
+    // The thumbnails' searches and the folder tree's finds both (M29.5-07).
+    dialog.SetSearchHistoryClear(
+        !search_history_.GetEntries().isEmpty() || !tree_find_history_.GetEntries().isEmpty(),
+        [this] {
+            search_history_.Clear();
+            tree_find_history_.Clear();
+        });
     const QString language_before = settings_.GetLanguage();
     const int log_files_before = settings_.GetMaxLogFiles();
     settings_open_ = true;

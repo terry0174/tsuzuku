@@ -1,6 +1,7 @@
 #include "ui/TreeFindBar.h"
 
 #include <QEvent>
+#include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -23,7 +24,7 @@ constexpr int kSpacing = 1;
 // sheet's QLineEdit).
 constexpr int kCountInside = 6;
 
-enum class BarKey { None, Next, Previous, Close };
+enum class BarKey { None, Next, Previous, Older, Newer, Close };
 
 // The keys the bar takes from the field before the window's shortcuts.
 BarKey BarKeyOf(const QKeyEvent& key)
@@ -39,9 +40,9 @@ BarKey BarKeyOf(const QKeyEvent& key)
         case Qt::Key_F3:
             return shift ? BarKey::Previous : BarKey::Next;
         case Qt::Key_Down:
-            return shift ? BarKey::None : BarKey::Next;
+            return shift ? BarKey::None : BarKey::Newer;  // the history (M29.5-07)
         case Qt::Key_Up:
-            return shift ? BarKey::None : BarKey::Previous;
+            return shift ? BarKey::None : BarKey::Older;
         case Qt::Key_Escape:
             return shift ? BarKey::None : BarKey::Close;
         default:
@@ -72,6 +73,11 @@ TreeFindBar::TreeFindBar(QWidget* parent) : QWidget(parent)
         PlaceCount();
         emit TextChanged(text);
     });
+    // Used as typing pauses (M29.5-07, as M29-06).
+    keep_timer_.setSingleShot(true);
+    keep_timer_.setInterval(kKeepTextMs);
+    connect(&keep_timer_, &QTimer::timeout, this, [this] { UseText(false); });
+    connect(field_, &QLineEdit::textEdited, this, [this] { keep_timer_.start(); });
     row->addWidget(field_, 1);
     const auto add = [this, row](const char* name, const char* icon, const QString& tip) {
         auto* button = new QToolButton(this);
@@ -86,8 +92,14 @@ TreeFindBar::TreeFindBar(QWidget* parent) : QWidget(parent)
     previous_ = add("treeFindPreviousButton", "find-previous", tr("Previous (Shift+Enter)"));
     next_ = add("treeFindNextButton", "find-next", tr("Next (Enter)"));
     close_ = add("treeFindCloseButton", "close", tr("Close (Esc)"));
-    connect(previous_, &QToolButton::clicked, this, &TreeFindBar::PreviousRequested);
-    connect(next_, &QToolButton::clicked, this, &TreeFindBar::NextRequested);
+    connect(previous_, &QToolButton::clicked, this, [this] {
+        UseText(true);
+        emit PreviousRequested();
+    });
+    connect(next_, &QToolButton::clicked, this, [this] {
+        UseText(true);
+        emit NextRequested();
+    });
     connect(close_, &QToolButton::clicked, this, &TreeFindBar::CloseRequested);
     UpdateButtons();
     hide();
@@ -100,6 +112,7 @@ QString TreeFindBar::GetText() const
 
 void TreeFindBar::Open()
 {
+    ForgetUsedText();
     show();
     field_->setFocus(Qt::ShortcutFocusReason);
     field_->selectAll();
@@ -107,6 +120,7 @@ void TreeFindBar::Open()
 
 void TreeFindBar::Close()
 {
+    ForgetUsedText();
     hide();
     const QSignalBlocker blocker(field_);
     field_->clear();
@@ -144,6 +158,67 @@ void TreeFindBar::PlaceCount()
                  (field_->height() - count_->height()) / 2);
 }
 
+void TreeFindBar::SetHistory(const QStringList& entries)
+{
+    history_ = entries;
+    history_index_ = -1;
+}
+
+void TreeFindBar::StepHistory(int steps)
+{
+    // An entry as the text shown is passed by (M29-19, as VS Code's find):
+    // the text typed is often the newest, used as typing paused. Compared
+    // without the spaces around, as kept.
+    const QString shown = field_->text().trimmed();
+    const QString typed = history_index_ == -1 ? field_->text() : typed_;
+    int index = history_index_;
+    do {
+        index += steps;
+        if (index < -1 || index >= int(history_.size())) {
+            return;  // past the oldest; or the text typed already
+        }
+    } while ((index == -1 ? typed.trimmed() : history_.at(index)) == shown);
+    if (history_index_ == -1) {
+        typed_ = field_->text();
+    }
+    history_index_ = index;
+    // Shown, not typed: not used for the pause, which would put it first.
+    keep_timer_.stop();
+    field_->setText(index == -1 ? typed_ : history_.at(index));  // TextChanged()
+}
+
+void TreeFindBar::UseText(bool always)
+{
+    keep_timer_.stop();
+    const QString text = field_->text().trimmed();
+    if (text.isEmpty() || (!always && text == used_)) {
+        return;
+    }
+    QString replacing;
+    if (text != used_) {
+        // Typed on from the one used on the way, new then: in its place.
+        if (used_new_ && !used_.isEmpty() && text.startsWith(used_)) {
+            replacing = used_;
+        }
+        used_new_ = !history_.contains(text);
+        used_ = text;
+    }
+    // With Enter, F3 or an arrow: it stays, not given way to the text typed
+    // on from it.
+    if (always) {
+        used_new_ = false;
+    }
+    emit TextUsed(text, replacing);
+}
+
+void TreeFindBar::ForgetUsedText()
+{
+    keep_timer_.stop();
+    used_.clear();
+    used_new_ = false;
+    history_index_ = -1;
+}
+
 void TreeFindBar::SetNoMatch(bool no_match)
 {
     if (no_match == no_match_) {
@@ -177,6 +252,13 @@ bool TreeFindBar::eventFilter(QObject* watched, QEvent* event)
     if (watched == field_ && event->type() == QEvent::Resize) {
         PlaceCount();  // at its right still
     }
+    // The field left (not for a menu or another window): its text used.
+    if (watched == field_ && event->type() == QEvent::FocusOut && !isHidden()) {
+        const Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
+        if (reason != Qt::PopupFocusReason && reason != Qt::ActiveWindowFocusReason) {
+            UseText(false);
+        }
+    }
     if (watched == field_ &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
         const BarKey key = BarKeyOf(*static_cast<QKeyEvent*>(event));
@@ -187,10 +269,18 @@ bool TreeFindBar::eventFilter(QObject* watched, QEvent* event)
             }
             switch (key) {
                 case BarKey::Next:
+                    UseText(true);
                     emit NextRequested();
                     break;
                 case BarKey::Previous:
+                    UseText(true);
                     emit PreviousRequested();
+                    break;
+                case BarKey::Older:
+                    StepHistory(1);
+                    break;
+                case BarKey::Newer:
+                    StepHistory(-1);
                     break;
                 default:
                     emit CloseRequested();

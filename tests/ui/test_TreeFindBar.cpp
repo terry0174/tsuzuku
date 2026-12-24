@@ -31,6 +31,9 @@ private slots:
     void close_hidesClearsAndUnframesWithoutTextChanged();
     void setIconSide_theButtonsIcons();
     void setCount_inTheFieldAtItsRightWhileItHasAText();
+    void upDown_goThroughTheHistory_theTextTypedBackAfterTheNewest();
+    void upDown_anEntryAsTheTextShown_passedBy();
+    void textUsed_enterAPauseOrTheFieldLeft_typedOnTakesThePlace();
 
 private:
     QLineEdit* Field() const { return bar_->GetField(); }
@@ -114,9 +117,9 @@ void TestTreeFindBar::typing_textChangedTheArrowsEnabledWithAText()
 
 void TestTreeFindBar::nextKeys_nextRequested_notTheWindowsShortcuts()
 {
-    // Enter, F3 and Down: the next one (設計重點 2.3); the window's
-    // shortcuts with them do nothing meanwhile (the tree opens with Enter,
-    // the thumbnails move with Down).
+    // Enter and F3: the next one (設計重點 2.3; Down goes through the history
+    // since M29.5-07); the window's shortcuts with them do nothing meanwhile
+    // (the tree opens with Enter, the thumbnails move with Down).
     QAction* window_keys = AddAction(
         {QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_F3), QKeySequence(Qt::Key_Down)},
         Qt::WindowShortcut);
@@ -129,7 +132,7 @@ void TestTreeFindBar::nextKeys_nextRequested_notTheWindowsShortcuts()
     QTest::keyClick(Field(), Qt::Key_Enter, Qt::KeypadModifier);
     QTest::keyClick(Field(), Qt::Key_F3);
     QTest::keyClick(Field(), Qt::Key_Down);
-    QCOMPARE(next.count(), 4);
+    QCOMPARE(next.count(), 3);
     QCOMPARE(previous.count(), 0);
     QCOMPARE(triggered.count(), 0);
 }
@@ -147,8 +150,8 @@ void TestTreeFindBar::previousKeys_previousRequested_notTheWindowsShortcuts()
     QSignalSpy previous(bar_, &TreeFindBar::PreviousRequested);
     QTest::keyClick(Field(), Qt::Key_Return, Qt::ShiftModifier);
     QTest::keyClick(Field(), Qt::Key_F3, Qt::ShiftModifier);
-    QTest::keyClick(Field(), Qt::Key_Up);
-    QCOMPARE(previous.count(), 3);
+    QTest::keyClick(Field(), Qt::Key_Up);  // the history since M29.5-07
+    QCOMPARE(previous.count(), 2);
     QCOMPARE(next.count(), 0);
     QCOMPARE(triggered.count(), 0);
 }
@@ -260,6 +263,80 @@ void TestTreeFindBar::setCount_inTheFieldAtItsRightWhileItHasAText()
     bar_->Open();
     QTest::keyClicks(Field(), QStringLiteral("a"));
     QCOMPARE(bar_->GetCountText(), QString());
+}
+
+void TestTreeFindBar::upDown_goThroughTheHistory_theTextTypedBackAfterTheNewest()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, M29.5-07: as the thumbnails'
+    // search bar (M29-07): Up the one before, Down the one after, past the
+    // newest the text typed; each found as typed (TextChanged()).
+    bar_->SetHistory({QStringLiteral("c"), QStringLiteral("b"), QStringLiteral("a")});
+    bar_->Open();
+    QTRY_VERIFY(Field()->hasFocus());
+    QTest::keyClicks(Field(), QStringLiteral("x"));
+    QSignalSpy changed(bar_, &TreeFindBar::TextChanged);
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("c"));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("b"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("c"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("x"));
+    QTest::keyClick(Field(), Qt::Key_Down);  // the text typed: nothing after it
+    QCOMPARE(Field()->text(), QStringLiteral("x"));
+    QCOMPARE(changed.count(), 4);
+    for (int i = 0; i < 4; ++i) {
+        QTest::keyClick(Field(), Qt::Key_Up);
+    }
+    QCOMPARE(Field()->text(), QStringLiteral("a"));  // the oldest
+}
+
+void TestTreeFindBar::upDown_anEntryAsTheTextShown_passedBy()
+{
+    // M29.5-07, as M29-19: the text typed is often the newest entry (kept as
+    // typing paused): one Up goes to the one before it.
+    bar_->SetHistory({QStringLiteral("vol"), QStringLiteral("bonus")});
+    bar_->Open();
+    QTRY_VERIFY(Field()->hasFocus());
+    QTest::keyClicks(Field(), QStringLiteral("vol"));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("bonus"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("vol"));
+}
+
+void TestTreeFindBar::textUsed_enterAPauseOrTheFieldLeft_typedOnTakesThePlace()
+{
+    // M29.5-07, as the thumbnails' search (M29-06): kept as typing pauses
+    // (the text typed on from it then takes its place), with Enter or F3
+    // (and stays), and as the field is left. (QTest types ASCII only.)
+    bar_->Open();
+    QTRY_VERIFY(Field()->hasFocus());
+    QSignalSpy used(bar_, &TreeFindBar::TextUsed);
+    QTest::keyClicks(Field(), QStringLiteral("vo"));
+    QTRY_COMPARE(used.count(), 1);
+    QCOMPARE(used.at(0).at(0).toString(), QStringLiteral("vo"));
+    QCOMPARE(used.at(0).at(1).toString(), QString());
+    bar_->SetHistory({QStringLiteral("vo")});  // as the history tells it
+    QTest::keyClicks(Field(), QStringLiteral("l"));
+    QTRY_COMPARE(used.count(), 2);
+    QCOMPARE(used.at(1).at(0).toString(), QStringLiteral("vol"));
+    QCOMPARE(used.at(1).at(1).toString(), QStringLiteral("vo"));  // in its place
+    bar_->SetHistory({QStringLiteral("vol")});
+    QTest::keyClick(Field(), Qt::Key_Return);
+    QCOMPARE(used.count(), 3);
+    QCOMPARE(used.at(2).at(0).toString(), QStringLiteral("vol"));
+    // Typed on after Enter: kept apart, not in its place.
+    QTest::keyClicks(Field(), QStringLiteral("2"));
+    QTRY_COMPARE(used.count(), 4);
+    QCOMPARE(used.at(3).at(0).toString(), QStringLiteral("vol2"));
+    QCOMPARE(used.at(3).at(1).toString(), QString());
+    // The field left, typed again: kept at once.
+    QTest::keyClicks(Field(), QStringLiteral("3"));
+    window_->setFocus();
+    QCOMPARE(used.count(), 5);
+    QCOMPARE(used.at(4).at(0).toString(), QStringLiteral("vol23"));
 }
 
 }  // namespace tsuzuku

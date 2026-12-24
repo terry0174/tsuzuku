@@ -131,6 +131,9 @@ public:
     // The texts searched for in the thumbnails (docs/milestones/
     // M29-search-covers-sort.md, 設計重點 2.6).
     SearchHistory& GetSearchHistory() { return search_history_; }
+    // The texts found in the folder tree (M29.5-07), apart from the
+    // thumbnails' searches.
+    SearchHistory& GetTreeFindHistory() { return tree_find_history_; }
 
     // From opening a location until it is listed and the thumbnails in view
     // are made, or in the preview mode until the page is shown too
@@ -759,6 +762,7 @@ private:
     ReadingHistory history_;
     BookmarkStore bookmarks_;
     SearchHistory search_history_;
+    SearchHistory tree_find_history_;  // the folder tree's find bar's (M29.5-07)
     KeyboardShortcutManager shortcuts_;
 
     QStackedWidget* views_ = nullptr;

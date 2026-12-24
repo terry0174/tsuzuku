@@ -8,11 +8,13 @@
 namespace tsuzuku {
 
 // The texts searched for in the thumbnails (docs/milestones/
-// M29-search-covers-sort.md, 設計重點 2.6): newest first, each once, at most
-// kMaxEntries; the search bar goes through them with Up and Down. Kept in a
-// file in the data folder, as the reading history is (search_history.json),
-// written a while after a change (and when the program ends). Use it from
-// the main thread.
+// M29-search-covers-sort.md, 設計重點 2.6), or found in the folder tree, a
+// history of its own (docs/milestones/M29.5-tree-jump-redo.md, M29.5-07):
+// newest first, each once, at most kMaxEntries; the search bar (the find
+// bar) goes through them with Up and Down. Kept in a file in the data
+// folder, as the reading history is (search_history.json,
+// tree_find_history.json), written a while after a change (and when the
+// program ends). Use it from the main thread.
 class SearchHistory : public QObject {
     Q_OBJECT
 

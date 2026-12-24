@@ -472,6 +472,7 @@ private slots:
     void folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened();
     void folderTree_find_panelClosed_theBarClosedWithIt();
     void folderTree_find_countAndPartsFollowTheTree();
+    void folderTree_find_historyItsOwnKeptForTheNextTime();
     void folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen();
     void folderTree_renameEditor_fileOperationKeysAreItsOwn();
     void folderTree_collapseAllThenLocate_backDownToTheLocation();
@@ -8035,7 +8036,7 @@ void TestMainWindow::folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened
     QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol2"));
     QVERIFY(Toasts(window).contains(
         QStringLiteral("Reached the first folder, found from the bottom again")));
-    QTest::keyClick(field, Qt::Key_Up);
+    QTest::keyClick(field, Qt::Key_F3, Qt::ShiftModifier);
     QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));
 
     QTest::keyClicks(field, QStringLiteral("zzz"));
@@ -8096,6 +8097,55 @@ void TestMainWindow::folderTree_find_countAndPartsFollowTheTree()
     QTest::keyClick(field, Qt::Key_Escape);
     QVERIFY(tree->GetFindHighlight().IsEmpty());
     QCOMPARE(find_bar->GetCountText(), QString());
+}
+
+void TestMainWindow::folderTree_find_historyItsOwnKeptForTheNextTime()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, M29.5-07: the texts found in
+    // the tree kept in its own history (not the thumbnails'), written when
+    // the program closes; Up in the find bar the next time.
+    const QString series = Data(QStringLiteral("series"));
+    for (const char* name : {"bonus", "vol1", "vol2"}) {
+        CreateImages(series + u'/' + QLatin1String(name), {QStringLiteral("001.png")});
+    }
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    const auto open_find = [this, &series](MainWindow& window) {
+        window.resize(900, 600);
+        window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+        NavigateAndWait(window, series);
+        ShowWithFocusInList(window);
+        Action(window, "action_global_toggle_folder_tree")->trigger();
+        QTRY_COMPARE(TreeCurrent(window), series);
+        QTRY_VERIFY(IsTreeDrawn(window));
+        QTest::keyClick(window.findChild<QTreeView*>(QStringLiteral("folderTree")), Qt::Key_F,
+                        Qt::ControlModifier);
+    };
+    const auto field_of = [](MainWindow& window) {
+        return window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"))->GetField();
+    };
+    {
+        MainWindow window(*settings_, paths_);
+        open_find(window);
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        QLineEdit* field = field_of(window);
+        QTest::keyClicks(field, QStringLiteral("vol"));
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(window.GetTreeFindHistory().GetEntries(), QStringList{QStringLiteral("vol")});
+        QVERIFY(window.GetSearchHistory().GetEntries().isEmpty());  // the thumbnails' apart
+    }
+    QVERIFY(QFileInfo::exists(
+        QDir(paths_.GetDataDir()).filePath(QStringLiteral("tree_find_history.json"))));
+    MainWindow window(*settings_, paths_);
+    open_find(window);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QLineEdit* field = field_of(window);
+    QTest::keyClick(field, Qt::Key_Up);
+    QCOMPARE(field->text(), QStringLiteral("vol"));
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol1"));  // found as typed
 }
 
 void TestMainWindow::folderTree_find_panelClosed_theBarClosedWithIt()

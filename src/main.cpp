@@ -185,6 +185,7 @@ int main(int argc, char* argv[])
         window.GetReadingHistory().SetSaveEnabled(false);
         window.GetBookmarks().SetSaveEnabled(false);
         window.GetSearchHistory().SetSaveEnabled(false);
+        window.GetTreeFindHistory().SetSaveEnabled(false);
     }
     if (!application.GetSettingsBackupFile().isEmpty()) {
         window.ShowSettingsResetNotice(application.GetSettingsBackupFile());
