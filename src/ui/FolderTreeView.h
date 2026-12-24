@@ -61,8 +61,10 @@ public:
     bool IsPaintHeld() const { return paint_held_; }
     static constexpr int kHoldPaintMs = 2000;
     // The least the loading look shows (M28.5-15): there sooner, the tree
-    // waits for it, not flashed; input shows it at once.
-    static constexpr int kLeastLoadingMs = 400;
+    // waits for it, not flashed; input shows it at once. 0.3 s since the
+    // tree got there sooner (docs/milestones/M29.5-tree-jump-redo.md,
+    // M29.5-06; 0.4 s before).
+    static constexpr int kLeastLoadingMs = 300;
     // Whether items can be moved into its folders now: not while another
     // file operation runs (one at a time).
     void SetMoveEnabled(bool enabled);

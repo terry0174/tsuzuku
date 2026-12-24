@@ -68,6 +68,7 @@ private slots:
     void holdPaint_modifiedKeyOrMenuKey_doNothingElse();
     void holdPaint_pressDraggedOrAltKey_selectNothingWindowKeysGoOn();
     void holdPaint_loadingAtOnceTheLeastTime_thenTheTreeAndItsScrollBars();
+    void holdPaint_leastTimeOfTheLoadingLook_threeTenthsOfASecond();
     void holdPaint_atTheLocationNotDrawnYet_inputShowsTheTreeOnly();
     void holdPaint_atADeepLocation_drawnWithItsStartInSight();
     void drag_pressedAndMovedFarEnough_requestedOnceNothingSelectedOnTheWay();
@@ -1142,6 +1143,14 @@ void TestFolderTreeView::holdPaint_loadingAtOnceTheLeastTime_thenTheTreeAndItsSc
     QTRY_VERIFY(!tree.IsPaintHeld());
     QVERIFY(shown.elapsed() >= FolderTreeView::kLeastLoadingMs);
     QCOMPARE(tree.currentIndex(), model.IndexOf(deep));
+}
+
+void TestFolderTreeView::holdPaint_leastTimeOfTheLoadingLook_threeTenthsOfASecond()
+{
+    // docs/milestones/M29.5-tree-jump-redo.md, M29.5-06 (the owner, to try):
+    // the tree reaches the location sooner since M29.5's work item 5, so the
+    // loading look shows 0.3 s at least rather than 0.4 s (M28.5-15).
+    QCOMPARE(FolderTreeView::kLeastLoadingMs, 300);
 }
 
 void TestFolderTreeView::holdPaint_atTheLocationNotDrawnYet_inputShowsTheTreeOnly()
