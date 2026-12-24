@@ -77,7 +77,12 @@ TreeFindBar::TreeFindBar(QWidget* parent) : QWidget(parent)
     keep_timer_.setSingleShot(true);
     keep_timer_.setInterval(kKeepTextMs);
     connect(&keep_timer_, &QTimer::timeout, this, [this] { UseText(false); });
-    connect(field_, &QLineEdit::textEdited, this, [this] { keep_timer_.start(); });
+    // Typed: the history from the newest again, as the thumbnails' (code
+    // review).
+    connect(field_, &QLineEdit::textEdited, this, [this] {
+        history_index_ = -1;
+        keep_timer_.start();
+    });
     row->addWidget(field_, 1);
     const auto add = [this, row](const char* name, const char* icon, const QString& tip) {
         auto* button = new QToolButton(this);
@@ -112,7 +117,11 @@ QString TreeFindBar::GetText() const
 
 void TreeFindBar::Open()
 {
-    ForgetUsedText();
+    // A find begins: open again (Ctrl+F while open), what was typed is
+    // still used (code review).
+    if (isHidden()) {
+        ForgetUsedText();
+    }
     show();
     field_->setFocus(Qt::ShortcutFocusReason);
     field_->selectAll();

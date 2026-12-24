@@ -34,6 +34,8 @@ private slots:
     void upDown_goThroughTheHistory_theTextTypedBackAfterTheNewest();
     void upDown_anEntryAsTheTextShown_passedBy();
     void textUsed_enterAPauseOrTheFieldLeft_typedOnTakesThePlace();
+    void upDown_anEntryEditedThen_fromTheNewestAgain();
+    void open_whileOpen_whatWasTypedStillUsed();
 
 private:
     QLineEdit* Field() const { return bar_->GetField(); }
@@ -337,6 +339,45 @@ void TestTreeFindBar::textUsed_enterAPauseOrTheFieldLeft_typedOnTakesThePlace()
     window_->setFocus();
     QCOMPARE(used.count(), 5);
     QCOMPARE(used.at(4).at(0).toString(), QStringLiteral("vol23"));
+}
+
+void TestTreeFindBar::upDown_anEntryEditedThen_fromTheNewestAgain()
+{
+    // Code review (M29.5-07): typed on an entry shown, the history starts
+    // from the newest again, as the thumbnails' (the edit was lost).
+    bar_->SetHistory({QStringLiteral("x"), QStringLiteral("a"), QStringLiteral("b")});
+    bar_->Open();
+    QTRY_VERIFY(Field()->hasFocus());
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("a"));
+    QTest::keyClicks(Field(), QStringLiteral("z"));
+    QTest::keyClick(Field(), Qt::Key_Down);  // the text typed: nothing after it
+    QCOMPARE(Field()->text(), QStringLiteral("az"));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("x"));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(Field()->text(), QStringLiteral("az"));
+}
+
+void TestTreeFindBar::open_whileOpen_whatWasTypedStillUsed()
+{
+    // Code review (M29.5-07): Ctrl+F again while the bar is open selects its
+    // text; what was typed is still used as typing pauses, in place of the
+    // text it was typed on from, as the thumbnails' (a search begins only
+    // when the bar was closed).
+    bar_->Open();
+    QTRY_VERIFY(Field()->hasFocus());
+    QSignalSpy used(bar_, &TreeFindBar::TextUsed);
+    QTest::keyClicks(Field(), QStringLiteral("vo"));
+    QTRY_COMPARE(used.count(), 1);
+    bar_->SetHistory({QStringLiteral("vo")});
+    QTest::keyClick(Field(), Qt::Key_End);
+    QTest::keyClicks(Field(), QStringLiteral("l"));
+    bar_->Open();  // within the pause
+    QTRY_COMPARE(used.count(), 2);
+    QCOMPARE(used.at(1).at(0).toString(), QStringLiteral("vol"));
+    QCOMPARE(used.at(1).at(1).toString(), QStringLiteral("vo"));
 }
 
 }  // namespace tsuzuku
