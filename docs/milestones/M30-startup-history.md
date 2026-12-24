@@ -1,6 +1,6 @@
 # M30 啟動與閱讀歷史（1.6.0）
 
-- 狀態：進行中（2026-12-24 開始規劃，同日計畫定案、開始實作）
+- 狀態：進行中（2026-12-24 開始規劃，同日計畫定案、開始實作；2026-12-25 第一次交付）
 - 分支：`m30-startup-history`
 - 對應的工作項目：project_plan.md「1.0 之後的維護」的 5（v1 的後續）
 
@@ -225,6 +225,41 @@ libjpeg-turbo 3.2.2 不在這次：實際比對之後，對 Tsuzuku 看得到的
    - 「以…開啟(H)」：每個程式（滑鼠停在上面時顯示路徑），之後是分隔線與「系統預設的程式」；沒有程式時只有「系統預設的程式」。預覽、閱讀模式中同「以外部程式開啟」不顯示
    - 規則照舊：批次檔不能是外部程式（開啟時才提示）；一次開超過十個時先問；壓縮檔裡的項目不能開
 
+## 驗收說明
+
+**第一次交付（2026-12-25）**：
+
+- **完成**：工作項目 1～6；工作項目 7 的本機檢查（CI 與發布流程的試跑在介面定稿之後）
+- **要驗收的檔案**：本機的 `build\dev-release\tsuzuku.exe`（`a7d78e4` 的程式）；測試資料 `build\scratch\m30-acceptance`：
+  - `長篇`：第01～15卷（各 5 張）與 `外傳.cbz`。以預覽模式開啟第01卷，按 Alt+↓ 一卷一卷看下去，閱讀歷史就多 16 筆：選單列出最新的 10 筆，「全部的閱讀歷史」（Ctrl+H）列出全部
+  - `要刪除的\第1卷`：看過之後在檔案總管刪掉，再打開「全部的閱讀歷史」，那一筆畫淡；關閉程式時停在它裡面，刪掉後再開啟，可以試「上次的位置無法開啟」
+  - 外部程式：可以加入例如 `C:\Windows\notepad.exe`、`C:\Windows\System32\mspaint.exe`
+- **要驗收的**：驗收清單第 1～5 項（第 6 項的升級，在介面定稿之後以發布流程試跑做出的安裝檔驗收）
+- **測試與檢查**（`a7d78e4`）：Windows 全部 123 個測試通過（多了 `test_ReadingHistoryText`、`test_ReadingHistoryDialog`、`test_WelcomeView`），Debug、Release 建置沒有警告，格式與 clang-check（280 個檔案）通過；WSL 的 Debug、Release 建置沒有警告，各 122 個測試通過
+- **設定對話框**：「通用 → 開啟」多兩列（啟動時、閱讀歷史最多保留），高度 682 → 773 像素（英文 700 → 791，32 點照舊捲動）；「檔案操作」的外部程式改為清單，大小不變。截圖在 `build\scratch\m30-impl2`、`m30-impl4`、`m30-impl5`；歡迎畫面在 `m30-impl3`
+- **README 的截圖**：縮圖與預覽模式的畫面，M30 沒有改到，不重新產生
+- **程式碼審查**（high，`main...29216d2`）：4 項，都修正（`6fea7b1`），每項都先寫了修正前會失敗的測試（網路位置的除外：修正前會查詢網路上的名稱）：
+  - 歡迎畫面的按鈕、閱讀歷史與連結按 Enter 沒有反應：縮圖模式的「開啟」（Enter）先拿走了按鍵
+  - 名稱含 `&` 的閱讀歷史在歡迎畫面成了快速鍵
+  - 「全部的閱讀歷史」開著時，主視窗每翻一頁，清單的捲動位置就跳回去，也重新檢查全部的位置
+  - 位置的檢查遇到連不上的網路位置時，關閉程式要等數十秒：網路位置改為不檢查
+- **改了的既有測試**（照新的需求改，不放寬）：
+  - `test_ReadingHistory`：`update_pastTheLimit_dropsTheOldest`、`load_tooManyEntries_keepsTheNewest`（上限 10 → 200）
+  - `test_MainWindow`：`historyMenu_entries_showNamesAndPagesNewestFirst`、`historyMenu_empty_saysSoAndCannotBeCleared`（多了「全部的閱讀歷史…」，清除加上「…」）、`historyMenu_clear_forgetsTheEntries` 改為 `historyMenu_clear_asksAndForgetsTheEntries`、`thumbnails_bookReadLast_showsThePageReadTo`（清除先問）；`openLastLocation_gone_showsPrompt`、`openLastLocation_none_showsPrompt` 改為 `..._showsTheWelcomeScreen`（一行說明改為歡迎畫面）；`menus_thumbnailMode_showItsItemsOnly`、`contextMenu_forItems_hasTheItemActions`（多了「以…開啟」）
+  - `test_ThumbnailPanel`：`showWelcome_noLocation_showsPrompt` 改為 `showWelcome_noLocation_showsTheWelcomeScreen`
+  - `test_SettingsDialog`：`groups_eachTab_theSettingsOfTable1InOrder`、`general_layout_firstOfViewingABoxForEachBarWrittenAtOnce`、`general_interpolation_isListedWithSpeedAndQualityAndApplied`（「開啟」組多兩列）；`shortcuts_showAll_theBasicActionsOrAllInOrder`、`mouse_actionLists_noneThenTheModeThenEachGroupApart`（全域的動作多了「全部的閱讀歷史」）；`restoreDefaults_eachTab_resetsOnlyItsSettings`（新的設定）；`controls_showTheSettings`、`fileOperations_changes_areWrittenAndSignalled`、`deleteMethod_isALabelledRowAboveTheConfirmation`、`enterKey_inTheProgramBox_appliesItAndPressesNoButton` 改為 `enterKey_inTheProgramsList_pressesNoButton`、打字的欄位清單拿掉外部程式（外部程式改為清單）
+  - `test_KeyboardShortcutManager`：`defaults_noSettings_followProjectPlan`（全域的動作 36 → 37 個）、`defaults_groups_haveTheirActionsAndKeys`
+  - `test_Settings`：`load_missingFile_usesDefaults`、`save_thenLoad_keepsValues`、`save_writesEveryKnownKey`、`load_fileOperationsAndNamesInvalidValues_useDefaults`、`setters_thenSaveAndLoad_keepTheValues`（新的設定；外部程式改為清單）；`test_SettingSteps`（多一個有級距的設定）
+  - `test_FileActions`：`openExternally_batchFile_saysWhyAndStartsNothing`（外部程式改為清單）
+- **請負責人確認**：
+  - 實作時的決定 1：調低閱讀歷史的筆數，多出的舊的在關閉設定對話框時才刪除
+  - 決定 2：「閱讀歷史」選單的「清除閱讀歷史」改為先問（同視窗的「清除全部…」）
+  - 決定 3：「全部的閱讀歷史」：每次打開時清空搜尋框、選取最新的一筆；選了多筆時不能開啟；網路位置不檢查、不畫淡
+  - 決定 4：歡迎畫面的「開啟資料夾…」藍底上的圖示改為白色（模擬圖的淺色主題中是深色）；「使用手冊」連到 GitHub 上這個版本的 tag（`v1.6.0`），**1.6.0 發布之前 tag 還不存在，按下去是 404**；要改連 main 上最新的使用手冊也可以
+  - 決定 5：「啟動時」這一列沒有按鍵（字母都已被這一頁或頁簽用了）；縮圖模式記下的是目前的項目；打不開時的提示同其他提示 3 秒後消失
+  - 決定 6：外部程式清單的按鈕沒有按鍵；`external_program` 照舊寫入清單的第一個，換回 1.5.0 時照樣使用
+- **已知的限制**：使用手冊的連結在 1.6.0 發布之前是 404（見上）
+
 ## 工作紀錄
 
 ### 2026-12-24
@@ -249,6 +284,8 @@ libjpeg-turbo 3.2.2 不在這次：實際比對之後，對 Tsuzuku 看得到的
   - 「全部的閱讀歷史」開著時，主視窗每翻一頁就重建清單：捲動的位置跳回去，而且重新檢查全部的位置。改為捲動的位置照舊，只檢查新加入的位置
   - 位置的檢查遇到連不上的網路位置時，關閉程式要等數十秒。改為網路位置不檢查，視窗隱藏時停止檢查（網路位置的測試只在修正後執行：修正前會查詢網路上的名稱）
   - clang-check：280 個檔案沒有問題
+  - WSL：Debug、Release 建置沒有警告；`test_SettingsDialog` 有一項只在 Linux 失敗：新增外部程式時檔案對話框的起始資料夾取絕對路徑，Linux 上 `C:/Programs` 不是絕對路徑，前面被補上了目前的資料夾。改為照存下的路徑取資料夾（`a7d78e4`）。之後 WSL 的 Debug、Release 各 122 個測試通過
+- 第一次交付：`build\dev-release\tsuzuku.exe`（`a7d78e4`），測試資料 `build\scratch\m30-acceptance`（驗收說明）
 
 ## 驗收紀錄
 
