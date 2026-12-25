@@ -43,7 +43,7 @@ QColor TrackColor(bool dark)
     return dark ? QColor(255, 255, 255, 24) : QColor(0, 0, 0, 24);
 }
 
-// Every bar: whether one is in use (IsAnyInUse()).
+// Every bar: whether one is in use (IsAnyInUse()), the moves they watch.
 QList<OverlayScrollBar*>& AllBars()
 {
     static QList<OverlayScrollBar*> bars;
@@ -51,6 +51,38 @@ QList<OverlayScrollBar*>& AllBars()
 }
 
 }  // namespace
+
+// The moves of the mouse, for the whole application: those over a scroll
+// area's page reach no filter on its viewport (the page covers it, and Qt
+// drops a move with no button where the widget does not track the mouse);
+// and a bar under the mouse lets go once the mouse moves over anything else
+// (code review of M30). One for every bar.
+class OverlayMouseWatch : public QObject {
+public:
+    static void Install()
+    {
+        static OverlayMouseWatch* watch = nullptr;
+        if (watch == nullptr && QCoreApplication::instance() != nullptr) {
+            watch = new OverlayMouseWatch;
+            watch->setParent(QCoreApplication::instance());
+            QCoreApplication::instance()->installEventFilter(watch);
+        }
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::MouseMove) {
+            if (auto* receiver = qobject_cast<QWidget*>(watched)) {
+                const auto* mouse = static_cast<QMouseEvent*>(event);
+                for (OverlayScrollBar* bar : std::as_const(AllBars())) {
+                    bar->OnMouseMove(receiver, mouse);
+                }
+            }
+        }
+        return false;
+    }
+};
 
 OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation, QWidget* content, QWidget* parent)
     : QWidget(parent), orientation_(orientation), content_(content)
@@ -82,6 +114,7 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation, QWidget* content
     }
     hide();
     AllBars().append(this);
+    OverlayMouseWatch::Install();
 }
 
 OverlayScrollBar::~OverlayScrollBar()
@@ -201,26 +234,6 @@ bool OverlayScrollBar::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == content_) {
         switch (event->type()) {
-            case QEvent::MouseMove: {
-                const auto* mouse = static_cast<QMouseEvent*>(event);
-                if (IsOverStrip(mouse->position())) {
-                    // Over the strip, no button held (not a drag of the
-                    // content), not made from a touch (a tap on a touch
-                    // screen moves the mouse there first, then presses: the
-                    // content's, M30-06): the mouse its from now on, the bar
-                    // wide.
-                    const QPointingDevice* device = mouse->pointingDevice();
-                    const bool touched = mouse->source() == Qt::MouseEventSynthesizedBySystem ||
-                                         (device != nullptr &&
-                                          device->type() == QInputDevice::DeviceType::TouchScreen);
-                    if (mouse->buttons() == Qt::NoButton && !touched) {
-                        TakeTheMouse();
-                    }
-                } else if (hovered_ && !dragging_) {
-                    LetGo();  // moved away before it had a move of its own (M30-06)
-                }
-                break;
-            }
             case QEvent::Leave:
                 // The mouse gone from the content: from the strip too, unless
                 // it came onto the bar (its enter comes right after, M30-06).
@@ -279,6 +292,33 @@ void OverlayScrollBar::leaveEvent(QEvent* event)
         LetTheMouseThrough();
     }
     update();
+}
+
+void OverlayScrollBar::OnMouseMove(QWidget* receiver, const QMouseEvent* event)
+{
+    if (receiver == this || content_ == nullptr || !isVisible() || receiver->window() != window()) {
+        return;  // its own, or of another window
+    }
+    // The content, what is in it, or what holds it (a move the content did
+    // not take goes on up to them): where the mouse is says. Anything else
+    // (beside it, or over it as a floating bar): elsewhere.
+    const bool about_content = receiver == content_ || content_->isAncestorOf(receiver) ||
+                               receiver->isAncestorOf(content_);
+    if (about_content && IsOverStrip(content_->mapFromGlobal(event->globalPosition()))) {
+        // Over the strip, no button held (not a drag of the content), not
+        // made from a touch (a tap on a touch screen moves the mouse there
+        // first, then presses: the content's, M30-06): the mouse its from
+        // now on, the bar wide.
+        const QPointingDevice* device = event->pointingDevice();
+        const bool touched =
+            event->source() == Qt::MouseEventSynthesizedBySystem ||
+            (device != nullptr && device->type() == QInputDevice::DeviceType::TouchScreen);
+        if (event->buttons() == Qt::NoButton && !touched) {
+            TakeTheMouse();
+        }
+    } else if (hovered_ && !dragging_) {
+        LetGo();  // moved away before it had a move of its own (M30-06)
+    }
 }
 
 void OverlayScrollBar::LetGo()
@@ -387,6 +427,12 @@ void OverlayScrollBar::mouseReleaseEvent(QMouseEvent* event)
             LetTheMouseThrough();  // let go outside it
         }
         update();
+        return;
+    }
+    // Only the release of a press it sent on: not one whose press the
+    // content never had (a drag cut short by a dialog, code review).
+    if (!forwarded_.testFlag(event->button())) {
+        event->accept();
         return;
     }
     forwarded_ &= ~event->button();

@@ -21,7 +21,9 @@ namespace tsuzuku {
 // while) or the mouse comes over it (a wide bar on a faint track, which can
 // be dragged; a press on the track goes there at once); it fades out about
 // a second after either. The mouse goes through it to the content until it
-// moves over the strip (the content's moves are watched: tracked), and
+// moves over the strip (the moves over the content and what is in it are
+// watched, for the whole application: a scroll area's page covers its
+// viewport, code review of M30), and
 // again once it leaves (code review: a press there jumped the content,
 // the bar unseen), or the content gets a move away from it, or its window
 // is no longer the active one (docs/milestones/M30-startup-history.md,
@@ -90,6 +92,12 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    friend class OverlayMouseWatch;
+
+    // The mouse moved over receiver (event in its place), anywhere in the
+    // application: over the strip, the bar takes the mouse; elsewhere, a
+    // bar under the mouse not dragged lets go.
+    void OnMouseMove(QWidget* receiver, const QMouseEvent* event);
     // Along the content's edge, over it.
     void Place();
     void UpdateShown();

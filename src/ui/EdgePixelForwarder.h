@@ -17,13 +17,16 @@ namespace tsuzuku {
 // edge, and the wheel and clicks did nothing. Moves, buttons (a press
 // there: its moves and release too, wherever they are), the wheel and the
 // context menu after a right button let go there go to the widget at the
-// last whole pixel; the widget last moved over is told the mouse left with
-// the window. Nowhere else, and not at 100% (no such column).
+// last whole pixel, a press giving it the keys as a click does; the widget
+// last moved over is told the mouse left as the moves go to another, or
+// with the window. Nothing else: not what a child's press brings up to the
+// window (code review), and nothing at 100% (no such column).
 class EdgePixelForwarder : public QObject {
     Q_OBJECT
 
 public:
-    // Watches window, a top-level widget; its child.
+    // Watches window, a top-level widget (through the application's events);
+    // its child.
     explicit EdgePixelForwarder(QWidget* window);
 
 protected:
@@ -32,6 +35,9 @@ protected:
 private:
     // pos, in the window, on its last whole pixel; as it was elsewhere.
     QPointF Clamp(const QPointF& pos) const;
+    // Whether pos is in the window, on its last column or row of pixels, past
+    // its last whole pixel.
+    bool IsOnLastPixels(const QPointF& pos) const;
     // The widget at pos (clamped) in the window, not the window: none if
     // nothing is there.
     QWidget* TargetAt(const QPointF& clamped) const;

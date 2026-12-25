@@ -1,6 +1,8 @@
 #include <QContextMenuEvent>
+#include <QLabel>
 #include <QListView>
 #include <QPointingDevice>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStringListModel>
@@ -50,6 +52,10 @@ private slots:
     void quietChange_movedAfterAll_shown();
     void isAnyInUse_whileDraggedOrUnderTheMouseInThatWindow();
     void paint_darkThemeOverAWhitePage_itsEdgeStandsOut();
+    // The code review of the second delivery.
+    void release_ofAPressNotSentOn_notSentToTheContent();
+    void mouseMove_overTheWidgetsOfAScrollAreasPage_takenByTheBar();
+    void mouseMove_overAnotherWidget_letsGo();
 
 private:
     // A list of 500 items with the bar over its viewport, as the thumbnails
@@ -596,6 +602,77 @@ void TestOverlayScrollBar::paint_darkThemeOverAWhitePage_itsEdgeStandsOut()
         darkest = std::min(darkest, qGray(image.pixel(x, y)));
     }
     QVERIFY2(darkest <= 100, qPrintable(QString::number(darkest)));
+}
+
+void TestOverlayScrollBar::release_ofAPressNotSentOn_notSentToTheContent()
+{
+    // Dragged, the window deactivated (no longer dragged), then the release
+    // comes: the content never had its press, nor does it get the release
+    // (a list would take it for a click); nor a stray one.
+    struct Releases : QObject {
+        int count = 0;
+        bool eventFilter(QObject* /*watched*/, QEvent* event) override
+        {
+            count += event->type() == QEvent::MouseButtonRelease;
+            return false;
+        }
+    } releases;
+    content_->installEventFilter(&releases);
+    bar_->SetRange(900, 300);
+    const QPoint grip = bar_->GetKnobRect().center().toPoint();
+    QTest::mousePress(bar_, Qt::LeftButton, Qt::NoModifier, grip);
+    QEvent deactivated(QEvent::WindowDeactivate);
+    QCoreApplication::sendEvent(bar_, &deactivated);
+    QTest::mouseRelease(bar_, Qt::LeftButton, Qt::NoModifier, grip);
+    QTest::mouseRelease(bar_, Qt::RightButton, Qt::NoModifier, grip);
+    QCOMPARE(releases.count, 0);
+    // A press sent on: its release too.
+    QTest::mousePress(bar_, Qt::RightButton, Qt::NoModifier, grip);
+    QTest::mouseRelease(bar_, Qt::RightButton, Qt::NoModifier, grip);
+    QCOMPARE(releases.count, 1);
+    content_->removeEventFilter(&releases);
+}
+
+void TestOverlayScrollBar::mouseMove_overTheWidgetsOfAScrollAreasPage_takenByTheBar()
+{
+    // A scroll area whose page covers its viewport (the settings' pages, the
+    // welcome screen): the moves go to the page's widgets, which do not
+    // track the mouse; over the strip, the bar takes the mouse all the same
+    // (code review).
+    QScrollArea area;
+    area.setWidgetResizable(true);
+    auto* page = new QLabel(QStringLiteral("a page"));
+    page->setMinimumHeight(2000);
+    area.setWidget(page);
+    area.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* bar = new OverlayScrollBar(Qt::Vertical, area.viewport(), &area);
+    bar->Follow(area.verticalScrollBar());
+    area.resize(300, 400);
+    area.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&area));
+    QVERIFY(bar->isVisible());
+    const QPoint edge = area.viewport()->mapTo(&area, QPoint(area.viewport()->width() - 3, 200));
+    QTest::mouseMove(area.windowHandle(), QPoint(100, 200));
+    QTest::mouseMove(area.windowHandle(), edge);
+    QVERIFY(bar->IsWide());
+}
+
+void TestOverlayScrollBar::mouseMove_overAnotherWidget_letsGo()
+{
+    // Under the mouse, then the mouse over something else (the window's
+    // edge took the bar's move, say): let go, the control bars not held back
+    // (code review).
+    auto* other = new QWidget(parent_.get());
+    other->setGeometry(230, 20, 50, 50);
+    other->show();
+    bar_->SetRange(900, 300);
+    MoveOverContent(QPointF(content_->width() - 3, 100));
+    QVERIFY(bar_->IsWide());
+    QMouseEvent move(QEvent::MouseMove, QPointF(10, 10), other->mapToGlobal(QPointF(10, 10)),
+                     Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(other, &move);
+    QVERIFY(!bar_->IsWide());
+    QVERIFY(!OverlayScrollBar::IsAnyInUse(parent_.get()));
 }
 
 }  // namespace tsuzuku

@@ -1,5 +1,6 @@
 #include <QContextMenuEvent>
 #include <QMouseEvent>
+#include <QSpontaneKeyEvent>
 #include <QTest>
 #include <QWheelEvent>
 #include <QWidget>
@@ -84,10 +85,23 @@ private slots:
     void move_lastColumnThenOutOfTheWindow_theWidgetToldItLeft();
     void contextMenu_rightButtonOnTheLastColumn_theWidgets();
     void elsewhere_untouched();
+    // The code review of the second delivery.
+    void move_alongTheLastColumnOntoAnother_theOneBeforeToldItLeft();
+    void press_releaseLostThenMovedWithoutAButton_theMoveGoesWhereItIs();
+    void press_windowDeactivated_theNextPressGoesWhereItIs();
+    void childsPressComeUp_draggedOutAndLetGo_notPassedOn();
+    void press_lastColumn_givesTheWidgetTheKeys();
 
 private:
     // A window 200 × 100, a widget filling it; forwarded or not.
     void Show(bool forwarded);
+    // The same, the window's top half and bottom half two widgets (child_
+    // the top one).
+    void ShowTwo();
+    // event given to the window as the window system gives it.
+    void Give(QEvent* event);
+    void GiveMouse(QEvent::Type type, QPointF pos, Qt::MouseButton button,
+                   Qt::MouseButtons buttons);
     // The window system gives the window the mouse at pos (QtTest's own way,
     // here between pixels); presses far apart in time: no double clicks.
     void Mouse(QPointF pos, Qt::MouseButtons state, Qt::MouseButton button, QEvent::Type type);
@@ -95,6 +109,7 @@ private:
 
     std::unique_ptr<Recorder> window_;
     Recorder* child_ = nullptr;
+    Recorder* bottom_ = nullptr;
     int timestamp_ = 0;
 };
 
@@ -121,6 +136,36 @@ void TestEdgePixelForwarder::Show(bool forwarded)
     }
     window_->show();
     QVERIFY(QTest::qWaitForWindowExposed(window_.get()));
+}
+
+void TestEdgePixelForwarder::ShowTwo()
+{
+    window_ = std::make_unique<Recorder>();
+    window_->resize(200, 100);
+    child_ = new Recorder(window_.get());
+    child_->setGeometry(0, 0, 200, 50);
+    bottom_ = new Recorder(window_.get());
+    bottom_->setGeometry(0, 50, 200, 50);
+    // Their moves with no button too (Qt drops those of a widget that does
+    // not track the mouse).
+    child_->setMouseTracking(true);
+    bottom_->setMouseTracking(true);
+    new EdgePixelForwarder(window_.get());
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window_.get()));
+}
+
+void TestEdgePixelForwarder::Give(QEvent* event)
+{
+    QSpontaneKeyEvent::setSpontaneous(event);
+    QApplication::instance()->notify(window_.get(), event);
+}
+
+void TestEdgePixelForwarder::GiveMouse(QEvent::Type type, QPointF pos, Qt::MouseButton button,
+                                       Qt::MouseButtons buttons)
+{
+    QMouseEvent event(type, pos, pos, window_->mapToGlobal(pos), button, buttons, Qt::NoModifier);
+    Give(&event);
 }
 
 void TestEdgePixelForwarder::Mouse(QPointF pos, Qt::MouseButtons state, Qt::MouseButton button,
@@ -217,6 +262,71 @@ void TestEdgePixelForwarder::elsewhere_untouched()
     QCOMPARE(child_->PlaceOf(QEvent::Wheel), QPointF(100, 50));
     QCOMPARE(child_->PlaceOf(QEvent::MouseButtonPress), QPointF(198.9, 40));
     QVERIFY(window_->types.isEmpty());
+}
+
+void TestEdgePixelForwarder::move_alongTheLastColumnOntoAnother_theOneBeforeToldItLeft()
+{
+    // Down the last column from one widget onto another: the first is told
+    // the mouse left (a scroll bar under the mouse let go, code review).
+    ShowTwo();
+    GiveMouse(QEvent::MouseMove, QPointF(199.5, 20), Qt::NoButton, Qt::NoButton);
+    QVERIFY(child_->types.contains(QEvent::MouseMove));
+    child_->types.clear();
+    GiveMouse(QEvent::MouseMove, QPointF(199.5, 70), Qt::NoButton, Qt::NoButton);
+    QCOMPARE(child_->types, QList<QEvent::Type>{QEvent::Leave});
+    QVERIFY(bottom_->types.contains(QEvent::MouseMove));
+}
+
+void TestEdgePixelForwarder::press_releaseLostThenMovedWithoutAButton_theMoveGoesWhereItIs()
+{
+    // A press there, its release gone elsewhere: the next move with no
+    // button goes where it is, not to the widget pressed (code review).
+    ShowTwo();
+    GiveMouse(QEvent::MouseButtonPress, QPointF(199.5, 20), Qt::LeftButton, Qt::LeftButton);
+    QVERIFY(child_->types.contains(QEvent::MouseButtonPress));
+    child_->types.clear();
+    GiveMouse(QEvent::MouseMove, QPointF(199.5, 70), Qt::NoButton, Qt::NoButton);
+    QVERIFY(!child_->types.contains(QEvent::MouseMove));
+    QVERIFY(bottom_->types.contains(QEvent::MouseMove));
+}
+
+void TestEdgePixelForwarder::press_windowDeactivated_theNextPressGoesWhereItIs()
+{
+    ShowTwo();
+    GiveMouse(QEvent::MouseButtonPress, QPointF(199.5, 20), Qt::LeftButton, Qt::LeftButton);
+    QEvent deactivated(QEvent::WindowDeactivate);
+    QCoreApplication::sendEvent(window_.get(), &deactivated);
+    // Another button with the first still down, as Qt may think it is.
+    GiveMouse(QEvent::MouseButtonPress, QPointF(199.5, 70), Qt::RightButton,
+              Qt::LeftButton | Qt::RightButton);
+    QVERIFY(bottom_->types.contains(QEvent::MouseButtonPress));
+    QCOMPARE(child_->types.count(QEvent::MouseButtonPress), 1);  // the first only
+}
+
+void TestEdgePixelForwarder::childsPressComeUp_draggedOutAndLetGo_notPassedOn()
+{
+    // A child's press, ignored, comes up to the window as from the window
+    // system; dragged out past the window's edge and let go there: not
+    // passed on to the widget at the edge (code review).
+    ShowTwo();
+    GiveMouse(QEvent::MouseMove, QPointF(250, 20), Qt::NoButton, Qt::LeftButton);
+    GiveMouse(QEvent::MouseButtonRelease, QPointF(250, 20), Qt::LeftButton, Qt::NoButton);
+    GiveMouse(QEvent::MouseButtonRelease, QPointF(199.5, 20), Qt::RightButton, Qt::NoButton);
+    QVERIFY(child_->types.isEmpty());
+    QVERIFY(bottom_->types.isEmpty());
+}
+
+void TestEdgePixelForwarder::press_lastColumn_givesTheWidgetTheKeys()
+{
+    // As a click one pixel to the left gives them (code review).
+    Show(true);
+    child_->setFocusPolicy(Qt::ClickFocus);
+    window_->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    QVERIFY(!child_->hasFocus());
+    Mouse(QPointF(199.5, 40), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress);
+    Mouse(QPointF(199.5, 40), Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease);
+    QVERIFY(child_->hasFocus());
 }
 
 }  // namespace tsuzuku
