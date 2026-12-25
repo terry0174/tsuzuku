@@ -918,6 +918,9 @@ private:
     // (HoldFirstPage()): which it is once shown (the page, as its place
     // comes once its folder is listed), and the while it is seen.
     bool first_page_held_ = false;
+    // The reading mode's view at the end of the book, as last seen (M30-15:
+    // reached or left, the page is recorded again).
+    bool reading_at_the_end_ = false;
     std::optional<VfsPath> first_page_;
     QTimer first_page_timer_;
     // A folder or an archive opened (OpenPaths(), entered from the

@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QLineEdit>
 #include <QPainter>
+#include <QPainterPath>
 #include <QTextLayout>
 #include <QTransform>
 
@@ -178,7 +179,7 @@ void DrawMarkOnCover(QPainter* painter, const QRect& square, const QRectF& cover
 // pixels, the text in proportion (M10-01). Where it does not fit (small
 // thumbnails), the label alone, smaller: the tooltip has the page.
 void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& text, QFont font,
-                      int mark)
+                      int mark, bool finished = false)
 {
     constexpr int kSmallestHeight = 14;
     constexpr double kTextOfHeight = 0.6;
@@ -188,7 +189,9 @@ void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& tex
     font.setBold(true);
     font.setPixelSize(std::max(1, qRound(height * kTextOfHeight)));
     const QFontMetricsF metrics(font);
-    const double width = std::ceil(metrics.horizontalAdvance(text) + height);
+    // Read to the end (docs/milestones/M30-startup-history.md, M30-15): a
+    // disc with a check, as high as the label.
+    const double width = finished ? height : std::ceil(metrics.horizontalAdvance(text) + height);
     const ThemeColors& colors = CurrentTheme();
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
@@ -197,9 +200,26 @@ void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& tex
     if (width + 2 * margin <= cover.width() && height + 2 * margin <= cover.height()) {
         const QRectF label(cover.right() - margin - width, cover.top() + margin, width, height);
         painter->drawRoundedRect(label, height / 2, height / 2);
-        painter->setFont(font);
-        painter->setPen(colors.button_text);
-        painter->drawText(label, Qt::AlignCenter, text);
+        if (finished) {
+            // The check, in the text's colour: as the mock-ups chosen (甲).
+            const double side = height * 0.62;
+            const QRectF box(label.center().x() - side / 2, label.center().y() - side / 2, side,
+                             side);
+            QPainterPath check;
+            check.moveTo(box.left() + box.width() * 0.10, box.top() + box.height() * 0.55);
+            check.lineTo(box.left() + box.width() * 0.40, box.top() + box.height() * 0.82);
+            check.lineTo(box.left() + box.width() * 0.92, box.top() + box.height() * 0.22);
+            QPen pen(colors.button_text, std::max(1.6, height / 9.0));
+            pen.setCapStyle(Qt::RoundCap);
+            pen.setJoinStyle(Qt::RoundJoin);
+            painter->setPen(pen);
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPath(check);
+        } else {
+            painter->setFont(font);
+            painter->setPen(colors.button_text);
+            painter->drawText(label, Qt::AlignCenter, text);
+        }
     } else {
         const double small_width = std::clamp(cover.width() / 4.0, 6.0, 16.0);
         const double small_height = std::ceil(small_width / 2.0) + 1.0;
@@ -410,13 +430,14 @@ void ThumbnailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
             DrawMarkOnCover(painter, square, QRectF(icon), layout.small_icon, cloud_icon_);
         }
     }
-    if (const QString reading = index.data(ThumbnailModel::ReadingRole).toString();
-        !reading.isEmpty()) {
+    const QString reading = index.data(ThumbnailModel::ReadingRole).toString();
+    const bool read_to_the_end = index.data(ThumbnailModel::ReadToTheEndRole).toBool();
+    if (!reading.isEmpty() || read_to_the_end) {
         // On the cover; without one (it failed), on the icon's place.
         DrawReadingLabel(painter,
                          cover.value_or(QRectF(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter,
                                                                    layout.icon, square))),
-                         reading, name_font, layout.small_icon);
+                         reading, name_font, layout.small_icon, read_to_the_end);
     }
     painter->restore();
     if (hidden) {

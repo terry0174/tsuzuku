@@ -176,7 +176,8 @@ void ThumbnailModel::SetLastRead(std::optional<ReadingHistory::Entry> entry)
     const int after = last_read_ ? FindRow(last_read_->location) : -1;
     for (const int row : {before, after}) {
         if (row >= 0) {
-            emit dataChanged(index(row), index(row), {ReadingRole, Qt::ToolTipRole});
+            emit dataChanged(index(row), index(row),
+                             {ReadingRole, ReadToTheEndRole, Qt::ToolTipRole});
         }
     }
 }
@@ -229,10 +230,12 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
         case Qt::EditRole:
             return node->name;
         case ReadingRole:
-            return IsLastRead(*node) ? QStringLiteral("%1 / %2")
-                                           .arg(last_read_->page_index + 1)
-                                           .arg(last_read_->page_count)
-                                     : QString();
+            return IsLastRead(*node) && !last_read_->finished ? QStringLiteral("%1 / %2")
+                                                                    .arg(last_read_->page_index + 1)
+                                                                    .arg(last_read_->page_count)
+                                                              : QString();
+        case ReadToTheEndRole:
+            return IsLastRead(*node) && last_read_->finished;
         case DropTargetRole:
             return index.row() == drop_target_row_;
         case HiddenRole:
@@ -363,9 +366,11 @@ QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnai
         lines << tr("Hidden item");  // what its mark says (設計重點 6)
     }
     if (IsLastRead(node)) {
-        lines << tr("Last read to page %1 of %2")
-                     .arg(last_read_->page_index + 1)
-                     .arg(last_read_->page_count);
+        lines << (last_read_->finished
+                      ? tr("Read to the end (%1 pages)").arg(last_read_->page_count)
+                      : tr("Last read to page %1 of %2")
+                            .arg(last_read_->page_index + 1)
+                            .arg(last_read_->page_count));
     }
     if (!node.undecoded_name.isEmpty()) {
         // A name in an archive with bytes that could not be decoded: they

@@ -51,6 +51,7 @@ private slots:
     void setThumbnailBox_otherBox_isLoadingAgainInEveryRow();
     void setCutPaths_marksThoseItems();
     void setLastRead_listedItem_hasItsPageAndALineInItsTooltip();
+    void setLastRead_readToTheEnd_markedInPlaceOfThePage();
     void setLastRead_another_movesTheLabel();
     void setLastRead_insideAnItem_isNotShownOnIt();
 };
@@ -679,6 +680,26 @@ void TestThumbnailModel::setLastRead_listedItem_hasItsPageAndALineInItsTooltip()
     QCOMPARE(model.data(model.index(2), ThumbnailModel::ReadingRole).toString(),
              QStringLiteral("1 / 10"));
 #endif
+}
+
+void TestThumbnailModel::setLastRead_readToTheEnd_markedInPlaceOfThePage()
+{
+    // docs/milestones/M30-startup-history.md, M30-15: the book read last, read
+    // to the end: marked so (a check), not with its page; the tooltip says so.
+    ThumbnailModel model;
+    model.SetNodes(SampleNodes());
+
+    model.SetLastRead(ReadingHistory::Entry{Node(QStringLiteral("第2卷"), NodeKind::Folder).path,
+                                            QStringLiteral("180.jpg"), 179, 180, QDateTime(),
+                                            ReadingHistory::Mode::Preview, true});
+
+    QVERIFY(model.data(model.index(1), ThumbnailModel::ReadingRole).toString().isEmpty());
+    QVERIFY(model.data(model.index(1), ThumbnailModel::ReadToTheEndRole).toBool());
+    for (const int row : {0, 2, 3, 4, 5}) {
+        QVERIFY(!model.data(model.index(row), ThumbnailModel::ReadToTheEndRole).toBool());
+    }
+    QCOMPARE(ToolTipLines(model, 1),
+             (QStringList{QStringLiteral("第2卷"), QStringLiteral("Read to the end (180 pages)")}));
 }
 
 void TestThumbnailModel::setLastRead_another_movesTheLabel()

@@ -1802,6 +1802,11 @@ void ReadingPanel::GoOn(int direction)
     }
 }
 
+bool ReadingPanel::IsAtTheEnd() const
+{
+    return IsAtAnEnd(1);
+}
+
 bool ReadingPanel::IsAtAnEnd(int direction) const
 {
     const qint64 target = GetScrollTarget();

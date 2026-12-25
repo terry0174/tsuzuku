@@ -71,8 +71,10 @@ private slots:
     void update_pastTheLimit_dropsTheOldest();
     void update_samePageAgain_changesNothing();
     void update_readingMode_isWrittenAndReadBack();
+    void update_readToTheEnd_isWrittenAndReadBack();
     void update_samePageInTheOtherMode_isWritten();
     void load_noOrUnknownMode_isThePreviewMode();
+    void load_noFinished_isNotReadToTheEnd();
     void update_noPages_isIgnored();
     void update_indexPastTheLastPage_isTheLastPage();
     void update_pagesInARow_areWrittenOnceAfterTheDelay();
@@ -247,6 +249,42 @@ void TestReadingHistory::update_samePageInTheOtherMode_isWritten()
     QVERIFY(history.IsSavePending());
     QCOMPARE(history.GetEntries().size(), 1);
     QCOMPARE(history.GetEntries()[0].mode, ReadingHistory::Mode::Reading);
+}
+
+void TestReadingHistory::update_readToTheEnd_isWrittenAndReadBack()
+{
+    // docs/milestones/M30-startup-history.md, M30-15: read to the end, as
+    // the window tells it, written ("finished") and read back; the same page
+    // not to the end any more is written too.
+    ReadingHistory first(HistoryFile());
+    first.Load();
+    first.Update(Book(QStringLiteral("第01卷")), QStringLiteral("180.jpg"), 179, 180,
+                 ReadingHistory::Mode::Preview, true);
+    QVERIFY(first.GetEntries()[0].finished);
+    QVERIFY(first.Save());
+    const QJsonArray entries = QJsonDocument::fromJson(ReadFile(HistoryFile()))
+                                   .object()[QStringLiteral("entries")]
+                                   .toArray();
+    QCOMPARE(entries[0].toObject()[QStringLiteral("finished")].toBool(), true);
+    ReadingHistory second(HistoryFile());
+    second.Load();
+    QVERIFY(second.GetEntries()[0].finished);
+
+    first.Update(Book(QStringLiteral("第01卷")), QStringLiteral("180.jpg"), 179, 180,
+                 ReadingHistory::Mode::Preview, false);
+    QVERIFY(!first.GetEntries()[0].finished);
+}
+
+void TestReadingHistory::load_noFinished_isNotReadToTheEnd()
+{
+    // Written before 1.6.0, without "finished": not read to the end.
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    WriteFile(HistoryFile(), HistoryJson({EntryJson(QStringLiteral("D:/漫畫/作品A/第01卷"),
+                                                    QStringLiteral("180.jpg"), 179, 180)}));
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    QCOMPARE(history.GetEntries().size(), 1);
+    QVERIFY(!history.GetEntries()[0].finished);
 }
 
 void TestReadingHistory::load_noOrUnknownMode_isThePreviewMode()

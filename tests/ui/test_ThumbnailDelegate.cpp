@@ -198,6 +198,7 @@ private slots:
     void paint_cutItem_isFaint();
     void paint_hiddenItem_isFaintWithAMarkOnTheTopLeft();
     void paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCover();
+    void paint_bookReadToTheEnd_drawsACheckInADisc();
     void paint_bookReadLastOnASmallCover_drawsTheLabelAlone();
     void paint_bookReadLast_labelGrowsWithTheThumbnailsAsTheMarkDoes();
     void sizeHint_nameFontSize_setsTheHeightOfTheNames();
@@ -827,6 +828,58 @@ void TestThumbnailDelegate::paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCov
     }
     QVERIFY2(label > 100, qPrintable(QString::number(label)));
     QVERIFY2(text > 10, qPrintable(QString::number(text)));
+}
+
+void TestThumbnailDelegate::paint_bookReadToTheEnd_drawsACheckInADisc()
+{
+    // docs/milestones/M30-startup-history.md, M30-15: read to the end, a disc
+    // where the label of the page read to is, as high as it, in its colour,
+    // with a check in the text's colour.
+    ApplyTheme(ThemePreference::Dark);
+    const ThemeColors& colors = DarkTheme();
+    constexpr int kSize = 200;
+    QMap<int, QVariant> roles =
+        Roles(NodeKind::Archive, State::Ready, Filled(QSize(150, 200), Qt::green));
+    const QImage plain = PaintItem(roles, 1.0, kSize);
+    roles[ThumbnailModel::ReadToTheEndRole] = true;
+
+    const QImage image = PaintItem(roles, 1.0, kSize);
+
+    QRect cover;
+    QRect changed;
+    for (int y = 0; y < plain.height(); ++y) {
+        for (int x = 0; x < plain.width(); ++x) {
+            if (plain.pixelColor(x, y) == QColor(Qt::green)) {
+                cover |= QRect(x, y, 1, 1);
+            }
+            if (image.pixelColor(x, y) != plain.pixelColor(x, y)) {
+                changed |= QRect(x, y, 1, 1);
+            }
+        }
+    }
+    const QString where = QStringLiteral("%1,%2 %3x%4")
+                              .arg(changed.x())
+                              .arg(changed.y())
+                              .arg(changed.width())
+                              .arg(changed.height());
+    QVERIFY2(!changed.isEmpty() && cover.contains(changed), qPrintable(where));
+    QVERIFY2(changed.right() >= cover.right() - 8 && changed.top() <= cover.top() + 8,
+             qPrintable(where));
+    // As high as the label (half the archive's mark, 48 at this size), and
+    // as wide: a disc.
+    QVERIFY2(qAbs(changed.height() - 24) <= 2 && qAbs(changed.width() - changed.height()) <= 2,
+             qPrintable(where));
+    int disc = 0;
+    int check = 0;
+    for (int y = changed.top(); y <= changed.bottom(); ++y) {
+        for (int x = changed.left(); x <= changed.right(); ++x) {
+            const QColor color = image.pixelColor(x, y);
+            disc += color == colors.button;
+            check += color == colors.button_text;
+        }
+    }
+    QVERIFY2(disc > 100, qPrintable(QString::number(disc)));
+    QVERIFY2(check > 5, qPrintable(QString::number(check)));
 }
 
 void TestThumbnailDelegate::paint_bookReadLastOnASmallCover_drawsTheLabelAlone()

@@ -40,6 +40,9 @@ public:
         int page_count = 0;         // how many pages the location had then (total_pages)
         QDateTime updated;          // when, in UTC
         Mode mode = Mode::Preview;  // what it was read in (M14)
+        // Read to the end: the last page shown, or the spread or the view
+        // with it (docs/milestones/M30-startup-history.md, M30-15).
+        bool finished = false;
     };
 
     // What Load() found; the caller logs it.
@@ -72,12 +75,13 @@ public:
     const Entry* Find(const VfsPath& location) const;
 
     // The page at page_index (from 0) of the page_count pages of location,
-    // named page_name, was seen in mode: the location's entry comes first,
+    // named page_name, was seen in mode, read to the end or not (finished,
+    // M30-15): the location's entry comes first,
     // and the oldest goes past GetMaxEntries(). Written after the save delay,
     // unless the first entry says so already. Nothing for a location without
     // pages.
     void Update(const VfsPath& location, const QString& page_name, int page_index, int page_count,
-                Mode mode = Mode::Preview);
+                Mode mode = Mode::Preview, bool finished = false);
 
     // Forgets every entry, and writes that at once.
     void Clear();

@@ -219,6 +219,9 @@ public:
     // view (Home, End). Jumps, as GoToPage().
     void ScrollToTop();
     void ScrollToBottom();
+    // Whether the view is at the end of the book, or going there: the last
+    // page's bottom at the view's (M30-15: read to the end).
+    bool IsAtTheEnd() const;
     // The top of the next page; of the page at the top of the view, or of
     // the one before when the view is at its top already (→ ←). Jumps, as
     // GoToPage().

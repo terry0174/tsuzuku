@@ -641,6 +641,9 @@ private slots:
     void readingHistory_pageShown_isRecordedWithItsFolder();
     void readingHistory_bookOpenedAgain_keepsItsPageUntilAnotherIsShown();
     void readingHistory_pageAsTheBookOpenedSeenAWhile_recorded();
+    void readingHistory_lastPageShown_recordedReadToTheEndUntilTurnedBack();
+    void readingHistory_doublePageLastSpread_recordedReadToTheEnd();
+    void readingHistory_readingModeAtTheEnd_recordedReadToTheEnd();
     void readingHistory_openedImage_isRecordedOnceItsFolderIsListed();
     void readingHistory_pagesTheSliderPassesOver_areNotRecorded();
     void readingHistory_thumbnailMode_recordsNothing();
@@ -652,6 +655,7 @@ private slots:
     void historyMenu_entry_opensItsPageInThePreviewMode();
     void historyMenu_entryWhileReadingAnother_opensItsPage();
     void historyMenu_pageGone_opensThePageAtItsPlace();
+    void historyMenu_bookReadToTheEnd_opensAtTheFirstPage();
     void historyMenu_folderWithoutImagesNow_saysSo();
     void historyMenu_clear_asksAndForgetsTheEntries();
     void historyMenu_sameNameOnlyPastTheTen_showsTheNameAlone();
@@ -12333,6 +12337,92 @@ void TestMainWindow::readingHistory_pageAsTheBookOpenedSeenAWhile_recorded()
     QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("002.png"));
 }
 
+void TestMainWindow::readingHistory_lastPageShown_recordedReadToTheEndUntilTurnedBack()
+{
+    // docs/milestones/M30-startup-history.md, M30-15: the last page shown,
+    // read to the end; turned back, not any more.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
+    window.resize(800, 600);
+    const ReadingHistory& history = window.GetReadingHistory();
+    EnterPreviewIn(window, album, 0);
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+
+    Preview(window)->NextPage();
+    QVERIFY(shown.wait());
+    QCOMPARE(history.GetEntries().size(), 1);
+    QVERIFY(!history.GetEntries()[0].finished);
+    Preview(window)->NextPage();
+    QVERIFY(shown.wait());
+    QCOMPARE(history.GetEntries()[0].page_index, 2);
+    QVERIFY(history.GetEntries()[0].finished);
+    Preview(window)->PreviousPage();
+    QVERIFY(shown.wait());
+    QCOMPARE(history.GetEntries()[0].page_index, 1);
+    QVERIFY(!history.GetEntries()[0].finished);
+}
+
+void TestMainWindow::readingHistory_doublePageLastSpread_recordedReadToTheEnd()
+{
+    // M30-15: in the double page, the spread with the last page: read to the
+    // end, though the page recorded is its first (M13).
+    const QString album = Data(QStringLiteral("雙頁"));
+    CreateUprightImages(
+        album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    settings_->SetDoublePage(true);
+    MainWindow window(*settings_, paths_);
+    window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
+    window.resize(800, 600);
+    const ReadingHistory& history = window.GetReadingHistory();
+    EnterPreviewIn(window, album, 0);  // the cover alone
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+
+    Preview(window)->NextPage();  // 002.png beside 003.png
+    QVERIFY(shown.wait());
+    QCOMPARE(history.GetEntries().size(), 1);
+    QCOMPARE(history.GetEntries()[0].page_index, 1);
+    QVERIFY(history.GetEntries()[0].finished);
+}
+
+void TestMainWindow::readingHistory_readingModeAtTheEnd_recordedReadToTheEnd()
+{
+    // M30-15: the reading mode at the end of the book, its last page short:
+    // the page at the middle of the view the one before it, read to the end
+    // all the same; up from the end again, not any more.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateUprightImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    QImage strip(300, 20, QImage::Format_RGB32);
+    strip.fill(Qt::darkCyan);
+    QVERIFY(strip.save(album + QStringLiteral("/003.png"), "PNG"));
+    MainWindow window(*settings_, paths_);
+    window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
+    window.resize(800, 600);
+    const ReadingHistory& history = window.GetReadingHistory();
+    EnterReadingIn(window, album, 0);
+    // Down by the wheel, not a jump (End's goes to the last page): the page
+    // at the middle of the view is the current one.
+    QWidget* view = Reading(window)->viewport();
+    const QPointF at(view->width() / 2.0, view->height() / 2.0);
+    const auto wheel = [view, &at](int delta) {
+        QWheelEvent event(at, view->mapToGlobal(at), QPoint(), QPoint(0, delta), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(view, &event);
+    };
+    for (int step = 0; step < 200 && !Reading(window)->IsAtTheEnd(); ++step) {
+        wheel(-QWheelEvent::DefaultDeltasPerStep);
+    }
+    QVERIFY(Reading(window)->IsAtTheEnd());
+    QTRY_COMPARE(Reading(window)->GetCurrentPage(), 1);
+    QTRY_VERIFY(!history.GetEntries().isEmpty() && history.GetEntries()[0].finished);
+    QCOMPARE(history.GetEntries()[0].page_index, 1);
+
+    wheel(QWheelEvent::DefaultDeltasPerStep);
+    QTRY_VERIFY(!history.GetEntries()[0].finished);
+}
+
 void TestMainWindow::readingHistory_openedImage_isRecordedOnceItsFolderIsListed()
 {
     // An image opened from the command line is shown before its folder is
@@ -12629,6 +12719,27 @@ void TestMainWindow::historyMenu_pageGone_opensThePageAtItsPlace()
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
     QVERIFY(window.GetErrorCenter().GetErrors().isEmpty());  // the name gone is not tried
+}
+
+void TestMainWindow::historyMenu_bookReadToTheEnd_opensAtTheFirstPage()
+{
+    // docs/milestones/M30-startup-history.md, M30-15: read to the end, it
+    // opens again from its first page; the menu says so in place of the page.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.GetReadingHistory().Update(VfsPath{album, QString()}, QStringLiteral("003.png"), 2, 3,
+                                      ReadingHistory::Mode::Preview, true);
+    QVERIFY(OpenHistoryMenu(window).first().endsWith(QStringLiteral("\tFinished")));
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+
+    TriggerHistoryItem(window, 0);
+    QVERIFY(finished.wait());
+
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("001.png"));
 }
 
 void TestMainWindow::historyMenu_folderWithoutImagesNow_saysSo()

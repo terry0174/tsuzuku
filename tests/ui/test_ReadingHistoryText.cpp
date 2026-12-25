@@ -29,6 +29,7 @@ private slots:
     void timeText_utc_isShownInLocalTime();
     void timeText_notKnown_isEmpty();
     void pageText_isThePageOfThePages();
+    void pageText_readToTheEnd_saysSo();
     // docs/milestones/M30-startup-history.md, M30-02.
     void dayText_today_saysSoWithTheDayAndTheDate();
     void dayText_yesterday_saysSoWithTheDayAndTheDate();
@@ -91,6 +92,17 @@ void TestReadingHistoryText::pageText_isThePageOfThePages()
     entry.page_index = 11;
     entry.page_count = 180;
     QCOMPARE(HistoryPageText(entry), QStringLiteral("12 / 180"));
+}
+
+void TestReadingHistoryText::pageText_readToTheEnd_saysSo()
+{
+    // docs/milestones/M30-startup-history.md, M30-15: in place of the page
+    // (the History menu, the welcome screen, All Reading History).
+    ReadingHistory::Entry entry;
+    entry.page_index = 179;
+    entry.page_count = 180;
+    entry.finished = true;
+    QCOMPARE(HistoryPageText(entry), QStringLiteral("Finished"));
 }
 
 void TestReadingHistoryText::dayText_today_saysSoWithTheDayAndTheDate()

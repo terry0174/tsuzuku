@@ -53,12 +53,14 @@ std::optional<ReadingHistory::Entry> ParseEntry(const QJsonValue& value, QString
                      : ReadingHistory::Mode::Preview;
     entry.updated =
         QDateTime::fromString(object.value(QStringLiteral("updated")).toString(), Qt::ISODate);
+    // Written before 1.6.0 (M30-15), or not read to the end: no such field.
+    entry.finished = object.value(QStringLiteral("finished")).toBool(false);
     return entry;
 }
 
 QJsonObject ToJson(const ReadingHistory::Entry& entry)
 {
-    return QJsonObject{
+    QJsonObject object{
         {QStringLiteral("location"), QJsonObject{{QStringLiteral("host"), entry.location.host},
                                                  {QStringLiteral("inner"), entry.location.inner}}},
         {QStringLiteral("page_name"), entry.page_name},
@@ -69,6 +71,11 @@ QJsonObject ToJson(const ReadingHistory::Entry& entry)
                                      : QStringLiteral("preview")},
         {QStringLiteral("updated"), entry.updated.toUTC().toString(Qt::ISODate)},
     };
+    // Only when read to the end: the others as before (M30-15).
+    if (entry.finished) {
+        object.insert(QStringLiteral("finished"), true);
+    }
+    return object;
 }
 
 }  // namespace
@@ -178,7 +185,7 @@ const ReadingHistory::Entry* ReadingHistory::Find(const VfsPath& location) const
 }
 
 void ReadingHistory::Update(const VfsPath& location, const QString& page_name, int page_index,
-                            int page_count, Mode mode)
+                            int page_count, Mode mode, bool finished)
 {
     if (location.host.isEmpty() || page_count < 1) {
         return;
@@ -189,14 +196,14 @@ void ReadingHistory::Update(const VfsPath& location, const QString& page_name, i
         const Entry& first = entries_.first();
         if (first.location == location && first.page_name == page_name &&
             first.page_index == page_index && first.page_count == page_count &&
-            first.mode == mode) {
+            first.mode == mode && first.finished == finished) {
             return;
         }
     }
     entries_.removeIf(
         [&location](const Entry& entry) { return IsSameLocation(entry.location, location); });
-    entries_.prepend(
-        Entry{location, page_name, page_index, page_count, QDateTime::currentDateTimeUtc(), mode});
+    entries_.prepend(Entry{location, page_name, page_index, page_count,
+                           QDateTime::currentDateTimeUtc(), mode, finished});
     if (entries_.size() > max_entries_) {
         entries_.resize(max_entries_);
     }

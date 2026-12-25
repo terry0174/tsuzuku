@@ -66,6 +66,11 @@ QString HistoryClockText(const QDateTime& updated)
 
 QString HistoryPageText(const ReadingHistory::Entry& entry)
 {
+    if (entry.finished) {
+        // Read to the end, in place of the page (M30-15).
+        return QCoreApplication::translate("ReadingHistoryText", "Finished",
+                                           "a book read to its end, in place of its page");
+    }
     return QStringLiteral("%1 / %2").arg(entry.page_index + 1).arg(entry.page_count);
 }
 

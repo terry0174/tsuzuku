@@ -720,6 +720,15 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
             &ThumbnailService::ForgetFailure);
     connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::FinishOpeningViewer);
     connect(reading_, &ReadingPanel::PagesShown, this, &MainWindow::ThawViewIfShown);
+    // The end of the book reached, or left, without the page at the middle of
+    // the view changing: read to the end, or not any more (M30-15).
+    connect(reading_, &ReadingPanel::ViewChanged, this, [this] {
+        const bool at_the_end = IsReadingMode() && reading_->IsAtTheEnd();
+        if (at_the_end != reading_at_the_end_) {
+            reading_at_the_end_ = at_the_end;
+            RecordPage();
+        }
+    });
     connect(reading_, &ReadingPanel::CurrentPageChanged, this, [this] {
         UpdatePreviewStatus();
         RecordPage();
@@ -4072,6 +4081,9 @@ void MainWindow::RecordPage()
     int index = -1;
     int count = 0;
     ReadingHistory::Mode mode = ReadingHistory::Mode::Preview;
+    // Read to the end (docs/milestones/M30-startup-history.md, M30-15): the
+    // last page shown, or the spread or the view with it.
+    bool finished = false;
     if (IsReadingMode()) {
         // In the reading mode, the page at the middle of the view (目前的頁),
         // as the view moves.
@@ -4082,6 +4094,9 @@ void MainWindow::RecordPage()
         page = reading_->GetPages().at(index).path;
         count = reading_->GetPageCount();
         mode = ReadingHistory::Mode::Reading;
+        // The view at the end: the page at its middle may be the one before
+        // the last, a short one.
+        finished = index == count - 1 || reading_->IsAtTheEnd();
     } else {
         // Not a page asked for and still loading (the page shown stays until
         // it is ready), nor the pages the page slider passes over, which are
@@ -4096,6 +4111,7 @@ void MainWindow::RecordPage()
         index = spread.isEmpty() ? shown : spread.first();
         page = preview_->GetPages().at(index).path;
         count = preview_->GetPageCount();
+        finished = spread.isEmpty() ? shown == count - 1 : spread.contains(count - 1);
     }
     // The page shown as the book was opened: not yet (M30-08).
     if (first_page_held_) {
@@ -4111,7 +4127,7 @@ void MainWindow::RecordPage()
         first_page_timer_.stop();
     }
     if (const std::optional<VfsPath> folder = page.GetParent()) {
-        history_.Update(*folder, page.GetName(), index, count, mode);
+        history_.Update(*folder, page.GetName(), index, count, mode, finished);
     }
 }
 
@@ -4408,8 +4424,10 @@ void MainWindow::ShowHistoryPage(const ReadingHistory::Entry& entry)
     const auto named = std::find_if(images.cbegin(), images.cend(), [&entry](const VfsNode& image) {
         return image.path.GetName() == entry.page_name;
     });
+    // Read to the end: from its first page again (M30-15).
     const VfsNode& page =
-        named != images.cend()
+        entry.finished ? images.first()
+        : named != images.cend()
             ? *named
             : images.at(std::clamp(entry.page_index, 0, static_cast<int>(images.size()) - 1));
     if (entry.mode == ReadingHistory::Mode::Reading) {

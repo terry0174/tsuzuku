@@ -38,8 +38,12 @@ public:
         ThumbnailStateRole,           // ThumbnailState, as an int
         CutRole,                      // bool: cut to be moved, and not pasted yet
         // QString: the page read to of the book read last (SetLastRead()),
-        // e.g. "45 / 180"; empty for the other items.
+        // e.g. "45 / 180"; empty for the other items, and when it was read
+        // to the end (ReadToTheEndRole).
         ReadingRole,
+        // bool: the book read last, read to the end (docs/milestones/
+        // M30-startup-history.md, M30-15): a check in place of its page.
+        ReadToTheEndRole,
         // bool: the thumbnail failed (Failed, CannotOpen) on what is not
         // supported (IsUnsupported()), drawn with its own icon, not the error
         // icon (docs/milestones/M17-rar-7z.md, M17-02).
