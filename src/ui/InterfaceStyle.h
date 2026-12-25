@@ -2,6 +2,7 @@
 
 #include <QProxyStyle>
 
+class QAbstractScrollArea;
 class QEvent;
 class QObject;
 class QWidget;
@@ -33,7 +34,9 @@ public:
     int styleHint(StyleHint hint, const QStyleOption* option = nullptr,
                   const QWidget* widget = nullptr, QStyleHintReturn* data = nullptr) const override;
     // A tree: its indentation for its font, again when that changes (M18.5-04).
+    // A scroll area: its scroll bars drawn over it (DrawScrollBarsOver()).
     void polish(QWidget* widget) override;
+
     void unpolish(QWidget* widget) override;
     int pixelMetric(PixelMetric metric, const QStyleOption* option = nullptr,
                     const QWidget* widget = nullptr) const override;
@@ -48,6 +51,17 @@ public:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    // The scroll bars of area drawn over what it shows, the same everywhere
+    // (docs/milestones/M30-startup-history.md, M30-05; the thumbnails', the
+    // folder tree's and the modes' since M29.5, 設計重點 6): Qt's turned off
+    // and followed. Not those turned off already (not to be scrolled that
+    // way), nor again where it has its own (OverlayScrollBar) or had them
+    // drawn so before. A list's popup (QComboBox's): down it whatever Qt
+    // says, again each time it opens (Qt sets it as the popup is made and
+    // styled).
+    void DrawScrollBarsOver(QAbstractScrollArea* area);
 };
 
 }  // namespace tsuzuku

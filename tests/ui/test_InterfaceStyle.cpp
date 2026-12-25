@@ -1,4 +1,5 @@
 #include <QAbstractButton>
+#include <QAbstractScrollArea>
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QCheckBox>
@@ -8,17 +9,23 @@
 #include <QDoubleSpinBox>
 #include <QImage>
 #include <QLineEdit>
+#include <QListView>
 #include <QMenu>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QProxyStyle>
 #include <QScopeGuard>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QTabBar>
 #include <QTest>
+#include <QTextEdit>
 #include <QToolButton>
 #include <QTreeView>
+#include <QTreeWidget>
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +35,7 @@
 #include "ui/Appearance.h"
 #include "ui/Icons.h"
 #include "ui/InterfaceStyle.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/Theme.h"
 
 namespace tsuzuku {
@@ -114,6 +122,13 @@ private slots:
     void applyTheme_eachFontSize_menuCheckMarkInTheMiddleOfItsRoom();
     void checkBox_eachTheme_frameStandsOut();
     void checkBox_checkedOrPartly_aMarkInside();
+    // docs/milestones/M30-startup-history.md, M30-05.
+    void polish_scrollAreas_theirScrollBarsDrawnOver();
+    void polish_scrollBarTurnedOff_leftSo();
+    void polish_scrollAreaWithItsOwn_noneAdded();
+    void polish_again_drawnOnce();
+    void applyTheme_listPopupOpened_itsScrollBarDrawnOver();
+    void applyTheme_dialogShown_itsListsScrollBarsDrawnOver();
 
 private:
     std::unique_ptr<QStyle> fusion_;
@@ -610,6 +625,106 @@ void TestInterfaceStyle::checkBox_checkedOrPartly_aMarkInside()
     const QString what = QStringLiteral("off %1, on %2, partly %3").arg(off).arg(on).arg(partly);
     QVERIFY2(on >= off + 80, qPrintable(what));
     QVERIFY2(partly >= off + 30, qPrintable(what));
+}
+
+void TestInterfaceStyle::polish_scrollAreas_theirScrollBarsDrawnOver()
+{
+    // M30-05: every scroll area's scroll bars drawn over what it shows, as
+    // the thumbnails' (M29.5): Qt's off and followed.
+    std::vector<std::unique_ptr<QAbstractScrollArea>> areas;
+    areas.push_back(std::make_unique<QTreeView>());
+    areas.push_back(std::make_unique<QListView>());
+    areas.push_back(std::make_unique<QTextEdit>());
+    areas.push_back(std::make_unique<QPlainTextEdit>());
+    areas.push_back(std::make_unique<QScrollArea>());
+    for (const std::unique_ptr<QAbstractScrollArea>& area : areas) {
+        style_->polish(area.get());
+        QCOMPARE(area->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        QCOMPARE(area->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        auto* down = area->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
+        auto* across =
+            area->findChild<OverlayScrollBar*>(QStringLiteral("overlayHorizontalScrollBar"));
+        QVERIFY(down != nullptr && across != nullptr);
+        area->verticalScrollBar()->setRange(0, 500);
+        QCOMPARE(down->GetMaximum(), 500.0);  // following Qt's
+        area->horizontalScrollBar()->setRange(0, 70);
+        QCOMPARE(across->GetMaximum(), 70.0);
+    }
+}
+
+void TestInterfaceStyle::polish_scrollBarTurnedOff_leftSo()
+{
+    // Not to be scrolled that way: no bar for it.
+    QListView list;
+    list.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    style_->polish(&list);
+    QVERIFY(list.findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar")) !=
+            nullptr);
+    QVERIFY(list.findChild<OverlayScrollBar*>(QStringLiteral("overlayHorizontalScrollBar")) ==
+            nullptr);
+}
+
+void TestInterfaceStyle::polish_scrollAreaWithItsOwn_noneAdded()
+{
+    // The thumbnails, the folder tree, the modes: their own, as they are.
+    QListView list;
+    new OverlayScrollBar(Qt::Vertical, list.viewport(), &list);
+    style_->polish(&list);
+    QCOMPARE(list.findChildren<OverlayScrollBar*>().size(), 1);
+    QCOMPARE(list.verticalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
+}
+
+void TestInterfaceStyle::polish_again_drawnOnce()
+{
+    // Polished again with each style sheet (the theme, the font).
+    QTreeView tree;
+    style_->polish(&tree);
+    style_->polish(&tree);
+    QCOMPARE(tree.findChildren<OverlayScrollBar*>().size(), 2);
+}
+
+void TestInterfaceStyle::applyTheme_listPopupOpened_itsScrollBarDrawnOver()
+{
+    // A list's popup: Qt sets its policy as it is made and styled; drawn
+    // over whatever Qt says, each time it opens (M30-05).
+    ApplyTheme(ThemePreference::Dark);
+    QComboBox list;
+    for (int i = 0; i < 60; ++i) {
+        list.addItem(QStringLiteral("item %1").arg(i));
+    }
+    list.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&list));
+    for (int open = 0; open < 2; ++open) {
+        list.showPopup();
+        QTRY_VERIFY(list.view()->isVisible());
+        QCOMPARE(list.view()->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        QVERIFY(!list.view()->verticalScrollBar()->isVisible());
+        QVERIFY(list.view()->findChild<OverlayScrollBar*>(
+                    QStringLiteral("overlayVerticalScrollBar")) != nullptr);
+        list.hidePopup();
+        QTRY_VERIFY(!list.view()->isVisible());
+    }
+}
+
+void TestInterfaceStyle::applyTheme_dialogShown_itsListsScrollBarsDrawnOver()
+{
+    // The program's style, under its style sheet: a dialog's list as it
+    // shows (the settings', the bookmark manager's, M30-05).
+    ApplyTheme(ThemePreference::Dark);
+    QDialog dialog;
+    auto* list = new QTreeWidget(&dialog);
+    for (int i = 0; i < 100; ++i) {
+        new QTreeWidgetItem(list, QStringList{QStringLiteral("item %1").arg(i)});
+    }
+    dialog.resize(300, 200);
+    list->resize(300, 200);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QCOMPARE(list->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+    QVERIFY(!list->verticalScrollBar()->isVisible());
+    auto* down = list->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
+    QVERIFY(down != nullptr);
+    QTRY_VERIFY(down->isVisible());  // something to scroll
 }
 
 }  // namespace tsuzuku

@@ -1,5 +1,6 @@
 #include "ui/InterfaceStyle.h"
 
+#include <QAbstractScrollArea>
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QEvent>
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <utility>
 #include "ui/Icons.h"
+#include "ui/OverlayScrollBar.h"
 
 namespace tsuzuku {
 
@@ -229,12 +231,67 @@ qreal InterfaceStyle::Scale(const QWidget* widget)
 void InterfaceStyle::polish(QWidget* widget)
 {
     QProxyStyle::polish(widget);
+    if (auto* area = qobject_cast<QAbstractScrollArea*>(widget)) {
+        DrawScrollBarsOver(area);
+    }
     if (auto* tree = qobject_cast<QTreeView*>(widget)) {
         // Made in the system's font: the style sheet gives the interface's
         // as it polishes the tree, after this, or the tree has it from its
         // window already (M18.5-04).
         IndentForItsFont(tree);
         tree->installEventFilter(this);
+    }
+}
+
+namespace {
+
+// Whether area is a QComboBox's list, in its popup.
+bool IsListPopup(const QAbstractScrollArea* area)
+{
+    const QWidget* parent = area->parentWidget();
+    return parent != nullptr && parent->inherits("QComboBoxPrivateContainer");
+}
+
+// The bar of area along orientation drawn over it, Qt's off; made once.
+void DrawBarOver(QAbstractScrollArea* area, Qt::Orientation orientation)
+{
+    const bool down = orientation == Qt::Vertical;
+    if (down) {
+        area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    } else {
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    }
+    const QString name = down ? QStringLiteral("overlayVerticalScrollBar")
+                              : QStringLiteral("overlayHorizontalScrollBar");
+    if (area->findChild<OverlayScrollBar*>(name, Qt::FindDirectChildrenOnly) == nullptr) {
+        (new OverlayScrollBar(orientation, area->viewport(), area))
+            ->Follow(down ? area->verticalScrollBar() : area->horizontalScrollBar());
+    }
+}
+
+}  // namespace
+
+void InterfaceStyle::DrawScrollBarsOver(QAbstractScrollArea* area)
+{
+    if (IsListPopup(area)) {
+        DrawBarOver(area, Qt::Vertical);
+        area->installEventFilter(this);  // each time it opens: eventFilter()
+        return;
+    }
+    // Once: polished again with each style sheet (the theme, the font).
+    static const char* const kDrawn = "tsuzukuScrollBarsDrawnOver";
+    if (area->property(kDrawn).toBool()) {
+        return;
+    }
+    area->setProperty(kDrawn, true);
+    if (area->findChild<OverlayScrollBar*>(QString(), Qt::FindDirectChildrenOnly) != nullptr) {
+        return;  // its own
+    }
+    if (area->verticalScrollBarPolicy() != Qt::ScrollBarAlwaysOff) {
+        DrawBarOver(area, Qt::Vertical);
+    }
+    if (area->horizontalScrollBarPolicy() != Qt::ScrollBarAlwaysOff) {
+        DrawBarOver(area, Qt::Horizontal);
     }
 }
 
@@ -246,6 +303,12 @@ void InterfaceStyle::unpolish(QWidget* widget)
 
 bool InterfaceStyle::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event->type() == QEvent::Show) {
+        if (auto* area = qobject_cast<QAbstractScrollArea*>(watched);
+            area != nullptr && IsListPopup(area)) {
+            DrawBarOver(area, Qt::Vertical);  // as Qt may have set it again
+        }
+    }
     if (event->type() == QEvent::FontChange) {
         if (auto* tree = qobject_cast<QTreeView*>(watched)) {
             IndentForItsFont(tree);

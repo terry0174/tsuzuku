@@ -1,4 +1,5 @@
 #include <QAbstractItemView>
+#include <QAbstractScrollArea>
 #include <QApplication>
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -57,6 +58,7 @@
 #include "ui/Appearance.h"
 #include "ui/DirectionPicture.h"
 #include "ui/MemoryUsageView.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/SettingsDialog.h"
 #include "ui/ShortcutsPage.h"
 #include "ui/Theme.h"
@@ -192,6 +194,7 @@ private slots:
     void checkBoxes_eachTab_inARowWithALabel();
     void dependents_eachTab_indentedUnderWhatTheyBelongTo();
     void dependents_largerFont_indentedAsFarAsTheCheckBoxText();
+    void scrollAreas_qtsScrollBarsNeverShown();
     void notes_eachTab_rightUnderTheirSettingWithoutRoomLeft();
     void labels_ofEachRow_levelWithTheirControl();
     void numberBoxes_besideASpinBox_theirTextsLevel();
@@ -1105,6 +1108,47 @@ void TestSettingsDialog::dependents_eachTab_indentedUnderWhatTheyBelongTo()
     QTRY_VERIFY(left("confirmTrashCheck") > left("deleteMethodCombo"));
     ShowOnTab(dialog, QStringLiteral("&Thumbnail Mode"));
     QTRY_VERIFY(left("filenameFontSizeRow") > left("showFilenamesCheck"));
+}
+
+void TestSettingsDialog::scrollAreas_qtsScrollBarsNeverShown()
+{
+    // docs/milestones/M30-startup-history.md, M30-05: the pages, the
+    // shortcuts, the external programs: their scroll bars drawn over them
+    // (the program's style), Qt's off.
+    ApplyTheme(ThemePreference::Dark);  // the program's style
+    ApplyFontSize(32);                  // the pages scroll
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    // The dialog's own (the lists' popups are windows of their own,
+    // polished as they first open: below).
+    QList<QAbstractScrollArea*> areas = dialog.findChildren<QAbstractScrollArea*>();
+    areas.removeIf(
+        [&dialog](const QAbstractScrollArea* area) { return area->window() != &dialog; });
+    QVERIFY(areas.size() >= 3);
+    for (const QAbstractScrollArea* area : std::as_const(areas)) {
+        QVERIFY2(area->verticalScrollBarPolicy() == Qt::ScrollBarAlwaysOff &&
+                     area->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff,
+                 qPrintable(area->objectName() + u' ' + area->metaObject()->className()));
+    }
+    // A list's popup, once open: its scroll bar drawn over it too.
+    auto* list = Find<QComboBox>(dialog, "fontSizeCombo");
+    list->showPopup();
+    QTRY_VERIFY(list->view()->isVisible());
+    QCOMPARE(list->view()->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+    QVERIFY(list->view()->findChild<OverlayScrollBar*>(
+                QStringLiteral("overlayVerticalScrollBar")) != nullptr);
+    QVERIFY(!list->view()->verticalScrollBar()->isVisible());
+    list->hidePopup();
+    // A page that scrolls: its bar drawn over it.
+    const auto scrolls = [](const QAbstractScrollArea* area) {
+        return area->isVisible() && area->verticalScrollBar()->maximum() > 0;
+    };
+    const auto shown = std::find_if(areas.cbegin(), areas.cend(), scrolls);
+    QVERIFY(shown != areas.cend());
+    QVERIFY((*shown)->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar")) !=
+            nullptr);
 }
 
 void TestSettingsDialog::dependents_largerFont_indentedAsFarAsTheCheckBoxText()
