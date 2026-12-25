@@ -94,7 +94,7 @@ When Tsuzuku already runs, what you open goes to its window instead of a new one
 
 Press 1, 2 and 3 to switch: **1** the thumbnail mode, **2** the preview mode, **3** the reading mode (also in the View menu).
 
-Scroll bars are drawn over the thumbnails, the pages and the folder tree, taking no room: a thin bar shows while you scroll, and a wider one when the mouse comes to the edge; drag it, or click its track to go there at once. They fade out a moment after.
+Every scroll bar (of the thumbnails, the pages, the folder tree, the lists and the windows) is drawn over what it scrolls, taking no room: a thin bar shows while you scroll, and a wider one when the mouse comes to the edge; drag it, or click its track to go there at once. They fade out a moment after. With the mouse on a scroll bar, the wheel scrolls the content as ever.
 
 ### Thumbnail mode
 
@@ -159,7 +159,7 @@ The folder icon of the left bar opens the folder tree (View → Folder Tree, in 
 
 ## Bookmarks and reading history
 
-- **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page, in the mode it was read in. All Reading History (Ctrl+H, also in the History menu) lists every volume kept, with its folder, page, mode and when; the field above it searches their names and folders. Open one (double-click or Enter), delete those selected (Delete) or clear them all; those no longer there are drawn faint. How many are kept is in Settings → General (10 to 1,000; 200 at first)
+- **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page, in the mode it was read in. All Reading History (Ctrl+H, also in the History menu) lists every volume kept under the day it was read, each with the time, its folder and page; the field above it searches their names and folders. Open one (double-click or Enter), delete those selected (Delete) or clear them all; those no longer there are drawn faint. How many are kept is in Settings → General (10 to 1,000; 200 at first). The page shown as you open a volume is not where you read to until you turn a page or stay on it for 5 seconds, so a volume read halfway, opened again, keeps its page
 - **Bookmarks**: Ctrl+D or the star at the end of the location field bookmarks the folder, archive or page you are at. The bookmarks are on the bookmarks bar (Ctrl+Shift+B shows it), in the Bookmarks menu and in the Bookmark Manager, in folders you arrange by dragging; they can be exported and imported
 
 ## Keyboard shortcuts
@@ -195,6 +195,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | Ctrl+O, Ctrl+Shift+O | Open a file, a folder |
 | Ctrl+I, Ctrl+E | Image information, error list |
 | Ctrl+H | All reading history |
+| F1 | User Guide (the Help menu) |
 | Ctrl+, | Settings |
 | Alt+F4, Ctrl+Q | Exit |
 
