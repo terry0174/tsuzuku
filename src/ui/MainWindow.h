@@ -127,6 +127,10 @@ public:
     // The folders read last in the preview mode, with their pages
     // (docs/milestones/M10-progress-diagnostics.md, 閱讀歷史).
     ReadingHistory& GetReadingHistory() { return history_; }
+    // How long the page shown as a book opens is seen before it is recorded
+    // (HoldFirstPage()); set by tests.
+    int GetFirstPageRecordDelay() const { return first_page_timer_.interval(); }
+    void SetFirstPageRecordDelay(int ms) { first_page_timer_.setInterval(ms); }
 
     // The bookmarks (docs/milestones/M18-bookmarks.md).
     BookmarkStore& GetBookmarks() { return bookmarks_; }

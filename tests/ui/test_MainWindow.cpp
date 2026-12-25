@@ -116,6 +116,11 @@ namespace tsuzuku {
 
 namespace {
 
+// How long the page shown as a book opens is held in the tests where it is
+// not to be seen long enough (M30-08): longer than any test, as quick or slow
+// as the window is (its own a second, M30-11).
+constexpr int kNotWithinTheTestMs = 600000;
+
 #ifdef Q_OS_WIN
 // Another module's filter for the unhandled exceptions (M10-02); never called.
 long __stdcall OtherModulesFilter(_EXCEPTION_POINTERS* /*exception*/)
@@ -12244,6 +12249,7 @@ void TestMainWindow::readingHistory_pageShown_isRecordedWithItsFolder()
     CreateImages(album,
                  {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
     MainWindow window(*settings_, paths_);
+    window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
     window.resize(800, 600);
     const ReadingHistory& history = window.GetReadingHistory();
 
@@ -12280,6 +12286,7 @@ void TestMainWindow::readingHistory_bookOpenedAgain_keepsItsPageUntilAnotherIsSh
                          QStringLiteral("003.png"), QStringLiteral("004.png")});
     settings_->SetOpenFolderMode(ViewMode::Preview);
     MainWindow window(*settings_, paths_);
+    window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
     window.resize(800, 600);
     const ReadingHistory& history = window.GetReadingHistory();
     QSignalSpy finished(&window, &MainWindow::LoadingFinished);
@@ -12308,17 +12315,20 @@ void TestMainWindow::readingHistory_bookOpenedAgain_keepsItsPageUntilAnotherIsSh
 
 void TestMainWindow::readingHistory_pageAsTheBookOpenedSeenAWhile_recorded()
 {
-    // M30-08: the page shown as the book opens, seen a while (5 seconds):
-    // read to there after all.
+    // M30-08: the page shown as the book opens, seen a while (a second,
+    // M30-11): read to there after all.
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album,
                  {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
     MainWindow window(*settings_, paths_);
+    QCOMPARE(window.GetFirstPageRecordDelay(), 1000);
+    window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
     window.resize(800, 600);
     const ReadingHistory& history = window.GetReadingHistory();
     EnterPreviewIn(window, album, 1);
     QVERIFY(history.GetEntries().isEmpty());
-    QTRY_COMPARE_WITH_TIMEOUT(history.GetEntries().size(), 1, 10000);
+    window.SetFirstPageRecordDelay(50);  // seen long enough now
+    QTRY_COMPARE(history.GetEntries().size(), 1);
     QCOMPARE(history.GetEntries()[0].page_index, 1);
     QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("002.png"));
 }
@@ -12355,6 +12365,7 @@ void TestMainWindow::readingHistory_pagesTheSliderPassesOver_areNotRecorded()
     }
     CreateImages(album, names);
     MainWindow window(*settings_, paths_);
+    window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
     window.resize(800, 600);
     EnterPreviewIn(window, album, 0);
     const ReadingHistory& history = window.GetReadingHistory();

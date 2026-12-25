@@ -124,8 +124,8 @@ constexpr int kPageSliderMargin = 8;
 // M7-preview-mode.md, 控制列的隱藏).
 constexpr int kBarShowDelayMs = 200;
 // The page shown as a book is opened, seen this long: read to there after
-// all (docs/milestones/M30-startup-history.md, M30-08).
-constexpr int kFirstPageRecordMs = 5000;
+// all (docs/milestones/M30-startup-history.md, M30-08; a second, M30-11).
+constexpr int kFirstPageRecordMs = 1000;
 constexpr int kBarHideDelayMs = 1000;
 
 // A menu item's text for a button: without its mnemonic, also a
