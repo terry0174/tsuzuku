@@ -3590,6 +3590,7 @@ void MainWindow::OnLocationChanged()
     toasts_->Remove(ThumbnailPanel::LimitNotice());
     opening_last_location_ = false;
     opening_folder_ = false;
+    continue_from_.reset();
     errors_.Clear();  // the errors are of the location left
     reported_pages_.clear();
     history_.SaveNow();  // the page last seen there
@@ -3642,7 +3643,12 @@ void MainWindow::OnItemsReady()
     UpdateItemCounts();
     UpdateErrorList();  // the names that cannot be decoded, why it cannot be listed
     if (std::exchange(opening_folder_, false)) {
-        ShowOpenedFolder();
+        if (const std::optional<ReadingHistory::Entry> entry =
+                std::exchange(continue_from_, std::nullopt)) {
+            ContinueReading(*entry);
+        } else {
+            ShowOpenedFolder();
+        }
         if (!IsViewerMode() && !thumbnails_->IsFirstScreenPending()) {
             emit LoadingFinished();  // its first screen shown meanwhile
         }
@@ -3714,7 +3720,17 @@ void MainWindow::OnItemActivated(const VfsNode& node)
 {
     switch (node.kind) {
         case NodeKind::Folder:
-        case NodeKind::Archive:
+        case NodeKind::Archive: {
+            // The book read last, its page marked on it (M10), not read to
+            // the end: at that page once it is listed (docs/milestones/
+            // M30-startup-history.md, M30-14). A copy: going there may change
+            // the history.
+            std::optional<ReadingHistory::Entry> read_last;
+            if (const QList<ReadingHistory::Entry>& entries = history_.GetEntries();
+                !entries.isEmpty() && !entries.first().finished &&
+                IsSameLocation(entries.first().location, node.path)) {
+                read_last = entries.first();
+            }
             if (thumbnails_->IsFiltered()) {
                 // One of a search's results (docs/milestones/
                 // M29-search-covers-sort.md, M29-02): browsing them from
@@ -3730,7 +3746,9 @@ void MainWindow::OnItemActivated(const VfsNode& node)
                 navigator_.Navigate(node.path);
             }
             opening_folder_ = true;  // opened (M14-07), after OnLocationChanged()
+            continue_from_ = std::move(read_last);
             break;
+        }
         case NodeKind::Image:
             if (const std::optional<VfsPath> folder = node.path.GetParent();
                 folder && thumbnails_->IsShowingSubfolderResults() &&
@@ -4053,6 +4071,38 @@ void MainWindow::ShowOpenedFolder()
     } else {
         EnterPreview(images.first().path);
     }
+}
+
+void MainWindow::ContinueReading(const ReadingHistory::Entry& entry)
+{
+    if (navigator_.GetError() || IsViewerMode()) {
+        return;
+    }
+    const QList<VfsNode> images = navigator_.GetImages();
+    if (images.isEmpty()) {
+        return;  // folders, other files: the thumbnails show them
+    }
+    // The page read to by its name; gone, the page now at its place.
+    const auto named = std::find_if(images.cbegin(), images.cend(), [&entry](const VfsNode& image) {
+        return image.path.GetName() == entry.page_name;
+    });
+    const int index = named != images.cend()
+                          ? static_cast<int>(std::distance(images.cbegin(), named))
+                          : std::clamp(entry.page_index, 0, static_cast<int>(images.size()) - 1);
+    const VfsPath page = images.at(index).path;
+    switch (settings_.GetOpenFolderMode()) {
+        case ViewMode::Thumbnail:
+            thumbnails_->SelectItems(QList<VfsPath>{page});
+            ShowToast(tr("Read to page %1 last time").arg(index + 1));
+            return;
+        case ViewMode::Reading:
+            EnterReading(page);
+            break;
+        case ViewMode::Preview:
+            EnterPreview(page);
+            break;
+    }
+    ShowToast(tr("Continuing at page %1, where you read to").arg(index + 1));
 }
 
 void MainWindow::FinishOpeningViewer()

@@ -712,6 +712,9 @@ private slots:
     void openFolder_withImages_itsFirstImageInTheModeSet();
     void openFolder_withoutImages_theThumbnails();
     void openFolder_enteredInTheThumbnails_butNotGoingUp();
+    void openFolder_bookReadLast_continuesAtThePageReadTo();
+    void openFolder_bookReadLastInTheOtherModes_continuesThere();
+    void openFolder_bookReadToTheEnd_fromItsFirstPage();
     void reportOutOfMemory_pagesAndArchiveContentsCached_theCachesLetGo();
     void openLogFolder_opened_opensTheLogFolder();
     void openLogFolder_notOpened_saysWhereItIs();
@@ -14808,6 +14811,101 @@ void TestMainWindow::openFolder_enteredInTheThumbnails_butNotGoingUp()
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
     QVERIFY(IsThumbnailMode(window));
+}
+
+void TestMainWindow::openFolder_bookReadLast_continuesAtThePageReadTo()
+{
+    // docs/milestones/M30-startup-history.md, M30-14: the book read last (its
+    // page marked on it), opened in the thumbnails: at the page read to, in
+    // the mode folders open in, with a hint; another book at its first page.
+    const QString first = Data(QStringLiteral("系列/第1卷"));
+    const QString second = Data(QStringLiteral("系列/第2卷"));
+    CreateImages(first,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    CreateImages(second, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    settings_->SetOpenFolderMode(ViewMode::Preview);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.GetReadingHistory().Update(VfsPath{first, QString()}, QStringLiteral("002.png"), 1, 3);
+    NavigateAndWait(window, Data(QStringLiteral("系列")));
+    ShowWithFocusInList(window);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));  // 第1卷
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("002.png"));
+    QVERIFY2(Toasts(window).contains(QStringLiteral("Continuing at page 2, where you read to")),
+             qPrintable(Toasts(window).join(u'|')));
+
+    QTest::keyClick(Preview(window), Qt::Key_Escape);
+    QTest::keyClick(List(window), Qt::Key_Backspace);
+    QVERIFY(ready.wait());
+    List(window)->setCurrentIndex(List(window)->model()->index(1, 0));  // 第2卷
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("001.png"));
+}
+
+void TestMainWindow::openFolder_bookReadLastInTheOtherModes_continuesThere()
+{
+    // M30-14: folders open in the reading mode: at the page read to there;
+    // in the thumbnails: its thumbnails, the page read to chosen.
+    const QString book = Data(QStringLiteral("系列/第1卷"));
+    CreateUprightImages(
+        book, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    for (const ViewMode mode : {ViewMode::Reading, ViewMode::Thumbnail}) {
+        settings_->SetOpenFolderMode(mode);
+        MainWindow window(*settings_, paths_);
+        window.resize(800, 600);
+        window.GetReadingHistory().Update(VfsPath{book, QString()}, QStringLiteral("003.png"), 2,
+                                          3);
+        NavigateAndWait(window, Data(QStringLiteral("系列")));
+        ShowWithFocusInList(window);
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        List(window)->setCurrentIndex(List(window)->model()->index(0, 0));
+        QTest::keyClick(List(window), Qt::Key_Return);
+        QVERIFY(ready.wait());
+        if (mode == ViewMode::Reading) {
+            QVERIFY(window.IsReadingMode());
+            QTRY_COMPARE(Reading(window)->GetCurrentPage(), 2);
+            QVERIFY(
+                Toasts(window).contains(QStringLiteral("Continuing at page 3, where you read to")));
+        } else {
+            QVERIFY(IsThumbnailMode(window));
+            QCOMPARE(window.GetNavigator().GetLocation().host, book);
+            QCOMPARE(List(window)->currentIndex().data().toString(), QStringLiteral("003.png"));
+            QVERIFY(List(window)->selectionModel()->isSelected(List(window)->currentIndex()));
+            QVERIFY(Toasts(window).contains(QStringLiteral("Read to page 3 last time")));
+        }
+    }
+}
+
+void TestMainWindow::openFolder_bookReadToTheEnd_fromItsFirstPage()
+{
+    // M30-14, M30-15: read to the end, the book read last opens again from
+    // its first page, as any other, without the hint.
+    const QString book = Data(QStringLiteral("系列/第1卷"));
+    CreateImages(book,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    settings_->SetOpenFolderMode(ViewMode::Preview);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    window.GetReadingHistory().Update(VfsPath{book, QString()}, QStringLiteral("003.png"), 2, 3,
+                                      ReadingHistory::Mode::Preview, true);
+    NavigateAndWait(window, Data(QStringLiteral("系列")));
+    ShowWithFocusInList(window);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));
+    QTest::keyClick(List(window), Qt::Key_Return);
+    QVERIFY(ready.wait());
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("001.png"));
+    for (const QString& toast : Toasts(window)) {
+        QVERIFY2(!toast.startsWith(QStringLiteral("Continuing")), qPrintable(toast));
+    }
 }
 
 void TestMainWindow::reportOutOfMemory_pagesAndArchiveContentsCached_theCachesLetGo()

@@ -320,6 +320,10 @@ private:
     // A folder opened, listed: its first image in the mode set, when it has
     // images (M14-07); else the thumbnails stay.
     void ShowOpenedFolder();
+    // The book read last opened from the thumbnails, listed: at the page of
+    // entry, in the mode folders open in; in the thumbnails, that page chosen
+    // (docs/milestones/M30-startup-history.md, M30-14).
+    void ContinueReading(const ReadingHistory::Entry& entry);
     // The page shown in the preview mode, or the page at the middle of the
     // view in the reading mode, goes into the reading history with the
     // mode, once its place among the pages is known; not the page shown as
@@ -908,6 +912,9 @@ private:
     // The entry of the Reading History menu chosen, until its location is
     // listed; going elsewhere first drops it.
     std::optional<ReadingHistory::Entry> history_jump_;
+    // The book read last, opened from the thumbnails (M30-14), until it is
+    // listed; going elsewhere first drops it.
+    std::optional<ReadingHistory::Entry> continue_from_;
     // The item chosen in the thumbnails as the program closed, chosen again
     // once the last location is listed (M30); going elsewhere first drops it.
     std::optional<QString> last_selected_;
