@@ -1,6 +1,7 @@
 #include <initializer_list>
 
 #include <QAbstractItemView>
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QFontDatabase>
@@ -12,12 +13,14 @@
 #include <QProxyStyle>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QSlider>
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleHints>
 #include <QTest>
 #include <QToolBar>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QWidget>
 #include <QWindow>
 
@@ -150,6 +153,11 @@ private slots:
     void applyTheme_styleSheet_keepsTheFontSize();
     void applyTheme_menus_showNoIcons();
     void applyTheme_sameThemeAgain_leavesTheWidgetsAlone();
+    // docs/milestones/M30-startup-history.md, M30-04.
+    void applyTheme_light_listSelectionLightGrayFramedWhereTheKeysAre();
+    void applyTheme_light_menuItemUnderTheMouseLightGray();
+    void applyTheme_light_primaryButtonLightBlue();
+    void applyTheme_light_sliderFilledLighter();
     void applyFontFallbacks_hangul_malgunGothicOnWindows();
 };
 
@@ -477,8 +485,9 @@ void TestAppearance::applyTheme_styleSheet_checkedButtonInTheButtonColour_data()
 void TestAppearance::applyTheme_styleSheet_checkedButtonInTheButtonColour()
 {
     // M26.5: a button that stays pressed (the shortcuts' Show All) is seen
-    // to be, in the button colour as a toggle button of Windows; not
-    // pressed, as the other buttons.
+    // to be, in the primary button's colour as a toggle button of Windows
+    // (the light theme's softened, M30-04); not pressed, as the other
+    // buttons.
     QFETCH(QByteArray, theme);
     ApplyTheme(PreferenceByName(theme));
     const ThemeColors& colors = ThemeByName(theme);
@@ -486,11 +495,11 @@ void TestAppearance::applyTheme_styleSheet_checkedButtonInTheButtonColour()
     button.setCheckable(true);
     button.resize(120, 30);
     const QPoint inside(4, 15);  // within the border, before the text
-    QVERIFY(PixelAt(button, inside) != colors.button);
+    QVERIFY(PixelAt(button, inside) != colors.primary_button);
     button.setChecked(true);
-    QCOMPARE(PixelAt(button, inside), colors.button);
+    QCOMPARE(PixelAt(button, inside), colors.primary_button);
     button.setChecked(false);
-    QVERIFY(PixelAt(button, inside) != colors.button);
+    QVERIFY(PixelAt(button, inside) != colors.primary_button);
 }
 
 void TestAppearance::applyTheme_styleSheet_keepsTheFontSize()
@@ -553,6 +562,82 @@ void TestAppearance::applyFontFallbacks_hangul_malgunGothicOnWindows()
 #else
     QVERIFY(fallbacks.isEmpty());  // the system's fallback draws Hangul well
 #endif
+}
+
+void TestAppearance::applyTheme_light_listSelectionLightGrayFramedWhereTheKeysAre()
+{
+    // The light theme: a list's or a tree's selection light gray with dark
+    // text, as the thumbnails'; where the keys are, a frame of the accent
+    // around the current item. The dark theme as before.
+    ApplyTheme(ThemePreference::Light);
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    const ThemeColors& colors = LightTheme();
+    QTreeWidget tree;
+    tree.setRootIsDecorated(false);
+    tree.setHeaderHidden(true);
+    auto* first = new QTreeWidgetItem(&tree, QStringList{QStringLiteral("第1卷")});
+    new QTreeWidgetItem(&tree, QStringList{QStringLiteral("第2卷")});
+    tree.resize(240, 120);
+    tree.show();
+    tree.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&tree));
+    tree.setFocus();
+    tree.setCurrentItem(first);
+    QCOMPARE(tree.palette().color(QPalette::Active, QPalette::Highlight), colors.list_selection);
+    QCOMPARE(tree.palette().color(QPalette::Active, QPalette::HighlightedText),
+             colors.list_selection_text);
+    QCOMPARE(tree.palette().color(QPalette::Inactive, QPalette::Highlight),
+             colors.list_inactive_selection);
+    const QRect row = tree.visualItemRect(first);
+    const QImage image = tree.viewport()->grab().toImage();
+    const qreal ratio = image.devicePixelRatio();
+    const auto pixel = [&image, ratio](int x, int y) {
+        return QColor(image.pixel(qRound(x * ratio), qRound(y * ratio)));
+    };
+    QCOMPARE(pixel(row.right() - 4, row.center().y()), colors.list_selection);
+    QCOMPARE(pixel(row.center().x(), row.top()), colors.accent);
+    QCOMPARE(pixel(row.center().x(), row.bottom()), colors.accent);
+
+    ApplyTheme(ThemePreference::Dark);
+    QCOMPARE(tree.palette().color(QPalette::Active, QPalette::Highlight), DarkTheme().accent);
+}
+
+void TestAppearance::applyTheme_light_menuItemUnderTheMouseLightGray()
+{
+    ApplyTheme(ThemePreference::Light);
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    QMenu menu;
+    QAction* item = menu.addAction(QStringLiteral("Item"));
+    menu.addAction(QStringLiteral("Other"));
+    menu.popup(QPoint(10, 10));
+    QTRY_VERIFY(menu.isVisible());
+    menu.setActiveAction(item);
+    const QRect rect = menu.actionGeometry(item);
+    QCOMPARE(PixelAt(menu, QPoint(rect.right() - 6, rect.center().y())), LightTheme().menu_hover);
+    menu.close();
+}
+
+void TestAppearance::applyTheme_light_primaryButtonLightBlue()
+{
+    for (const ThemePreference theme : {ThemePreference::Light, ThemePreference::Dark}) {
+        ApplyTheme(theme);
+        const ThemeColors& colors = theme == ThemePreference::Light ? LightTheme() : DarkTheme();
+        QPushButton button(QStringLiteral("Open"));
+        button.setDefault(true);
+        button.resize(120, 30);
+        QCOMPARE(PixelAt(button, QPoint(4, 15)), colors.primary_button);
+    }
+    QCOMPARE(DarkTheme().primary_button, DarkTheme().button);  // the dark theme's as before
+}
+
+void TestAppearance::applyTheme_light_sliderFilledLighter()
+{
+    ApplyTheme(ThemePreference::Light);
+    QSlider slider(Qt::Horizontal);
+    slider.ensurePolished();
+    QCOMPARE(slider.palette().color(QPalette::Highlight), LightTheme().slider_fill);
+    ApplyTheme(ThemePreference::Dark);
+    QCOMPARE(slider.palette().color(QPalette::Highlight), DarkTheme().accent);
 }
 
 }  // namespace tsuzuku

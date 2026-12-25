@@ -84,6 +84,13 @@ const ThemeColors& DarkTheme()
         c.button_secondary = Hex(0x000000, 0x00);
         c.button_secondary_hover = Hex(0x2B2B2B);
         c.button_secondary_text = Hex(0xCCCCCC);
+        c.primary_button = c.button;
+        c.primary_button_hover = c.button_hover;
+        c.primary_button_text = c.button_text;
+        c.primary_button_border = c.button_border;
+        c.menu_hover = c.menu_selection;
+        c.menu_hover_text = c.menu_selection_text;
+        c.slider_fill = c.accent;
         return c;
     }();
     return colors;
@@ -134,6 +141,14 @@ const ThemeColors& LightTheme()
         c.button_secondary = Hex(0xE5E5E5);
         c.button_secondary_hover = Hex(0xCCCCCC);
         c.button_secondary_text = Hex(0x3B3B3B);
+        // The mock-ups chosen (M30-04, 甲 + 乙).
+        c.primary_button = Hex(0xDCEAF8);
+        c.primary_button_hover = Hex(0xCBE0F5);
+        c.primary_button_text = Hex(0x004C99);
+        c.primary_button_border = Hex(0x9DC3EA);
+        c.menu_hover = c.list_selection;
+        c.menu_hover_text = c.text;
+        c.slider_fill = Hex(0x5B9BD8);
         return c;
     }();
     return colors;
@@ -267,8 +282,8 @@ QMenu::indicator {
     left: 14px;
 }
 QMenu::item:selected {
-    background: {menu_selection};
-    color: {menu_selection_text};
+    background: {menu_hover};
+    color: {menu_hover_text};
 }
 QMenu::item:disabled {
     color: {menu_disabled};
@@ -441,20 +456,22 @@ QPushButton:hover {
     background: {button_secondary_hover};
 }
 QPushButton:default {
-    background: {button};
-    color: {button_text};
+    background: {primary_button};
+    color: {primary_button_text};
+    border-color: {primary_button_border};
 }
 QPushButton:default:hover {
-    background: {button_hover};
+    background: {primary_button_hover};
 }
 /* A button that stays pressed (M26.5: the shortcuts' Show All), as a toggle
    button of Windows. */
 QPushButton:checked {
-    background: {button};
-    color: {button_text};
+    background: {primary_button};
+    color: {primary_button_text};
+    border-color: {primary_button_border};
 }
 QPushButton:checked:hover {
-    background: {button_hover};
+    background: {primary_button_hover};
 }
 QPushButton:focus {
     border-color: {accent};
@@ -489,6 +506,24 @@ QLabel#detailLabel {
     color: {text_secondary};
 }
 )");
+    // The light theme: the lists' and the folder tree's selection light gray
+    // with dark text, as the thumbnails' (its frame where the keys are:
+    // InterfaceStyle), a slider's part before its handle lighter (M30-04).
+    if (!colors.dark) {
+        sheet += QStringLiteral(R"(
+QAbstractItemView {
+    selection-background-color: {list_inactive_selection};
+    selection-color: {list_inactive_selection_text};
+}
+QAbstractItemView:active {
+    selection-background-color: {list_selection};
+    selection-color: {list_selection_text};
+}
+QSlider {
+    selection-background-color: {slider_fill};
+}
+)");
+    }
     const std::pair<const char*, QColor> values[] = {
         {"chrome", colors.chrome},
         {"border", colors.border},
@@ -521,6 +556,17 @@ QLabel#detailLabel {
         {"button_secondary", colors.button_secondary},
         {"button_secondary_hover", colors.button_secondary_hover},
         {"button_secondary_text", colors.button_secondary_text},
+        {"primary_button", colors.primary_button},
+        {"primary_button_hover", colors.primary_button_hover},
+        {"primary_button_text", colors.primary_button_text},
+        {"primary_button_border", colors.primary_button_border},
+        {"menu_hover", colors.menu_hover},
+        {"menu_hover_text", colors.menu_hover_text},
+        {"slider_fill", colors.slider_fill},
+        {"list_selection", colors.list_selection},
+        {"list_selection_text", colors.list_selection_text},
+        {"list_inactive_selection", colors.list_inactive_selection},
+        {"list_inactive_selection_text", colors.list_inactive_selection_text},
     };
     for (const auto& [name, color] : values) {
         // #RRGGBB, or #AARRGGBB for the translucent ones.

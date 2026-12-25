@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QProxyStyle>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -129,6 +130,7 @@ private slots:
     void polish_again_drawnOnce();
     void applyTheme_listPopupOpened_itsScrollBarDrawnOver();
     void applyTheme_dialogShown_itsListsScrollBarsDrawnOver();
+    void focusFrame_itemViewInTheLightTheme_aFrameOfTheAccent();
 
 private:
     std::unique_ptr<QStyle> fusion_;
@@ -725,6 +727,38 @@ void TestInterfaceStyle::applyTheme_dialogShown_itsListsScrollBarsDrawnOver()
     auto* down = list->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
     QVERIFY(down != nullptr);
     QTRY_VERIFY(down->isVisible());  // something to scroll
+}
+
+void TestInterfaceStyle::focusFrame_itemViewInTheLightTheme_aFrameOfTheAccent()
+{
+    // docs/milestones/M30-startup-history.md, M30-04: the current item of a
+    // list or a tree where the keys are, in the light theme: a frame of the
+    // accent, nothing inside. A tree's row tells it by the option.
+    ApplyTheme(ThemePreference::Light);
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    const QColor accent = LightTheme().accent;
+    const auto draw = [this](const QWidget* widget, const QObject* object) {
+        QImage image(40, 20, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        QStyleOptionFocusRect option;
+        option.rect = QRect(0, 0, 40, 20);
+        option.state |= QStyle::State_KeyboardFocusChange | QStyle::State_HasFocus;
+        option.styleObject = const_cast<QObject*>(object);
+        style_->drawPrimitive(QStyle::PE_FrameFocusRect, &option, &painter, widget);
+        painter.end();
+        return image;
+    };
+    QTreeView tree;
+    for (const QImage& image : {draw(&tree, nullptr), draw(nullptr, &tree)}) {
+        QCOMPARE(QColor(image.pixel(20, 0)), accent);
+        QCOMPARE(QColor(image.pixel(0, 10)), accent);
+        QCOMPARE(QColor(image.pixel(20, 19)), accent);
+        QCOMPARE(QColor(image.pixel(20, 10)), QColor(Qt::white));
+    }
+    // Not a list's: as the style draws it.
+    QPushButton button;
+    QVERIFY(QColor(draw(&button, &button).pixel(20, 0)) != accent);
 }
 
 }  // namespace tsuzuku

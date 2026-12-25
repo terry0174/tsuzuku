@@ -66,6 +66,23 @@ struct ThemeColors {
     QColor button_secondary;        // button.secondaryBackground (may be transparent)
     QColor button_secondary_hover;  // button.secondaryHoverBackground
     QColor button_secondary_text;   // button.secondaryForeground
+
+    // Not from VS Code (docs/milestones/M30-startup-history.md, M30-04): in
+    // the light theme the deep blue softened where it covers much. The
+    // primary button (a dialog's default, the welcome screen's Open Folder)
+    // and a button that stays pressed: light blue, its text dark blue; in
+    // the dark theme the button's.
+    QColor primary_button;
+    QColor primary_button_hover;
+    QColor primary_button_text;
+    QColor primary_button_border;
+    // A menu's item under the mouse: light gray, the text's colour; in the
+    // dark theme the menu selection's.
+    QColor menu_hover;
+    QColor menu_hover_text;
+    // The part of a slider before its handle: a lighter blue; in the dark
+    // theme the accent.
+    QColor slider_fill;
 };
 
 // Dark Modern and Light Modern.

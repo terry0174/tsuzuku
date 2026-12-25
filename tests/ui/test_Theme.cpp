@@ -50,6 +50,8 @@ private slots:
     void makePalette_disabled_isFainterThanText();
     void textColors_onTheirBackgrounds_haveEnoughContrast_data();
     void textColors_onTheirBackgrounds_haveEnoughContrast();
+    void softenedColours_lightTheme_darkAsBefore();
+    void makeStyleSheet_lightTheme_listsAndSlidersSoftened();
     void colorsOfPages_theTheme_thePalettes_data();
     void colorsOfPages_theTheme_thePalettes();
     void colorsOfPages_aColour_textAndBlockByItsLightness_data();
@@ -57,6 +59,42 @@ private slots:
     void colorsOfPages_anyGray_textClearAndBlockBeside();
     void contrastRatio_twoColours_wcagEitherWayRound();
 };
+
+void TestTheme::softenedColours_lightTheme_darkAsBefore()
+{
+    // docs/milestones/M30-startup-history.md, M30-04: the light theme's deep
+    // blue softened where it covers much, as the mock-ups chosen; the dark
+    // theme as before.
+    const ThemeColors& light = LightTheme();
+    QCOMPARE(light.primary_button, QColor(0xDC, 0xEA, 0xF8));
+    QCOMPARE(light.primary_button_hover, QColor(0xCB, 0xE0, 0xF5));
+    QCOMPARE(light.primary_button_text, QColor(0x00, 0x4C, 0x99));
+    QCOMPARE(light.primary_button_border, QColor(0x9D, 0xC3, 0xEA));
+    QCOMPARE(light.menu_hover, light.list_selection);
+    QCOMPARE(light.menu_hover_text, light.text);
+    QCOMPARE(light.slider_fill, QColor(0x5B, 0x9B, 0xD8));
+    const ThemeColors& dark = DarkTheme();
+    QCOMPARE(dark.primary_button, dark.button);
+    QCOMPARE(dark.primary_button_hover, dark.button_hover);
+    QCOMPARE(dark.primary_button_text, dark.button_text);
+    QCOMPARE(dark.primary_button_border, dark.button_border);
+    QCOMPARE(dark.menu_hover, dark.menu_selection);
+    QCOMPARE(dark.menu_hover_text, dark.menu_selection_text);
+    QCOMPARE(dark.slider_fill, dark.accent);
+}
+
+void TestTheme::makeStyleSheet_lightTheme_listsAndSlidersSoftened()
+{
+    // M30-04: the lists' selection and the sliders in the light theme only.
+    const QString light = MakeStyleSheet(LightTheme());
+    QVERIFY(light.contains(QLatin1String("QAbstractItemView:active")));
+    QVERIFY(light.contains(LightTheme().list_selection.name()));
+    QVERIFY(light.contains(LightTheme().slider_fill.name()));
+    QVERIFY(!light.contains(u'{' + QStringLiteral("list_selection}")));  // all filled in
+    const QString dark = MakeStyleSheet(DarkTheme());
+    QVERIFY(!dark.contains(QLatin1String("QAbstractItemView")));
+    QVERIFY(!dark.contains(QLatin1String("QSlider")));
+}
 
 void TestTheme::themes_darkAndLight_followVsCodeModern()
 {
@@ -189,6 +227,9 @@ void TestTheme::textColors_onTheirBackgrounds_haveEnoughContrast_data()
         row("hovered button") << c.button_text << c.button_hover;
         row("secondary button") << c.button_secondary_text
                                 << BlendOver(c.button_secondary, c.content);
+        row("primary button") << c.primary_button_text << c.primary_button;
+        row("hovered primary button") << c.primary_button_text << c.primary_button_hover;
+        row("menu item under the mouse") << c.menu_hover_text << c.menu_hover;
         row("hovered secondary button")
             << c.button_secondary_text << BlendOver(c.button_secondary_hover, c.content);
         row("link") << c.link << c.content;

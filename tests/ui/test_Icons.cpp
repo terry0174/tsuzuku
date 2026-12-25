@@ -64,6 +64,7 @@ private slots:
     void themedIcon_everyToolBarIcon_exists();
     void themedIcon_unknownName_isNull();
     void pixmap_normal_isDrawnInTheTextColor();
+    void pixmap_selected_theSelectionsTextColour();
     void pixmap_disabled_isFainter();
     void pixmap_scale2_hasTwiceThePixels();
     void pixmap_themeChanged_followsTheNewColors();
@@ -111,6 +112,21 @@ void TestIcons::pixmap_normal_isDrawnInTheTextColor()
         const QList<QRgb> colors = SolidColors(icon.pixmap(kLargeSize, mode));
         QCOMPARE(colors, QList<QRgb>{DarkTheme().text.rgba()});
     }
+}
+
+void TestIcons::pixmap_selected_theSelectionsTextColour()
+{
+    // On a list's selection (a tree's item chosen): the dark theme's accent
+    // takes the highlighted text, white; the light theme's light gray its
+    // dark text (docs/milestones/M30-startup-history.md, M30-04).
+    const QIcon icon = ThemedIcon(QStringLiteral("back"));
+    ApplyTheme(ThemePreference::Dark);
+    QCOMPARE(SolidColors(icon.pixmap(kLargeSize, QIcon::Selected)),
+             QList<QRgb>{QApplication::palette().color(QPalette::HighlightedText).rgba()});
+    ApplyTheme(ThemePreference::Light);
+    QCOMPARE(SolidColors(icon.pixmap(kLargeSize, QIcon::Selected)),
+             QList<QRgb>{LightTheme().list_selection_text.rgba()});
+    ApplyTheme(ThemePreference::Dark);
 }
 
 void TestIcons::pixmap_disabled_isFainter()
@@ -221,14 +237,15 @@ void TestIcons::appIcon_eachSize_isDrawnAtThatSize()
 void TestIcons::onAccentIcon_eitherTheme_isTheButtonsTextColour()
 {
     // On a primary button (docs/milestones/M30-startup-history.md, 設計重點
-    // 2.5): as its text, white on the accent in either theme; not the
-    // theme's text colour, dark in the light theme.
+    // 2.5): as its text, white on the accent in the dark theme, dark blue on
+    // the light theme's light blue (M30-04).
     for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
         ApplyTheme(theme);
         const ThemeColors& colors = theme == ThemePreference::Dark ? DarkTheme() : LightTheme();
         const QIcon icon = OnAccentThemedIcon(QStringLiteral("folder"));
         for (const QIcon::Mode mode : {QIcon::Normal, QIcon::Active, QIcon::Selected}) {
-            QVERIFY(AllNear(SolidColors(icon.pixmap(kLargeSize, mode)), colors.button_text));
+            QVERIFY(
+                AllNear(SolidColors(icon.pixmap(kLargeSize, mode)), colors.primary_button_text));
         }
         // Disabled, as the others.
         const QColor disabled =

@@ -1,5 +1,6 @@
 #include "ui/InterfaceStyle.h"
 
+#include <QAbstractItemView>
 #include <QAbstractScrollArea>
 #include <QAbstractSpinBox>
 #include <QApplication>
@@ -17,8 +18,10 @@
 
 #include <cmath>
 #include <utility>
+#include "ui/Appearance.h"
 #include "ui/Icons.h"
 #include "ui/OverlayScrollBar.h"
+#include "ui/Theme.h"
 
 namespace tsuzuku {
 
@@ -416,6 +419,22 @@ void InterfaceStyle::drawPrimitive(PrimitiveElement element, const QStyleOption*
 {
     if (element == PE_IndicatorCheckBox) {
         DrawCheckBox(painter, option);  // at any size (the views' too, through it)
+        return;
+    }
+    // The current item of a list or a tree where the keys are, in the light
+    // theme: a frame of the accent around it, its selection light gray
+    // (docs/milestones/M30-startup-history.md, M30-04). A tree's row: told
+    // by the option, without the widget.
+    if (element == PE_FrameFocusRect && !CurrentTheme().dark &&
+        qobject_cast<const QAbstractItemView*>(widget != nullptr
+                                                   ? static_cast<const QObject*>(widget)
+                                                   : option->styleObject) != nullptr) {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, false);
+        painter->setPen(QPen(CurrentTheme().accent, 1));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        painter->restore();
         return;
     }
     const qreal scale = Scale(widget);

@@ -1,5 +1,8 @@
 #include "ui/Icons.h"
 
+#include "ui/Appearance.h"
+#include "ui/Theme.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -63,7 +66,11 @@ public:
         } else if (tint_ == Tint::OnAccent && asked != QIcon::Disabled) {
             mode = QIcon::Selected;
         }
-        const QColor color = ColorFor(mode);
+        // On the primary button: its text's colour (dark blue on the light
+        // theme's light blue, M30-04).
+        const QColor color = tint_ == Tint::OnAccent && mode == QIcon::Selected
+                                 ? CurrentTheme().primary_button_text
+                                 : ColorFor(mode);
         const QColor accent = mode == QIcon::Disabled ? color
                                                       : QGuiApplication::palette().color(
                                                             QPalette::Active, QPalette::Accent);
@@ -112,7 +119,12 @@ private:
             case QIcon::Disabled:
                 return palette.color(QPalette::Disabled, QPalette::WindowText);
             case QIcon::Selected:
-                return palette.color(QPalette::Active, QPalette::HighlightedText);
+                // On a list's selection: the light theme's light gray takes
+                // its dark text (docs/milestones/M30-startup-history.md,
+                // M30-04); the dark theme's accent, the highlighted text.
+                return CurrentTheme().dark
+                           ? palette.color(QPalette::Active, QPalette::HighlightedText)
+                           : CurrentTheme().list_selection_text;
             case QIcon::Normal:
             case QIcon::Active:
                 break;
