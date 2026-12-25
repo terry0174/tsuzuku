@@ -76,6 +76,7 @@
 #include "ui/DirectionPicture.h"
 #include "ui/InterpolationText.h"
 #include "ui/MemoryUsageView.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/ShortcutsPage.h"
 #include "ui/Theme.h"
 
@@ -587,16 +588,16 @@ public:
         return (widget() != nullptr ? widget()->sizeHint() : QSize()) + QSize(frame, frame);
     }
 
-    // At least as wide as its settings need beside the scroll bar: narrower,
-    // they would be cut off, without a scroll bar across. The dialog narrower
+    // At least as wide as its settings need, with the room beside them for
+    // the scroll bar drawn over the page (Page(), M30-13): narrower, they
+    // would be cut off, without a scroll bar across. The dialog narrower
     // than its tabs when the screen is (M18.5-07) is no narrower than that.
     QSize minimumSizeHint() const override
     {
         QSize size = QScrollArea::minimumSizeHint();
         if (widget() != nullptr) {
-            size.setWidth(std::max(size.width(), widget()->minimumSizeHint().width() +
-                                                     2 * frameWidth() +
-                                                     verticalScrollBar()->sizeHint().width()));
+            size.setWidth(
+                std::max(size.width(), widget()->minimumSizeHint().width() + 2 * frameWidth()));
         }
         return size;
     }
@@ -629,7 +630,11 @@ QWidget* Page(QFormLayout** form, QWidget* parent)
     auto* content = new PageContent;
     content->setObjectName(QStringLiteral("settingsPageContent"));
     auto* content_layout = new QVBoxLayout(content);
-    content_layout->setContentsMargins(0, 0, 0, 0);
+    // Room on either side of the settings as wide as the scroll bar at its
+    // widest: drawn over the page, it is never over a setting, and nothing
+    // moves as it comes and goes; on both sides, the page balanced
+    // (docs/milestones/M30-startup-history.md, M30-13).
+    content_layout->setContentsMargins(OverlayScrollBar::kRoom, 0, OverlayScrollBar::kRoom, 0);
     *form = new QFormLayout;
     (*form)->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     content_layout->addLayout(*form);
@@ -697,6 +702,8 @@ QPushButton* AddRestoreButton(QWidget* page, const QString& name)
     button->setObjectName(name);
     button->setProperty("restoresItsPage", true);  // what Restore All presses (M16.5)
     auto* row = new QHBoxLayout;
+    // At the settings' right, past the room for the scroll bar (Page()).
+    row->setContentsMargins(OverlayScrollBar::kRoom, 0, OverlayScrollBar::kRoom, 0);
     row->addStretch(1);
     row->addWidget(button);
     static_cast<QVBoxLayout*>(page->layout())->addLayout(row);
@@ -1228,13 +1235,19 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     tabs_->addTab(CreateAnimationPage(), tr("A&nimation"));
     tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
     if (shortcuts != nullptr) {
-        auto* page = new ShortcutsPage(*shortcuts, tabs_);
+        // In the room the other pages keep for the scroll bar (Page()): its
+        // edges where theirs are (M30-13).
+        auto* holder = new QWidget(tabs_);
+        auto* holder_layout = new QVBoxLayout(holder);
+        holder_layout->setContentsMargins(OverlayScrollBar::kRoom, 0, OverlayScrollBar::kRoom, 0);
+        auto* page = new ShortcutsPage(*shortcuts, holder);
+        holder_layout->addWidget(page);
         connect(page, &ShortcutsPage::ShortcutsChanged, this, [this, shortcuts] {
             settings_.SetKeyboardShortcuts(
                 shortcuts->SaveToSettings(settings_.GetKeyboardShortcuts()));
             Changed("keyboard_shortcuts");
         });
-        tabs_->addTab(page, tr("&Keyboard Shortcuts"));
+        tabs_->addTab(holder, tr("&Keyboard Shortcuts"));
     }
     // M26 (待確認問題 2): after the shortcuts'; its own lists of the actions.
     // M is its letter, Y the memory's since (實作時的決定 29).
@@ -2870,7 +2883,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
 void SettingsDialog::ShowShortcutsTab()
 {
     if (auto* page = tabs_->findChild<ShortcutsPage*>()) {
-        tabs_->setCurrentWidget(page);
+        tabs_->setCurrentWidget(page->parentWidget());  // its tab: the room around it (M30-13)
     }
 }
 
@@ -2937,11 +2950,9 @@ void SettingsDialog::FitTheTallestPage()
         const int room = current->height() - margins.top() - margins.bottom() - below;
         QWidget* content = scroll->widget();
         PolishContent(content);
-        // At the width beside a scroll bar: a page's scroll bar is on until
-        // the page is laid out (first shown), and QScrollArea keeps it while
-        // the page does not fit beside it, its notes wrapped to more lines.
-        const int beside_bar = width - scroll->verticalScrollBar()->sizeHint().width();
-        const int needed = content->hasHeightForWidth() ? content->heightForWidth(beside_bar)
+        // At the page's whole width: its scroll bar is drawn over it, in the
+        // room beside the settings (Page(); M30-05, M30-13).
+        const int needed = content->hasHeightForWidth() ? content->heightForWidth(width)
                                                         : content->sizeHint().height();
         extra = std::max(extra, needed - room);
     }

@@ -22,7 +22,7 @@ namespace tsuzuku {
 namespace {
 
 // The strip it is: the wide bar and its insets.
-constexpr int kThickness = OverlayScrollBar::kWideWidth + 2 * OverlayScrollBar::kInset;
+constexpr int kThickness = OverlayScrollBar::kRoom;
 
 // The colours (M29-16, as the mock-ups the owner chose): the bar, a little
 // more opaque when wide; its edge; the track under the wide bar.

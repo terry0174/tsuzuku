@@ -37,7 +37,11 @@ public:
     static constexpr int kThinWidth = 4;   // the bar while scrolling
     static constexpr int kWideWidth = 10;  // and under the mouse, on its track
     static constexpr int kInset = 2;       // from the content's edges
-    static constexpr int kMinKnob = 24;    // the bar's least length
+    // The room it takes at the content's edge at its widest: what content
+    // keeps free beside its controls for the bar never to be over them (the
+    // settings' pages, docs/milestones/M30-startup-history.md, M30-13).
+    static constexpr int kRoom = kWideWidth + 2 * kInset;
+    static constexpr int kMinKnob = 24;  // the bar's least length
     static constexpr int kFadeDelayMs = 1000;
     static constexpr int kFadeMs = 200;
 

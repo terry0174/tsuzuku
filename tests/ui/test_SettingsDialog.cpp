@@ -195,6 +195,9 @@ private slots:
     void dependents_eachTab_indentedUnderWhatTheyBelongTo();
     void dependents_largerFont_indentedAsFarAsTheCheckBoxText();
     void scrollAreas_qtsScrollBarsNeverShown();
+    // In the program's style (ApplyTheme()), as those after the sliders'
+    // (sliders_eachPage_lineUpAlsoAfterTheFontChanges() is without it).
+    void page_roomForTheScrollBar_besideTheSettingsOnBothSides();
     void notes_eachTab_rightUnderTheirSettingWithoutRoomLeft();
     void labels_ofEachRow_levelWithTheirControl();
     void numberBoxes_besideASpinBox_theirTextsLevel();
@@ -4435,6 +4438,84 @@ void TestSettingsDialog::memory_pixelLimit_isInTheMemorySection()
     QVERIFY(top("memoryBar") < top("thumbnailMemorySlider"));
     QVERIFY(top("decodeMemorySlider") < top("maxMegapixelsSlider"));
     QVERIFY(top("maxMegapixelsSlider") < top("preloadPagesSlider"));
+}
+
+void TestSettingsDialog::page_roomForTheScrollBar_besideTheSettingsOnBothSides()
+{
+    // docs/milestones/M30-startup-history.md, M30-13: on every page, room
+    // as wide as the scroll bar under the mouse on either side of the
+    // settings, whether the page scrolls or not: the bar drawn over the page
+    // is never over a setting, and nothing moves as it comes and goes.
+    // "Restore Defaults" lines up with the settings' right; the shortcuts'
+    // tab with the other pages.
+    const int room = OverlayScrollBar::kRoom;
+    ApplyTheme(ThemePreference::Dark);  // the program's style: its scroll bars
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    for (const int font_size : {0, 32}) {
+        ApplyFontSize(font_size);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        ShowOnTab(dialog, QStringLiteral("&General"));
+        QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+        int left = -1;  // the settings' edges in a page
+        int right = -1;
+        for (int i = 0; i < tabs->count(); ++i) {
+            tabs->setCurrentIndex(i);
+            QWidget* page = tabs->widget(i);
+            auto* scroll = page->findChild<QScrollArea*>(QString(), Qt::FindDirectChildrenOnly);
+            if (scroll == nullptr) {
+                continue;  // the shortcuts', below
+            }
+            const QWidget* content = scroll->widget();
+            const QWidget* viewport = scroll->viewport();
+            // Within the content, as wide as the page shows it (wider only
+            // where the screen leaves the dialog narrower than its settings).
+            const auto within = [&](QString* out) {
+                for (const QWidget* widget :
+                     content->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+                    if (!widget->isVisibleTo(content)) {
+                        continue;
+                    }
+                    const QRect rect = widget->geometry();
+                    if (rect.left() < room || rect.right() >= content->width() - room) {
+                        *out = QStringLiteral("%1 %2: %3..%4 of %5")
+                                   .arg(tabs->tabText(i), widget->metaObject()->className())
+                                   .arg(rect.left())
+                                   .arg(rect.right())
+                                   .arg(content->width());
+                        return false;
+                    }
+                }
+                return true;
+            };
+            QString out;
+            QTRY_VERIFY2(within(&out),
+                         qPrintable(QStringLiteral("%1 pt, %2").arg(font_size).arg(out)));
+            QPushButton* restore_button = nullptr;
+            for (QPushButton* button : page->findChildren<QPushButton*>()) {
+                if (button->property("restoresItsPage").toBool()) {
+                    restore_button = button;
+                }
+            }
+            QVERIFY(restore_button != nullptr);
+            QCOMPARE(restore_button->geometry().right(), scroll->geometry().right() - room);
+            left = scroll->geometry().left() + room;
+            right = scroll->geometry().right() - room;
+            if (scroll->verticalScrollBar()->maximum() > 0) {
+                // Its bar in the room, at its widest.
+                const auto* bar = scroll->findChild<OverlayScrollBar*>(
+                    QStringLiteral("overlayVerticalScrollBar"));
+                QVERIFY(bar != nullptr);
+                QVERIFY(bar->mapTo(viewport, QPoint(0, 0)).x() >= viewport->width() - room);
+            }
+        }
+        QVERIFY(left > 0);
+        QWidget* shortcuts = TabPage(dialog, QStringLiteral("&Keyboard Shortcuts"));
+        tabs->setCurrentWidget(shortcuts);
+        const QWidget* search = Find<QWidget>(dialog, "shortcutSearch");
+        const QWidget* reset_all = Find<QWidget>(dialog, "shortcutResetAll");
+        QTRY_COMPARE(search->mapTo(shortcuts, QPoint(0, 0)).x(), left);
+        QCOMPARE(reset_all->mapTo(shortcuts, QPoint(reset_all->width() - 1, 0)).x(), right);
+    }
 }
 
 void TestSettingsDialog::page_rowGrows_everyRowAsTallAsItNeeds()
