@@ -449,24 +449,55 @@
 <context>
     <name>ReadingHistoryText</name>
     <message>
-        <location filename="../../src/ui/ReadingHistoryText.cpp" line="16"/>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="17"/>
         <source>Today %1</source>
         <translation>今天 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryText.cpp" line="20"/>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="21"/>
         <source>Yesterday</source>
         <translation>昨天</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryText.cpp" line="37"/>
-        <source>Preview</source>
-        <translation>預覽</translation>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="32"/>
+        <source>Earlier</source>
+        <translation>更早</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryText.cpp" line="39"/>
-        <source>Reading</source>
-        <translation>閱讀</translation>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="36"/>
+        <source>en</source>
+        <comment>The locale of this language: the names of the days and the months of the reading history&apos;s headings</comment>
+        <translation>zh_TW</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="43"/>
+        <source>MMMM d</source>
+        <comment>QDate&apos;s format: the month and the day</comment>
+        <translation>M月d日</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="45"/>
+        <source>MMMM d, yyyy</source>
+        <comment>QDate&apos;s format: the month, the day and the year</comment>
+        <translation>yyyy年M月d日</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="48"/>
+        <source>Today - %1, %2</source>
+        <comment>%1 the day of the week, %2 the date</comment>
+        <translation>今天 - %1 %2</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="53"/>
+        <source>Yesterday - %1, %2</source>
+        <comment>%1 the day of the week, %2 the date</comment>
+        <translation>昨天 - %1 %2</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ReadingHistoryText.cpp" line="57"/>
+        <source>%1, %2</source>
+        <comment>%1 the day of the week, %2 the date</comment>
+        <translation>%2 %1</translation>
     </message>
 </context>
 <context>
@@ -3485,84 +3516,59 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::ReadingHistoryDialog</name>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="97"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="219"/>
         <source>All Reading History</source>
         <translation>全部的閱讀歷史</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="100"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="222"/>
         <source>&amp;Open</source>
         <translation>開啟(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="101"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="223"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="103"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="225"/>
         <source>C&amp;lear All…</source>
         <translation>清除全部(&amp;L)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="115"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="237"/>
         <source>Search</source>
         <translation>搜尋</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="134"/>
-        <source>Name</source>
-        <translation>名稱</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="134"/>
-        <source>Folder</source>
-        <translation>所在的資料夾</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="134"/>
-        <source>Page</source>
-        <translation>頁</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="134"/>
-        <source>Mode</source>
-        <translation>模式</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="134"/>
-        <source>Time</source>
-        <translation>時間</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="511"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="708"/>
         <source>%1
 This location cannot be found.</source>
         <translation>%1
 找不到這個位置。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="519"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="720"/>
         <source>Clear Reading History</source>
         <translation>清除閱讀歷史</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="522"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="723"/>
         <source>Clear the one entry of the reading history?</source>
         <translation>清除這 1 筆閱讀歷史？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="523"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="724"/>
         <source>Clear all %1 entries of the reading history?</source>
         <translation>清除全部 %1 筆閱讀歷史？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="524"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="725"/>
         <source>This cannot be undone.</source>
         <translation>此動作無法還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="525"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="726"/>
         <source>C&amp;lear</source>
         <translation>清除(&amp;L)</translation>
     </message>

@@ -1,6 +1,8 @@
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QString>
 #include <QTest>
+#include <QTranslator>
 
 #include "ui/ReadingHistoryText.h"
 
@@ -27,7 +29,14 @@ private slots:
     void timeText_utc_isShownInLocalTime();
     void timeText_notKnown_isEmpty();
     void pageText_isThePageOfThePages();
-    void modeText_eachMode_hasItsName();
+    // docs/milestones/M30-startup-history.md, M30-02.
+    void dayText_today_saysSoWithTheDayAndTheDate();
+    void dayText_yesterday_saysSoWithTheDayAndTheDate();
+    void dayText_earlierThisYear_theDayAndTheDate();
+    void dayText_anotherYear_hasTheYear();
+    void dayText_notKnown_earlier();
+    void dayText_chinese_asTheMockUps();
+    void clockText_theLocalHoursAndMinutes();
 };
 
 void TestReadingHistoryText::timeText_today_isTheTime()
@@ -84,10 +93,64 @@ void TestReadingHistoryText::pageText_isThePageOfThePages()
     QCOMPARE(HistoryPageText(entry), QStringLiteral("12 / 180"));
 }
 
-void TestReadingHistoryText::modeText_eachMode_hasItsName()
+void TestReadingHistoryText::dayText_today_saysSoWithTheDayAndTheDate()
 {
-    QCOMPARE(HistoryModeText(ReadingHistory::Mode::Preview), QStringLiteral("Preview"));
-    QCOMPARE(HistoryModeText(ReadingHistory::Mode::Reading), QStringLiteral("Reading"));
+    const QDate today(2026, 12, 25);
+    QCOMPARE(HistoryDayText(today, today), QStringLiteral("Today - Friday, December 25"));
+}
+
+void TestReadingHistoryText::dayText_yesterday_saysSoWithTheDayAndTheDate()
+{
+    QCOMPARE(HistoryDayText(QDate(2026, 12, 24), QDate(2026, 12, 25)),
+             QStringLiteral("Yesterday - Thursday, December 24"));
+    QCOMPARE(HistoryDayText(QDate(2026, 12, 31), QDate(2027, 1, 1)),  // last year's
+             QStringLiteral("Yesterday - Thursday, December 31, 2026"));
+}
+
+void TestReadingHistoryText::dayText_earlierThisYear_theDayAndTheDate()
+{
+    QCOMPARE(HistoryDayText(QDate(2026, 12, 22), QDate(2026, 12, 25)),
+             QStringLiteral("Tuesday, December 22"));
+}
+
+void TestReadingHistoryText::dayText_anotherYear_hasTheYear()
+{
+    QCOMPARE(HistoryDayText(QDate(2025, 12, 3), QDate(2026, 12, 25)),
+             QStringLiteral("Wednesday, December 3, 2025"));
+}
+
+void TestReadingHistoryText::dayText_notKnown_earlier()
+{
+    QCOMPARE(HistoryDayText(QDate(), QDate(2026, 12, 25)), QStringLiteral("Earlier"));
+}
+
+void TestReadingHistoryText::dayText_chinese_asTheMockUps()
+{
+    // The mock-ups chosen (look D): 「今天 - 星期五 12月25日」, the date before
+    // the day of the week otherwise.
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    const QDate today(2026, 12, 25);
+    const QString today_text = HistoryDayText(today, today);
+    const QString yesterday = HistoryDayText(QDate(2026, 12, 24), today);
+    const QString earlier = HistoryDayText(QDate(2026, 12, 22), today);
+    const QString last_year = HistoryDayText(QDate(2025, 12, 3), today);
+    const QString unknown = HistoryDayText(QDate(), today);
+    QCoreApplication::removeTranslator(&translator);
+    QCOMPARE(today_text, QStringLiteral("今天 - 星期五 12月25日"));
+    QCOMPARE(yesterday, QStringLiteral("昨天 - 星期四 12月24日"));
+    QCOMPARE(earlier, QStringLiteral("12月22日 星期二"));
+    QCOMPARE(last_year, QStringLiteral("2025年12月3日 星期三"));
+    QCOMPARE(unknown, QStringLiteral("更早"));
+}
+
+void TestReadingHistoryText::clockText_theLocalHoursAndMinutes()
+{
+    QCOMPARE(HistoryClockText(At(2026, 12, 24, 21, 5)), QStringLiteral("21:05"));
+    QCOMPARE(HistoryClockText(At(2026, 12, 24, 8, 7)), QStringLiteral("08:07"));
+    QCOMPARE(HistoryClockText(At(2026, 12, 24, 21, 5).toUTC()), QStringLiteral("21:05"));
+    QVERIFY(HistoryClockText(QDateTime()).isEmpty());
 }
 
 }  // namespace tsuzuku

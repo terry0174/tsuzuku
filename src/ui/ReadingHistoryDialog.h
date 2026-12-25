@@ -18,20 +18,24 @@ class QAction;
 class QLineEdit;
 class QPushButton;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 namespace tsuzuku {
 
 // The whole reading history (docs/milestones/M30-startup-history.md, 設計重點
-// 3.3, 圖 2): every entry kept, the newest first, each with its name, the
-// folder it is in, the page read to, the mode and when. The field above the
+// 3.3, 圖 2; M30-01～M30-03): every entry kept, the newest first, under the
+// heading of the day it was read (HistoryDayText()), each with the time,
+// its name, the folder it is in and the page read to (look D of the
+// mock-ups: no column headers, no frame, a line under each heading). The
+// headings are not chosen: the arrows go past them. The field above the
 // list leaves the entries whose path holds what is typed, compared as the
-// thumbnails' search compares (NameFilter). A double click, Enter or Open
-// opens one, and the window closes; Delete removes those selected, Clear All
-// every entry (asked first). The entries whose location is gone (deleted, a
-// drive not there) are drawn faint: checked in the background each time the
-// rows are made, as a network drive that does not answer would stop the
-// window. Not modal: the history may change while it shows, and the list
-// follows.
+// thumbnails' search compares (NameFilter), and the headings of those left.
+// A double click, Enter or Open opens one, and the window closes; Delete
+// removes those selected, Clear All every entry (asked first). The entries
+// whose location is gone (deleted, a drive not there) are drawn faint:
+// checked in the background each time the rows are made, as a network drive
+// that does not answer would stop the window. Not modal: the history may
+// change while it shows, and the list follows.
 class ReadingHistoryDialog : public QDialog {
     Q_OBJECT
 
@@ -40,8 +44,17 @@ public:
     // clear (ConfirmClearReadingHistory(), the tests' own).
     using ConfirmClear = std::function<bool(QWidget* parent, int count)>;
 
-    // The list's columns.
-    enum Column { NameColumn, FolderColumn, PageColumn, ModeColumn, TimeColumn };
+    // What a row holds, besides its text (an entry's name, a heading's day):
+    // the entry it is of (-1 for a heading), whether its location is gone,
+    // the time, the folder and the page as drawn, whether it is an archive.
+    enum Role {
+        EntryRole = Qt::UserRole + 1,
+        GoneRole,
+        TimeRole,
+        FolderRole,
+        PageRole,
+        ArchiveRole,
+    };
 
     // history must outlive the dialog.
     explicit ReadingHistoryDialog(ReadingHistory& history, QWidget* parent = nullptr);
@@ -52,6 +65,10 @@ public:
 
     // The locations of the rows the field leaves, in their order (tests).
     QList<VfsPath> GetShownLocations() const;
+    // The headings the field leaves, in their order (tests).
+    QStringList GetShownHeadings() const;
+    // The row of location's entry (tests): none if it is not listed.
+    QTreeWidgetItem* GetRow(const VfsPath& location) const;
     // Whether the row of location is drawn as gone (tests).
     bool IsGone(const VfsPath& location) const;
     // For tests: waits until the locations are checked, and takes what was
@@ -74,9 +91,17 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
+    class RowDelegate;
+
     // The rows again from the history: those chosen kept chosen, the field's
     // text applied; the locations checked while the window shows.
     void UpdateRows();
+    // The widths the entries' parts are drawn in, for the rows and the
+    // list's width: the name as wide as the longest, at most 2/5 of the list.
+    void UpdateWidths();
+    // The entry of item (-1 for a heading), and the rows of the entries.
+    static int EntryOf(const QTreeWidgetItem* item);
+    QList<QTreeWidgetItem*> EntryRows() const;
     // Shows the rows whose path holds every word of the field's text; the
     // current row the first shown when it is not shown, none chosen that is
     // not shown (Delete would remove what is not seen).
@@ -105,6 +130,7 @@ private:
     ConfirmClear confirm_clear_;
     QLineEdit* search_ = nullptr;
     QTreeWidget* tree_ = nullptr;
+    RowDelegate* delegate_ = nullptr;
     QAction* open_ = nullptr;
     QAction* delete_ = nullptr;
     QAction* clear_ = nullptr;
@@ -113,8 +139,8 @@ private:
     QIcon archive_icon_;
     QIcon faint_folder_icon_;
     QIcon faint_archive_icon_;
-    QList<VfsPath> locations_;  // each row's, as listed
-    QList<QString> paths_;      // each row's path, normalized for the field (NameFilter)
+    QList<VfsPath> locations_;  // each entry's, as listed
+    QList<QString> paths_;      // each entry's path, normalized for the field (NameFilter)
     QSet<QString> gone_;        // the hosts found gone
     QSet<QString> checked_;     // the hosts checked, or to be, since the window showed
     QThreadPool pool_;          // the check of the locations, one host at a time

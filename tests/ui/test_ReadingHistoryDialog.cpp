@@ -3,7 +3,9 @@
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QFile>
-#include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
@@ -30,8 +32,11 @@ private slots:
     void init();
     void cleanup();
 
-    void construct_entries_listedNewestFirstWithTheirColumns();
+    void construct_entries_listedNewestFirstUnderTheirDay();
+    void construct_entriesOfEachDay_underItsHeading();
     void construct_window_isNotModal();
+    void headings_notChosen_arrowsAndClicksGoPastThem();
+    void search_dayWithoutMatches_itsHeadingHidden();
     void show_theNewestChosenAndTheFieldFocused();
     void show_again_theFieldEmptyAndTheNewestChosen();
     void search_typed_leavesThePathsWithEveryWord();
@@ -67,6 +72,20 @@ private:
     {
         return dialog_->findChild<QPushButton*>(QLatin1String(name));
     }
+    // The row of location's entry.
+    QTreeWidgetItem* Row(const VfsPath& location) const { return dialog_->GetRow(location); }
+    QList<QTreeWidgetItem*> Rows(const QList<VfsPath>& locations) const
+    {
+        QList<QTreeWidgetItem*> rows;
+        for (const VfsPath& location : locations) {
+            rows << Row(location);
+        }
+        return rows;
+    }
+    // A history read on several days (the file written, then loaded), newest
+    // first: today, yesterday, three days ago, a year ago, and one written
+    // before the time was kept. Its dialog in place of the fixture's.
+    QList<VfsPath> UseHistoryOfSeveralDays();
     // Shows the dialog, active.
     void Show();
     QMenu* OpenContextMenu(const QPoint& pos);
@@ -154,39 +173,98 @@ QStringList TestReadingHistoryDialog::TextsOf(const QMenu* menu)
     return texts;
 }
 
-void TestReadingHistoryDialog::construct_entries_listedNewestFirstWithTheirColumns()
+QList<VfsPath> TestReadingHistoryDialog::UseHistoryOfSeveralDays()
 {
-    // docs/milestones/M30-startup-history.md, 設計重點 3.3, 圖 2.
+    const QDateTime now = QDateTime::currentDateTime();
+    const QList<std::pair<QString, QDateTime>> read{
+        {QStringLiteral("今天的"), now},
+        {QStringLiteral("昨天的"), now.addDays(-1)},
+        {QStringLiteral("前幾天的"), now.addDays(-3)},
+        {QStringLiteral("去年的"), now.addYears(-1)},
+        {QStringLiteral("不知道哪天的"), QDateTime()},
+    };
+    QJsonArray entries;
+    QList<VfsPath> locations;
+    for (const auto& [name, when] : read) {
+        const VfsPath location{Data(QStringLiteral("作品F/") + name), QString()};
+        locations << location;
+        QJsonObject entry{
+            {QStringLiteral("location"), QJsonObject{{QStringLiteral("host"), location.host},
+                                                     {QStringLiteral("inner"), QString()}}},
+            {QStringLiteral("page_name"), QStringLiteral("001.jpg")},
+            {QStringLiteral("page_index"), 0},
+            {QStringLiteral("total_pages"), 5},
+            {QStringLiteral("mode"), QStringLiteral("preview")}};
+        if (when.isValid()) {
+            entry.insert(QStringLiteral("updated"), when.toUTC().toString(Qt::ISODate));
+        }
+        entries.append(entry);
+    }
+    const QString path = Data(QStringLiteral("days.json"));
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return {};
+    }
+    file.write(QJsonDocument(QJsonObject{{QStringLiteral("entries"), entries}}).toJson());
+    file.close();
+    dialog_.reset();
+    history_ = std::make_unique<ReadingHistory>(path);
+    history_->Load();
+    history_->SetSaveEnabled(false);
+    dialog_ = std::make_unique<ReadingHistoryDialog>(*history_);
+    return locations;
+}
+
+void TestReadingHistoryDialog::construct_entries_listedNewestFirstUnderTheirDay()
+{
+    // docs/milestones/M30-startup-history.md, 設計重點 3.3, 圖 2; M30-01～M30-03:
+    // under the heading of the day, each with the time, its name, the folder
+    // and the page, not the mode; no column headers, no frame (look D).
     QTreeWidget* list = List();
     QVERIFY(list != nullptr);
-    QStringList headers;
-    for (int column = 0; column < list->columnCount(); ++column) {
-        headers << list->headerItem()->text(column);
-    }
-    QCOMPARE(headers,
-             (QStringList{QStringLiteral("Name"), QStringLiteral("Folder"), QStringLiteral("Page"),
-                          QStringLiteral("Mode"), QStringLiteral("Time")}));
+    QVERIFY(list->isHeaderHidden());
+    QCOMPARE(list->columnCount(), 1);
+    QCOMPARE(list->frameShape(), QFrame::NoFrame);
     QCOMPARE(dialog_->GetShownLocations(), (QList<VfsPath>{special_, second_, first_, gone_}));
+    const QDate today = QDate::currentDate();
+    QCOMPARE(dialog_->GetShownHeadings(), QStringList{HistoryDayText(today, today)});
+    QVERIFY(dialog_->GetShownHeadings().first().startsWith(QLatin1String("Today - ")));
+    const QTreeWidgetItem* heading = list->topLevelItem(0);
+    QCOMPARE(heading->data(0, ReadingHistoryDialog::EntryRole).toInt(), -1);
+    QCOMPARE(heading->flags(), Qt::NoItemFlags);
 
-    const QTreeWidgetItem* special = list->topLevelItem(0);
-    QCOMPARE(special->text(ReadingHistoryDialog::NameColumn), QStringLiteral("特典.cbz"));
-    QCOMPARE(special->text(ReadingHistoryDialog::FolderColumn),
+    const QTreeWidgetItem* special = Row(special_);
+    QCOMPARE(special->text(0), QStringLiteral("特典.cbz"));
+    QCOMPARE(special->data(0, ReadingHistoryDialog::FolderRole).toString(),
              (VfsPath{Data(QStringLiteral("作品B")), QString()}.ToDisplayString()));
-    QCOMPARE(special->text(ReadingHistoryDialog::PageColumn), QStringLiteral("3 / 24"));
-    QCOMPARE(special->text(ReadingHistoryDialog::ModeColumn), QStringLiteral("Preview"));
-    QCOMPARE(special->text(ReadingHistoryDialog::TimeColumn),
-             HistoryTimeText(history_->GetEntries().first().updated, QDateTime::currentDateTime()));
-    QVERIFY(special->text(ReadingHistoryDialog::TimeColumn).startsWith(QLatin1String("Today ")));
-    QCOMPARE(special->toolTip(ReadingHistoryDialog::NameColumn), special_.ToDisplayString());
-    QVERIFY(!special->icon(ReadingHistoryDialog::NameColumn).isNull());
-    QCOMPARE(
-        int(special->textAlignment(ReadingHistoryDialog::PageColumn) & Qt::AlignHorizontal_Mask),
-        int(Qt::AlignRight));
+    QCOMPARE(special->data(0, ReadingHistoryDialog::PageRole).toString(), QStringLiteral("3 / 24"));
+    QCOMPARE(special->data(0, ReadingHistoryDialog::TimeRole).toString(),
+             HistoryClockText(history_->GetEntries().first().updated));
+    QCOMPARE(special->data(0, ReadingHistoryDialog::TimeRole).toString().size(), 5);  // 21:05
+    QVERIFY(special->data(0, ReadingHistoryDialog::ArchiveRole).toBool());
+    QCOMPARE(special->toolTip(0), special_.ToDisplayString());
 
-    const QTreeWidgetItem* second = list->topLevelItem(1);
-    QCOMPARE(second->text(ReadingHistoryDialog::NameColumn), QStringLiteral("第2卷"));
-    QCOMPARE(second->text(ReadingHistoryDialog::PageColumn), QStringLiteral("10 / 30"));
-    QCOMPARE(second->text(ReadingHistoryDialog::ModeColumn), QStringLiteral("Reading"));
+    const QTreeWidgetItem* second = Row(second_);
+    QCOMPARE(second->text(0), QStringLiteral("第2卷"));
+    QCOMPARE(second->data(0, ReadingHistoryDialog::PageRole).toString(), QStringLiteral("10 / 30"));
+    QVERIFY(!second->data(0, ReadingHistoryDialog::ArchiveRole).toBool());
+}
+
+void TestReadingHistoryDialog::construct_entriesOfEachDay_underItsHeading()
+{
+    // M30-02: a heading for each day, in the order read; the entries whose
+    // time is not known (written before it was kept) last, under "Earlier".
+    const QList<VfsPath> locations = UseHistoryOfSeveralDays();
+    QCOMPARE(locations.size(), 5);
+    QCOMPARE(dialog_->GetShownLocations(), locations);
+    const QDate today = QDate::currentDate();
+    const QDateTime now = QDateTime::currentDateTime();
+    QCOMPARE(
+        dialog_->GetShownHeadings(),
+        (QStringList{HistoryDayText(today, today), HistoryDayText(today.addDays(-1), today),
+                     HistoryDayText(now.addDays(-3).date(), today),
+                     HistoryDayText(now.addYears(-1).date(), today), QStringLiteral("Earlier")}));
+    QVERIFY(Row(locations.last())->data(0, ReadingHistoryDialog::TimeRole).toString().isEmpty());
 }
 
 void TestReadingHistoryDialog::construct_window_isNotModal()
@@ -200,11 +278,47 @@ void TestReadingHistoryDialog::construct_window_isNotModal()
     QVERIFY(Button("openButton")->isDefault());
 }
 
+void TestReadingHistoryDialog::headings_notChosen_arrowsAndClicksGoPastThem()
+{
+    // M30-02: ↓ from the last entry of a day goes to the first of the next;
+    // a click on a heading chooses nothing.
+    const QList<VfsPath> locations = UseHistoryOfSeveralDays();
+    Show();
+    QCOMPARE(List()->currentItem(), Row(locations.at(0)));
+    QTest::keyClick(Field(), Qt::Key_Down);
+    QCOMPARE(List()->currentItem(), Row(locations.at(1)));
+    QCOMPARE(List()->selectedItems(), Rows({locations.at(1)}));
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(List()->currentItem(), Row(locations.at(0)));
+    const QTreeWidgetItem* heading = List()->itemAbove(Row(locations.at(1)));
+    QVERIFY(heading != nullptr);
+    QCOMPARE(heading->data(0, ReadingHistoryDialog::EntryRole).toInt(), -1);
+    const QPoint on_heading = List()->visualItemRect(heading).center();
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {}, on_heading);
+    QCOMPARE(List()->selectedItems(), Rows({locations.at(0)}));
+    QVERIFY(Button("openButton")->isEnabled());
+}
+
+void TestReadingHistoryDialog::search_dayWithoutMatches_itsHeadingHidden()
+{
+    const QList<VfsPath> locations = UseHistoryOfSeveralDays();
+    Show();
+    Field()->setText(QStringLiteral("昨天"));
+    QCOMPARE(dialog_->GetShownLocations(), QList<VfsPath>{locations.at(1)});
+    const QDate today = QDate::currentDate();
+    QCOMPARE(dialog_->GetShownHeadings(), QStringList{HistoryDayText(today.addDays(-1), today)});
+    QCOMPARE(List()->currentItem(), Row(locations.at(1)));
+    Field()->setText(QStringLiteral("沒有這個"));
+    QVERIFY(dialog_->GetShownHeadings().isEmpty());
+    Field()->clear();
+    QCOMPARE(dialog_->GetShownHeadings().size(), 5);
+}
+
 void TestReadingHistoryDialog::show_theNewestChosenAndTheFieldFocused()
 {
     Show();
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(0));
-    QCOMPARE(List()->selectedItems(), (QList<QTreeWidgetItem*>{List()->topLevelItem(0)}));
+    QCOMPARE(List()->currentItem(), Row(special_));
+    QCOMPARE(List()->selectedItems(), Rows({special_}));
     QCOMPARE(dialog_->focusWidget(), static_cast<QWidget*>(Field()));
     QVERIFY(Button("openButton")->isEnabled());
     QVERIFY(Button("deleteButton")->isEnabled());
@@ -221,7 +335,7 @@ void TestReadingHistoryDialog::show_again_theFieldEmptyAndTheNewestChosen()
     Show();
     QVERIFY(Field()->text().isEmpty());
     QCOMPARE(dialog_->GetShownLocations().size(), 4);
-    QCOMPARE(List()->selectedItems(), (QList<QTreeWidgetItem*>{List()->topLevelItem(0)}));
+    QCOMPARE(List()->selectedItems(), Rows({special_}));
 }
 
 void TestReadingHistoryDialog::search_typed_leavesThePathsWithEveryWord()
@@ -248,13 +362,13 @@ void TestReadingHistoryDialog::search_currentRowLeftOut_theFirstShownChosen()
     Show();
     Field()->setText(QStringLiteral("作品A"));
     // The newest left out: the first shown chosen, which Enter opens.
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(1));
-    QCOMPARE(List()->selectedItems(), (QList<QTreeWidgetItem*>{List()->topLevelItem(1)}));
+    QCOMPARE(List()->currentItem(), Row(second_));
+    QCOMPARE(List()->selectedItems(), Rows({second_}));
     QVERIFY(Button("openButton")->isEnabled());
     // The current one shown: it stays.
-    List()->setCurrentItem(List()->topLevelItem(2));
+    List()->setCurrentItem(Row(first_));
     Field()->setText(QStringLiteral("作品A 卷"));
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(2));
+    QCOMPARE(List()->currentItem(), Row(first_));
     // None shown: none chosen.
     Field()->setText(QStringLiteral("沒有這個"));
     QVERIFY(List()->selectedItems().isEmpty());
@@ -267,19 +381,19 @@ void TestReadingHistoryDialog::search_arrowsInTheField_moveThroughTheList()
 {
     Show();
     QTest::keyClick(Field(), Qt::Key_Down);
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(1));
-    QCOMPARE(List()->selectedItems(), (QList<QTreeWidgetItem*>{List()->topLevelItem(1)}));
+    QCOMPARE(List()->currentItem(), Row(second_));
+    QCOMPARE(List()->selectedItems(), Rows({second_}));
     QCOMPARE(dialog_->focusWidget(), static_cast<QWidget*>(Field()));
     QTest::keyClick(Field(), Qt::Key_Down);
     QTest::keyClick(Field(), Qt::Key_Up);
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(1));
+    QCOMPARE(List()->currentItem(), Row(second_));
     // Among those shown only.
     Field()->setText(QStringLiteral("作品A"));
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(1));
+    QCOMPARE(List()->currentItem(), Row(second_));
     QTest::keyClick(Field(), Qt::Key_Down);
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(2));
+    QCOMPARE(List()->currentItem(), Row(first_));
     QTest::keyClick(Field(), Qt::Key_Down);
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(2));  // the last shown
+    QCOMPARE(List()->currentItem(), Row(first_));  // the last shown
 }
 
 void TestReadingHistoryDialog::search_ctrlF_inTheList_goesToTheField()
@@ -313,7 +427,7 @@ void TestReadingHistoryDialog::open_enterDoubleClickOrButton_opensTheRow()
 {
     QSignalSpy open(dialog_.get(), &ReadingHistoryDialog::OpenRequested);
     Show();
-    List()->setCurrentItem(List()->topLevelItem(2));
+    List()->setCurrentItem(Row(first_));
     List()->setFocus();
     QTest::keyClick(List(), Qt::Key_Return);
     QCOMPARE(open.count(), 1);  // once: Enter went no further, to the button
@@ -321,7 +435,7 @@ void TestReadingHistoryDialog::open_enterDoubleClickOrButton_opensTheRow()
     QVERIFY(!dialog_->isVisible());
 
     Show();
-    List()->setCurrentItem(List()->topLevelItem(1));
+    List()->setCurrentItem(Row(second_));
     Button("openButton")->click();
     QCOMPARE(open.count(), 2);
     QCOMPARE(open.last().first().value<VfsPath>(), second_);
@@ -329,7 +443,7 @@ void TestReadingHistoryDialog::open_enterDoubleClickOrButton_opensTheRow()
     Show();
     // A double click is a click, the double click and a release; QTest
     // sends the double click only.
-    const QPoint center = List()->visualItemRect(List()->topLevelItem(3)).center();
+    const QPoint center = List()->visualItemRect(Row(gone_)).center();
     QTest::mouseClick(List()->viewport(), Qt::LeftButton, {}, center);
     QTest::mouseDClick(List()->viewport(), Qt::LeftButton, {}, center);
     QTest::mouseRelease(List()->viewport(), Qt::LeftButton, {}, center);
@@ -342,7 +456,7 @@ void TestReadingHistoryDialog::open_severalChosen_notPossible()
 {
     QSignalSpy open(dialog_.get(), &ReadingHistoryDialog::OpenRequested);
     Show();
-    List()->topLevelItem(1)->setSelected(true);
+    Row(second_)->setSelected(true);
     QCOMPARE(List()->selectedItems().size(), 2);
     QVERIFY(!Button("openButton")->isEnabled());
     QVERIFY(Button("deleteButton")->isEnabled());
@@ -355,20 +469,20 @@ void TestReadingHistoryDialog::open_severalChosen_notPossible()
 void TestReadingHistoryDialog::delete_chosen_removedAndTheNextChosen()
 {
     Show();
-    List()->setCurrentItem(List()->topLevelItem(1));  // 第2卷
+    List()->setCurrentItem(Row(second_));
     List()->setFocus();
     QTest::keyClick(List(), Qt::Key_Delete);
     QCOMPARE(history_->GetEntries().size(), 3);
     QCOMPARE(dialog_->GetShownLocations(), (QList<VfsPath>{special_, first_, gone_}));
     // The row after it chosen, for the next Delete.
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(1));
-    QCOMPARE(List()->selectedItems(), (QList<QTreeWidgetItem*>{List()->topLevelItem(1)}));
+    QCOMPARE(List()->currentItem(), Row(first_));
+    QCOMPARE(List()->selectedItems(), Rows({first_}));
 
     // Several, with the button: the last row's, the one before them next.
-    List()->topLevelItem(2)->setSelected(true);
+    Row(gone_)->setSelected(true);
     Button("deleteButton")->click();
     QCOMPARE(dialog_->GetShownLocations(), QList<VfsPath>{special_});
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(0));
+    QCOMPARE(List()->currentItem(), Row(special_));
     QVERIFY(dialog_->isVisible());
 }
 
@@ -402,18 +516,18 @@ void TestReadingHistoryDialog::historyChanged_whileShown_rowsFollowAndTheChoiceS
 {
     // Not modal: a book read meanwhile comes first, the row chosen stays.
     Show();
-    List()->setCurrentItem(List()->topLevelItem(2));  // 第1卷
+    List()->setCurrentItem(Row(first_));
     const VfsPath third{Data(QStringLiteral("作品A/第3卷")), QString()};
     history_->Update(third, QStringLiteral("001.jpg"), 0, 10);
     QCOMPARE(dialog_->GetShownLocations(),
              (QList<VfsPath>{third, special_, second_, first_, gone_}));
-    QCOMPARE(List()->currentItem(), List()->topLevelItem(3));
-    QCOMPARE(List()->selectedItems(), (QList<QTreeWidgetItem*>{List()->topLevelItem(3)}));
+    QCOMPARE(List()->currentItem(), Row(first_));
+    QCOMPARE(List()->selectedItems(), Rows({first_}));
     // What is typed applies to them.
     Field()->setText(QStringLiteral("作品A"));
     history_->Update(special_, QStringLiteral("004.jpg"), 3, 24);
     QCOMPARE(dialog_->GetShownLocations(), (QList<VfsPath>{third, second_, first_}));
-    QCOMPARE(List()->topLevelItem(0)->text(ReadingHistoryDialog::PageColumn),
+    QCOMPARE(Row(special_)->data(0, ReadingHistoryDialog::PageRole).toString(),
              QStringLiteral("4 / 24"));
 }
 
@@ -468,8 +582,8 @@ void TestReadingHistoryDialog::gone_locationMissing_drawnFaint()
     QVERIFY(dialog_->IsGone(gone_));
     QVERIFY(!dialog_->IsGone(first_));
     QVERIFY(!dialog_->IsGone(special_));  // an archive: the file
-    const QTreeWidgetItem* gone = List()->topLevelItem(3);
-    QCOMPARE(gone->toolTip(ReadingHistoryDialog::NameColumn),
+    const QTreeWidgetItem* gone = Row(gone_);
+    QCOMPARE(gone->toolTip(0),
              gone_.ToDisplayString() + QStringLiteral("\nThis location cannot be found."));
     // Listed as the others: opened, it says why.
     QCOMPARE(dialog_->GetShownLocations().size(), 4);
@@ -493,10 +607,10 @@ void TestReadingHistoryDialog::gone_locationBack_notFaintOnceCheckedAgain()
 void TestReadingHistoryDialog::contextMenu_onRow_openAndDelete()
 {
     Show();
-    QMenu* menu = OpenContextMenu(List()->visualItemRect(List()->topLevelItem(2)).center());
+    QMenu* menu = OpenContextMenu(List()->visualItemRect(Row(first_)).center());
     QVERIFY(menu != nullptr);
     // On a row not chosen: that one.
-    QCOMPARE(List()->selectedItems(), (QList<QTreeWidgetItem*>{List()->topLevelItem(2)}));
+    QCOMPARE(List()->selectedItems(), Rows({first_}));
     QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Open"), QStringLiteral("-"),
                                          QStringLiteral("&Delete")}));
     menu->actions().constLast()->trigger();
@@ -505,9 +619,9 @@ void TestReadingHistoryDialog::contextMenu_onRow_openAndDelete()
     QCOMPARE(dialog_->GetShownLocations(), (QList<VfsPath>{special_, second_, gone_}));
 
     // Several chosen: no Open.
-    List()->topLevelItem(0)->setSelected(true);
-    List()->topLevelItem(1)->setSelected(true);
-    menu = OpenContextMenu(List()->visualItemRect(List()->topLevelItem(1)).center());
+    Row(special_)->setSelected(true);
+    Row(second_)->setSelected(true);
+    menu = OpenContextMenu(List()->visualItemRect(Row(second_)).center());
     QVERIFY(menu != nullptr);
     QCOMPARE(TextsOf(menu), QStringList{QStringLiteral("&Delete")});
     menu->close();
