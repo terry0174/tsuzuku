@@ -988,6 +988,7 @@ private:
     QAction* debug_overlay_ = nullptr;  // F12, shown in the preview mode
     QMenu* history_menu_ = nullptr;
     QAction* all_history_action_ = nullptr;           // Ctrl+H (M30)
+    QAction* user_guide_action_ = nullptr;            // F1 (M30-09)
     ReadingHistoryDialog* history_dialog_ = nullptr;  // made the first time
     QMenu* bookmarks_menu_ = nullptr;
     QAction* image_info_action_ = nullptr;   // Ctrl+I

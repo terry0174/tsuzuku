@@ -79,6 +79,7 @@ const QList<ListedGroup>& ListedGroups()
           KeyAction::ShowErrorList,
           KeyAction::ToggleDebugOverlay,
           KeyAction::Settings,
+          KeyAction::UserGuide,  // M30-09
           KeyAction::Quit}},
         // 圖 1, 4: the file operations of the File and the Edit menu (M6.5),
         // global.
@@ -567,6 +568,8 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
             return tr("Error List");
         case KeyAction::AllReadingHistory:
             return tr("All Reading History");
+        case KeyAction::UserGuide:
+            return tr("User Guide");
         case KeyAction::ToggleDebugOverlay:
             return tr("Debug Overlay");
         case KeyAction::CopyImage:

@@ -611,6 +611,7 @@ private slots:
     void welcome_book_opensItsPageInItsMode();
     void welcome_allHistoryLink_opensTheWindowWithItsKey();
     void welcome_userGuide_opensThisVersionsGuideInItsLanguage();
+    void helpMenu_userGuide_firstWithF1OpensTheGuide();
     void welcome_shortcutsLink_opensTheSettingsOnTheKeys();
     void welcome_enterOnABookOrALink_opensIt();
     void startup_welcome_showsItWithoutOpening();
@@ -11803,6 +11804,29 @@ void TestMainWindow::welcome_userGuide_opensThisVersionsGuideInItsLanguage()
                              .arg(QStringLiteral(TSUZUKU_VERSION));
     QCOMPARE(opened, (QList<QUrl>{QUrl(base + QStringLiteral("USER_GUIDE.zh-TW.md")),
                                   QUrl(base + QStringLiteral("USER_GUIDE.md"))}));
+}
+
+void TestMainWindow::helpMenu_userGuide_firstWithF1OpensTheGuide()
+{
+    // docs/milestones/M30-startup-history.md, M30-09: at the top of the Help
+    // menu, F1 as in Windows programs; the page of the welcome screen's link.
+    QList<QUrl> opened;
+    SystemOpen::SetOpenerForTesting([&opened](const QUrl& url) {
+        opened << url;
+        return true;
+    });
+    const auto restore = qScopeGuard([] { SystemOpen::SetOpenerForTesting({}); });
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QAction* guide = Action(window, "action_global_user_guide");
+    QVERIFY(guide != nullptr);
+    QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuHelp"))->actions().first(), guide);
+    QCOMPARE(guide->text(), QStringLiteral("&User Guide…"));
+    QCOMPARE(guide->shortcut(), QKeySequence(Qt::Key_F1));
+    guide->trigger();
+    const QString base = QStringLiteral("https://github.com/terry0174/tsuzuku/blob/v%1/docs/")
+                             .arg(QStringLiteral(TSUZUKU_VERSION));
+    QCOMPARE(opened, QList<QUrl>{QUrl(base + QStringLiteral("USER_GUIDE.zh-TW.md"))});
 }
 
 void TestMainWindow::startup_welcome_showsItWithoutOpening()

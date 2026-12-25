@@ -1560,6 +1560,10 @@ void MainWindow::CreateActions()
     // 3.2); Ctrl+H, as the browsers'.
     all_history_action_ = make(KeyAction::AllReadingHistory, tr("&All Reading History…"));
     connect(all_history_action_, &QAction::triggered, this, &MainWindow::ShowAllHistory);
+    // At the top of the Help menu, F1 as in Windows programs; the page of the
+    // welcome screen's link (docs/milestones/M30-startup-history.md, M30-09).
+    user_guide_action_ = make(KeyAction::UserGuide, tr("&User Guide…"));
+    connect(user_guide_action_, &QAction::triggered, this, &MainWindow::OpenUserGuide);
     back_to_thumbnails_ = new QAction(tr("Back to &Thumbnails"), this);  // ShowKeyOfLeaving()
     back_to_thumbnails_->setObjectName(QStringLiteral("actionBackToThumbnails"));
     connect(back_to_thumbnails_, &QAction::triggered, this, &MainWindow::LeaveViewer);
@@ -1896,6 +1900,7 @@ void MainWindow::CreateMenus()
 
     QMenu* help_menu = menuBar()->addMenu(tr("&Help"));
     help_menu->setObjectName(QStringLiteral("menuHelp"));
+    help_menu->addAction(user_guide_action_);
     help_menu->addAction(tr("Open &Log Folder"), this, &MainWindow::OnOpenLogFolder)
         ->setObjectName(QStringLiteral("actionOpenLogFolder"));
     help_menu->addSeparator();

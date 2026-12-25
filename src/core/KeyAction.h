@@ -31,6 +31,9 @@ enum class KeyAction {
     // The whole reading history (docs/milestones/M30-startup-history.md,
     // 設計重點 3.2).
     AllReadingHistory,
+    // The user guide in the browser (docs/milestones/M30-startup-history.md,
+    // M30-09).
+    UserGuide,
     ToggleDebugOverlay,
     CopyImage,
     Cut,

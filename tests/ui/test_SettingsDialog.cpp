@@ -1671,6 +1671,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                          "Error List",
                                          "Debug Overlay",
                                          "Settings",
+                                         "User Guide",  // M30-09
                                          "Exit"}),
         group(QStringLiteral("File Operations"),
               {"Open with External Program",
@@ -5669,8 +5670,8 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
         line + listed(QStringLiteral("Global")) + line + listed(QStringLiteral("File Operations")) +
         line + listed(QStringLiteral("Bookmarks")) + line + listed(QStringLiteral("Animation"));
     // 圖 1; M28 the location field, M28.5 the folder tree and immersive mode,
-    // M29.5 redoing, M30 the whole reading history.
-    QCOMPARE(others.size(), 4 + 23 + 11 + 3 + 8);
+    // M29.5 redoing, M30 the whole reading history and the user guide (M30-09).
+    QCOMPARE(others.size(), 4 + 24 + 11 + 3 + 8);
     for (const MouseList& each : MouseLists()) {
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;
