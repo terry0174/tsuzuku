@@ -123,6 +123,9 @@ constexpr int kPageSliderMargin = 8;
 // their place, and hide this long after it left (docs/milestones/
 // M7-preview-mode.md, 控制列的隱藏).
 constexpr int kBarShowDelayMs = 200;
+// The page shown as a book is opened, seen this long: read to there after
+// all (docs/milestones/M30-startup-history.md, M30-08).
+constexpr int kFirstPageRecordMs = 5000;
 constexpr int kBarHideDelayMs = 1000;
 
 // A menu item's text for a button: without its mnemonic, also a
@@ -670,6 +673,12 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // Shown, or its place known once the folder is listed (an image opened).
     connect(preview_, &PreviewPanel::PageShown, this, &MainWindow::RecordPage);
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::RecordPage);
+    first_page_timer_.setSingleShot(true);
+    first_page_timer_.setInterval(kFirstPageRecordMs);
+    connect(&first_page_timer_, &QTimer::timeout, this, [this] {
+        first_page_held_ = false;
+        RecordPage();
+    });
     connect(preview_, &PreviewPanel::PageChanged, this, &MainWindow::UpdateImageInfo);
     connect(preview_, &PreviewPanel::PageFailed, this, &MainWindow::ReportPageError);
     // A page shown that its thumbnail could not be made of (docs/milestones/
@@ -3570,6 +3579,7 @@ void MainWindow::OnLocationChanged()
     errors_.Clear();  // the errors are of the location left
     reported_pages_.clear();
     history_.SaveNow();  // the page last seen there
+    HoldFirstPage();     // and the one first seen here
     history_jump_.reset();
     last_selected_.reset();
     UpdateErrorList();
@@ -3783,6 +3793,9 @@ bool MainWindow::BackToResults()
 
 void MainWindow::EnterPreview(const VfsPath& path)
 {
+    if (!IsViewerMode()) {
+        HoldFirstPage();  // from the thumbnails: a book opened
+    }
     if (IsReadingMode()) {
         // The page is scaled again for this mode: until it is shown, the
         // reading mode's view stays (M16).
@@ -3807,6 +3820,9 @@ void MainWindow::EnterPreview(const VfsPath& path)
 
 void MainWindow::EnterReading(const VfsPath& path)
 {
+    if (!IsViewerMode()) {
+        HoldFirstPage();  // from the thumbnails: a book opened
+    }
     if (IsPreviewMode()) {
         // The pages are scaled again for this mode: until they are shown, the
         // preview mode's view stays (M16).
@@ -4047,35 +4063,58 @@ void MainWindow::ThawViewIfShown()
 
 void MainWindow::RecordPage()
 {
-    // In the reading mode, the page at the middle of the view (目前的頁), as
-    // the view moves.
+    VfsPath page;
+    int index = -1;
+    int count = 0;
+    ReadingHistory::Mode mode = ReadingHistory::Mode::Preview;
     if (IsReadingMode()) {
-        const int current = reading_->GetCurrentPage();
-        if (current < 0) {
+        // In the reading mode, the page at the middle of the view (目前的頁),
+        // as the view moves.
+        index = reading_->GetCurrentPage();
+        if (index < 0) {
             return;
         }
-        const VfsPath page = reading_->GetPages().at(current).path;
-        if (const std::optional<VfsPath> folder = page.GetParent()) {
-            history_.Update(*folder, page.GetName(), current, reading_->GetPageCount(),
-                            ReadingHistory::Mode::Reading);
+        page = reading_->GetPages().at(index).path;
+        count = reading_->GetPageCount();
+        mode = ReadingHistory::Mode::Reading;
+    } else {
+        // Not a page asked for and still loading (the page shown stays until
+        // it is ready), nor the pages the page slider passes over, which are
+        // not asked for; a page that failed was seen all the same.
+        const int shown = preview_->GetPageIndex();
+        if (!IsPreviewMode() || preview_->IsLoading() || shown < 0) {
+            return;
         }
-        return;
+        // In the double page, the first page of the spread (docs/milestones/
+        // M13-double-page.md, 雙頁時的對象).
+        const QList<int> spread = preview_->GetSpreadPages();
+        index = spread.isEmpty() ? shown : spread.first();
+        page = preview_->GetPages().at(index).path;
+        count = preview_->GetPageCount();
     }
-    // Not a page asked for and still loading (the page shown stays until it
-    // is ready), nor the pages the page slider passes over, which are not
-    // asked for; a page that failed was seen all the same.
-    const int index = preview_->GetPageIndex();
-    if (!IsPreviewMode() || preview_->IsLoading() || index < 0) {
-        return;
+    // The page shown as the book was opened: not yet (M30-08).
+    if (first_page_held_) {
+        if (!first_page_) {
+            first_page_ = page;
+            first_page_timer_.start();
+            return;
+        }
+        if (*first_page_ == page) {
+            return;  // still it, its place known now, say
+        }
+        first_page_held_ = false;
+        first_page_timer_.stop();
     }
-    // In the double page, the first page of the spread (docs/milestones/
-    // M13-double-page.md, 雙頁時的對象).
-    const QList<int> spread = preview_->GetSpreadPages();
-    const int first = spread.isEmpty() ? index : spread.first();
-    const VfsPath page = preview_->GetPages().at(first).path;
     if (const std::optional<VfsPath> folder = page.GetParent()) {
-        history_.Update(*folder, page.GetName(), first, preview_->GetPageCount());
+        history_.Update(*folder, page.GetName(), index, count, mode);
     }
+}
+
+void MainWindow::HoldFirstPage()
+{
+    first_page_held_ = true;
+    first_page_.reset();
+    first_page_timer_.stop();
 }
 
 void MainWindow::UpdateLastRead()

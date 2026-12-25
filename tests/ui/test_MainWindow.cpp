@@ -633,6 +633,8 @@ private slots:
     void pixelLimit_changed_letsThePagesKeptGo();
     void pixelLimit_raised_thumbnailsTooLargeMadeWithoutRefreshing();
     void readingHistory_pageShown_isRecordedWithItsFolder();
+    void readingHistory_bookOpenedAgain_keepsItsPageUntilAnotherIsShown();
+    void readingHistory_pageAsTheBookOpenedSeenAWhile_recorded();
     void readingHistory_openedImage_isRecordedOnceItsFolderIsListed();
     void readingHistory_pagesTheSliderPassesOver_areNotRecorded();
     void readingHistory_thumbnailMode_recordsNothing();
@@ -12222,20 +12224,79 @@ void TestMainWindow::readingHistory_pageShown_isRecordedWithItsFolder()
     const ReadingHistory& history = window.GetReadingHistory();
 
     EnterPreviewIn(window, album, 1);
-
-    QCOMPARE(history.GetEntries().size(), 1);
-    const ReadingHistory::Entry& entry = history.GetEntries()[0];
-    QCOMPARE(entry.location, (VfsPath{album, QString()}));
-    QCOMPARE(entry.page_name, QStringLiteral("002.png"));
-    QCOMPARE(entry.page_index, 1);
-    QCOMPARE(entry.page_count, 3);
+    // The page shown as the book opens: not where it was read to (yet:
+    // docs/milestones/M30-startup-history.md, M30-08).
+    QVERIFY(history.GetEntries().isEmpty());
 
     QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
     Preview(window)->NextPage();
     QVERIFY(shown.wait());
     QCOMPARE(history.GetEntries().size(), 1);
-    QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("003.png"));
+    const ReadingHistory::Entry& entry = history.GetEntries()[0];
+    QCOMPARE(entry.location, (VfsPath{album, QString()}));
+    QCOMPARE(entry.page_name, QStringLiteral("003.png"));
+    QCOMPARE(entry.page_index, 2);
+    QCOMPARE(entry.page_count, 3);
+
+    Preview(window)->PreviousPage();
+    QVERIFY(shown.wait());
+    QCOMPARE(history.GetEntries().size(), 1);
+    QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("002.png"));
+    QCOMPARE(history.GetEntries()[0].page_index, 1);
+}
+
+void TestMainWindow::readingHistory_bookOpenedAgain_keepsItsPageUntilAnotherIsShown()
+{
+    // docs/milestones/M30-startup-history.md, M30-08: a book read to its third
+    // page, opened again as a folder is opened (its first page in the
+    // preview mode): where it was read to stays; another page shown, that
+    // one is recorded at once.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png"),
+                         QStringLiteral("003.png"), QStringLiteral("004.png")});
+    settings_->SetOpenFolderMode(ViewMode::Preview);
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const ReadingHistory& history = window.GetReadingHistory();
+    QSignalSpy finished(&window, &MainWindow::LoadingFinished);
+    window.OpenPaths({album});
+    QVERIFY(finished.wait());
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    Preview(window)->NextPage();
+    QVERIFY(shown.wait());
+    Preview(window)->NextPage();
+    QVERIFY(shown.wait());
+    QCOMPARE(history.GetEntries().size(), 1);
     QCOMPARE(history.GetEntries()[0].page_index, 2);
+
+    NavigateAndWait(window, data_->path());
+    window.OpenPaths({album});
+    QVERIFY(finished.wait());
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(Preview(window)->GetPageIndex(), 0);
+    QCOMPARE(history.GetEntries().size(), 1);
+    QCOMPARE(history.GetEntries()[0].page_index, 2);
+
+    Preview(window)->NextPage();
+    QVERIFY(shown.wait());
+    QCOMPARE(history.GetEntries()[0].page_index, 1);
+}
+
+void TestMainWindow::readingHistory_pageAsTheBookOpenedSeenAWhile_recorded()
+{
+    // M30-08: the page shown as the book opens, seen a while (5 seconds):
+    // read to there after all.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    const ReadingHistory& history = window.GetReadingHistory();
+    EnterPreviewIn(window, album, 1);
+    QVERIFY(history.GetEntries().isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(history.GetEntries().size(), 1, 10000);
+    QCOMPARE(history.GetEntries()[0].page_index, 1);
+    QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("002.png"));
 }
 
 void TestMainWindow::readingHistory_openedImage_isRecordedOnceItsFolderIsListed()
@@ -12250,8 +12311,9 @@ void TestMainWindow::readingHistory_openedImage_isRecordedOnceItsFolderIsListed(
     window.OpenPaths({album + QStringLiteral("/002.png")});
     QVERIFY(finished.wait());
 
+    // Seen a while (the page shown as it opens, M30-08): with its place.
     const QList<ReadingHistory::Entry>& entries = window.GetReadingHistory().GetEntries();
-    QCOMPARE(entries.size(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(entries.size(), 1, 10000);
     QCOMPARE(entries[0].location, (VfsPath{album, QString()}));
     QCOMPARE(entries[0].page_name, QStringLiteral("002.png"));
     QCOMPARE(entries[0].page_index, 1);
@@ -12278,7 +12340,7 @@ void TestMainWindow::readingHistory_pagesTheSliderPassesOver_areNotRecorded()
     QVERIFY(slider->hasFocus());
     QTest::keyClick(slider, Qt::Key_End);
     QTest::keyClick(slider, Qt::Key_Escape);
-    QCOMPARE(history.GetEntries()[0].page_index, 0);
+    QVERIFY(history.GetEntries().isEmpty());  // the first page itself not yet (M30-08)
 
     QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
     QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
@@ -12329,26 +12391,37 @@ void TestMainWindow::readingHistory_leavingMovingOnOrClosing_writesAtOnce()
     };
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
+    // A page turned each time: the page shown as a book opens is not
+    // recorded (docs/milestones/M30-startup-history.md, M30-08).
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    const auto turn = [&] {
+        const qsizetype before = shown.count();
+        Preview(window)->NextPage();
+        return QTest::qWaitFor([&] { return shown.count() > before; });
+    };
     EnterPreviewIn(window, first, 0);
+    QVERIFY(turn());
     QVERIFY(window.GetReadingHistory().IsSavePending());
     QVERIFY(!QFileInfo::exists(file));  // not at once
 
     QTest::keyClick(Preview(window), Qt::Key_Escape);  // back to the thumbnails
     QVERIFY(!window.IsPreviewMode());
-    QCOMPARE(written(), (QStringList{first, QStringLiteral("001.png")}));
-
-    EnterPreviewIn(window, first, 1);
-    QCOMPARE(written(), (QStringList{first, QStringLiteral("001.png")}));
-    QSignalSpy moved(&window.GetNavigator(), &ContentNavigator::LocationChanged);
-    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
-    Preview(window)->NextFolder();
-    QVERIFY(moved.wait());
     QCOMPARE(written(), (QStringList{first, QStringLiteral("002.png")}));
 
-    QVERIFY(shown.wait());  // the first page of the next volume
+    EnterPreviewIn(window, first, 1);
+    QVERIFY(turn());
+    QCOMPARE(written(), (QStringList{first, QStringLiteral("002.png")}));
+    QSignalSpy moved(&window.GetNavigator(), &ContentNavigator::LocationChanged);
+    const qsizetype before = shown.count();
+    Preview(window)->NextFolder();
+    QVERIFY(moved.wait());
+    QCOMPARE(written(), (QStringList{first, QStringLiteral("003.png")}));
+
+    QTRY_VERIFY(shown.count() > before);  // the first page of the next volume
+    QVERIFY(turn());
     QVERIFY(window.GetReadingHistory().IsSavePending());
     QVERIFY(window.close());
-    QCOMPARE(written(), (QStringList{second, QStringLiteral("001.png")}));
+    QCOMPARE(written(), (QStringList{second, QStringLiteral("002.png")}));
 }
 
 void TestMainWindow::readingHistory_savedBefore_isLoaded()
@@ -12486,7 +12559,11 @@ void TestMainWindow::historyMenu_entryWhileReadingAnother_opensItsPage()
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     window.GetReadingHistory().Update(VfsPath{second, QString()}, QStringLiteral("003.png"), 2, 3);
-    EnterPreviewIn(window, first, 0);  // now the newest
+    EnterPreviewIn(window, first, 0);
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    Preview(window)->NextPage();  // now the newest (a page turned, M30-08)
+    QTRY_COMPARE(window.GetReadingHistory().GetEntries().first().location,
+                 (VfsPath{first, QString()}));
     QSignalSpy finished(&window, &MainWindow::LoadingFinished);
 
     TriggerHistoryItem(window, 1);  // 第2卷
@@ -12495,8 +12572,9 @@ void TestMainWindow::historyMenu_entryWhileReadingAnother_opensItsPage()
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation(), (VfsPath{second, QString()}));
     QCOMPARE(Preview(window)->GetPagePath().GetName(), QStringLiteral("003.png"));
-    QTRY_COMPARE(window.GetReadingHistory().GetEntries().first().location,
-                 (VfsPath{second, QString()}));
+    // The page it opens at, seen a while (M30-08): the newest again.
+    QTRY_COMPARE_WITH_TIMEOUT(window.GetReadingHistory().GetEntries().first().location,
+                              (VfsPath{second, QString()}), 10000);
 }
 
 void TestMainWindow::historyMenu_pageGone_opensThePageAtItsPlace()
@@ -12695,13 +12773,22 @@ void TestMainWindow::thumbnails_bookReadLast_showsThePageReadTo()
         return model->data(model->index(row, 0), ThumbnailModel::ReadingRole).toString();
     };
 
-    EnterPreviewIn(window, first, 1);
+    // A page turned each time: the page shown as a book opens is not
+    // recorded (docs/milestones/M30-startup-history.md, M30-08).
+    QSignalSpy shown(Preview(window), &PreviewPanel::PageShown);
+    EnterPreviewIn(window, first, 0);
+    qsizetype before = shown.count();
+    Preview(window)->NextPage();
+    QTRY_VERIFY(shown.count() > before);
     QTest::keyClick(Preview(window), Qt::Key_Escape);
     NavigateAndWait(window, Data(QStringLiteral("畫冊")));
     QCOMPARE(label(0), QStringLiteral("2 / 3"));
     QVERIFY(label(1).isEmpty());
 
-    EnterPreviewIn(window, second, 0);
+    EnterPreviewIn(window, second, 1);
+    before = shown.count();
+    Preview(window)->PreviousPage();
+    QTRY_VERIFY(shown.count() > before);
     QTest::keyClick(Preview(window), Qt::Key_Escape);
     NavigateAndWait(window, Data(QStringLiteral("畫冊")));
     QVERIFY(label(0).isEmpty());

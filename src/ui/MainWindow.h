@@ -318,8 +318,15 @@ private:
     void ShowOpenedFolder();
     // The page shown in the preview mode, or the page at the middle of the
     // view in the reading mode, goes into the reading history with the
-    // mode, once its place among the pages is known.
+    // mode, once its place among the pages is known; not the page shown as
+    // a book is opened (HoldFirstPage()).
     void RecordPage();
+    // A location gone to, or the preview or the reading mode entered from
+    // the thumbnails: the first page shown is not where the book was read
+    // to (opened again at its first page, docs/milestones/
+    // M30-startup-history.md, M30-08). Recorded once another page is
+    // shown, or it was seen kFirstPageRecordMs.
+    void HoldFirstPage();
     // The thumbnails mark the book read last, the first entry of the
     // reading history, with the page read to.
     void UpdateLastRead();
@@ -903,6 +910,12 @@ private:
     // From entering the preview or the reading mode until its pages are
     // shown and its location listed: LoadingFinished() is due.
     bool opening_viewer_ = false;
+    // The first page shown since a book was opened, not recorded yet
+    // (HoldFirstPage()): which it is once shown (the page, as its place
+    // comes once its folder is listed), and the while it is seen.
+    bool first_page_held_ = false;
+    std::optional<VfsPath> first_page_;
+    QTimer first_page_timer_;
     // A folder or an archive opened (OpenPaths(), entered from the
     // thumbnails), not yet listed: then its first image in the mode set
     // (viewer.open_folder_mode, M14-07). The next location resets it.
