@@ -10,6 +10,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -20,8 +21,11 @@
 #include <memory>
 
 #include "library/ReadingHistory.h"
+#include "ui/Appearance.h"
+#include "ui/InterfaceStyle.h"
 #include "ui/ReadingHistoryDialog.h"
 #include "ui/ReadingHistoryText.h"
+#include "ui/Theme.h"
 
 namespace tsuzuku {
 
@@ -57,6 +61,8 @@ private slots:
     void gone_locationBack_notFaintOnceCheckedAgain();
     void contextMenu_onRow_openAndDelete();
     void confirmClear_box_cancelIsTheDefault();
+    void paint_rowWithTheKeys_oneFrameAsLargeAsTheSelection();
+    void paint_firstEntryOfADay_roomUnderItsHeadingsLine();
 
 private:
     QString Data(const QString& relative) const { return dir_->path() + u'/' + relative; }
@@ -661,6 +667,68 @@ void TestReadingHistoryDialog::confirmClear_box_cancelIsTheDefault()
     timer->start();
     QVERIFY(ConfirmClearReadingHistory(nullptr, 4));
     timer->deleteLater();
+}
+
+void TestReadingHistoryDialog::paint_rowWithTheKeys_oneFrameAsLargeAsTheSelection()
+{
+    // docs/milestones/M30-startup-history.md, M30-10: the row where the keys
+    // are, chosen or not: only the rounded selection and its frame, as large
+    // (in the light theme the accent's; in the dark one the style's, faint),
+    // no frame across the whole row beside them (Qt's, of a tree whose
+    // columns all show the focus).
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    Show();
+    QTreeWidget* list = List();
+    for (const ThemePreference theme : {ThemePreference::Light, ThemePreference::Dark}) {
+        ApplyTheme(theme);
+        list->setFocus();
+        QTRY_VERIFY(list->hasFocus());
+        for (const bool chosen : {true, false}) {
+            list->setCurrentItem(Row(second_), 0,
+                                 chosen
+                                     ? QItemSelectionModel::ClearAndSelect
+                                     : QItemSelectionModel::Clear | QItemSelectionModel::Current);
+            QCOMPARE(Row(second_)->isSelected(), chosen);
+            const QImage image = list->viewport()->grab().toImage();
+            const int current = list->visualItemRect(Row(second_)).center().y();
+            const int other = list->visualItemRect(Row(first_)).center().y();  // neither
+            for (const int x :
+                 {0, 1, list->viewport()->width() - 2, list->viewport()->width() - 1}) {
+                QCOMPARE(QColor(image.pixel(x, current)), QColor(image.pixel(x, other)));
+            }
+            if (theme == ThemePreference::Light) {
+                const int side = qRound(8 * InterfaceStyle::Scale(list));  // the selection's left
+                QCOMPARE(QColor(image.pixel(side, current)), LightTheme().accent);
+            }
+        }
+    }
+}
+
+void TestReadingHistoryDialog::paint_firstEntryOfADay_roomUnderItsHeadingsLine()
+{
+    // M30-10: the first entry of a day, chosen: some room between its
+    // heading's line and its selection, about 4 pixels of the system's font.
+    ApplyTheme(ThemePreference::Light);
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    Show();
+    QTreeWidget* list = List();
+    list->setCurrentItem(Row(special_));  // the newest, first under today's heading
+    const QImage image = list->viewport()->grab().toImage();
+    const QRect row = list->visualItemRect(Row(special_));
+    const int x = row.center().x();
+    int line = -1;
+    for (int y = row.top() - 1; y >= 0 && line < 0; --y) {
+        if (QColor(image.pixel(x, y)) == LightTheme().border) {
+            line = y;
+        }
+    }
+    QVERIFY(line >= 0);
+    const QRgb background = image.pixel(x, line + 1);
+    int room = 0;
+    while (line + 1 + room < row.bottom() && image.pixel(x, line + 1 + room) == background) {
+        ++room;
+    }
+    QVERIFY2(room >= qRound(4 * InterfaceStyle::Scale(list)), qPrintable(QString::number(room)));
 }
 
 }  // namespace tsuzuku

@@ -3,6 +3,7 @@
 #include <QProxyStyle>
 
 class QAbstractScrollArea;
+class QTreeView;
 class QEvent;
 class QObject;
 class QWidget;
@@ -26,6 +27,10 @@ public:
     // How much larger widget's font is than the system's: at least 1, and 1
     // without a widget.
     static qreal Scale(const QWidget* widget);
+    // tree draws the frame of its row where the keys are itself, as large as
+    // its own selection (the reading history's, M30-10): not framed whole by
+    // the style in the light theme (polish()).
+    static void FrameRowsItself(QTreeView* tree);
 
     using QProxyStyle::polish;
     using QProxyStyle::unpolish;
@@ -33,8 +38,10 @@ public:
     // whatever the platform's theme (Linux's gives them icons, M19).
     int styleHint(StyleHint hint, const QStyleOption* option = nullptr,
                   const QWidget* widget = nullptr, QStyleHintReturn* data = nullptr) const override;
-    // A tree: its indentation for its font, again when that changes (M18.5-04).
-    // A scroll area: its scroll bars drawn over it (DrawScrollBarsOver()).
+    // A tree: its indentation for its font, again when that changes (M18.5-04);
+    // in the light theme, its row where the keys are framed whole when it
+    // chooses whole rows (M30-10). A scroll area: its scroll bars drawn over
+    // it (DrawScrollBarsOver()).
     void polish(QWidget* widget) override;
 
     void unpolish(QWidget* widget) override;

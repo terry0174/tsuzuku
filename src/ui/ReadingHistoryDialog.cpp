@@ -15,6 +15,7 @@
 #include <QScreen>
 #include <QScrollBar>
 #include <QShowEvent>
+#include <QStyleOption>
 #include <QStyledItemDelegate>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -52,6 +53,9 @@ constexpr int kHeadingAbove = 18;
 constexpr int kFirstHeadingAbove = 6;
 constexpr int kHeadingUnder = 8;
 constexpr int kEntryRoom = 10;
+// Under a heading's line, beyond the room an entry's selection keeps within
+// its row: the first entry chosen not against the line (M30-10).
+constexpr int kUnderLine = 3;
 
 bool IsArchive(const VfsPath& location)
 {
@@ -80,8 +84,10 @@ bool IsOnNetwork(const QString& host)
 // line under it; an entry's time, icon and name, the folder (shortened in
 // the middle, as paths are) and the page at the right, the time, the folder
 // and the page in the secondary text's colour; a gone one faint. Chosen: in
-// the dark theme on the accent, in the light one on light gray with a frame
-// of the accent where the keys are (M30-04).
+// the dark theme on the accent, in the light one on light gray (M30-04).
+// Where the keys are, chosen or not: a frame as large as the selection, of
+// the accent in the light theme, the style's (faint) in the dark one; no
+// other across the row (M30-10).
 class ReadingHistoryDialog::RowDelegate : public QStyledItemDelegate {
 public:
     RowDelegate(QTreeWidget* view, const QIcon* folder, const QIcon* archive,
@@ -107,7 +113,8 @@ public:
         const int line = view_->fontMetrics().height();
         if (index.data(EntryRole).toInt() < 0) {
             const bool first = index.row() == 0;
-            return {0, Px(first ? kFirstHeadingAbove : kHeadingAbove) + line + Px(kHeadingUnder)};
+            return {0, Px(first ? kFirstHeadingAbove : kHeadingAbove) + line + Px(kHeadingUnder) +
+                           Px(kUnderLine)};
         }
         return {0, line + Px(kEntryRoom)};
     }
@@ -131,14 +138,13 @@ public:
             bold.setBold(true);
             painter->setFont(bold);
             painter->setPen(colors.text);
-            const QRect text(left + 2, row.bottom() - Px(kHeadingUnder) - line, right - left - 4,
-                             line);
+            const int under = row.bottom() - Px(kUnderLine);  // the line's
+            const QRect text(left + 2, under - Px(kHeadingUnder) - line, right - left - 4, line);
             painter->drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
                               QFontMetrics(bold).elidedText(index.data().toString(), Qt::ElideRight,
                                                             text.width()));
             painter->setPen(QPen(colors.border, 1));
-            painter->drawLine(QPointF(left, row.bottom() + 0.5),
-                              QPointF(right, row.bottom() + 0.5));
+            painter->drawLine(QPointF(left, under + 0.5), QPointF(right, under + 0.5));
             painter->restore();
             return;
         }
@@ -163,11 +169,20 @@ public:
             }
             painter->drawRoundedRect(area, 4, 4);
         }
-        if (!colors.dark && option.state.testFlag(QStyle::State_HasFocus) &&
-            view_->currentIndex() == index) {
-            painter->setPen(QPen(colors.accent, 1));
-            painter->setBrush(Qt::NoBrush);
-            painter->drawRoundedRect(area, 4, 4);
+        if (option.state.testFlag(QStyle::State_HasFocus) && view_->currentIndex() == index) {
+            if (colors.dark) {
+                QStyleOptionFocusRect focus;
+                focus.QStyleOption::operator=(option);
+                focus.rect = area.toAlignedRect();
+                focus.state |= QStyle::State_KeyboardFocusChange;
+                focus.backgroundColor =
+                    option.palette.color(selected ? QPalette::Highlight : QPalette::Base);
+                view_->style()->drawPrimitive(QStyle::PE_FrameFocusRect, &focus, painter, view_);
+            } else {
+                painter->setPen(QPen(colors.accent, 1));
+                painter->setBrush(Qt::NoBrush);
+                painter->drawRoundedRect(area, 4, 4);
+            }
         }
         const bool gone = index.data(GoneRole).toBool();
         if (gone) {
@@ -260,7 +275,9 @@ ReadingHistoryDialog::ReadingHistoryDialog(ReadingHistory& history, QWidget* par
     tree_->setFrameShape(QFrame::NoFrame);
     tree_->setRootIsDecorated(false);
     tree_->setIndentation(0);
-    tree_->setAllColumnsShowFocus(true);
+    // The frame where the keys are the rows' own, as large as their rounded
+    // selection (M30-10).
+    InterfaceStyle::FrameRowsItself(tree_);
     tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);

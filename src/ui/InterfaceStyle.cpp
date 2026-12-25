@@ -207,9 +207,40 @@ void IndentForItsFont(QTreeView* tree)
     tree->resetIndentation();
 }
 
+// A tree that frames its rows itself (InterfaceStyle::FrameRowsItself()).
+constexpr char kFramesItsRows[] = "tsuzukuFramesItsRows";
+// A tree whose row where the keys are the style frames whole (FrameWholeRows()).
+constexpr char kRowsFramedWhole[] = "tsuzukuRowsFramedWhole";
+
+// The row where the keys are of a tree that chooses whole rows (ours do), in
+// the light theme: framed whole, as its selection is filled. Fusion fills a
+// chosen row whole and frames only the current item's text, within it
+// (docs/milestones/M30-startup-history.md, M30-10); Qt frames the row itself,
+// after its items, when all its columns show the focus. In the dark theme as
+// before (its frame is faint). Not a tree that frames its rows itself, nor one
+// that framed them whole of its own.
+void FrameWholeRows(QTreeView* tree)
+{
+    const bool whole = !CurrentTheme().dark && !tree->property(kFramesItsRows).toBool() &&
+                       tree->selectionBehavior() == QAbstractItemView::SelectRows;
+    if (whole && !tree->allColumnsShowFocus()) {
+        tree->setAllColumnsShowFocus(true);
+        tree->setProperty(kRowsFramedWhole, true);
+    } else if (!whole && tree->property(kRowsFramedWhole).toBool()) {
+        tree->setAllColumnsShowFocus(false);
+        tree->setProperty(kRowsFramedWhole, QVariant());
+    }
+}
+
 }  // namespace
 
 InterfaceStyle::InterfaceStyle() : QProxyStyle(QStringLiteral("Fusion")) {}
+
+void InterfaceStyle::FrameRowsItself(QTreeView* tree)
+{
+    tree->setProperty(kFramesItsRows, true);
+    tree->setAllColumnsShowFocus(false);
+}
 
 int InterfaceStyle::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
                               QStyleHintReturn* data) const
@@ -243,6 +274,9 @@ void InterfaceStyle::polish(QWidget* widget)
         // window already (M18.5-04).
         IndentForItsFont(tree);
         tree->installEventFilter(this);
+        // Again with each theme: the style sheet that comes with it polishes
+        // every widget again.
+        FrameWholeRows(tree);
     }
 }
 

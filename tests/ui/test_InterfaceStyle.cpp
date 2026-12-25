@@ -7,6 +7,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
+#include <QHeaderView>
 #include <QImage>
 #include <QLineEdit>
 #include <QListView>
@@ -131,6 +132,7 @@ private slots:
     void applyTheme_listPopupOpened_itsScrollBarDrawnOver();
     void applyTheme_dialogShown_itsListsScrollBarsDrawnOver();
     void focusFrame_itemViewInTheLightTheme_aFrameOfTheAccent();
+    void focusFrame_treeChoosingRows_wholeRowFramedInTheLightTheme();
 
 private:
     std::unique_ptr<QStyle> fusion_;
@@ -759,6 +761,58 @@ void TestInterfaceStyle::focusFrame_itemViewInTheLightTheme_aFrameOfTheAccent()
     // Not a list's: as the style draws it.
     QPushButton button;
     QVERIFY(QColor(draw(&button, &button).pixel(20, 0)) != accent);
+}
+
+void TestInterfaceStyle::focusFrame_treeChoosingRows_wholeRowFramedInTheLightTheme()
+{
+    // docs/milestones/M30-startup-history.md, M30-10: a tree that chooses
+    // whole rows (the bookmark manager's, the folder tree, the settings'
+    // lists...), in the light theme: its row where the keys are framed
+    // whole, as its selection is filled (Fusion framed only the current
+    // item's text). In the dark theme as before. Not a tree that frames its
+    // rows itself, nor one that chooses items.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    ApplyTheme(ThemePreference::Dark);
+    QTreeWidget tree;
+    tree.setColumnCount(2);
+    tree.resize(300, 120);
+    for (const QString& name : {QStringLiteral("一"), QStringLiteral("二")}) {
+        new QTreeWidgetItem(&tree, {name, QStringLiteral("右")});
+    }
+    QTreeWidget own;
+    InterfaceStyle::FrameRowsItself(&own);
+    QTreeWidget items;
+    items.setSelectionBehavior(QAbstractItemView::SelectItems);
+    for (QTreeWidget* each : {&own, &items, &tree}) {
+        each->show();
+    }
+    QVERIFY(!tree.allColumnsShowFocus());
+
+    ApplyTheme(ThemePreference::Light);
+    QVERIFY(tree.allColumnsShowFocus());
+    QVERIFY(!own.allColumnsShowFocus());
+    QVERIFY(!items.allColumnsShowFocus());
+    QTreeWidget later;  // made in the light theme
+    later.show();
+    QVERIFY(later.allColumnsShowFocus());
+
+    // The frame: from the row's left to its last column's right.
+    tree.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&tree));
+    tree.setFocus();
+    QTRY_VERIFY(tree.hasFocus());
+    tree.setCurrentItem(tree.topLevelItem(1));
+    const QImage image = tree.viewport()->grab().toImage();
+    const QRect row = tree.visualItemRect(tree.topLevelItem(1));
+    const int right = tree.header()->length() - 1;
+    const QColor accent = LightTheme().accent;
+    QCOMPARE(QColor(image.pixel(0, row.center().y())), accent);
+    QCOMPARE(QColor(image.pixel(right, row.center().y())), accent);
+    QCOMPARE(QColor(image.pixel(right / 2, row.top())), accent);
+
+    ApplyTheme(ThemePreference::Dark);
+    QVERIFY(!tree.allColumnsShowFocus());
+    QVERIFY(!later.allColumnsShowFocus());
 }
 
 }  // namespace tsuzuku
