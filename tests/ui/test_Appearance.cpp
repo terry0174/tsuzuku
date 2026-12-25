@@ -157,7 +157,7 @@ private slots:
     void applyTheme_light_listSelectionLightGrayFramedWhereTheKeysAre();
     void applyTheme_light_menuItemUnderTheMouseLightGray();
     void applyTheme_light_primaryButtonLightBlue();
-    void applyTheme_light_sliderFilledLighter();
+    void applyTheme_light_sliderFilledWithTheAccent();
     void applyFontFallbacks_hangul_malgunGothicOnWindows();
 };
 
@@ -630,12 +630,15 @@ void TestAppearance::applyTheme_light_primaryButtonLightBlue()
     QCOMPARE(DarkTheme().primary_button, DarkTheme().button);  // the dark theme's as before
 }
 
-void TestAppearance::applyTheme_light_sliderFilledLighter()
+void TestAppearance::applyTheme_light_sliderFilledWithTheAccent()
 {
+    // docs/milestones/M30-startup-history.md, M30-12: the part of a slider
+    // before its handle (the page slider's, the settings'): the accent in
+    // both themes (M30-04 made it lighter in the light one).
     ApplyTheme(ThemePreference::Light);
     QSlider slider(Qt::Horizontal);
     slider.ensurePolished();
-    QCOMPARE(slider.palette().color(QPalette::Highlight), LightTheme().slider_fill);
+    QCOMPARE(slider.palette().color(QPalette::Highlight), LightTheme().accent);
     ApplyTheme(ThemePreference::Dark);
     QCOMPARE(slider.palette().color(QPalette::Highlight), DarkTheme().accent);
 }

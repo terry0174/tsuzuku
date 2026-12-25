@@ -90,7 +90,6 @@ const ThemeColors& DarkTheme()
         c.primary_button_border = c.button_border;
         c.menu_hover = c.menu_selection;
         c.menu_hover_text = c.menu_selection_text;
-        c.slider_fill = c.accent;
         return c;
     }();
     return colors;
@@ -148,7 +147,6 @@ const ThemeColors& LightTheme()
         c.primary_button_border = Hex(0x9DC3EA);
         c.menu_hover = c.list_selection;
         c.menu_hover_text = c.text;
-        c.slider_fill = Hex(0x5B9BD8);
         return c;
     }();
     return colors;
@@ -508,7 +506,8 @@ QLabel#detailLabel {
 )");
     // The light theme: the lists' and the folder tree's selection light gray
     // with dark text, as the thumbnails' (its frame where the keys are:
-    // InterfaceStyle), a slider's part before its handle lighter (M30-04).
+    // InterfaceStyle; M30-04). The sliders the accent, as in the dark theme
+    // (M30-12).
     if (!colors.dark) {
         sheet += QStringLiteral(R"(
 QAbstractItemView {
@@ -518,9 +517,6 @@ QAbstractItemView {
 QAbstractItemView:active {
     selection-background-color: {list_selection};
     selection-color: {list_selection_text};
-}
-QSlider {
-    selection-background-color: {slider_fill};
 }
 )");
     }
@@ -562,7 +558,6 @@ QSlider {
         {"primary_button_border", colors.primary_button_border},
         {"menu_hover", colors.menu_hover},
         {"menu_hover_text", colors.menu_hover_text},
-        {"slider_fill", colors.slider_fill},
         {"list_selection", colors.list_selection},
         {"list_selection_text", colors.list_selection_text},
         {"list_inactive_selection", colors.list_inactive_selection},

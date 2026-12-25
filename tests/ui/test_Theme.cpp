@@ -51,7 +51,7 @@ private slots:
     void textColors_onTheirBackgrounds_haveEnoughContrast_data();
     void textColors_onTheirBackgrounds_haveEnoughContrast();
     void softenedColours_lightTheme_darkAsBefore();
-    void makeStyleSheet_lightTheme_listsAndSlidersSoftened();
+    void makeStyleSheet_lightTheme_listsSoftened();
     void colorsOfPages_theTheme_thePalettes_data();
     void colorsOfPages_theTheme_thePalettes();
     void colorsOfPages_aColour_textAndBlockByItsLightness_data();
@@ -72,7 +72,6 @@ void TestTheme::softenedColours_lightTheme_darkAsBefore()
     QCOMPARE(light.primary_button_border, QColor(0x9D, 0xC3, 0xEA));
     QCOMPARE(light.menu_hover, light.list_selection);
     QCOMPARE(light.menu_hover_text, light.text);
-    QCOMPARE(light.slider_fill, QColor(0x5B, 0x9B, 0xD8));
     const ThemeColors& dark = DarkTheme();
     QCOMPARE(dark.primary_button, dark.button);
     QCOMPARE(dark.primary_button_hover, dark.button_hover);
@@ -80,16 +79,16 @@ void TestTheme::softenedColours_lightTheme_darkAsBefore()
     QCOMPARE(dark.primary_button_border, dark.button_border);
     QCOMPARE(dark.menu_hover, dark.menu_selection);
     QCOMPARE(dark.menu_hover_text, dark.menu_selection_text);
-    QCOMPARE(dark.slider_fill, dark.accent);
 }
 
-void TestTheme::makeStyleSheet_lightTheme_listsAndSlidersSoftened()
+void TestTheme::makeStyleSheet_lightTheme_listsSoftened()
 {
-    // M30-04: the lists' selection and the sliders in the light theme only.
+    // M30-04: the lists' selection in the light theme only; the sliders the
+    // accent again in both (M30-12).
     const QString light = MakeStyleSheet(LightTheme());
     QVERIFY(light.contains(QLatin1String("QAbstractItemView:active")));
     QVERIFY(light.contains(LightTheme().list_selection.name()));
-    QVERIFY(light.contains(LightTheme().slider_fill.name()));
+    QVERIFY(!light.contains(QLatin1String("QSlider")));
     QVERIFY(!light.contains(u'{' + QStringLiteral("list_selection}")));  // all filled in
     const QString dark = MakeStyleSheet(DarkTheme());
     QVERIFY(!dark.contains(QLatin1String("QAbstractItemView")));

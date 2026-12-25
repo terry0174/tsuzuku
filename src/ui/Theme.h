@@ -80,9 +80,6 @@ struct ThemeColors {
     // dark theme the menu selection's.
     QColor menu_hover;
     QColor menu_hover_text;
-    // The part of a slider before its handle: a lighter blue; in the dark
-    // theme the accent.
-    QColor slider_fill;
 };
 
 // Dark Modern and Light Modern.
