@@ -109,6 +109,9 @@ private slots:
     void canBeExternalProgram_batchFiles_areNot_data();
     void canBeExternalProgram_batchFiles_areNot();
     void openExternally_batchFile_startsNothing();
+    void canBeExternalProgram_quotedPath_asWithout_data();
+    void canBeExternalProgram_quotedPath_asWithout();
+    void openExternally_quotedProgram_startedWithoutTheQuotes();
 #endif
     void showInFileManager_givesTheFolderAndTheFiles();
     void showItemsInFileManager_slowFileManager_returnsAtOnce();
@@ -395,6 +398,53 @@ void TestFileOperations::openExternally_batchFile_startsNothing()
         operations.OpenExternally({Path(QStringLiteral("a.jpg"))}, Path(QStringLiteral("run.bat"))),
         QStringList{Path(QStringLiteral("a.jpg"))});
     QVERIFY(shell.started.isEmpty());
+}
+
+void TestFileOperations::canBeExternalProgram_quotedPath_asWithout_data()
+{
+    // docs/milestones/M30-startup-history.md, M30-07: the quotes around a
+    // path (Explorer's "Copy as path") are not part of its name.
+    QTest::addColumn<QString>("program");
+    QTest::addColumn<bool>("can");
+    QTest::newRow("program") << QStringLiteral("viewer.exe") << true;
+    QTest::newRow(".bat") << QStringLiteral("run.bat") << false;
+    QTest::newRow(".cmd") << QStringLiteral("run.cmd") << false;
+    QTest::newRow("shortcut to a batch file") << QStringLiteral("run.lnk") << false;
+}
+
+void TestFileOperations::canBeExternalProgram_quotedPath_asWithout()
+{
+    QFETCH(QString, program);
+    QFETCH(bool, can);
+    CreateFile(Path(QStringLiteral("viewer.exe")));
+    CreateFile(Path(QStringLiteral("run.bat")));
+    CreateFile(Path(QStringLiteral("run.cmd")));
+    QVERIFY(QFile::link(Path(QStringLiteral("run.bat")), Path(QStringLiteral("run.lnk"))));
+    const QString path = QDir::toNativeSeparators(Path(program));
+    QCOMPARE(FileOperations::CanBeExternalProgram(u'"' + path + u'"'), can);
+    QCOMPARE(FileOperations::CanBeExternalProgram(QStringLiteral(" \"%1\" ").arg(path)), can);
+}
+
+void TestFileOperations::openExternally_quotedProgram_startedWithoutTheQuotes()
+{
+    // M30-07: a batch file in quotes starts nothing; a program in quotes is
+    // started by its path.
+    CreateFile(Path(QStringLiteral("a.jpg")));
+    CreateFile(Path(QStringLiteral("run.bat")));
+    CreateFile(Path(QStringLiteral("viewer.exe")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("run\\.bat")));
+    QCOMPARE(operations.OpenExternally({Path(QStringLiteral("a.jpg"))},
+                                       u'"' + Path(QStringLiteral("run.bat")) + u'"'),
+             QStringList{Path(QStringLiteral("a.jpg"))});
+    QVERIFY(shell.started.isEmpty());
+    QVERIFY(operations
+                .OpenExternally({Path(QStringLiteral("a.jpg"))},
+                                u'"' + Path(QStringLiteral("viewer.exe")) + u'"')
+                .isEmpty());
+    QCOMPARE(shell.started.size(), 1);
+    QCOMPARE(shell.started[0].first, Path(QStringLiteral("viewer.exe")));
 }
 #endif
 

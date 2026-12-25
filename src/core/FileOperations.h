@@ -190,7 +190,7 @@ public:
     // Whether program can be the external program (OpenExternally()): none
     // can, for the associated program; on Windows a batch file (.bat, .cmd),
     // or a shortcut to one, cannot (docs/milestones/M24-core-fixes.md,
-    // 安全性的修正 2).
+    // 安全性的修正 2), with quotes around its path or not (M30-07).
     static bool CanBeExternalProgram(const QString& program);
     // Renames the file or folder at path to new_name, a name in the same
     // folder; spaces at both ends are dropped, and the same name does

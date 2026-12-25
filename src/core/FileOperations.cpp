@@ -589,17 +589,31 @@ bool FileOperations::ShowInFileManager(const QString& folder, const QStringList&
 
 namespace {
 
+// program without the quotes around it (Explorer's "Copy as path" gives
+// them, and the setting took them as they were): not part of its name
+// (docs/milestones/M30-startup-history.md, M30-07).
+QString Unquoted(const QString& program)
+{
+    const QString trimmed = program.trimmed();
+    if (trimmed.size() >= 2 && trimmed.startsWith(u'"') && trimmed.endsWith(u'"')) {
+        return trimmed.mid(1, trimmed.size() - 2);
+    }
+    return program;
+}
+
 // The program a shortcut to it points to: Windows starts programs, not
-// shortcuts (docs/milestones/M24-core-fixes.md). program otherwise.
+// shortcuts (docs/milestones/M24-core-fixes.md). program otherwise; either
+// without the quotes around it.
 QString ProgramOf(const QString& program)
 {
+    const QString unquoted = Unquoted(program);
 #ifdef Q_OS_WIN
-    const QFileInfo info(program);
+    const QFileInfo info(unquoted);
     if (info.isShortcut()) {
         return info.symLinkTarget();
     }
 #endif
-    return program;
+    return unquoted;
 }
 
 }  // namespace
