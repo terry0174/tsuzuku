@@ -33,7 +33,9 @@ QColor KnobColor(bool dark, bool wide)
 
 QColor EdgeColor(bool dark)
 {
-    return dark ? QColor(0, 0, 0, 120) : QColor(255, 255, 255, 150);
+    // The dark theme's light bar over a white page: seen by its edge, dark
+    // enough there (docs/milestones/M30-startup-history.md, M30-06).
+    return dark ? QColor(0, 0, 0, 180) : QColor(255, 255, 255, 150);
 }
 
 QColor TrackColor(bool dark)

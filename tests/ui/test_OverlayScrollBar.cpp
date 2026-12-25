@@ -49,6 +49,7 @@ private slots:
     void quietChange_backWhereItWas_notShown();
     void quietChange_movedAfterAll_shown();
     void isAnyInUse_whileDraggedOrUnderTheMouseInThatWindow();
+    void paint_darkThemeOverAWhitePage_itsEdgeStandsOut();
 
 private:
     // A list of 500 items with the bar over its viewport, as the thumbnails
@@ -574,6 +575,27 @@ void TestOverlayScrollBar::isAnyInUse_whileDraggedOrUnderTheMouseInThatWindow()
     QVERIFY(OverlayScrollBar::IsAnyInUse(parent_.get()));
     QTest::mouseRelease(bar_, Qt::LeftButton, Qt::NoModifier, grip);
     QVERIFY(!OverlayScrollBar::IsAnyInUse(parent_.get()));
+}
+
+void TestOverlayScrollBar::paint_darkThemeOverAWhitePage_itsEdgeStandsOut()
+{
+    // M30-06: the dark theme's light gray bar (the default theme here) over a
+    // white page is seen by its dark edge: dark enough.
+    QPalette white = content_->palette();
+    white.setColor(QPalette::Window, Qt::white);
+    content_->setPalette(white);
+    content_->setAutoFillBackground(true);
+    bar_->SetRange(900, 300);
+    bar_->SetValue(300);  // drawn, thin
+    QCOMPARE(bar_->GetOpacity(), 1.0);
+    const QImage image = parent_->grab().toImage();
+    const qreal ratio = image.devicePixelRatio();
+    const int y = qRound(bar_->mapTo(parent_.get(), bar_->GetKnobRect().center()).y() * ratio);
+    int darkest = 255;
+    for (int x = qRound(bar_->x() * ratio); x < qRound((bar_->x() + bar_->width()) * ratio); ++x) {
+        darkest = std::min(darkest, qGray(image.pixel(x, y)));
+    }
+    QVERIFY2(darkest <= 100, qPrintable(QString::number(darkest)));
 }
 
 }  // namespace tsuzuku
