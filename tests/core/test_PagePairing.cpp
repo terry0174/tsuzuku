@@ -535,7 +535,9 @@ void TestPagePairing::pair_coverBesideABlankPage_whenAloneByItsRuleOnly_data()
 
     QTest::newRow("upright cover") << "ppppp" << true << false << "[_ 1] [2 3] [4 5]";
     QTest::newRow("upright cover, even") << "pppppp" << true << false << "[_ 1] [2 3] [4 5] [6]";
-    QTest::newRow("one page") << "p" << true << false << "[_ 1]";
+    // Nothing after it: no blank page (code review; as a blank page with
+    // nothing to pair with is left out).
+    QTest::newRow("one page") << "p" << true << false << "[1]";
     // Alone by another rule: alone as before.
     QTest::newRow("wide cover, wide pages alone") << "Wppp" << true << false << "[1] [2 3] [4]";
     QTest::newRow("wide cover, wide pages paired") << "Wppp" << false << false << "[_ 1] [2 3] [4]";

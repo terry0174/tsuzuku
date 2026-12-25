@@ -66,8 +66,10 @@ QList<Spread> PagePairing::Pair(const QList<PageShape>& pages, const PairingOpti
     const auto alone = [&](int page) {
         return IsAlone(page, pages[page], options);
     };
-    // The cover alone by its rule only: beside a blank page (M30-16).
-    const bool cover_beside_blank = page_count > 0 && options.first_page_single &&
+    // The cover alone by its rule only: beside a blank page (M30-16). Not
+    // the only page (code review): with nothing after it, as a blank page
+    // with nothing to pair with is left out, it is alone in the middle.
+    const bool cover_beside_blank = page_count > 1 && options.first_page_single &&
                                     options.blank_before_cover &&
                                     !IsAloneByItsShape(pages[0], options);
 

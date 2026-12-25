@@ -61,7 +61,7 @@ struct Spread {
 // 4. any other page pairs with the next one, unless that one is alone;
 // 5. a blank page with nothing to pair with is left out;
 // 6. the cover alone by its rule only has a blank page before it, with
-//    blank_before_cover (M30-16).
+//    blank_before_cover (M30-16), unless it is the only page.
 class PagePairing {
 public:
     // Whether page is shown alone whatever comes next: the first page with
