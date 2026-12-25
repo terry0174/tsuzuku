@@ -67,6 +67,7 @@
 #include "ui/BookmarkBubble.h"
 #include "ui/BookmarkManagerDialog.h"
 #include "ui/BookmarkPrompts.h"
+#include "ui/EdgePixelForwarder.h"
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
 #include "ui/ErrorText.h"
@@ -78,6 +79,7 @@
 #include "ui/ImageInfoDialog.h"
 #include "ui/LoadingIndicator.h"
 #include "ui/MenuSection.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -421,6 +423,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     views_room_->addWidget(views_);
     central_layout->addLayout(views_room_, 1);
     setCentralWidget(central);
+    // The wheel and clicks on the last column of pixels at the screen's edge,
+    // maximized or full screen on a screen scaled more than 100% (M30-06).
+    new EdgePixelForwarder(this);
     toasts_ = new ToastStack(views_, this);
     loading_ = new LoadingIndicator(views_);
     // In narrow content the toasts keep its corner: neither covers the other
@@ -597,7 +602,13 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     for (ControlBar* bar : AllControlBars()) {
         bar->show_timer.setSingleShot(true);
         bar->show_timer.setInterval(kBarShowDelayMs);
-        connect(&bar->show_timer, &QTimer::timeout, this, [this, bar] { SetFloating(*bar, true); });
+        connect(&bar->show_timer, &QTimer::timeout, this, [this, bar] {
+            // Not while a scroll bar is dragged or under the mouse
+            // (M30-06): its content would move under it.
+            if (!OverlayScrollBar::IsAnyInUse(this)) {
+                SetFloating(*bar, true);
+            }
+        });
         bar->hide_timer.setSingleShot(true);
         bar->hide_timer.setInterval(kBarHideDelayMs);
         connect(&bar->hide_timer, &QTimer::timeout, this, [this, bar] { OnHideTimeout(*bar); });
@@ -3455,8 +3466,11 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
 {
     mouse_pos_ = pos;
     // None called out while a menu is open, the mouse over it or the menu
-    // bar (docs/milestones/M28.5-left-bar.md, 設計重點 2.7).
-    const bool menu_open = QApplication::activePopupWidget() != nullptr;
+    // bar (docs/milestones/M28.5-left-bar.md, 設計重點 2.7), nor while a
+    // scroll bar drawn over the content is dragged or under the mouse
+    // (M30-06): the content would move, the bar with it, under the mouse.
+    const bool held_back =
+        QApplication::activePopupWidget() != nullptr || OverlayScrollBar::IsAnyInUse(this);
     for (ControlBar* bar : AllControlBars()) {
         if (!IsAutoHidden(*bar)) {
             continue;
@@ -3467,7 +3481,7 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
             if (bar->floating) {
                 continue;
             }
-            if (menu_open || !IsCalledOutAt(*bar, *pos)) {
+            if (held_back || !IsCalledOutAt(*bar, *pos)) {
                 bar->show_timer.stop();
             } else if (!bar->show_timer.isActive()) {
                 bar->show_timer.start();
@@ -3534,7 +3548,7 @@ bool MainWindow::IsControlBarInUse() const
 {
     return QApplication::activePopupWidget() != nullptr || page_slider_->isSliderDown() ||
            page_slider_->IsKeyboardActive() || menuBar()->hasFocus() || zoom_input_active_ ||
-           location_->hasFocus() ||
+           OverlayScrollBar::IsAnyInUse(this) || location_->hasFocus() ||
            (folder_panel_ != nullptr && folder_panel_->isAncestorOf(QApplication::focusWidget()));
 }
 

@@ -83,6 +83,7 @@
 #include "ui/ImageInfoDialog.h"
 #include "ui/LoadingIndicator.h"
 #include "ui/MainWindow.h"
+#include "ui/OverlayScrollBar.h"
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
 #include "ui/PreviewPanel.h"
@@ -686,6 +687,7 @@ private slots:
     void readingMode_contextMenuWhilePagesListedAgain_imageInfoOfThePageClicked();
     void readingMode_controlBars_autoHiddenByTheViewLayout();
     void readingMode_controlBars_floatOverThePagesWithoutMovingThem();
+    void readingMode_scrollBarUnderTheMouse_noControlBarCalledOut();
     void zoomInput_previewMode_theScaleTypedIsTheCustomScale();
     void zoomInput_readingMode_theWidthTypedIsThePageWidth();
     void zoomInput_menusAndKeys_startIt();
@@ -14204,6 +14206,35 @@ void TestMainWindow::readingMode_controlBars_floatOverThePagesWithoutMovingThem(
     QTest::mouseMove(view, QPoint(400, 300));
     QTRY_VERIFY(!window.statusBar()->isVisible());
     QCOMPARE(column(), before);
+}
+
+void TestMainWindow::readingMode_scrollBarUnderTheMouse_noControlBarCalledOut()
+{
+    // docs/milestones/M30-startup-history.md, M30-06: the mouse on the
+    // scroll bar drawn over the pages (to drag it), at the top bar's place:
+    // the auto-hidden top bar not called out over it; away from the bar,
+    // called out as ever.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("大圖"));
+    QVERIFY(QDir().mkpath(album));
+    CreateStripedImage(album + QStringLiteral("/001.png"));
+    CreateStripedImage(album + QStringLiteral("/002.png"));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterReadingIn(window, album, 0);
+    ReadingPanel* reading = Reading(window);
+    QTRY_VERIFY(reading->GetLoadedPage(0) != nullptr);
+    auto* bar = reading->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
+    QVERIFY(bar != nullptr);
+    QTRY_VERIFY(bar->isVisible());
+    QWidget* view = reading->viewport();
+    MoveMouseTo(view, QPoint(400, 300));
+    MoveMouseTo(view, QPoint(view->width() - 3, 2));
+    QVERIFY(bar->IsWide());
+    QVERIFY(!window.IsAboutToFloat(LayoutBar::Top));
+    QVERIFY(!IsTopBarShown(window));
+    MoveMouseTo(view, QPoint(400, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
 }
 
 void TestMainWindow::zoomInput_previewMode_theScaleTypedIsTheCustomScale()

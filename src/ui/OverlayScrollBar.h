@@ -23,10 +23,11 @@ namespace tsuzuku {
 // a second after either. The mouse goes through it to the content until it
 // moves over the strip (the content's moves are watched: tracked), and
 // again once it leaves (code review: a press there jumped the content,
-// the bar unseen). Its other buttons and the wheel go on, and its context
-// menu is the content's. In the dark theme a light gray bar with a dark
-// edge, in the light theme a dark gray one with a white edge: seen over any
-// page.
+// the bar unseen), or the content gets a move away from it, or its window
+// is no longer the active one (docs/milestones/M30-startup-history.md,
+// M30-06). Its other buttons, the wheel and its context menu are sent on
+// to the content. In the dark theme a light gray bar with a dark edge, in
+// the light theme a dark gray one with a white edge: seen over any page.
 class OverlayScrollBar : public QWidget {
     Q_OBJECT
 
@@ -39,6 +40,11 @@ public:
     static constexpr int kFadeMs = 200;
 
     OverlayScrollBar(Qt::Orientation orientation, QWidget* content, QWidget* parent);
+    ~OverlayScrollBar() override;
+
+    // A bar in window dragged or under the mouse: the auto-hidden control
+    // bars neither called out nor hidden meanwhile (M30-06).
+    static bool IsAnyInUse(const QWidget* window);
 
     // As a scroll bar's: positions from 0 to maximum, page of them in view.
     // Nothing to scroll (maximum 0): not there.
@@ -54,6 +60,11 @@ public:
     // Not there whatever it scrolls (the folder tree's loading look,
     // M28.5-15), until let go.
     void SetSuppressed(bool suppressed);
+    // The value set between them drawn, but only its change from before
+    // shown (the bar for a while): the folder tree's scrollTo() goes to the
+    // start of its column and back (M30-06).
+    void BeginQuietChange();
+    void EndQuietChange();
 
     bool IsWide() const { return hovered_ || dragging_; }
     // How much of it is drawn: 0 to 1.
@@ -67,6 +78,7 @@ signals:
     void ValueRequested(double value);
 
 protected:
+    bool event(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
@@ -87,9 +99,19 @@ private:
     // The mouse over the strip: its, the bar wide. Let go: through it again.
     void TakeTheMouse();
     void LetTheMouseThrough();
+    // Neither dragged nor under the mouse any more: through it again.
+    void LetGo();
+    // pos, in the content, over the strip.
+    bool IsOverStrip(const QPointF& pos) const;
+    // The event, not the bar's, sent on to the content at the same place.
+    void Forward(QMouseEvent* event);
     void SetOpacity(double opacity);
     // Where pos is along the track.
     double Along(const QPointF& pos) const;
+    // Where it is along the screen: a drag follows the mouse only, whatever
+    // the bar does meanwhile (an auto-hidden control bar floats out and the
+    // content moves, M30-06).
+    double ScreenAlong(const QMouseEvent* event) const;
     // The value of the bar starting at start along the track.
     double ValueAt(double start) const;
     void Request(double value);
@@ -102,8 +124,14 @@ private:
     double value_ = 0;
     bool suppressed_ = false;
     bool hovered_ = false;
+    bool entered_ = false;  // the mouse came onto it, as Qt told it
     bool dragging_ = false;
-    double grab_ = 0;  // where along the bar it was pressed
+    double grab_ = 0;             // where along the bar it was pressed
+    double drag_start_ = 0;       // where along the track the bar started then
+    double drag_screen_ = 0;      // and the mouse along the screen
+    Qt::MouseButtons forwarded_;  // pressed over it, sent on to the content
+    int quiet_ = 0;
+    double quiet_from_ = 0;  // the value when the quiet change began
     double opacity_ = 0;
     QTimer fade_delay_;
     QVariantAnimation fade_;

@@ -397,11 +397,15 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     list_->setFrameShape(QFrame::NoFrame);
     // The scroll bar drawn over the thumbnails (docs/milestones/
     // M29.5-tree-jump-redo.md, 設計重點 6): Qt's off and followed, the cells
-    // using the whole width.
+    // using the whole width. Across them too: a cell wider than the list (a
+    // large thumbnail size, a narrow window) is cut off at its right
+    // (M30-06).
     list_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     (new OverlayScrollBar(Qt::Vertical, list_->viewport(), list_))
         ->Follow(list_->verticalScrollBar());
+    (new OverlayScrollBar(Qt::Horizontal, list_->viewport(), list_))
+        ->Follow(list_->horizontalScrollBar());
     // Hover events for the box under the mouse: Fusion does not ask for them.
     list_->viewport()->setAttribute(Qt::WA_Hover);
     list_->setItemDelegate(delegate_);

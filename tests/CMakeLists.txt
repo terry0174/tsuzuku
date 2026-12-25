@@ -435,6 +435,11 @@ tsuzuku_add_test(test_OverlayScrollBar
     SOURCES ui/test_OverlayScrollBar.cpp
     LIBRARIES tsuzuku_ui
 )
+
+tsuzuku_add_test(test_EdgePixelForwarder
+    SOURCES ui/test_EdgePixelForwarder.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_FileProgressDialog
     SOURCES ui/test_FileProgressDialog.cpp
     LIBRARIES tsuzuku_ui

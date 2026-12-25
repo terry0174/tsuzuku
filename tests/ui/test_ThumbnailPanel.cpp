@@ -171,6 +171,7 @@ private slots:
     void fitCellsToWidth_resized_followsTheWidth();
     void fitCellsToWidth_narrowerThanACell_keepsTheCell();
     void fitCellsToWidth_overlayScrollBar_takesNoRoom();
+    void overlayScrollBar_cellWiderThanTheList_scrollsAcross();
     void fitCellsToWidth_items_asWideAsBeforeInTheMiddle();
     void contextMenu_besideAnItem_isTheEmptySpaces();
     void grouped_items_inTheMiddleOfTheirCells();
@@ -2802,6 +2803,24 @@ void TestThumbnailPanel::fitCellsToWidth_narrowerThanACell_keepsTheCell()
     panel_->resize(120, 480);  // one column: with the scroll bar too
     QTRY_VERIFY(List()->viewport()->width() < panel_->GetCellSize().width());
     QCOMPARE(List()->gridSize(), panel_->GetCellSize());
+}
+
+void TestThumbnailPanel::overlayScrollBar_cellWiderThanTheList_scrollsAcross()
+{
+    // docs/milestones/M30-startup-history.md, M30-06: a cell wider than the
+    // list (the largest thumbnails, a narrow window) is cut off at its
+    // right; a scroll bar across the bottom, drawn over them, reaches it.
+    NavigateAndWait(work_);
+    auto* across =
+        List()->findChild<OverlayScrollBar*>(QStringLiteral("overlayHorizontalScrollBar"));
+    QVERIFY(across != nullptr);
+    QVERIFY(!across->isVisible());  // nothing to scroll across
+    panel_->SetThumbnailSize(512);
+    panel_->resize(300, panel_->height());
+    QTRY_VERIFY(List()->horizontalScrollBar()->maximum() > 0);
+    QTRY_VERIFY(across->isVisible());
+    QCOMPARE(across->geometry().bottom(), List()->viewport()->geometry().bottom());
+    QCOMPARE(across->GetMaximum(), double(List()->horizontalScrollBar()->maximum()));
 }
 
 void TestThumbnailPanel::fitCellsToWidth_overlayScrollBar_takesNoRoom()

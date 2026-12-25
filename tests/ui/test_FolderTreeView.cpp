@@ -38,6 +38,7 @@ private slots:
     void init();
     void cleanup();
     void scrollTo_itsStartInSight_theTreeStaysSideways();
+    void scrollTo_theTreeNotMovedSideways_itsBarNotShown();
     void scrollTo_itsStartOutOfSight_scrolledSidewaysToIt();
     void scrollTo_belowTheTree_scrolledDownOnly();
     void scrollTo_nameEndOutOfSightAtTheRight_scrolledSoItsEndIsSeen();
@@ -184,6 +185,28 @@ void TestFolderTreeView::cleanup()
 {
     tree_.reset();
     model_.reset();
+}
+
+void TestFolderTreeView::scrollTo_theTreeNotMovedSideways_itsBarNotShown()
+{
+    // docs/milestones/M30-startup-history.md, M30-06: the tree scrolled to
+    // the right, an item wholly in sight scrolled to (as ↑↓ and a click do):
+    // the tree does not move sideways, nor does its scroll bar show (Qt's
+    // scrollTo() goes to the start of the column and back).
+    auto* bar = tree_->findChild<OverlayScrollBar*>(QStringLiteral("overlayHorizontalScrollBar"));
+    QVERIFY(bar != nullptr);
+    QScrollBar* sideways = tree_->horizontalScrollBar();
+    sideways->setValue(sideways->maximum());
+    QTRY_COMPARE_WITH_TIMEOUT(bar->GetOpacity(), 0.0, 3000);
+    const int before = sideways->value();
+    QVERIFY(before > 0);
+    tree_->scrollTo(model_->index(5, 0, deepest_));
+    QCOMPARE(sideways->value(), before);
+    QCOMPARE(bar->GetOpacity(), 0.0);
+    // Moved sideways after all: shown.
+    tree_->scrollTo(LevelAt(0));
+    QVERIFY(sideways->value() < before);
+    QCOMPARE(bar->GetOpacity(), 1.0);
 }
 
 void TestFolderTreeView::scrollTo_itsStartInSight_theTreeStaysSideways()

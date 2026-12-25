@@ -436,6 +436,7 @@ private slots:
     void smoothScrolling_columnChangesOnTheWay_endsOnTheSamePlace();
     void smoothScrolling_turnedOff_theGlideEndsThereAtOnce();
     void wheel_aStep_theLinesOfTheSystem();
+    void wheel_mouseOverTheScrollBar_scrollsThePages();
     void wheel_pixels_scrollAsTheyCome();
     void wheel_wheelWithPixels_byItsSteps();
     void drag_scrollsWithTheMouseAndStopsWhenLetGo();
@@ -1586,6 +1587,31 @@ void TestReadingPanel::wheel_aStep_theLinesOfTheSystem()
     QCOMPARE(panel->GetScroll(), 0);
     Wheel(*panel, -60);  // half a step, as touchpads turn it
     QCOMPARE(panel->GetScroll(), std::llround(static_cast<double>(step) / 2.0));
+}
+
+void TestReadingPanel::wheel_mouseOverTheScrollBar_scrollsThePages()
+{
+    // docs/milestones/M30-startup-history.md, M30-06: the mouse on the
+    // scroll bar drawn at the right edge (wide), the wheel turned: the pages
+    // scroll, as with the mouse over them.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    auto* down = panel->findChild<OverlayScrollBar*>(QStringLiteral("overlayVerticalScrollBar"));
+    QVERIFY(down != nullptr && down->isVisible());
+    QWindow* window = panel->window()->windowHandle();
+    QVERIFY(window != nullptr);
+    const QPoint middle = panel->mapTo(panel->window(), QPoint(40, 60));
+    const QPoint edge = panel->mapTo(panel->window(), QPoint(panel->width() - 3, 60));
+    QTest::mouseMove(window, middle);
+    QTest::mouseMove(window, edge);
+    QTest::mouseMove(window, edge + QPoint(0, 2));
+    QVERIFY(down->IsWide());
+    const qint64 before = panel->GetScroll();
+    QTest::wheelEvent(window, edge + QPoint(0, 2), QPoint(0, -120));
+    QVERIFY(panel->GetScroll() > before);
 }
 
 void TestReadingPanel::wheel_pixels_scrollAsTheyCome()

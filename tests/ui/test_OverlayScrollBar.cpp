@@ -1,6 +1,9 @@
 #include <QContextMenuEvent>
+#include <QListView>
+#include <QPointingDevice>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QStringListModel>
 #include <QTest>
 
 #include <memory>
@@ -32,13 +35,73 @@ private slots:
     void follow_aScrollBarsRangeAndValueBothWays();
     void horizontal_alongTheBottom();
     void suppressed_notThereUntilLetGo();
+    // docs/milestones/M30-startup-history.md, M30-06.
+    void wheel_overTheBarOfAList_scrollsTheList();
+    void mouseMove_onceOnTheEdgeThenBackOnTheContent_letsGo();
+    void mouseLeave_fromTheEdgeOutOfTheContent_letsGo();
+    void mouseMove_fromTheListOntoTheBar_staysWide();
+    void drag_windowDeactivated_letsGo();
+    void drag_releaseLostThenMovedWithoutTheButton_letsGoWithoutScrolling();
+    void drag_barMovedMeanwhile_followsTheMouseOnly();
+    void mouseMove_lastColumnOfAScreenAt200Percent_takenByTheBar();
+    void mouseMove_synthesizedFromATouch_notTaken();
+    void tap_onTheEdgeOfAList_listNotJumped();
+    void quietChange_backWhereItWas_notShown();
+    void quietChange_movedAfterAll_shown();
+    void isAnyInUse_whileDraggedOrUnderTheMouseInThatWindow();
 
 private:
+    // A list of 500 items with the bar over its viewport, as the thumbnails
+    // have it (ThumbnailPanel), shown; the mouse moved in its window.
+    struct List {
+        QStringListModel model;
+        QListView view;
+        OverlayScrollBar* bar = nullptr;
+        QPoint Middle() const { return {100, 200}; }
+        QPoint OnTheEdge() const { return {view.viewport()->width() - 3, 200}; }
+        QWindow* Window() { return view.windowHandle(); }
+    };
+    static std::unique_ptr<List> ShowList();
+    // A move sent to the content at pos (its own place), no button held.
+    void MoveOverContent(
+        QPointF pos, Qt::MouseEventSource source = Qt::MouseEventNotSynthesized,
+        const QPointingDevice* device = QPointingDevice::primaryPointingDevice()) const;
+
     // The content in a parent, the bar along its right edge.
     std::unique_ptr<QWidget> parent_;
     QWidget* content_ = nullptr;
     OverlayScrollBar* bar_ = nullptr;
 };
+
+std::unique_ptr<TestOverlayScrollBar::List> TestOverlayScrollBar::ShowList()
+{
+    auto list = std::make_unique<List>();
+    QStringList items;
+    for (int i = 0; i < 500; ++i) {
+        items << QStringLiteral("item %1").arg(i);
+    }
+    list->model.setStringList(items);
+    list->view.setModel(&list->model);
+    list->view.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->view.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->bar = new OverlayScrollBar(Qt::Vertical, list->view.viewport(), &list->view);
+    list->bar->Follow(list->view.verticalScrollBar());
+    list->view.resize(300, 400);
+    list->view.show();
+    if (!QTest::qWaitForWindowExposed(&list->view)) {
+        return nullptr;
+    }
+    return list;
+}
+
+void TestOverlayScrollBar::MoveOverContent(QPointF pos, Qt::MouseEventSource source,
+                                           const QPointingDevice* device) const
+{
+    QMouseEvent move(
+        QEvent::MouseMove, pos, content_->window()->mapFromGlobal(content_->mapToGlobal(pos)),
+        content_->mapToGlobal(pos), Qt::NoButton, Qt::NoButton, Qt::NoModifier, source, device);
+    QCoreApplication::sendEvent(content_, &move);
+}
 
 void TestOverlayScrollBar::init()
 {
@@ -176,18 +239,44 @@ void TestOverlayScrollBar::dragTheKnob_valuesAlongTheTrack()
 
 void TestOverlayScrollBar::otherButtonsAndTheWheel_goToTheContent()
 {
-    // Not the bar's: on to the widget under it (its parent here).
+    // Not the bar's: sent on to the content, where they are (M30-06: let go
+    // on to the bar's parent, the scroll area holding the content dropped
+    // them).
+    struct Seen : QObject {
+        QList<QEvent::Type> types;
+        QList<QPointF> places;
+        bool eventFilter(QObject* /*watched*/, QEvent* event) override
+        {
+            if (event->type() == QEvent::MouseButtonPress ||
+                event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::Wheel) {
+                types.append(event->type());
+                places.append(static_cast<QSinglePointEvent*>(event)->position());
+            }
+            return false;
+        }
+    } seen;
+    content_->installEventFilter(&seen);
     bar_->SetRange(900, 300);
     QSignalSpy requested(bar_, &OverlayScrollBar::ValueRequested);
-    QMouseEvent right(QEvent::MouseButtonPress, QPointF(5, 50), bar_->mapToGlobal(QPointF(5, 50)),
-                      Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+    const QPointF at(5, 50);
+    const QPointF in_content = content_->mapFromGlobal(bar_->mapToGlobal(at));
+    QMouseEvent right(QEvent::MouseButtonPress, at, bar_->mapToGlobal(at), Qt::RightButton,
+                      Qt::RightButton, Qt::NoModifier);
     QCoreApplication::sendEvent(bar_, &right);
-    QVERIFY(!right.isAccepted());
-    QCOMPARE(requested.count(), 0);
-    QWheelEvent wheel(QPointF(5, 50), bar_->mapToGlobal(QPointF(5, 50)), QPoint(), QPoint(0, -120),
-                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QMouseEvent released(QEvent::MouseButtonRelease, at, bar_->mapToGlobal(at), Qt::RightButton,
+                         Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(bar_, &released);
+    QWheelEvent wheel(at, bar_->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton,
+                      Qt::NoModifier, Qt::NoScrollPhase, false);
     QCoreApplication::sendEvent(bar_, &wheel);
-    QVERIFY(!wheel.isAccepted());
+    QCOMPARE(seen.types, (QList<QEvent::Type>{QEvent::MouseButtonPress, QEvent::MouseButtonRelease,
+                                              QEvent::Wheel}));
+    for (const QPointF& place : std::as_const(seen.places)) {
+        QCOMPARE(place, in_content);
+    }
+    QCOMPARE(requested.count(), 0);
+    QVERIFY(!bar_->IsWide());  // not dragged
+    content_->removeEventFilter(&seen);
 }
 
 void TestOverlayScrollBar::mouseOverTheContent_letThroughUntilNearTheEdge()
@@ -287,6 +376,204 @@ void TestOverlayScrollBar::suppressed_notThereUntilLetGo()
     QVERIFY(!bar_->isVisible());
     bar_->SetSuppressed(false);
     QVERIFY(bar_->isVisible());
+}
+
+void TestOverlayScrollBar::wheel_overTheBarOfAList_scrollsTheList()
+{
+    // M30-06: the mouse on the bar (wide), the wheel turned: the list
+    // scrolls, as with the mouse beside the bar.
+    std::unique_ptr<List> list = ShowList();
+    QVERIFY(list != nullptr);
+    QTest::mouseMove(list->Window(), list->Middle());
+    QTest::mouseMove(list->Window(), list->OnTheEdge());  // the content's: the bar takes the mouse
+    QTest::mouseMove(list->Window(), list->OnTheEdge() + QPoint(0, 2));  // the bar's
+    QVERIFY(list->bar->IsWide());
+    QCOMPARE(list->view.verticalScrollBar()->value(), 0);
+    QTest::wheelEvent(list->Window(), list->OnTheEdge() + QPoint(0, 2), QPoint(0, -120));
+    QVERIFY(list->view.verticalScrollBar()->value() > 0);
+}
+
+void TestOverlayScrollBar::mouseMove_onceOnTheEdgeThenBackOnTheContent_letsGo()
+{
+    // M30-06: one move on the strip (the bar takes the mouse), the next back
+    // on the content before the bar had one of its own: let go, not left
+    // wide.
+    bar_->SetRange(900, 300);
+    MoveOverContent(QPointF(100, 100));
+    MoveOverContent(QPointF(content_->width() - 3, 100));
+    QVERIFY(bar_->IsWide());
+    MoveOverContent(QPointF(100, 100));
+    QVERIFY(!bar_->IsWide());
+    QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QTRY_COMPARE_WITH_TIMEOUT(bar_->GetOpacity(), 0.0, 5000);
+}
+
+void TestOverlayScrollBar::mouseLeave_fromTheEdgeOutOfTheContent_letsGo()
+{
+    // M30-06: one move on the strip, then the mouse out of the window (the
+    // content told it left, the bar never entered): let go.
+    bar_->SetRange(900, 300);
+    MoveOverContent(QPointF(content_->width() - 3, 100));
+    QVERIFY(bar_->IsWide());
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(content_, &leave);
+    QTRY_VERIFY(!bar_->IsWide());
+    QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+}
+
+void TestOverlayScrollBar::mouseMove_fromTheListOntoTheBar_staysWide()
+{
+    // The other way (M30-06): from the content onto the bar, which is told
+    // the mouse entered it right after the content is told it left: the
+    // bar's still.
+    std::unique_ptr<List> list = ShowList();
+    QVERIFY(list != nullptr);
+    QTest::mouseMove(list->Window(), list->Middle());
+    QTest::mouseMove(list->Window(), list->OnTheEdge());
+    QTest::mouseMove(list->Window(), list->OnTheEdge() + QPoint(0, 2));
+    QCoreApplication::processEvents();
+    QVERIFY(list->bar->IsWide());
+    QVERIFY(!list->bar->testAttribute(Qt::WA_TransparentForMouseEvents));
+}
+
+void TestOverlayScrollBar::drag_windowDeactivated_letsGo()
+{
+    // M30-06: dragged, then the window no longer the active one (Alt+Tab, a
+    // dialog): the release may not come; let go.
+    bar_->SetRange(900, 300);
+    QTest::mousePress(bar_, Qt::LeftButton, Qt::NoModifier, bar_->GetKnobRect().center().toPoint());
+    QVERIFY(bar_->IsWide());
+    QEvent deactivated(QEvent::WindowDeactivate);
+    QCoreApplication::sendEvent(bar_, &deactivated);
+    QVERIFY(!bar_->IsWide());
+    QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+}
+
+void TestOverlayScrollBar::drag_releaseLostThenMovedWithoutTheButton_letsGoWithoutScrolling()
+{
+    // M30-06: dragged, the release gone elsewhere (a dialog came up and
+    // went): a move without the button is not a drag.
+    bar_->SetRange(900, 300);
+    const QPoint grip = bar_->GetKnobRect().center().toPoint();
+    QTest::mousePress(bar_, Qt::LeftButton, Qt::NoModifier, grip);
+    QSignalSpy requested(bar_, &OverlayScrollBar::ValueRequested);
+    const QPointF moved(grip.x(), grip.y() + 60);
+    QMouseEvent move(QEvent::MouseMove, moved, bar_->mapToGlobal(moved), Qt::NoButton, Qt::NoButton,
+                     Qt::NoModifier);
+    QCoreApplication::sendEvent(bar_, &move);
+    QCOMPARE(requested.count(), 0);
+    QVERIFY(!bar_->IsWide());
+}
+
+void TestOverlayScrollBar::drag_barMovedMeanwhile_followsTheMouseOnly()
+{
+    // M30-06: dragged, and the bar moves with its content meanwhile (an
+    // auto-hidden control bar floating out): the mouse not moved, no value
+    // asked for but the one it was at; moved, as far as the mouse.
+    bar_->SetRange(900, 300);
+    bar_->SetValue(450);
+    const QPoint grip = bar_->GetKnobRect().center().toPoint();
+    const QPointF pressed_at = bar_->mapToGlobal(QPointF(grip));
+    QTest::mousePress(bar_, Qt::LeftButton, Qt::NoModifier, grip);
+    QSignalSpy requested(bar_, &OverlayScrollBar::ValueRequested);
+    content_->move(content_->x(), content_->y() + 40);
+    QTRY_COMPARE(bar_->geometry().top(), content_->geometry().top());
+    const auto move_to = [this](QPointF global) {
+        const QPointF local = bar_->mapFromGlobal(global);
+        QMouseEvent move(QEvent::MouseMove, local, global, Qt::NoButton, Qt::LeftButton,
+                         Qt::NoModifier);
+        QCoreApplication::sendEvent(bar_, &move);
+    };
+    move_to(pressed_at);
+    QCOMPARE(requested.count(), 1);
+    QVERIFY(qAbs(requested.last().first().toDouble() - 450.0) < 1.0);
+    const double travel = bar_->GetTrackRect().height() - bar_->GetKnobRect().height();
+    move_to(pressed_at + QPointF(0, travel / 9));  // a ninth of the way: 100 more
+    QVERIFY(qAbs(requested.last().first().toDouble() - 550.0) < 900.0 / travel + 1);
+    QTest::mouseRelease(bar_, Qt::LeftButton);
+}
+
+void TestOverlayScrollBar::mouseMove_lastColumnOfAScreenAt200Percent_takenByTheBar()
+{
+    // M30-06: on a screen scaled 200%, the last column of pixels is at
+    // width - 0.5 in the content: on the strip.
+    bar_->SetRange(900, 300);
+    MoveOverContent(QPointF(content_->width() - 0.5, 100));
+    QVERIFY(bar_->IsWide());
+}
+
+void TestOverlayScrollBar::mouseMove_synthesizedFromATouch_notTaken()
+{
+    // M30-06: a tap on a touch screen moves the mouse there first (no
+    // button), then presses: the content's, not the bar's (it jumped the
+    // content, the bar unseen).
+    bar_->SetRange(900, 300);
+    const QPointingDevice* screen = QTest::createTouchDevice();
+    MoveOverContent(QPointF(content_->width() - 3, 100), Qt::MouseEventSynthesizedByQt, screen);
+    QVERIFY(!bar_->IsWide());
+    QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
+    MoveOverContent(QPointF(content_->width() - 3, 100), Qt::MouseEventSynthesizedBySystem);
+    QVERIFY(!bar_->IsWide());
+    // Moved there by Qt for the mouse (the cursor set): the mouse's.
+    MoveOverContent(QPointF(content_->width() - 3, 100), Qt::MouseEventSynthesizedByQt);
+    QVERIFY(bar_->IsWide());
+}
+
+void TestOverlayScrollBar::tap_onTheEdgeOfAList_listNotJumped()
+{
+    // M30-06, as a touch screen does it: the list stays where it is.
+    std::unique_ptr<List> list = ShowList();
+    QVERIFY(list != nullptr);
+    QPointingDevice* screen = QTest::createTouchDevice();
+    const QPoint at = list->OnTheEdge() + QPoint(0, 100);
+    QTest::touchEvent(list->Window(), screen).press(0, at, list->Window());
+    QTest::touchEvent(list->Window(), screen).release(0, at, list->Window());
+    QCoreApplication::processEvents();
+    QCOMPARE(list->view.verticalScrollBar()->value(), 0);
+    QVERIFY(!list->bar->IsWide());
+}
+
+void TestOverlayScrollBar::quietChange_backWhereItWas_notShown()
+{
+    // M30-06: the folder tree's scrollTo() goes to the start of the column
+    // and back: drawn there, but not shown for it.
+    bar_->SetRange(900, 300);
+    bar_->SetValue(300);
+    QTRY_COMPARE_WITH_TIMEOUT(bar_->GetOpacity(), 0.0, 5000);
+    bar_->BeginQuietChange();
+    bar_->SetValue(0);
+    QCOMPARE(bar_->GetValue(), 0.0);
+    bar_->SetValue(300);
+    bar_->EndQuietChange();
+    QCOMPARE(bar_->GetOpacity(), 0.0);
+}
+
+void TestOverlayScrollBar::quietChange_movedAfterAll_shown()
+{
+    bar_->SetRange(900, 300);
+    bar_->BeginQuietChange();
+    bar_->SetValue(500);
+    QCOMPARE(bar_->GetOpacity(), 0.0);  // not yet
+    bar_->EndQuietChange();
+    QCOMPARE(bar_->GetOpacity(), 1.0);
+}
+
+void TestOverlayScrollBar::isAnyInUse_whileDraggedOrUnderTheMouseInThatWindow()
+{
+    // M30-06: the auto-hidden control bars wait while it is used.
+    bar_->SetRange(900, 300);
+    QVERIFY(!OverlayScrollBar::IsAnyInUse(parent_.get()));
+    MoveOverContent(QPointF(content_->width() - 3, 100));  // under the mouse
+    QVERIFY(OverlayScrollBar::IsAnyInUse(parent_.get()));
+    QWidget other;
+    QVERIFY(!OverlayScrollBar::IsAnyInUse(&other));  // another window's
+    MoveOverContent(QPointF(100, 100));
+    QVERIFY(!OverlayScrollBar::IsAnyInUse(parent_.get()));
+    const QPoint grip = bar_->GetKnobRect().center().toPoint();
+    QTest::mousePress(bar_, Qt::LeftButton, Qt::NoModifier, grip);  // dragged
+    QVERIFY(OverlayScrollBar::IsAnyInUse(parent_.get()));
+    QTest::mouseRelease(bar_, Qt::LeftButton, Qt::NoModifier, grip);
+    QVERIFY(!OverlayScrollBar::IsAnyInUse(parent_.get()));
 }
 
 }  // namespace tsuzuku

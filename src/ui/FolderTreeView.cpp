@@ -605,13 +605,24 @@ void FolderTreeView::scrollTo(const QModelIndex& index, ScrollHint hint)
     // sideways: back to the far left a moment after a click or a right click
     // on an item (its delayed auto scroll), and when the current item changes
     // (↑↓) (M28.5-01). Sideways here only as far as the item needs to be
-    // seen (SidewaysShiftTo()).
+    // seen (SidewaysShiftTo()). Its scroll bars shown only if it moved after
+    // all, not for going to the start of the column and back (M30-06).
+    for (OverlayScrollBar* bar : {vertical_bar_, horizontal_bar_}) {
+        if (bar != nullptr) {
+            bar->BeginQuietChange();
+        }
+    }
     QScrollBar* sideways = horizontalScrollBar();
     const int value = sideways->value();
     QTreeView::scrollTo(index, hint);
     sideways->setValue(value);
     if (const int shift = SidewaysShiftTo(index); shift != 0) {
         sideways->setValue(value + shift);
+    }
+    for (OverlayScrollBar* bar : {vertical_bar_, horizontal_bar_}) {
+        if (bar != nullptr) {
+            bar->EndQuietChange();
+        }
     }
 }
 
