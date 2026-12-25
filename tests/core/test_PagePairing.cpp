@@ -189,6 +189,9 @@ private slots:
     void pair_anyBook_everyPageOnceInOrder();
     void pair_widePageRatio_eachThreshold_widerPagesAlone_data();
     void pair_widePageRatio_eachThreshold_widerPagesAlone();
+    void pair_coverBesideABlankPage_whenAloneByItsRuleOnly_data();
+    void pair_coverBesideABlankPage_whenAloneByItsRuleOnly();
+    void pair_coverBesideABlankPage_withoutTheCoverAlone_nothing();
 
     void isAlone_options_coverWidePageAndAnimation_data();
     void isAlone_options_coverWidePageAndAnimation();
@@ -521,6 +524,50 @@ void TestPagePairing::pair_widePageRatio_eachThreshold_widerPagesAlone()
     QFETCH(QString, expected);
 
     QCOMPARE(Pair(kinds, {.wide_page_percent = percent}), expected);
+}
+
+void TestPagePairing::pair_coverBesideABlankPage_whenAloneByItsRuleOnly_data()
+{
+    QTest::addColumn<QString>("kinds");
+    QTest::addColumn<bool>("wide_page_single");
+    QTest::addColumn<bool>("animation_single");
+    QTest::addColumn<QString>("expected");
+
+    QTest::newRow("upright cover") << "ppppp" << true << false << "[_ 1] [2 3] [4 5]";
+    QTest::newRow("upright cover, even") << "pppppp" << true << false << "[_ 1] [2 3] [4 5] [6]";
+    QTest::newRow("one page") << "p" << true << false << "[_ 1]";
+    // Alone by another rule: alone as before.
+    QTest::newRow("wide cover, wide pages alone") << "Wppp" << true << false << "[1] [2 3] [4]";
+    QTest::newRow("wide cover, wide pages paired") << "Wppp" << false << false << "[_ 1] [2 3] [4]";
+    QTest::newRow("animated cover, animations alone") << "Appp" << true << true << "[1] [2 3] [4]";
+    QTest::newRow("animated cover, animations paired")
+        << "Appp" << true << false << "[_ 1] [2 3] [4]";
+}
+
+void TestPagePairing::pair_coverBesideABlankPage_whenAloneByItsRuleOnly()
+{
+    // docs/milestones/M30-startup-history.md, M30-16: the cover alone by its
+    // rule only, beside a blank page before it (the preview panel's, unless
+    // taken away with Shift+D); a cover alone by another rule, alone.
+    QFETCH(QString, kinds);
+    QFETCH(bool, wide_page_single);
+    QFETCH(bool, animation_single);
+    QFETCH(QString, expected);
+
+    QCOMPARE(Pair(kinds, {.first_page_single = true,
+                          .wide_page_single = wide_page_single,
+                          .animation_single = animation_single,
+                          .blank_before_cover = true}),
+             expected);
+}
+
+void TestPagePairing::pair_coverBesideABlankPage_withoutTheCoverAlone_nothing()
+{
+    // M30-16: without the cover alone, no blank page before it.
+    QCOMPARE(Pair(QStringLiteral("pppp"), {.first_page_single = false, .blank_before_cover = true}),
+             QStringLiteral("[1 2] [3 4]"));
+    // Off (taken away with Shift+D, or the default here): the cover alone.
+    QCOMPARE(Pair(QStringLiteral("ppp"), {.first_page_single = true}), QStringLiteral("[1] [2 3]"));
 }
 
 void TestPagePairing::isAlone_options_coverWidePageAndAnimation_data()

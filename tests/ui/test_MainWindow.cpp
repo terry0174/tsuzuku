@@ -13313,7 +13313,8 @@ void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
 {
     // 圖 5: the five display modes (the custom scale since M14), the double
     // page and the shift, then Switch Display Mode. The shift only in the
-    // double page, not on the cover.
+    // double page; on the cover, it takes the cover's blank page away and
+    // back (M30-16).
     const QString album = Data(QStringLiteral("雙頁"));
     CreateUprightImages(
         album, {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
@@ -13350,7 +13351,8 @@ void TestMainWindow::doublePage_displayModeMenu_hasTheDoublePageAndTheShift()
     QTest::keyClick(Preview(window), Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
     QTRY_VERIFY(Preview(window)->GetGeometry().IsSlotBlank(1));
     QTest::keyClick(Preview(window), Qt::Key_Home);
-    QTRY_VERIFY(!shift->isEnabled());   // the cover, alone
+    QTRY_COMPARE(Preview(window)->GetPageIndex(), 0);
+    QVERIFY(shift->isEnabled());        // the cover's blank page (M30-16)
     QVERIFY(shift_after->isEnabled());  // with the next page
 }
 

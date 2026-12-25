@@ -417,6 +417,9 @@ private slots:
     void click_eachLayout_turnsAsItSays();
     void click_twoPagesOfDifferentWidths_theSpineIsTheBorder_data();
     void click_twoPagesOfDifferentWidths_theSpineIsTheBorder();
+    void doublePage_coverAlone_besideABlankPageDrawnAsAPage();
+    void doublePage_clickOnTheCover_turnsOn();
+    void doublePage_shiftOnTheCover_takesItsBlankPageAwayAndBack();
     void click_twoPagesTurnedOrSpineOutOfView_theMiddleIsTheBorder_data();
     void click_twoPagesTurnedOrSpineOutOfView_theMiddleIsTheBorder();
     void click_turningOff_doesNotTurnAndDoubleClickAsksForItsAction();
@@ -2416,7 +2419,8 @@ void TestPreviewPanel::autoRotation_widePageRatio_onlyForThePairing()
 {
     // M27 (設計重點 3.5): the threshold is the double page's; turning looks
     // only at the page being wider than high. The cover, alone, 1.10 wide,
-    // below the threshold of 1.30: turned in a tall view.
+    // below the threshold of 1.30: turned in a tall view. Alone: without its
+    // blank page beside it (M30-16), taken away with Shift+D.
     QList<QSize> sizes(4, QSize(30, 40));
     sizes[0] = QSize(44, 40);
     QVERIFY(NavigateToDoubleFolder(sizes));
@@ -2426,6 +2430,8 @@ void TestPreviewPanel::autoRotation_widePageRatio_onlyForThePairing()
     panel->SetPairingOptions(PairingOptions{.wide_page_percent = 130});
     panel->SetDoublePage(true);
     QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    panel->ToggleShift(PreviewPanel::BlankSide::Before);
+    QTRY_COMPARE(panel->GetGeometry().GetSlotCount(), 1);
     QCOMPARE(panel->GetSpreadPages(), QList<int>{0});
     QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
     QCOMPARE(panel->GetGeometry().GetRotation(), 1);
@@ -3434,6 +3440,79 @@ void TestPreviewPanel::click_twoPagesOfDifferentWidths_theSpineIsTheBorder()
         }));
         QCOMPARE(panel->GetPageIndex(), click.second);
     }
+}
+
+void TestPreviewPanel::doublePage_coverAlone_besideABlankPageDrawnAsAPage()
+{
+    // docs/milestones/M30-startup-history.md, M30-16: the cover alone (by its
+    // rule only) beside a blank page before it, on the side the reading goes
+    // towards: on the left from right to left; the blank page drawn a shade
+    // of the background (ColorsOfPages()).
+    QVERIFY(NavigateToDoubleFolder({QSize(30, 40), QSize(30, 40), QSize(30, 40)}));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::RightToLeft);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    const PageGeometry& geometry = panel->GetGeometry();
+    QCOMPARE(geometry.GetSlotCount(), 2);
+    QVERIFY(geometry.IsSlotBlank(0));
+    const QRectF blank = geometry.GetSlotRect(0);
+    const QRectF cover = geometry.GetSlotRect(1);
+    QCOMPARE(cover.right(), blank.left());  // the blank page on the right
+    const QImage image = panel->viewport()->grab().toImage();
+    // The slots' places in the viewport (as the spine's in the test above).
+    const QPoint inside = blank.center().toPoint();
+    QCOMPARE(image.pixelColor(inside), panel->GetPageColors().blank);
+    QVERIFY(panel->GetPageColors().blank != panel->GetPageColors().background);
+}
+
+void TestPreviewPanel::doublePage_clickOnTheCover_turnsOn()
+{
+    // M30-16: a click anywhere on the cover turns on; on its blank page,
+    // back. Alone in the middle of the view, a click on its right half
+    // turned back, from the first page to the folder before.
+    QVERIFY(NavigateToDoubleFolder({QSize(30, 40), QSize(30, 40), QSize(30, 40)}));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::RightToLeft);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    // The cover's place, whichever slot it has.
+    const PageGeometry& geometry = panel->GetGeometry();
+    QRectF cover;
+    for (int slot = 0; slot < geometry.GetSlotCount(); ++slot) {
+        if (!geometry.IsSlotBlank(slot)) {
+            cover = geometry.GetSlotRect(slot);
+        }
+    }
+    QVERIFY(!cover.isEmpty());
+    const QPoint near_the_spine =
+        QPointF(cover.left() + cover.width() * 0.9, cover.center().y()).toPoint();
+    QVERIFY(TurnAndWait(*panel, [&panel, near_the_spine] {
+        QTest::mouseClick(panel->viewport(), Qt::LeftButton, {}, near_the_spine);
+    }));
+    QCOMPARE(panel->GetPageIndex(), 1);  // [2 3]
+}
+
+void TestPreviewPanel::doublePage_shiftOnTheCover_takesItsBlankPageAwayAndBack()
+{
+    // M30-16: Shift+D on the cover takes its blank page away (the cover alone
+    // in the middle) and puts it back, with a notice, while the book is read.
+    QVERIFY(NavigateToDoubleFolder({QSize(30, 40), QSize(30, 40), QSize(30, 40)}));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    QVERIFY(panel->CanShift(PreviewPanel::BlankSide::Before));
+
+    panel->ToggleShift(PreviewPanel::BlankSide::Before);
+    QTRY_COMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("No blank page before page 1 any more"));
+    panel->ToggleShift(PreviewPanel::BlankSide::Before);
+    QTRY_COMPARE(panel->GetGeometry().GetSlotCount(), 2);
+    QCOMPARE(panel->GetNotice(), QStringLiteral("A blank page before page 1"));
 }
 
 void TestPreviewPanel::click_twoPagesTurnedOrSpineOutOfView_theMiddleIsTheBorder_data()
@@ -5649,13 +5728,13 @@ void TestPreviewPanel::doublePage_leftToRight_theFirstOnTheLeft()
 
 void TestPreviewPanel::doublePage_turning_goesBySpreads()
 {
-    // [1] [2 3] [4 5]
+    // [_ 1] [2 3] [4 5]: the cover beside its blank page (M30-16).
     QVERIFY(NavigateToDoubleFolder(QList<QSize>(5, QSize(30, 40))));
     const auto panel = MakePanel(QSize(400, 300));
     QVERIFY(panel);
     panel->SetDoublePage(true);
     QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
-    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
     QVERIFY(TurnAndWait(*panel, [&panel] { panel->NextPage(); }));
     QCOMPARE(panel->GetPage(0).path, DoublePagePath(1));
     QCOMPARE(panel->GetPage(1).path, DoublePagePath(2));
@@ -5666,7 +5745,7 @@ void TestPreviewPanel::doublePage_turning_goesBySpreads()
     QCOMPARE(panel->GetPageIndex(), 1);
     QVERIFY(TurnAndWait(*panel, [&panel] { panel->FirstPage(); }));
     QCOMPARE(panel->GetPageIndex(), 0);
-    QCOMPARE(panel->GetGeometry().GetSlotCount(), 1);
+    QCOMPARE(panel->GetGeometry().GetSlotCount(), 2);
     QVERIFY(TurnAndWait(*panel, [&panel] { panel->LastPage(); }));
     QCOMPARE(panel->GetPage(0).path, DoublePagePath(3));
 }
@@ -6441,9 +6520,10 @@ void TestPreviewPanel::doublePage_shiftAfter_blankPageAfterTheFirstPageOfTheSpre
 
 void TestPreviewPanel::doublePage_shiftAfter_aPageAloneHasItWithTheNextPage()
 {
-    // After the cover (alone), the blank page pairs with the next page:
-    // [1] [_ 2] [3 4]. Before the cover it would be alone, as after a spread
-    // before another spread.
+    // After the cover (beside its own blank page, M30-16), the blank page
+    // pairs with the next page: [_ 1] [_ 2] [3 4]. Before the cover, Shift+D
+    // takes the cover's blank page away (M30-16). After a spread before
+    // another spread, the blank page would be alone.
     QList<QSize> sizes(6, QSize(30, 40));
     sizes[3] = QSize(60, 40);
     sizes[4] = QSize(60, 40);
@@ -6452,7 +6532,7 @@ void TestPreviewPanel::doublePage_shiftAfter_aPageAloneHasItWithTheNextPage()
     QVERIFY(panel);
     panel->SetDoublePage(true);
     QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
-    QVERIFY(!panel->CanShift(PreviewPanel::BlankSide::Before));
+    QVERIFY(panel->CanShift(PreviewPanel::BlankSide::Before));  // the cover's blank page
     QVERIFY(panel->CanShift(PreviewPanel::BlankSide::After));
     QVERIFY(TurnAndWait(*panel, [&panel] { panel->ToggleShift(PreviewPanel::BlankSide::After); }));
     QCOMPARE(panel->GetSpreadPages(), QList<int>{0});

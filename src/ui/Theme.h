@@ -104,6 +104,9 @@ struct PageColors {
     QColor background;  // beside and under the pages, through their translucent parts
     QColor text;        // on it: why a page failed, the reading mode's end
     QColor block;       // the reading mode's pages being loaded or that failed
+    // The double page's blank page (M30-16): an eighth of the way to white
+    // on a dark background, to black on a light one.
+    QColor blank;
 };
 
 // The pages' colours on background; the theme's (palette's Base, Text and

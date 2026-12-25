@@ -214,13 +214,26 @@ QPalette MakePalette(const ThemeColors& colors)
 
 PageColors ColorsOfPages(const std::optional<QColor>& background, const QPalette& palette)
 {
-    if (!background) {
-        return {palette.color(QPalette::Base), palette.color(QPalette::Text),
-                palette.color(QPalette::AlternateBase)};
-    }
-    const QColor& color = *background;
     const QColor white(0xFF, 0xFF, 0xFF);
     const QColor black(0x00, 0x00, 0x00);
+    // The blank page (docs/milestones/M30-startup-history.md, M30-16): seen
+    // as a page, not the cover moved aside; as the owner chose, an eighth of
+    // the way towards white or black.
+    const auto blank_on = [&white, &black](const QColor& color) {
+        const bool dark = ContrastRatio(white, color) >= ContrastRatio(black, color);
+        const QColor& towards = dark ? white : black;
+        const auto channel = [](int from, int to) {
+            return qRound(from + (to - from) * 0.125);
+        };
+        return QColor(channel(color.red(), towards.red()), channel(color.green(), towards.green()),
+                      channel(color.blue(), towards.blue()));
+    };
+    if (!background) {
+        const QColor base = palette.color(QPalette::Base);
+        return {base, palette.color(QPalette::Text), palette.color(QPalette::AlternateBase),
+                blank_on(base)};
+    }
+    const QColor& color = *background;
     const bool dark = ContrastRatio(white, color) >= ContrastRatio(black, color);
     const QColor& theirs = dark ? DarkTheme().text : LightTheme().text;
     const QColor text =
@@ -229,7 +242,8 @@ PageColors ColorsOfPages(const std::optional<QColor>& background, const QPalette
     const auto beside = [step](int channel) {
         return std::clamp(channel + step, 0, 0xFF);
     };
-    return {color, text, QColor(beside(color.red()), beside(color.green()), beside(color.blue()))};
+    return {color, text, QColor(beside(color.red()), beside(color.green()), beside(color.blue())),
+            blank_on(color)};
 }
 
 QString MakeStyleSheet(const ThemeColors& colors)

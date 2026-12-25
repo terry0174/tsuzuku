@@ -16,6 +16,12 @@ struct PairingOptions {
     // wider than high, as before.
     int wide_page_percent = 100;
     bool animation_single = false;  // an animation alone ("single")
+    // The cover alone (first_page_single) beside a blank page before it,
+    // when no other rule shows it alone: on the side the reading goes
+    // towards, as in a book (docs/milestones/M30-startup-history.md,
+    // M30-16). Not a setting: the preview panel's, on unless taken away with
+    // Shift+D on the cover; off here, as before.
+    bool blank_before_cover = false;
 };
 
 // What the pairing needs of a page, from its header: its size as shown,
@@ -53,7 +59,9 @@ struct Spread {
 // 3. a shifted page has a blank page before it, or after it (M13-01), which
 //    pairs as a page does;
 // 4. any other page pairs with the next one, unless that one is alone;
-// 5. a blank page with nothing to pair with is left out.
+// 5. a blank page with nothing to pair with is left out;
+// 6. the cover alone by its rule only has a blank page before it, with
+//    blank_before_cover (M30-16).
 class PagePairing {
 public:
     // Whether page is shown alone whatever comes next: the first page with

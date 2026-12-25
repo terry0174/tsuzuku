@@ -919,10 +919,20 @@ void PreviewPanel::ChoosePairingOptions(const PairingOptions& options)
     emit PairingOptionsChosen();
 }
 
+bool PreviewPanel::TogglesCoverBlank(BlankSide side) const
+{
+    return side == BlankSide::Before && double_page_ && index_ >= 0 &&
+           pairing_options_.first_page_single && GetSpreadOf(index_).first_page == 0 &&
+           PairPages(shifted_names_, cover_blank_removed_) != spreads_;
+}
+
 bool PreviewPanel::CanShift(BlankSide side) const
 {
     if (!double_page_ || index_ < 0) {
         return false;
+    }
+    if (TogglesCoverBlank(side)) {
+        return true;
     }
     const int page = GetSpreadOf(index_).first_page;
     if (const auto mark = shifted_names_.constFind(pages_.at(page).name);
@@ -938,7 +948,7 @@ bool PreviewPanel::CanShift(BlankSide side) const
     // Left out, the blank page would do nothing: after a page alone with no
     // page after it to pair with, or beside a blank page there already
     // (code review: it would show once that one is taken back).
-    return PairPages(GetMarksToggled(side)) != spreads_;
+    return PairPages(GetMarksToggled(side), !cover_blank_removed_) != spreads_;
 }
 
 void PreviewPanel::ToggleShift(BlankSide side)
@@ -946,16 +956,25 @@ void PreviewPanel::ToggleShift(BlankSide side)
     if (!CanShift(side)) {
         return;
     }
+    const bool cover = TogglesCoverBlank(side);
     // Marks of another book are gone (it was left meanwhile).
     const VfsPath location = navigator_.GetLocation();
     if (!IsSameLocation(location, shifted_location_)) {
         shifted_names_.clear();
+        cover_blank_removed_ = false;
         shifted_location_ = location;
     }
     const int page = GetSpreadOf(index_).first_page;
-    const auto mark = shifted_names_.constFind(pages_.at(page).name);
-    const bool removed = mark != shifted_names_.cend() && *mark == side;
-    shifted_names_ = GetMarksToggled(side);
+    bool removed = false;
+    if (cover) {
+        // The cover's blank page (M30-16).
+        cover_blank_removed_ = !cover_blank_removed_;
+        removed = cover_blank_removed_;
+    } else {
+        const auto mark = shifted_names_.constFind(pages_.at(page).name);
+        removed = mark != shifted_names_.cend() && *mark == side;
+        shifted_names_ = GetMarksToggled(side);
+    }
     UpdatePairing();
     StartTurn();
     Load();  // the spread now holding the page gone to
@@ -1049,7 +1068,7 @@ PageShape PreviewPanel::GetKnownShape(int index) const
 
 bool PreviewPanel::UpdatePairing()
 {
-    QList<Spread> spreads = PairPages(shifted_names_);
+    QList<Spread> spreads = PairPages(shifted_names_, !cover_blank_removed_);
     if (spreads == spreads_) {
         return false;
     }
@@ -1059,7 +1078,8 @@ bool PreviewPanel::UpdatePairing()
     return true;
 }
 
-QList<Spread> PreviewPanel::PairPages(const QHash<QString, BlankSide>& marks) const
+QList<Spread> PreviewPanel::PairPages(const QHash<QString, BlankSide>& marks,
+                                      bool cover_blank) const
 {
     QList<Spread> spreads;
     if (double_page_) {
@@ -1073,7 +1093,9 @@ QList<Spread> PreviewPanel::PairPages(const QHash<QString, BlankSide>& marks) co
                 (*mark == BlankSide::Before ? before : after).insert(i);
             }
         }
-        spreads = PagePairing::Pair(shapes, pairing_options_, before, after);
+        PairingOptions options = pairing_options_;
+        options.blank_before_cover = cover_blank;  // M30-16
+        spreads = PagePairing::Pair(shapes, options, before, after);
     } else {
         spreads.reserve(GetPageCount());
         for (int i = 0; i < GetPageCount(); ++i) {
@@ -1745,9 +1767,11 @@ void PreviewPanel::OnLocationChanged()
     preloaded_.clear();
     scanner_.Stop();
     UpdatePairing();
-    // Shift+D's marks last while their book is read (M13).
+    // Shift+D's marks last while their book is read (M13), as the cover's
+    // blank page taken away (M30-16).
     if (!IsSameLocation(navigator_.GetLocation(), shifted_location_)) {
         shifted_names_.clear();
+        cover_blank_removed_ = false;
         shifted_location_ = VfsPath();
     }
     emit PageChanged();
@@ -2917,6 +2941,12 @@ void PreviewPanel::DrawPage(QPainter& painter) const
 
 void PreviewPanel::DrawPage(QPainter& painter, int slot) const
 {
+    if (geometry_.IsSlotBlank(slot)) {
+        // The double page's blank page, seen as a page (docs/milestones/
+        // M30-startup-history.md, M30-16).
+        painter.fillRect(geometry_.GetSlotRect(slot), GetPageColors().blank);
+        return;
+    }
     const Shown& shown = shown_[slot];
     if (!shown.page.image) {
         return;  // nothing, or the error placeholder over the viewport

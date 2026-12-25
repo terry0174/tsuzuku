@@ -17,6 +17,14 @@ bool IsWide(QSize size, int percent)
     return size.isValid() && qint64{size.width()} * 100 > qint64{size.height()} * percent;
 }
 
+// Alone by the shape of the page: a wide page, an animation (not the cover's
+// rule).
+bool IsAloneByItsShape(const PageShape& shape, const PairingOptions& options)
+{
+    return (options.wide_page_single && IsWide(shape.size, options.wide_page_percent)) ||
+           (options.animation_single && shape.animated);
+}
+
 }  // namespace
 
 int Spread::GetSlotCount() const
@@ -35,9 +43,7 @@ int Spread::GetPageAt(int slot) const
 
 bool PagePairing::IsAlone(int page, const PageShape& shape, const PairingOptions& options)
 {
-    return (page == 0 && options.first_page_single) ||
-           (options.wide_page_single && IsWide(shape.size, options.wide_page_percent)) ||
-           (options.animation_single && shape.animated);
+    return (page == 0 && options.first_page_single) || IsAloneByItsShape(shape, options);
 }
 
 QList<Spread> PagePairing::Pair(const QList<PageShape>& pages, const PairingOptions& options,
@@ -60,6 +66,10 @@ QList<Spread> PagePairing::Pair(const QList<PageShape>& pages, const PairingOpti
     const auto alone = [&](int page) {
         return IsAlone(page, pages[page], options);
     };
+    // The cover alone by its rule only: beside a blank page (M30-16).
+    const bool cover_beside_blank = page_count > 0 && options.first_page_single &&
+                                    options.blank_before_cover &&
+                                    !IsAloneByItsShape(pages[0], options);
 
     QList<Spread> spreads;
     qsizetype at = 0;
@@ -75,6 +85,11 @@ QList<Spread> PagePairing::Pair(const QList<PageShape>& pages, const PairingOpti
                 spreads.append({.first_page = order[next], .page_count = 1, .blank_slot = 0});
                 at += 2;
             }
+            continue;
+        }
+        if (item == 0 && cover_beside_blank) {
+            spreads.append({.first_page = 0, .page_count = 1, .blank_slot = 0});
+            ++at;
             continue;
         }
         if (alone(item) || at + 1 == order.size()) {

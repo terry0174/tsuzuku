@@ -172,7 +172,9 @@ public:
     // is opened. Only in the double page, not before a page shown alone by
     // the rules (the cover, a spread), and only where the pairing changes: a
     // blank page that would be left out, alone or beside another, does
-    // nothing (it would show once the other is taken back).
+    // nothing (it would show once the other is taken back). Before the cover
+    // beside its blank page (M30-16), it takes that one away, and puts it
+    // back.
     void ToggleShift(BlankSide side = BlankSide::Before);
     bool CanShift(BlankSide side = BlankSide::Before) const;
     // The spreads of the pages as paired now: one page each without the
@@ -614,7 +616,10 @@ private:
     // with SpreadsChanged(), when the spreads changed.
     bool UpdatePairing();
     // The spreads of the pages as known, with marks and the options.
-    QList<Spread> PairPages(const QHash<QString, BlankSide>& marks) const;
+    QList<Spread> PairPages(const QHash<QString, BlankSide>& marks, bool cover_blank) const;
+    // Whether Shift+D (side Before) takes the cover's blank page away or puts
+    // it back (M30-16): the cover shown, alone by its rule only.
+    bool TogglesCoverBlank(BlankSide side) const;
     // The marks as ToggleShift(side) leaves them.
     QHash<QString, BlankSide> GetMarksToggled(BlankSide side) const;
     // Reads the sizes of the pages in the background in the double page,
@@ -869,6 +874,8 @@ private:
     // The shifts' marks: the names of the pages a blank page goes before or
     // after, in the book at shifted_location_.
     QHash<QString, BlankSide> shifted_names_;
+    // The cover's blank page taken away (M30-16), in the same book.
+    bool cover_blank_removed_ = false;
     VfsPath shifted_location_;
     PageSizeScanner scanner_;
     // The spread asked for: its pages arrive apart (none for the blank page)

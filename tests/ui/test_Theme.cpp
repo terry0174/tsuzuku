@@ -57,6 +57,7 @@ private slots:
     void colorsOfPages_aColour_textAndBlockByItsLightness_data();
     void colorsOfPages_aColour_textAndBlockByItsLightness();
     void colorsOfPages_anyGray_textClearAndBlockBeside();
+    void colorsOfPages_blankPage_anEighthTowardsWhiteOrBlack();
     void contrastRatio_twoColours_wcagEitherWayRound();
 };
 
@@ -304,6 +305,21 @@ void TestTheme::colorsOfPages_aColour_textAndBlockByItsLightness()
         QCOMPARE(pages.text, text);
         QCOMPARE(pages.block, block);
     }
+}
+
+void TestTheme::colorsOfPages_blankPage_anEighthTowardsWhiteOrBlack()
+{
+    // docs/milestones/M30-startup-history.md, M30-16: the double page's
+    // blank page, seen as a page: an eighth of the way from the background to
+    // white on a dark one, to black on a light one, as the owner chose
+    // (#3B3B3B and #DFDFDF on the themes').
+    QCOMPARE(ColorsOfPages(std::nullopt, MakePalette(DarkTheme())).blank, QColor(0x3B, 0x3B, 0x3B));
+    QCOMPARE(ColorsOfPages(std::nullopt, MakePalette(LightTheme())).blank,
+             QColor(0xDF, 0xDF, 0xDF));
+    const QPalette palette = MakePalette(DarkTheme());
+    QCOMPARE(ColorsOfPages(QColor(0x00, 0x00, 0x00), palette).blank, QColor(0x20, 0x20, 0x20));
+    QCOMPARE(ColorsOfPages(QColor(0xFF, 0xFF, 0xFF), palette).blank, QColor(0xDF, 0xDF, 0xDF));
+    QCOMPARE(ColorsOfPages(QColor(0x80, 0x80, 0x80), palette).blank, QColor(0x70, 0x70, 0x70));
 }
 
 void TestTheme::colorsOfPages_anyGray_textClearAndBlockBeside()
