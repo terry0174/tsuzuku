@@ -1642,7 +1642,7 @@ void PreviewPanel::mouseDoubleClickEvent(QMouseEvent* event)
 
 void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
 {
-    mouse_at_ = event->position();
+    mouse_at_ = event->globalPosition();
     if (pressed_ && !event->buttons().testFlag(Qt::LeftButton)) {
         // Let go where the page did not see it (a dialog came up while it
         // was held): the mouse only moves over it now.
@@ -1870,6 +1870,12 @@ void PreviewPanel::OnItemsReady()
         scanner_.Forget();
     }
     UpdatePairing();
+    // Listed again (refreshed, sorted again, hidden folders shown or not):
+    // the folders beside may be others, looked up again as the reading mode
+    // does (code review, M30-20).
+    ForgetFoldersBeside();
+    LookUpFolderBeside();
+    UpdateCursor();
     // The pages kept of another location, or changed or gone, go; those
     // being preloaded may be of files changed: preloaded again.
     RetainCached();
@@ -2495,13 +2501,19 @@ void PreviewPanel::UpdateCursor()
         viewport()->setCursor(Qt::OpenHandCursor);
         return;
     }
-    const ShownClickCursor shown = mouse_at_ ? ClickCursorAt(*mouse_at_) : ShownClickCursor{};
+    // Where the mouse is now, the view moved under it or not (code review).
+    const ShownClickCursor shown =
+        mouse_at_ ? ClickCursorAt(viewport()->mapFromGlobal(*mouse_at_)) : ShownClickCursor{};
     if (shown.kind == ClickCursor::None) {
         click_cursor_ = {};
         viewport()->unsetCursor();
         return;
     }
-    if (shown != click_cursor_ || viewport()->cursor().shape() != Qt::BitmapCursor) {
+    // Drawn again on a screen of another scale (the window moved there), not
+    // the one drawn for the screen before shown scaled (code review).
+    const QCursor cursor = viewport()->cursor();
+    if (shown != click_cursor_ || cursor.shape() != Qt::BitmapCursor ||
+        !qFuzzyCompare(cursor.pixmap().devicePixelRatio(), viewport()->devicePixelRatioF())) {
         viewport()->setCursor(CursorOf(shown));
     }
     click_cursor_ = shown;
@@ -2581,8 +2593,16 @@ void PreviewPanel::LookUpFolderBeside()
 
 void PreviewPanel::OnSiblingFound(int step, const SiblingResult& result)
 {
-    if (step != sibling_asked_) {
+    if (sibling_asked_ == 0) {
         return;  // the reading mode's (its blocks), or asked before another location
+    }
+    if (step != sibling_asked_) {
+        // The reading mode's, asked after this panel's (the mode changed
+        // meanwhile): only the last asked is told (ContentNavigator::
+        // FindSibling()), this panel's asked again, here or once shown.
+        sibling_asked_ = 0;
+        LookUpFolderBeside();
+        return;
     }
     sibling_asked_ = 0;
     folder_beside_[step > 0 ? 1 : 0] = result.folder.has_value();
@@ -2624,7 +2644,7 @@ void PreviewPanel::showEvent(QShowEvent* event)
 bool PreviewPanel::viewportEvent(QEvent* event)
 {
     if (event->type() == QEvent::Enter) {
-        mouse_at_ = static_cast<QEnterEvent*>(event)->position();
+        mouse_at_ = static_cast<QEnterEvent*>(event)->globalPosition();
         UpdateCursor();
     } else if (event->type() == QEvent::Leave) {
         mouse_at_.reset();

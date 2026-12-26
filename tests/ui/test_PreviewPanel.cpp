@@ -3,6 +3,7 @@
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
 #include <QPainter>
@@ -14,6 +15,7 @@
 #include <QTransform>
 #include <QWheelEvent>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <functional>
@@ -22,8 +24,6 @@
 #include <utility>
 
 #include <webp/encode.h>
-
-#include <algorithm>
 
 #include "../image/TestImages.h"
 #include "../image/WholeFrames.h"
@@ -385,6 +385,10 @@ private slots:
     void clickCursor_twoPages_changesAtTheSpine();
     void clickCursor_endsOfTheBook_folderFirstPageOrPage();
     void clickCursor_goingToAPage_thePointer();
+    void clickCursor_listedAgain_foldersBesideLookedUpAgain();
+    void clickCursor_screenOfAnotherScale_drawnForIt();
+    void clickCursor_viewMovedUnderTheMouse_whereTheMouseIsNow();
+    void clickCursor_lookUpTakenOverWhileHidden_askedAgainWhenShown();
     void scrollBars_largePage_overItFollowingAndDragged();
     void drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse();
     void drag_releaseLost_movingTheMouseDoesNotDrag();
@@ -2705,6 +2709,139 @@ void TestPreviewPanel::clickCursor_goingToAPage_thePointer()
     panel->resize(32, 24);
     QTRY_COMPARE(view->cursor().shape(), Qt::OpenHandCursor);
     QCOMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::None);
+}
+
+void TestPreviewPanel::clickCursor_listedAgain_foldersBesideLookedUpAgain()
+{
+    // M30-20, code review: listed again (F5, sorted again, hidden folders
+    // shown), the folders beside may be others: looked up again, as the
+    // reading mode does. Vol 5 added after Vol 4: on from its last page, the
+    // book, the mouse standing still; taken away again, the arrow.
+    const QString volume5 = QStringLiteral("D:/manga/Vol 5");
+    QVERIFY(NavigateAndWait(kVolume4));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    QWidget* view = panel->viewport();
+    using Cursor = PreviewPanel::ClickCursor;
+    const auto told_after = [](const QSignalSpy& found) {
+        return std::any_of(found.cbegin(), found.cend(),
+                           [](const QList<QVariant>& call) { return call.at(0).toInt() == 1; });
+    };
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume4, QStringLiteral("001.png"))));
+    QTest::mouseMove(view, QPoint(300, 150));
+    QTRY_VERIFY(told_after(found));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Turn);  // nothing after Vol 4
+
+    backend_->AddFolder(kSeries, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 4"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 5"), NodeKind::Folder}});
+    backend_->AddFolder(volume5, {{QStringLiteral("001.png")}});
+    backend_->AddFile(JoinPath(volume5, QStringLiteral("001.png")),
+                      ReadTestImage(QStringLiteral("png/rgb.png")));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Folder);
+
+    backend_->AddFolder(kSeries, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 4"), NodeKind::Folder}});
+    found.clear();
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QTRY_VERIFY(told_after(found));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+}
+
+void TestPreviewPanel::clickCursor_screenOfAnotherScale_drawnForIt()
+{
+    // M30-20, code review: moved to a screen of another scale, the cursor is
+    // drawn again for it, not the one drawn for the screen before shown
+    // scaled (blurred) until the mouse goes to the other half. Offscreen has
+    // one scale: a cursor drawn for twice it stands for the one before.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QWidget* view = panel->viewport();
+    QTest::mouseMove(view, QPoint(300, 150));
+    QTRY_COMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Turn);
+    const qreal ratio = view->devicePixelRatioF();
+    QCOMPARE(view->cursor().pixmap().devicePixelRatio(), ratio);
+    QPixmap before(QSize(64, 64) * ratio);
+    before.setDevicePixelRatio(ratio * 2);
+    before.fill(Qt::white);
+    view->setCursor(QCursor(before, 16, 14));
+    QEvent changed(QEvent::DevicePixelRatioChange);
+    QCoreApplication::sendEvent(panel.get(), &changed);
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QCOMPARE(view->cursor().pixmap().devicePixelRatio(), ratio);
+    QCOMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Turn);
+}
+
+void TestPreviewPanel::clickCursor_viewMovedUnderTheMouse_whereTheMouseIsNow()
+{
+    // M30-20, code review: the view moved under a mouse standing still (the
+    // left bar shown with its key): the arrow where the mouse is now, the way
+    // a click there turns. 20 pixels right of the middle of 400 before; with
+    // a bar of 100 beside the view, 120 in 300: left of its middle.
+    QVERIFY(NavigateAndWait());
+    QWidget host;
+    auto* layout = new QHBoxLayout(&host);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto* bar = new QWidget;
+    bar->setFixedWidth(100);
+    bar->hide();
+    layout->addWidget(bar);
+    auto* panel = new PreviewPanel(*navigator_, *loader_, *scheduler_);
+    layout->addWidget(panel);
+    host.resize(400, 300);
+    host.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&host));
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QWidget* view = panel->viewport();
+    QCOMPARE(view->width(), 400);
+    QTest::mouseMove(view, QPoint(220, 150));
+    QTRY_COMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Turn);
+    QVERIFY(!panel->GetClickCursor().left);
+    bar->show();
+    QTRY_COMPARE(view->width(), 300);
+    QTRY_VERIFY(panel->GetClickCursor().left);
+    QCOMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Turn);
+}
+
+void TestPreviewPanel::clickCursor_lookUpTakenOverWhileHidden_askedAgainWhenShown()
+{
+    // M30-20: one search for a folder beside at a time, only the last asked
+    // told (ContentNavigator::FindSibling()): the reading mode's, asked while
+    // the preview waits for its own (the mode changed meanwhile), takes its
+    // place. Shown again, the preview asks again: back from the first page
+    // of Vol 2, Vol 1.
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    QWidget* view = panel->viewport();
+    backend_->Block(kSeries);  // the searches list the parent: they wait
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(kSeries); });
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("001.png"))));
+    panel->hide();
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    navigator_->FindSibling(1);  // the reading mode's
+    backend_->Unblock(kSeries);
+    QTRY_COMPARE(found.count(), 1);
+    QCOMPARE(found.at(0).at(0).toInt(), 1);
+    panel->show();
+    QVERIFY(QTest::qWaitForWindowExposed(panel.get()));
+    QTest::mouseMove(view, QPoint(100, 150));  // back: Vol 1
+    QTRY_COMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Folder);
+    QVERIFY(panel->GetClickCursor().left);
 }
 
 void TestPreviewPanel::drag_largePage_pansItWithAHand()

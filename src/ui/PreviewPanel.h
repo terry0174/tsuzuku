@@ -854,7 +854,9 @@ private:
     std::optional<Qt::Orientation> wheel_axis_;
     bool wheel_zooms_ = false;
     ClickLayout click_layout_ = ClickLayout::ByReadingDirection;
-    // Where the mouse is over the viewport; none when it is elsewhere.
+    // Where the mouse is over the viewport, on the screen: the view may move
+    // under it standing still (a bar shown beside it); none when it is
+    // elsewhere.
     std::optional<QPointF> mouse_at_;
     ShownClickCursor click_cursor_;
     bool going_to_page_ = false;
