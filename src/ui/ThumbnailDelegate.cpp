@@ -196,12 +196,13 @@ void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& tex
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
-    painter->setBrush(colors.button);
+    // Read to the end: green, to stand out as done (M30-18).
+    painter->setBrush(finished ? colors.finished_mark : colors.button);
     if (width + 2 * margin <= cover.width() && height + 2 * margin <= cover.height()) {
         const QRectF label(cover.right() - margin - width, cover.top() + margin, width, height);
         painter->drawRoundedRect(label, height / 2, height / 2);
         if (finished) {
-            // The check, in the text's colour: as the mock-ups chosen (甲).
+            // The check, white: as the mock-up chosen (丙, M30-18).
             const double side = height * 0.62;
             const QRectF box(label.center().x() - side / 2, label.center().y() - side / 2, side,
                              side);
@@ -209,7 +210,7 @@ void DrawReadingLabel(QPainter* painter, const QRectF& cover, const QString& tex
             check.moveTo(box.left() + box.width() * 0.10, box.top() + box.height() * 0.55);
             check.lineTo(box.left() + box.width() * 0.40, box.top() + box.height() * 0.82);
             check.lineTo(box.left() + box.width() * 0.92, box.top() + box.height() * 0.22);
-            QPen pen(colors.button_text, std::max(1.6, height / 9.0));
+            QPen pen(QColor(Qt::white), std::max(1.6, height / 9.0));
             pen.setCapStyle(Qt::RoundCap);
             pen.setJoinStyle(Qt::RoundJoin);
             painter->setPen(pen);

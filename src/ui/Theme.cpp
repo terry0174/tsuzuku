@@ -90,6 +90,7 @@ const ThemeColors& DarkTheme()
         c.primary_button_border = c.button_border;
         c.menu_hover = c.menu_selection;
         c.menu_hover_text = c.menu_selection_text;
+        c.finished_mark = Hex(0x2EA043);
         return c;
     }();
     return colors;
@@ -147,6 +148,7 @@ const ThemeColors& LightTheme()
         c.primary_button_border = Hex(0x9DC3EA);
         c.menu_hover = c.list_selection;
         c.menu_hover_text = c.text;
+        c.finished_mark = Hex(0x1F883D);
         return c;
     }();
     return colors;

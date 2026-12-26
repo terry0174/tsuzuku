@@ -833,8 +833,8 @@ void TestThumbnailDelegate::paint_bookReadLast_drawsItsPageAtTheTopRightOfTheCov
 void TestThumbnailDelegate::paint_bookReadToTheEnd_drawsACheckInADisc()
 {
     // docs/milestones/M30-startup-history.md, M30-15: read to the end, a disc
-    // where the label of the page read to is, as high as it, in its colour,
-    // with a check in the text's colour.
+    // where the label of the page read to is, as high as it, green (M30-18),
+    // with a white check.
     ApplyTheme(ThemePreference::Dark);
     const ThemeColors& colors = DarkTheme();
     constexpr int kSize = 200;
@@ -874,8 +874,8 @@ void TestThumbnailDelegate::paint_bookReadToTheEnd_drawsACheckInADisc()
     for (int y = changed.top(); y <= changed.bottom(); ++y) {
         for (int x = changed.left(); x <= changed.right(); ++x) {
             const QColor color = image.pixelColor(x, y);
-            disc += color == colors.button;
-            check += color == colors.button_text;
+            disc += color == colors.finished_mark;
+            check += color == QColor(Qt::white);
         }
     }
     QVERIFY2(disc > 100, qPrintable(QString::number(disc)));

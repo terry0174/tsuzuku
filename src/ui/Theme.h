@@ -80,6 +80,9 @@ struct ThemeColors {
     // dark theme the menu selection's.
     QColor menu_hover;
     QColor menu_hover_text;
+    // The thumbnails' mark of a book read to the end, under its white check
+    // (docs/milestones/M30-startup-history.md, M30-18): green.
+    QColor finished_mark;
 };
 
 // Dark Modern and Light Modern.

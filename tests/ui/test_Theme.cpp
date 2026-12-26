@@ -51,6 +51,7 @@ private slots:
     void textColors_onTheirBackgrounds_haveEnoughContrast_data();
     void textColors_onTheirBackgrounds_haveEnoughContrast();
     void softenedColours_lightTheme_darkAsBefore();
+    void finishedMark_greenInBothThemes();
     void makeStyleSheet_lightTheme_listsSoftened();
     void colorsOfPages_theTheme_thePalettes_data();
     void colorsOfPages_theTheme_thePalettes();
@@ -80,6 +81,14 @@ void TestTheme::softenedColours_lightTheme_darkAsBefore()
     QCOMPARE(dark.primary_button_border, dark.button_border);
     QCOMPARE(dark.menu_hover, dark.menu_selection);
     QCOMPARE(dark.menu_hover_text, dark.menu_selection_text);
+}
+
+void TestTheme::finishedMark_greenInBothThemes()
+{
+    // docs/milestones/M30-startup-history.md, M30-18: the mark of a book
+    // read to the end, green, as the mock-up chosen (丙).
+    QCOMPARE(DarkTheme().finished_mark, QColor(0x2E, 0xA0, 0x43));
+    QCOMPARE(LightTheme().finished_mark, QColor(0x1F, 0x88, 0x3D));
 }
 
 void TestTheme::makeStyleSheet_lightTheme_listsSoftened()
