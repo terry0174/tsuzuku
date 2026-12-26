@@ -45,7 +45,7 @@ private slots:
     void setSpreads_eachPlaceIsASpreadAsWideAsTwoPages();
     void pageRects_eachSlotAsHighAsTheOtherInTheReadingDirection();
     void pageRects_pageAlone_asHighAsThePagesWider();
-    void spreadsDrawn_pagesSideBySideTheBlankPageLeftEmpty();
+    void spreadsDrawn_pagesSideBySideTheBlankPageWhiteOnTheDarkStrip();
     void setSpreads_asksTheServiceForThePagesOfThePlaces();
     void setSpreads_none_eachPlaceIsAPageAgain();
 
@@ -633,10 +633,13 @@ void TestPageSliderPreview::pageRects_pageAlone_asHighAsThePagesWider()
     QVERIFY(service_->Find(pages.at(6), square) != nullptr);  // beside the blank page
 }
 
-void TestPageSliderPreview::spreadsDrawn_pagesSideBySideTheBlankPageLeftEmpty()
+void TestPageSliderPreview::spreadsDrawn_pagesSideBySideTheBlankPageWhiteOnTheDarkStrip()
 {
     // Page 7 and the blank page after it, right to left: page 7 on the
-    // right, the blank page's place on the left empty, as wide.
+    // right, the blank page on the left, as wide. The blank page as the
+    // page shows it (docs/milestones/M30-startup-history.md, M30-22; M30-19):
+    // white on the strip of the dark theme (until one is applied), black on
+    // a light one (ColorsOfPages()).
     QSignalSpy changed(service_.get(), &ThumbnailService::ThumbnailChanged);
     strip_->SetSpreads(SpreadsOfTheSpreadsFolder(), ReadingDirection::RightToLeft);
     ShowWith(1400, spreads_folder_, 4);
@@ -651,9 +654,7 @@ void TestPageSliderPreview::spreadsDrawn_pagesSideBySideTheBlankPageLeftEmpty()
         return grab.pixelColor((rect.center() * grab.devicePixelRatio()).toPoint()).rgb();
     };
     QCOMPARE(colour_at(blank.at(0)), ColourOfPage(6).rgb());
-    for (int page = 0; page < 8; ++page) {
-        QVERIFY(colour_at(blank.at(1)) != ColourOfPage(page).rgb());
-    }
+    QCOMPARE(colour_at(blank.at(1)), QColor(Qt::white).rgb());
     // Pages 2 and 3 three places before: 2 on the right.
     const QList<QRectF> pair = strip_->GetPageRects(middle - 3);
     QCOMPARE(pair.size(), 2);

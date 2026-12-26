@@ -613,7 +613,11 @@ void PageSliderPreview::DrawSpread(QPainter& painter, int place, int index) cons
         all = all.isNull() ? logical : all.united(logical);
         const int page = spread.GetPageAt(slot);
         if (page < 0 || page >= pages_.size()) {
-            continue;  // the blank page: its place empty
+            // The blank page as the page shows it (docs/milestones/
+            // M30-startup-history.md, M30-22; M30-19): white on the strip of
+            // the dark theme, black on a light one.
+            painter.fillRect(logical, ColorsOfPages(colors.chrome, palette()).blank);
+            continue;
         }
         const Thumbnail* thumbnail =
             service_ != nullptr ? service_->Find(pages_.at(page), GetBoxOfPlace(index)) : nullptr;
