@@ -389,6 +389,10 @@ private slots:
     void clickCursor_screenOfAnotherScale_drawnForIt();
     void clickCursor_viewMovedUnderTheMouse_whereTheMouseIsNow();
     void clickCursor_lookUpTakenOverWhileHidden_askedAgainWhenShown();
+    void keysTurningPages_hideTheCursor_data();
+    void keysTurningPages_hideTheCursor();
+    void cursorHiddenByKeys_mouseUsed_shownAgain();
+    void cursorHiddenByKeys_enteredWhereItStands_staysHidden();
     void scrollBars_largePage_overItFollowingAndDragged();
     void drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse();
     void drag_releaseLost_movingTheMouseDoesNotDrag();
@@ -2842,6 +2846,127 @@ void TestPreviewPanel::clickCursor_lookUpTakenOverWhileHidden_askedAgainWhenShow
     QTest::mouseMove(view, QPoint(100, 150));  // back: Vol 1
     QTRY_COMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Folder);
     QVERIFY(panel->GetClickCursor().left);
+}
+
+void TestPreviewPanel::keysTurningPages_hideTheCursor_data()
+{
+    QTest::addColumn<int>("key");
+    QTest::addColumn<Qt::KeyboardModifiers>("modifiers");
+    // The preview mode's keys turning or scrolling the page (their
+    // defaults), from 002.png, a page in the middle that fits.
+    QTest::newRow("→") << int(Qt::Key_Right) << Qt::KeyboardModifiers();
+    QTest::newRow("←") << int(Qt::Key_Left) << Qt::KeyboardModifiers();
+    QTest::newRow("PageDown") << int(Qt::Key_PageDown) << Qt::KeyboardModifiers();
+    QTest::newRow("PageUp") << int(Qt::Key_PageUp) << Qt::KeyboardModifiers();
+    QTest::newRow("Space") << int(Qt::Key_Space) << Qt::KeyboardModifiers();
+    QTest::newRow("Shift+Space") << int(Qt::Key_Space) << Qt::KeyboardModifiers(Qt::ShiftModifier);
+    QTest::newRow("Home") << int(Qt::Key_Home) << Qt::KeyboardModifiers();
+    QTest::newRow("End") << int(Qt::Key_End) << Qt::KeyboardModifiers();
+    QTest::newRow("↓") << int(Qt::Key_Down) << Qt::KeyboardModifiers();
+    QTest::newRow("↑") << int(Qt::Key_Up) << Qt::KeyboardModifiers();
+}
+
+void TestPreviewPanel::keysTurningPages_hideTheCursor()
+{
+    // docs/milestones/M30-startup-history.md, M30-21: a key turning (or
+    // scrolling) the page hides the cursor over it at once, so that its
+    // arrow is not taken for the keys'.
+    QFETCH(int, key);
+    QFETCH(Qt::KeyboardModifiers, modifiers);
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QWidget* view = panel->viewport();
+    QTest::mouseMove(view, QPoint(300, 150));
+    QTRY_COMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QTest::keyClick(panel.get(), static_cast<Qt::Key>(key), modifiers);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+}
+
+void TestPreviewPanel::cursorHiddenByKeys_mouseUsed_shownAgain()
+{
+    // M30-21: hidden by a key turning the page, the cursor stays hidden as
+    // the page turns and for an event of the mouse where it stands (some
+    // come so), and is shown again once the mouse moves, is pressed or its
+    // wheel turned. Another key (rotating), or the menus (the action without
+    // its key), leave it shown.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QWidget* view = panel->viewport();
+    const QPoint at(300, 150);
+    QTest::mouseMove(view, at);
+    QTRY_COMPARE(view->cursor().shape(), Qt::BitmapCursor);
+
+    QTest::keyClick(panel.get(), Qt::Key_R);  // rotated: not turned
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QTest::keyClick(panel.get(), Qt::Key_R, Qt::ShiftModifier);
+    panel->GetAction(KeyAction::NextImage)->trigger();  // the menu's: 003.png
+    QTRY_COMPARE(panel->GetPageIndex(), 2);
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
+
+    QTest::keyClick(panel.get(), Qt::Key_PageUp);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    QTRY_COMPARE(panel->GetPageIndex(), 1);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);  // the page turned, still
+    QMouseEvent standing(QEvent::MouseMove, QPointF(at), view->mapToGlobal(QPointF(at)),
+                         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view, &standing);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    const QPoint moved = at + QPoint(10, 0);
+    QTest::mouseMove(view, moved);
+    QTRY_COMPARE(view->cursor().shape(), Qt::BitmapCursor);
+
+    QTest::keyClick(panel.get(), Qt::Key_PageUp);  // 001.jpg
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    Wheel(*panel, -120, {}, QPointF(moved));  // a step on: 002.png
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
+
+    QTRY_COMPARE(panel->GetPageIndex(), 1);
+    QTest::keyClick(panel.get(), Qt::Key_PageDown);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    QTest::mousePress(view, Qt::MiddleButton, {}, moved);
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QTest::mouseRelease(view, Qt::MiddleButton, {}, moved);
+}
+
+void TestPreviewPanel::cursorHiddenByKeys_enteredWhereItStands_staysHidden()
+{
+    // M30-21, code review: a widget over the page going away under the mouse
+    // standing (a toast, a floating bar) sends the page a Leave and an Enter
+    // where the mouse stands (Qt's synthetic ones): hidden still. Entered
+    // elsewhere, the mouse moved: shown.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QVERIFY(Focus(*panel));
+    QWidget* view = panel->viewport();
+    const QPoint at(300, 150);
+    QTest::mouseMove(view, at);
+    QTRY_COMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QTest::keyClick(panel.get(), Qt::Key_Down);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(view, &leave);
+    QEnterEvent standing(QPointF(at), QPointF(at), view->mapToGlobal(QPointF(at)));
+    QApplication::sendEvent(view, &standing);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    QApplication::sendEvent(view, &leave);
+    const QPointF elsewhere(at + QPoint(0, 20));
+    QEnterEvent moved(elsewhere, elsewhere, view->mapToGlobal(elsewhere));
+    QApplication::sendEvent(view, &moved);
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
 }
 
 void TestPreviewPanel::drag_largePage_pansItWithAHand()

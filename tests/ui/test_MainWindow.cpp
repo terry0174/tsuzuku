@@ -306,6 +306,7 @@ private slots:
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected_data();
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
     void previewMode_mouseBackButton_returnsToTheThumbnails();
+    void previewMode_cursorHiddenByKeys_sideButtonOrSliderWheelShowsIt();
     void previewMode_nextFolderWithoutImages_showsItInTheThumbnails();
     void thumbnailMode_altArrows_goToEveryFolderBesideIt();
     void thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor();
@@ -3595,6 +3596,37 @@ void TestMainWindow::previewMode_mouseBackButton_returnsToTheThumbnails()
     QTest::mouseClick(Preview(window)->viewport(), Qt::XButton1);
     QVERIFY(!window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, Data(QStringLiteral("作品A")));
+}
+
+void TestMainWindow::previewMode_cursorHiddenByKeys_sideButtonOrSliderWheelShowsIt()
+{
+    // docs/milestones/M30-startup-history.md, M30-21, code review: the side
+    // buttons, and the wheel while the keys go to a page, are this window's
+    // (they never reach the page): they too show the cursor a key hid.
+    const QString folder = Data(QStringLiteral("游標"));
+    CreateImages(folder,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, folder, 1);
+    PreviewPanel* preview = Preview(window);
+    QWidget* view = preview->viewport();
+    const QPoint at(view->width() / 2 + 40, view->height() / 2);
+    QTest::mouseMove(view, at);
+    QTRY_COMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QTest::keyClick(preview, Qt::Key_Down);  // scrolls: the page stays
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    QTest::mouseClick(view, Qt::XButton2, {}, at);  // forward: nothing
+    QVERIFY(window.IsPreviewMode());
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
+
+    QTest::keyClick(preview, Qt::Key_Down);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    QTest::keyClick(preview, Qt::Key_G, Qt::ControlModifier);
+    QVERIFY(window.findChild<PageSlider*>()->IsKeyboardActive());
+    QWheelEvent wheel(QPointF(at), view->mapToGlobal(QPointF(at)), QPoint(), QPoint(0, -120),
+                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(view, &wheel);
+    QCOMPARE(view->cursor().shape(), Qt::ArrowCursor);  // the pointer, going to a page
 }
 
 void TestMainWindow::previewMode_key2_showsTheCurrentImageOrTheFirst()

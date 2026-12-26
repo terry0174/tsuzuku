@@ -1331,6 +1331,12 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
             if (used && (cursor_hidden_ || widget->window() == this)) {
                 WakeCursor();
             }
+            // The page's cursor a key hid (M30-21): this filter takes the side
+            // buttons and the wheel of a page being gone to from the page,
+            // which never sees them (code review).
+            if (used && widget->window() == this && preview_ != nullptr) {
+                preview_->ShowCursorAfterKeys();
+            }
         }
     }
     // While the keys operate the page slider, the wheel anywhere in this

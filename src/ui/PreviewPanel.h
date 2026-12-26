@@ -397,6 +397,11 @@ public:
     // Going to a page (Ctrl+G, the main window's): a click on the page ends
     // it, the pointer meanwhile (M30-20).
     void SetGoingToPage(bool going);
+    // The mouse used: the cursor a key turning the page hid shown again
+    // (M30-21). Also the main window's, for what it takes before the page
+    // sees it: the side buttons, the wheel while a page is gone to with the
+    // keys (code review).
+    void ShowCursorAfterKeys();
 
     // The animations of the pages shown (docs/milestones/M12-animation.md;
     // the double page's two, M13-double-page.md, 雙頁時的動畫): a player for
@@ -526,6 +531,8 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
     bool viewportEvent(QEvent* event) override;
+    // The keys' shortcuts of the actions turning the page (M30-21).
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
 
 private:
@@ -598,6 +605,11 @@ private:
     // A hand over a page that can be dragged; closed while dragging. Else
     // what a click does where the mouse is (ClickCursorAt(), M30-20).
     void UpdateCursor();
+    // Hidden by a key turning or scrolling the page while the mouse is over
+    // it, so that the clicks' arrow is not taken for the keys'; shown again
+    // once the mouse is used: moved, pressed, its wheel turned (M30-21;
+    // ShowCursorAfterKeys()).
+    void HideCursorForKeys();
     ShownClickCursor ClickCursorAt(QPointF pos) const;
     // The cursor of shown, made once for each kind, side and pixel ratio.
     const QCursor& CursorOf(const ShownClickCursor& shown);
@@ -859,6 +871,10 @@ private:
     // elsewhere.
     std::optional<QPointF> mouse_at_;
     ShownClickCursor click_cursor_;
+    // The actions whose keys hide the cursor, and where the mouse stood when
+    // they did (none: shown; M30-21).
+    QSet<const QObject*> cursor_hiding_actions_;
+    std::optional<QPointF> hidden_by_keys_at_;
     bool going_to_page_ = false;
     // Whether there is a folder before ([0]) and after ([1]) the location,
     // once looked up; the step looked up meanwhile (0 none).

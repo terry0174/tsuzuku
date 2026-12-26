@@ -335,6 +335,17 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::PageUp, &PreviewPanel::ScreenUp);
     make(KeyAction::ScrollDown, &PreviewPanel::ScrollDown);
     make(KeyAction::ScrollUp, &PreviewPanel::ScrollUp);
+    // Their keys hide the cursor (M30-21): a shortcut comes to the action as
+    // QEvent::Shortcut, a menu's click does not.
+    for (const KeyAction action :
+         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::TurnPageRight,
+          KeyAction::TurnPageLeft, KeyAction::FirstImage, KeyAction::LastImage,
+          KeyAction::NextFolder, KeyAction::PreviousFolder, KeyAction::PageDown, KeyAction::PageUp,
+          KeyAction::ScrollDown, KeyAction::ScrollUp}) {
+        QAction* qaction = actions_.at(action);
+        qaction->installEventFilter(this);
+        cursor_hiding_actions_.insert(qaction);
+    }
     make(KeyAction::ZoomIn, &PreviewPanel::ZoomIn);
     make(KeyAction::ZoomOut, &PreviewPanel::ZoomOut);
     make(KeyAction::ZoomFit, [this] { SetDisplayMode(DisplayMode::FitWindow); });
@@ -1610,6 +1621,7 @@ bool PreviewPanel::event(QEvent* event)
 
 void PreviewPanel::mousePressEvent(QMouseEvent* event)
 {
+    ShowCursorAfterKeys();  // any button (M30-21)
     if (event->button() == Qt::MiddleButton) {
         // Pressed, as the side buttons (M26).
         emit MouseActionRequested(MouseInput::MiddleClick);
@@ -1642,6 +1654,10 @@ void PreviewPanel::mouseDoubleClickEvent(QMouseEvent* event)
 
 void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
 {
+    // Moved (an event may come with the mouse standing): shown again (M30-21).
+    if (hidden_by_keys_at_ && event->globalPosition().toPoint() != hidden_by_keys_at_->toPoint()) {
+        hidden_by_keys_at_.reset();
+    }
     mouse_at_ = event->globalPosition();
     if (pressed_ && !event->buttons().testFlag(Qt::LeftButton)) {
         // Let go where the page did not see it (a dialog came up while it
@@ -1712,6 +1728,7 @@ void PreviewPanel::mouseReleaseEvent(QMouseEvent* event)
 void PreviewPanel::wheelEvent(QWheelEvent* event)
 {
     event->accept();
+    ShowCursorAfterKeys();  // M30-21
     // Across (docs/milestones/M29.5-tree-jump-redo.md, M29.5-04): the wheel
     // tilted, a touchpad swiped sideways, or the wheel with Shift scroll a
     // page wider than the view sideways, to its edge; they never turn the
@@ -2491,6 +2508,13 @@ bool PreviewPanel::CanPan() const
 
 void PreviewPanel::UpdateCursor()
 {
+    if (hidden_by_keys_at_) {
+        click_cursor_ = {};
+        if (viewport()->cursor().shape() != Qt::BlankCursor) {
+            viewport()->setCursor(Qt::BlankCursor);
+        }
+        return;
+    }
     if (dragging_) {
         click_cursor_ = {};
         viewport()->setCursor(Qt::ClosedHandCursor);
@@ -2517,6 +2541,31 @@ void PreviewPanel::UpdateCursor()
         viewport()->setCursor(CursorOf(shown));
     }
     click_cursor_ = shown;
+}
+
+void PreviewPanel::HideCursorForKeys()
+{
+    if (!mouse_at_) {
+        return;  // the mouse elsewhere: nothing shown here
+    }
+    hidden_by_keys_at_ = mouse_at_;
+    UpdateCursor();
+}
+
+void PreviewPanel::ShowCursorAfterKeys()
+{
+    if (hidden_by_keys_at_) {
+        hidden_by_keys_at_.reset();
+        UpdateCursor();
+    }
+}
+
+bool PreviewPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::Shortcut && cursor_hiding_actions_.contains(watched)) {
+        HideCursorForKeys();
+    }
+    return QAbstractScrollArea::eventFilter(watched, event);
 }
 
 PreviewPanel::ShownClickCursor PreviewPanel::ClickCursorAt(QPointF pos) const
@@ -2645,9 +2694,15 @@ bool PreviewPanel::viewportEvent(QEvent* event)
 {
     if (event->type() == QEvent::Enter) {
         mouse_at_ = static_cast<QEnterEvent*>(event)->globalPosition();
+        // Moved in (M30-21). Enter comes too where the mouse stands, as a
+        // widget over the page goes from under it (a toast, a floating bar):
+        // hidden still (code review).
+        if (hidden_by_keys_at_ && mouse_at_->toPoint() != hidden_by_keys_at_->toPoint()) {
+            hidden_by_keys_at_.reset();
+        }
         UpdateCursor();
     } else if (event->type() == QEvent::Leave) {
-        mouse_at_.reset();
+        mouse_at_.reset();  // hidden by the keys or not as it was, back there
         click_cursor_ = {};
     }
     return QAbstractScrollArea::viewportEvent(event);
