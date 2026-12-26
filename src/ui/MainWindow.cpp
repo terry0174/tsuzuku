@@ -2477,6 +2477,7 @@ void MainWindow::ShowPageNumber(int index)
 
 void MainWindow::EndSliderOperation(std::optional<int> position)
 {
+    preview_->SetGoingToPage(false);  // the clicks' cursor again (M30-20)
     slider_thumbnails_->SetClickable(false);
     slider_thumbnails_->hide();  // first: their jobs give way to the page
     if (position) {
@@ -2579,6 +2580,8 @@ void MainWindow::StartGoingToPage()
         }
         return;
     }
+    // A click on the page ends it: the pointer meanwhile (M30-20).
+    preview_->SetGoingToPage(true);
     const int position = page_slider_->sliderPosition();
     ShowPageNumber(PageOfSliderPosition(position));
     ShowSliderThumbnails(position);

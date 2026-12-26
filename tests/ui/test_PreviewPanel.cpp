@@ -23,6 +23,8 @@
 
 #include <webp/encode.h>
 
+#include <algorithm>
+
 #include "../image/TestImages.h"
 #include "../image/WholeFrames.h"
 #include "../vfs/FakeBackend.h"
@@ -379,6 +381,10 @@ private slots:
     void shortcuts_keysFormerlyFixed_canBeRemoved();
     void ctrlWheel_zoomsAroundTheMouse();
     void drag_largePage_pansItWithAHand();
+    void clickCursor_halves_arrowsTowardsTheirSides();
+    void clickCursor_twoPages_changesAtTheSpine();
+    void clickCursor_endsOfTheBook_folderFirstPageOrPage();
+    void clickCursor_goingToAPage_thePointer();
     void scrollBars_largePage_overItFollowingAndDragged();
     void drag_panelMovesMeanwhile_pageFollowsOnlyTheMouse();
     void drag_releaseLost_movingTheMouseDoesNotDrag();
@@ -2575,15 +2581,142 @@ void TestPreviewPanel::ctrlWheel_zoomsAroundTheMouse()
     QCOMPARE(panel->GetGeometry().GetScale(), 1.0);
 }
 
+void TestPreviewPanel::clickCursor_halves_arrowsTowardsTheirSides()
+{
+    // docs/milestones/M30-startup-history.md, M30-20: the cursor shows what a
+    // click does where the mouse is: an arrow towards the half it is in;
+    // with a click turning to the next page anywhere, towards the next page
+    // (on the right from left to right); clicks turning nothing, the pointer.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QWidget* view = panel->viewport();
+    using Cursor = PreviewPanel::ClickCursor;
+
+    QTest::mouseMove(view, QPoint(300, 150));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+    QVERIFY(!panel->GetClickCursor().left);
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QTest::mouseMove(view, QPoint(100, 150));
+    QTRY_VERIFY(panel->GetClickCursor().left);
+    QCOMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+
+    panel->SetClickLayout(ClickLayout::AnywhereNext);
+    QCOMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+    QVERIFY(!panel->GetClickCursor().left);  // towards the next page
+    panel->SetReadingDirection(ReadingDirection::RightToLeft);
+    QVERIFY(panel->GetClickCursor().left);
+
+    panel->SetClickLayout(ClickLayout::None);
+    QCOMPARE(panel->GetClickCursor().kind, Cursor::None);
+    QCOMPARE(view->cursor().shape(), Qt::ArrowCursor);
+}
+
+void TestPreviewPanel::clickCursor_twoPages_changesAtTheSpine()
+{
+    // M30-20: where a click turns the other way, the cursor turns too: in
+    // the double page, at the spine (M26), not in the middle of the view.
+    // [1] [2 3] [4 5] (the cover beside its blank page), 2 twice as wide as
+    // 3: the spine more than 50 pixels from the middle.
+    QVERIFY(NavigateToDoubleFolder(
+        {QSize(30, 40), QSize(30, 40), QSize(15, 40), QSize(30, 40), QSize(30, 40)}));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    panel->SetDoublePage(true);
+    QVERIFY(ShowAndWait(*panel, DoublePagePath(1)));
+    const PageGeometry& geometry = panel->GetGeometry();
+    QCOMPARE(geometry.GetSlotCount(), 2);
+    const double spine = geometry.GetSlotRect(0).right();
+    QVERIFY2(std::abs(spine - 200) > 50, qPrintable(QString::number(spine)));
+    QWidget* view = panel->viewport();
+    QTest::mouseMove(view, QPoint(qRound(spine) - 10, 150));
+    QTRY_VERIFY(panel->GetClickCursor().left);
+    QTest::mouseMove(view, QPoint(qRound(spine) + 10, 150));
+    QTRY_VERIFY(!panel->GetClickCursor().left);
+    QCOMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Turn);
+}
+
+void TestPreviewPanel::clickCursor_endsOfTheBook_folderFirstPageOrPage()
+{
+    // M30-20: at the last page, the next folder with a book on the arrow,
+    // once found there (Vol 4 after Vol 2); back to the first page (the
+    // setting) with a bar at its head; staying, the arrow. At the first
+    // page, back to the folder before (Vol 1). Nothing after Vol 4: the
+    // arrow, once that is known. (Pages that decode: the error placeholder's
+    // text takes the mouse.)
+    QVERIFY(NavigateAndWait(kVolume2));  // 001.png, 002.png
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    QWidget* view = panel->viewport();
+    using Cursor = PreviewPanel::ClickCursor;
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("002.png"))));
+    QTest::mouseMove(view, QPoint(300, 150));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Folder);
+    QVERIFY(!panel->GetClickCursor().left);
+    QTest::mouseMove(view, QPoint(100, 150));  // back: a page
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+    QTest::mouseMove(view, QPoint(300, 150));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Folder);
+
+    panel->SetAtLastPage(AtLastPage::FirstPage);
+    QCOMPARE(panel->GetClickCursor().kind, Cursor::FirstPage);
+    panel->SetAtLastPage(AtLastPage::Stay);
+    QCOMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+    panel->SetAtLastPage(AtLastPage::NextFolder);
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Folder);
+
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("001.png"))));
+    QTest::mouseMove(view, QPoint(100, 150));  // back: Vol 1
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Folder);
+    QVERIFY(panel->GetClickCursor().left);
+
+    QSignalSpy found(navigator_.get(), &ContentNavigator::SiblingFound);
+    QVERIFY(NavigateAndWait(kVolume4));  // one page: the first and the last
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume4, QStringLiteral("001.png"))));
+    QTest::mouseMove(view, QPoint(300, 150));  // on: nothing after Vol 4
+    QTRY_VERIFY(std::any_of(found.cbegin(), found.cend(),
+                            [](const QList<QVariant>& call) { return call.at(0).toInt() == 1; }));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+    QTest::mouseMove(view, QPoint(100, 150));  // back: Vol 2
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Folder);
+}
+
+void TestPreviewPanel::clickCursor_goingToAPage_thePointer()
+{
+    // M30-20: while a page is gone to (Ctrl+G), a click on the page ends it:
+    // the pointer; the page dragged, the hand as before.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    QWidget* view = panel->viewport();
+    QTest::mouseMove(view, QPoint(300, 150));
+    QTRY_COMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Turn);
+    panel->SetGoingToPage(true);
+    QCOMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::None);
+    QCOMPARE(view->cursor().shape(), Qt::ArrowCursor);
+    panel->SetGoingToPage(false);
+    QCOMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::Turn);
+    panel->SetDisplayMode(DisplayMode::OriginalSize);
+    panel->resize(32, 24);
+    QTRY_COMPARE(view->cursor().shape(), Qt::OpenHandCursor);
+    QCOMPARE(panel->GetClickCursor().kind, PreviewPanel::ClickCursor::None);
+}
+
 void TestPreviewPanel::drag_largePage_pansItWithAHand()
 {
     QVERIFY(NavigateAndWait());
     const auto panel = MakePanel(QSize(32, 24));
     QVERIFY(panel);
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
-    QCOMPARE(panel->viewport()->cursor().shape(), Qt::ArrowCursor);  // fits: nothing to drag
-    panel->SetDisplayMode(DisplayMode::OriginalSize);                // 64×48 in 32×24
-    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(32, 0));      // the top right
+    // Fits: nothing to drag (the pointer, or the clicks' cursor, M30-20).
+    QVERIFY(panel->viewport()->cursor().shape() != Qt::OpenHandCursor);
+    panel->SetDisplayMode(DisplayMode::OriginalSize);            // 64×48 in 32×24
+    QCOMPARE(panel->GetGeometry().GetScroll(), QPointF(32, 0));  // the top right
     QCOMPARE(panel->viewport()->cursor().shape(), Qt::OpenHandCursor);
     QTest::mousePress(panel->viewport(), Qt::LeftButton, {}, QPoint(10, 10));
     QTest::mouseMove(panel->viewport(), QPoint(20, 5));

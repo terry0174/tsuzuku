@@ -42,6 +42,7 @@ class QPainter;
 namespace tsuzuku {
 
 class ContentNavigator;
+struct SiblingResult;
 class ImageLoader;
 class KeyboardShortcutManager;
 class OverlayScrollBar;
@@ -132,7 +133,7 @@ public:
     void LastPage();
     // What turning on from the last page does (viewer.preview_mode.
     // at_last_page): going to the next folder unless set.
-    void SetAtLastPage(AtLastPage at_last_page) { at_last_page_ = at_last_page; }
+    void SetAtLastPage(AtLastPage at_last_page);
     AtLastPage GetAtLastPage() const { return at_last_page_; }
     // Where turning back from the first page opens the previous folder
     // (viewer.preview_mode.previous_folder_page; docs/milestones/
@@ -309,7 +310,7 @@ public:
     // asks for its action (MouseActionRequested()).
     void SetWheelZooms(bool zooms) { wheel_zooms_ = zooms; }
     bool GetWheelZooms() const { return wheel_zooms_; }
-    void SetClickLayout(ClickLayout layout) { click_layout_ = layout; }
+    void SetClickLayout(ClickLayout layout);
     ClickLayout GetClickLayout() const { return click_layout_; }
     // Whether the right button opens the context menu (the default), or asks
     // for its action when let go (M26): then the menu comes with Shift held,
@@ -381,6 +382,21 @@ public:
     // in view of a page enlarged beyond the view.
     QRect GetScaledPart(int slot = 0) const { return shown_[ClampedSlot(slot)].scaled_part; }
     const PageGeometry& GetGeometry() const { return geometry_; }
+    // What a click on the page does where the mouse is, as its cursor shows
+    // it (docs/milestones/M30-startup-history.md, M30-20): nothing shown (the
+    // pointer: clicks turn nothing, the page is dragged, a page is being gone
+    // to, or the mouse is elsewhere), a page turned, another folder, or back
+    // to the first page; its arrow to the left or to the right.
+    enum class ClickCursor { None, Turn, Folder, FirstPage };
+    struct ShownClickCursor {
+        ClickCursor kind = ClickCursor::None;
+        bool left = false;
+        friend bool operator==(const ShownClickCursor&, const ShownClickCursor&) = default;
+    };
+    ShownClickCursor GetClickCursor() const { return click_cursor_; }
+    // Going to a page (Ctrl+G, the main window's): a click on the page ends
+    // it, the pointer meanwhile (M30-20).
+    void SetGoingToPage(bool going);
 
     // The animations of the pages shown (docs/milestones/M12-animation.md;
     // the double page's two, M13-double-page.md, 雙頁時的動畫): a player for
@@ -508,6 +524,8 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
 
 private:
@@ -577,8 +595,22 @@ private:
     double GetClickBorder() const;
     // Whether the page is larger than the view: it can be dragged.
     bool CanPan() const;
-    // A hand over a page that can be dragged; closed while dragging.
+    // A hand over a page that can be dragged; closed while dragging. Else
+    // what a click does where the mouse is (ClickCursorAt(), M30-20).
     void UpdateCursor();
+    ShownClickCursor ClickCursorAt(QPointF pos) const;
+    // The cursor of shown, made once for each kind, side and pixel ratio.
+    const QCursor& CursorOf(const ShownClickCursor& shown);
+    // Whether the spread shown is the first, the last.
+    bool IsAtFirstSpread() const;
+    bool IsAtLastSpread() const;
+    // The folders beside the location, where a click at an end of the book
+    // goes to one: looked up in the background as the reading mode's blocks
+    // do (ContentNavigator::FindSibling()), one at a time; the folder cursor
+    // once one is found there (M30-20).
+    void LookUpFolderBeside();
+    void OnSiblingFound(int step, const SiblingResult& result);
+    void ForgetFoldersBeside();
     // Loads the spread holding path_ (path_ alone without the double page)
     // for the viewport as it is, or hands its pages over from the cache: they
     // show together once all have arrived.
@@ -822,6 +854,15 @@ private:
     std::optional<Qt::Orientation> wheel_axis_;
     bool wheel_zooms_ = false;
     ClickLayout click_layout_ = ClickLayout::ByReadingDirection;
+    // Where the mouse is over the viewport; none when it is elsewhere.
+    std::optional<QPointF> mouse_at_;
+    ShownClickCursor click_cursor_;
+    bool going_to_page_ = false;
+    // Whether there is a folder before ([0]) and after ([1]) the location,
+    // once looked up; the step looked up meanwhile (0 none).
+    std::array<std::optional<bool>, 2> folder_beside_;
+    int sibling_asked_ = 0;
+    QHash<int, QCursor> click_cursors_;
     ArrowKeyTurn arrow_key_turn_ = ArrowKeyTurn::RightNext;                    // M26.5
     PreviousFolderPage previous_folder_page_ = PreviousFolderPage::FirstPage;  // M27-01
     bool right_button_opens_menu_ = true;

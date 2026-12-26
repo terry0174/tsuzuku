@@ -11,6 +11,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QResizeEvent>
 #include <QWheelEvent>
 
@@ -107,6 +108,67 @@ void DrawImageIn(QPainter& painter, const QRectF& target, const QImage& image)
     painter.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
 }
 
+// The side of the box of the clicks' cursors (M30-20), and where a click
+// is in it: the middle of the arrow.
+constexpr int kClickCursorSide = 32;
+constexpr int kClickCursorHotX = 16;
+constexpr int kClickCursorHotY = 14;
+
+// The cursor of a click (docs/milestones/M30-startup-history.md, M30-20),
+// pointing right in its box (left: mirrored) at ratio: a hollow arrow, white
+// with a black edge, as the mock-ups chosen (乙); another folder, a closed
+// book at its tail, a little up (甲-A, 1; the reading mode's book, M27-09);
+// back to the first page, a bar at its head (丙).
+QPixmap DrawClickCursor(PreviewPanel::ClickCursor kind, bool left, qreal ratio)
+{
+    const int side = static_cast<int>(std::ceil(kClickCursorSide * ratio));
+    QPixmap pixmap(side, side);
+    pixmap.setDevicePixelRatio(ratio);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    if (left) {
+        painter.translate(kClickCursorSide, 0);
+        painter.scale(-1, 1);
+    }
+    const QColor white(Qt::white);
+    const QColor black(Qt::black);
+    const bool first_page = kind == PreviewPanel::ClickCursor::FirstPage;
+    // The head shorter beside the bar.
+    const qreal head = first_page ? 14 : 17;
+    const qreal tip = first_page ? 25 : 29;
+    QPainterPath arrow;
+    arrow.moveTo(3, 10);
+    arrow.lineTo(head, 10);
+    arrow.lineTo(head, 3);
+    arrow.lineTo(tip, 14);
+    arrow.lineTo(head, 25);
+    arrow.lineTo(head, 18);
+    arrow.lineTo(3, 18);
+    arrow.closeSubpath();
+    painter.setPen(QPen(black, 1.6));
+    painter.setBrush(white);
+    painter.drawPath(arrow);
+    if (kind == PreviewPanel::ClickCursor::Folder) {
+        const QRectF book(2, 14, 10, 14);
+        painter.setPen(QPen(black, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(white);
+        painter.drawRoundedRect(book, 1.5, 1.5);
+        painter.setPen(QPen(black, 1.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const qreal spine = book.left() + book.width() * 0.26;
+        painter.drawLine(QPointF(spine, book.top()), QPointF(spine, book.bottom()));
+        const qreal title = book.top() + book.height() * 0.32;
+        painter.drawLine(QPointF(book.left() + book.width() * 0.46, title),
+                         QPointF(book.right() - book.width() * 0.2, title));
+    } else if (first_page) {
+        painter.setPen(QPen(black, 1.4));
+        painter.setBrush(white);
+        painter.drawRect(QRectF(26.5, 3, 3.5, 22));
+    }
+    painter.end();
+    return pixmap;
+}
+
 }  // namespace
 
 PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loader,
@@ -164,6 +226,15 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
     connect(&navigator_, &ContentNavigator::FolderNotFound, this, &PreviewPanel::OnFolderNotFound);
     connect(&navigator_, &ContentNavigator::FolderSearchCanceled, this,
             &PreviewPanel::OnFolderSearchCanceled);
+    // The folders beside, for the cursor at the ends of a book (M30-20).
+    connect(&navigator_, &ContentNavigator::SiblingFound, this, &PreviewPanel::OnSiblingFound);
+    connect(&navigator_, &ContentNavigator::ResultsBrowsingChanged, this, [this] {
+        ForgetFoldersBeside();  // the results', or the folders' again
+        LookUpFolderBeside();
+        UpdateCursor();
+    });
+    // What a click does where the mouse is, as it moves (M30-20).
+    viewport()->setMouseTracking(true);
     pages_ = navigator_.GetImages();
     UpdatePairing();
     error_view_ = new PageErrorView(viewport());
@@ -1571,6 +1642,7 @@ void PreviewPanel::mouseDoubleClickEvent(QMouseEvent* event)
 
 void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
 {
+    mouse_at_ = event->position();
     if (pressed_ && !event->buttons().testFlag(Qt::LeftButton)) {
         // Let go where the page did not see it (a dialog came up while it
         // was held): the mouse only moves over it now.
@@ -1580,6 +1652,7 @@ void PreviewPanel::mouseMoveEvent(QMouseEvent* event)
         UpdateCursor();
     }
     if (!pressed_) {
+        UpdateCursor();  // what a click does there (M30-20)
         QAbstractScrollArea::mouseMoveEvent(event);
         return;
     }
@@ -1762,7 +1835,8 @@ void PreviewPanel::OnLocationChanged()
 {
     pages_.clear();
     index_ = -1;
-    reported_.clear();  // the errors of the location left are cleared too
+    ForgetFoldersBeside();  // of the location left (M30-20)
+    reported_.clear();      // the errors of the location left are cleared too
     loader_.CancelPreloads();
     preloaded_.clear();
     scanner_.Stop();
@@ -2243,6 +2317,7 @@ void PreviewPanel::OnGeometryChanged(bool scale_now)
     }
     UpdateDisplayModeActions();  // "Custom Scale" with the scale shown now
     UpdateFlipActions();         // turned, mirrored the other way as seen
+    LookUpFolderBeside();        // at an end of the book (M30-20)
     UpdateCursor();
     UpdateScrollBars();
     if (error_view_->isVisible()) {
@@ -2411,12 +2486,151 @@ bool PreviewPanel::CanPan() const
 void PreviewPanel::UpdateCursor()
 {
     if (dragging_) {
+        click_cursor_ = {};
         viewport()->setCursor(Qt::ClosedHandCursor);
-    } else if (CanPan()) {
-        viewport()->setCursor(Qt::OpenHandCursor);
-    } else {
-        viewport()->unsetCursor();
+        return;
     }
+    if (CanPan()) {
+        click_cursor_ = {};
+        viewport()->setCursor(Qt::OpenHandCursor);
+        return;
+    }
+    const ShownClickCursor shown = mouse_at_ ? ClickCursorAt(*mouse_at_) : ShownClickCursor{};
+    if (shown.kind == ClickCursor::None) {
+        click_cursor_ = {};
+        viewport()->unsetCursor();
+        return;
+    }
+    if (shown != click_cursor_ || viewport()->cursor().shape() != Qt::BitmapCursor) {
+        viewport()->setCursor(CursorOf(shown));
+    }
+    click_cursor_ = shown;
+}
+
+PreviewPanel::ShownClickCursor PreviewPanel::ClickCursorAt(QPointF pos) const
+{
+    if (click_layout_ == ClickLayout::None || going_to_page_ || index_ < 0) {
+        return {};
+    }
+    // The halves by the reading direction, as a click (mouseReleaseEvent()):
+    // the arrow towards the half the mouse is in; anywhere, towards the next
+    // page.
+    const bool left_to_right = GetReadingDirection() == ReadingDirection::LeftToRight;
+    bool next = true;
+    bool left = !left_to_right;
+    if (click_layout_ == ClickLayout::ByReadingDirection) {
+        const bool right_half = pos.x() - GetViewRect().left() >= GetClickBorder();
+        next = right_half == left_to_right;
+        left = !right_half;
+    }
+    // At the ends: another folder, once one is known there; back to the
+    // first page; staying, a page turned (nowhere).
+    ClickCursor kind = ClickCursor::Turn;
+    if (next && IsAtLastSpread()) {
+        if (at_last_page_ == AtLastPage::FirstPage) {
+            kind = ClickCursor::FirstPage;
+        } else if (at_last_page_ == AtLastPage::NextFolder && folder_beside_[1].value_or(false)) {
+            kind = ClickCursor::Folder;
+        }
+    } else if (!next && IsAtFirstSpread() && at_last_page_ == AtLastPage::NextFolder &&
+               folder_beside_[0].value_or(false)) {
+        kind = ClickCursor::Folder;
+    }
+    return {kind, left};
+}
+
+const QCursor& PreviewPanel::CursorOf(const ShownClickCursor& shown)
+{
+    const qreal ratio = viewport()->devicePixelRatioF();
+    const int key = static_cast<int>(std::lround(ratio * 100)) * 8 +
+                    static_cast<int>(shown.kind) * 2 + (shown.left ? 1 : 0);
+    auto found = click_cursors_.find(key);
+    if (found == click_cursors_.end()) {
+        found = click_cursors_.insert(
+            key, QCursor(DrawClickCursor(shown.kind, shown.left, ratio),
+                         shown.left ? kClickCursorSide - kClickCursorHotX : kClickCursorHotX,
+                         kClickCursorHotY));
+    }
+    return *found;
+}
+
+bool PreviewPanel::IsAtFirstSpread() const
+{
+    return double_page_ ? GetSpreadIndex() <= 0 : index_ <= 0;
+}
+
+bool PreviewPanel::IsAtLastSpread() const
+{
+    return double_page_ ? GetSpreadIndex() + 1 >= spreads_.size() : index_ + 1 >= GetPageCount();
+}
+
+void PreviewPanel::LookUpFolderBeside()
+{
+    if (at_last_page_ != AtLastPage::NextFolder || index_ < 0 || !isVisible() ||
+        sibling_asked_ != 0) {
+        return;
+    }
+    if (IsAtLastSpread() && !folder_beside_[1]) {
+        sibling_asked_ = 1;
+        navigator_.FindSibling(1);
+    } else if (IsAtFirstSpread() && !folder_beside_[0]) {
+        sibling_asked_ = -1;
+        navigator_.FindSibling(-1);
+    }
+}
+
+void PreviewPanel::OnSiblingFound(int step, const SiblingResult& result)
+{
+    if (step != sibling_asked_) {
+        return;  // the reading mode's (its blocks), or asked before another location
+    }
+    sibling_asked_ = 0;
+    folder_beside_[step > 0 ? 1 : 0] = result.folder.has_value();
+    LookUpFolderBeside();  // the other end too, a book of one spread
+    UpdateCursor();
+}
+
+void PreviewPanel::ForgetFoldersBeside()
+{
+    folder_beside_ = {};
+    sibling_asked_ = 0;
+}
+
+void PreviewPanel::SetAtLastPage(AtLastPage at_last_page)
+{
+    at_last_page_ = at_last_page;
+    LookUpFolderBeside();
+    UpdateCursor();
+}
+
+void PreviewPanel::SetClickLayout(ClickLayout layout)
+{
+    click_layout_ = layout;
+    UpdateCursor();
+}
+
+void PreviewPanel::SetGoingToPage(bool going)
+{
+    going_to_page_ = going;
+    UpdateCursor();
+}
+
+void PreviewPanel::showEvent(QShowEvent* event)
+{
+    QAbstractScrollArea::showEvent(event);
+    LookUpFolderBeside();  // shown again (the preview mode entered) at an end
+}
+
+bool PreviewPanel::viewportEvent(QEvent* event)
+{
+    if (event->type() == QEvent::Enter) {
+        mouse_at_ = static_cast<QEnterEvent*>(event)->position();
+        UpdateCursor();
+    } else if (event->type() == QEvent::Leave) {
+        mouse_at_.reset();
+        click_cursor_ = {};
+    }
+    return QAbstractScrollArea::viewportEvent(event);
 }
 
 void PreviewPanel::Load()
