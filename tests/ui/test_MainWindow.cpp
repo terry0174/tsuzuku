@@ -118,7 +118,7 @@ namespace {
 
 // How long the page shown as a book opens is held in the tests where it is
 // not to be seen long enough (M30-08): longer than any test, as quick or slow
-// as the window is (its own a second, M30-11).
+// as the window is (its own a tenth of a second, M30-17).
 constexpr int kNotWithinTheTestMs = 600000;
 
 #ifdef Q_OS_WIN
@@ -12322,13 +12322,13 @@ void TestMainWindow::readingHistory_bookOpenedAgain_keepsItsPageUntilAnotherIsSh
 
 void TestMainWindow::readingHistory_pageAsTheBookOpenedSeenAWhile_recorded()
 {
-    // M30-08: the page shown as the book opens, seen a while (a second,
-    // M30-11): read to there after all.
+    // M30-08: the page shown as the book opens, seen a while (a tenth of a
+    // second, M30-17): read to there after all.
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album,
                  {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
     MainWindow window(*settings_, paths_);
-    QCOMPARE(window.GetFirstPageRecordDelay(), 1000);
+    QCOMPARE(window.GetFirstPageRecordDelay(), 100);
     window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
     window.resize(800, 600);
     const ReadingHistory& history = window.GetReadingHistory();
