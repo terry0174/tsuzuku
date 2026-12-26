@@ -1069,6 +1069,15 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    // The page's cursor a key hid (M30-21): a press or the wheel anywhere in
+    // this window shows it again, seen as the window gets them, before the
+    // presses this filter takes there (going to a page canceled, the left
+    // bar's panel closed) reach no widget (code review).
+    if ((event->type() == QEvent::MouseButtonPress ||
+         event->type() == QEvent::MouseButtonDblClick || event->type() == QEvent::Wheel) &&
+        watched == windowHandle() && preview_ != nullptr) {
+        preview_->ShowCursorAfterKeys();
+    }
     // The icon bar as high as the views' room (docs/milestones/
     // M28.5-left-bar.md, 設計重點 1.1): it is out of the content's layout.
     // The views' own resize: the content's comes to this filter before its

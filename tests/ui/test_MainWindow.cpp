@@ -307,6 +307,7 @@ private slots:
     void previewMode_leaving_returnsToTheThumbnailsWithTheImageSelected();
     void previewMode_mouseBackButton_returnsToTheThumbnails();
     void previewMode_cursorHiddenByKeys_sideButtonOrSliderWheelShowsIt();
+    void previewMode_cursorHiddenByKeys_pressTakenByTheWindowShowsIt();
     void previewMode_nextFolderWithoutImages_showsItInTheThumbnails();
     void thumbnailMode_altArrows_goToEveryFolderBesideIt();
     void thumbnailMode_ctrlArrowsInTheLocationField_moveTheCursor();
@@ -3627,6 +3628,35 @@ void TestMainWindow::previewMode_cursorHiddenByKeys_sideButtonOrSliderWheelShows
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
     QApplication::sendEvent(view, &wheel);
     QCOMPARE(view->cursor().shape(), Qt::ArrowCursor);  // the pointer, going to a page
+}
+
+void TestMainWindow::previewMode_cursorHiddenByKeys_pressTakenByTheWindowShowsIt()
+{
+    // M30-21, code review: a press this window takes as it gets it, before
+    // any widget does (going to a page with the keys canceled by a press on
+    // the page; the left bar's panel closed by one), shows the cursor a key
+    // hid too.
+    const QString folder = Data(QStringLiteral("游標"));
+    CreateImages(folder,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, folder, 1);
+    PreviewPanel* preview = Preview(window);
+    QWidget* view = preview->viewport();
+    const QPoint at(view->width() / 2 + 40, view->height() / 2);
+    QTest::mouseMove(view, at);
+    QTRY_COMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QTest::keyClick(preview, Qt::Key_Down);
+    QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
+    QTest::keyClick(preview, Qt::Key_G, Qt::ControlModifier);
+    auto* slider = window.findChild<PageSlider*>();
+    QVERIFY(slider->IsKeyboardActive());
+    const QPoint on_page = view->mapTo(&window, at);
+    QTest::mousePress(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, on_page);
+    QVERIFY(!slider->IsKeyboardActive());  // canceled: the press taken
+    QCOMPARE(view->cursor().shape(), Qt::BitmapCursor);
+    QTest::mouseRelease(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, on_page);
+    QCOMPARE(preview->GetPageIndex(), 1);  // the page not turned
 }
 
 void TestMainWindow::previewMode_key2_showsTheCurrentImageOrTheFirst()
