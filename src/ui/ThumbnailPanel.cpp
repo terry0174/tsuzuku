@@ -1232,6 +1232,9 @@ bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
                 list_->SetHoveredHeader(mouse->buttons() == Qt::NoButton
                                             ? list_->HeaderAt(mouse->position().toPoint())
                                             : -1);
+                if (header_pressed_) {
+                    return true;  // the header's: no rubber band (docs/milestones/M31-bug-fixes.md)
+                }
                 break;
             }
             case QEvent::Leave:
@@ -1757,14 +1760,21 @@ void ThumbnailPanel::OpenGroupFolder(int group)
 QMenu* ThumbnailPanel::CreateGroupMenu(int group, QWidget* parent)
 {
     auto* menu = new QMenu(parent);
-    const auto add = [this, menu](const char* name, const QString& text, auto handler) {
+    // By its folder: more found while the menu is open orders the groups
+    // again (docs/milestones/M31-bug-fixes.md). Gone by then: nothing.
+    const VfsPath folder = GetGroupFolder(group);
+    const auto add = [this, menu, folder](const char* name, const QString& text,
+                                          void (ThumbnailPanel::*handler)(int)) {
         QAction* action = menu->addAction(text);
         action->setObjectName(QLatin1String(name));
-        connect(action, &QAction::triggered, this, handler);
+        connect(action, &QAction::triggered, this, [this, folder, handler] {
+            if (const int now = GroupOf(folder); now >= 0) {
+                (this->*handler)(now);
+            }
+        });
         return action;
     };
-    add("actionExpandOnlyGroup", tr("&Expand Only This Group"),
-        [this, group] { ExpandOnlyGroup(group); });
+    add("actionExpandOnlyGroup", tr("&Expand Only This Group"), &ThumbnailPanel::ExpandOnlyGroup);
     // The shortcuts' (設計重點 2.5): their keys shown.
     for (const KeyAction action : {KeyAction::ExpandAllGroups, KeyAction::CollapseAllGroups}) {
         if (QAction* qaction = GetAction(action)) {
@@ -1772,10 +1782,22 @@ QMenu* ThumbnailPanel::CreateGroupMenu(int group, QWidget* parent)
         }
     }
     menu->addSeparator();
-    add("actionSelectGroup", tr("&Select This Group"), [this, group] { SelectGroup(group); });
-    add("actionOpenGroupFolder", tr("&Open This Folder"),
-        [this, group] { OpenGroupFolder(group); });
+    add("actionSelectGroup", tr("&Select This Group"), &ThumbnailPanel::SelectGroup);
+    add("actionOpenGroupFolder", tr("&Open This Folder"), &ThumbnailPanel::OpenGroupFolder);
     return menu;
+}
+
+int ThumbnailPanel::GroupOf(const VfsPath& folder) const
+{
+    if (folder.host.isEmpty()) {
+        return -1;
+    }
+    for (int group = 0; group < int(groups_.size()); ++group) {
+        if (IsSameLocation(groups_.at(group).folder, folder)) {
+            return group;
+        }
+    }
+    return -1;
 }
 
 void ThumbnailPanel::ApplyGroupLayouts()

@@ -1560,16 +1560,38 @@ void FileActions::ShowInFileManager()
     if (preview_ && !preview_page_) {
         return;  // its page is not known yet
     }
+    // The current item, else the first: the results of a search of the
+    // subfolders are of other folders (docs/milestones/M31-bug-fixes.md).
+    const QList<VfsNode> targets = GetTargets();
+    const VfsNode* current = preview_ ? nullptr : panel_.GetCurrentNode();
+    std::optional<VfsPath> item;
+    for (const VfsNode& target : targets) {
+        if (!item || (current != nullptr && target.path == current->path)) {
+            item = target.path;
+        }
+    }
     QString folder = location.host;
-    QStringList files = HostsOf(GetTargets());
-    if (IsLocationInArchive() || AnyInArchive(GetTargets())) {
-        // The archive itself, in its folder (M6-R2).
-        const std::optional<VfsPath> parent = VfsPath{location.host, QString()}.GetParent();
+    QStringList files;
+    if (item ? !item->inner.isEmpty() : IsLocationInArchive()) {
+        // The archive itself, in its folder (M6-R2): the item's, which may be
+        // in a subfolder.
+        const QString archive = item ? item->host : location.host;
+        const std::optional<VfsPath> parent = VfsPath{archive, QString()}.GetParent();
         if (!parent) {
             return;
         }
         folder = parent->host;
-        files = QStringList{location.host};
+        files = QStringList{archive};
+    } else if (item) {
+        // Its folder, those selected there.
+        if (const std::optional<VfsPath> parent = VfsPath{item->host, QString()}.GetParent()) {
+            folder = parent->host;
+        }
+        for (const VfsNode& target : targets) {
+            if (target.path.inner.isEmpty() && IsIn(target.path.host, folder)) {
+                files << target.path.host;
+            }
+        }
     }
     if (!operations_.ShowInFileManager(folder, files)) {
         emit StatusMessage(tr("Cannot show the folder in the file manager"));

@@ -243,6 +243,7 @@ private slots:
     void openExternally_batchFile_saysWhyAndStartsNothing();
 #endif
     void showInFileManager_givesTheFolderAndTheSelectedItems();
+    void showInFileManager_resultsInSubfolders_theCurrentItemsFolder();
     void rename_enabled_onlyForOneSelectedItem();
     void rename_confirmed_renamesTheFileAndSelectsIt();
     void rename_nameTaken_saysWhyAndKeepsTheName();
@@ -2771,6 +2772,40 @@ void TestFileActions::redo_nothingRedone_takenOffWhenAsked()
     QCOMPARE(ui_.offered_to_take_off, QList<bool>{true});
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("05.png"))));
     QTRY_VERIFY(!Action("action_global_redo")->isEnabled());
+}
+
+void TestFileActions::showInFileManager_resultsInSubfolders_theCurrentItemsFolder()
+{
+    // The results of a search of the subfolders are of other folders (docs/
+    // milestones/M31-bug-fixes.md): the current item's folder, with those
+    // selected there; an archive in a subfolder, in its folder.
+    const QByteArray png = ReadTestImage(QStringLiteral("png/rgb.png"));
+    WriteFile(Data(QStringLiteral("Vol 1/特典_01.png")), png);
+    WriteFile(Data(QStringLiteral("Vol 1/特典_02.png")), png);
+    WriteFile(Data(QStringLiteral("Vol 1/特典.zip")),
+              test::WriteZip({test::ZipEntry{.name = "特典_03.png", .data = png}}));
+    NavigateAndWait();
+    SubfolderSearch search(*vfs_);
+    panel_->SetSubfolderSearch(&search);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("特典"));
+    QVERIFY(finished.wait());
+    panel_->SelectItems(
+        QList<VfsPath>{VfsPath{Data(QStringLiteral("Vol 1/特典_02.png")), QString()},
+                       VfsPath{Data(QStringLiteral("Vol 1/特典_01.png")), QString()}});
+    actions_->ShowInFileManager();
+    QCOMPARE(shell_.shown.size(), 1);
+    QCOMPARE(shell_.shown[0].first, Data(QStringLiteral("Vol 1")));
+    QCOMPARE(shell_.shown[0].second, (QStringList{Data(QStringLiteral("Vol 1/特典_01.png")),
+                                                  Data(QStringLiteral("Vol 1/特典_02.png"))}));
+    panel_->SelectItems(QStringList{Data(QStringLiteral("Vol 1/特典.zip"))});
+    actions_->ShowInFileManager();
+    QCOMPARE(shell_.shown.size(), 2);
+    QCOMPARE(shell_.shown[1].first, Data(QStringLiteral("Vol 1")));
+    QCOMPARE(shell_.shown[1].second, QStringList{Data(QStringLiteral("Vol 1/特典.zip"))});
+    panel_->CloseSearch();  // before the search goes
 }
 
 }  // namespace tsuzuku

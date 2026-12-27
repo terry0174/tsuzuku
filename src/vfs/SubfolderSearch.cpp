@@ -300,8 +300,9 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
         }
         holds[folder] = HasOwnImages(listing.nodes);
         QHash<QString, int>& names = here[folder];
-        bool full = false;  // at the limit: nothing more found, what is there still there
-        for (const VfsNode& node : listing.nodes) {
+        QList<qsizetype> new_nodes;
+        for (qsizetype at = 0; at < listing.nodes.size(); ++at) {
+            const VfsNode& node = listing.nodes.at(at);
             if (containers_only && !node.IsContainer()) {
                 continue;  // not kept; one kept as a folder before, gone below
             }
@@ -318,12 +319,17 @@ Relisted RelistFolders(Vfs& vfs, const QStringList& hosts, QList<SubfolderSearch
                 names.erase(known);
                 continue;
             }
-            if (!full && !add(node, folder)) {
-                full = true;
-            }
+            new_nodes.append(at);
         }
+        // What is gone first: at the limit, an item renamed takes the place
+        // its old name leaves (docs/milestones/M31-bug-fixes.md).
         for (const int gone : std::as_const(names)) {
             remove(gone);
+        }
+        for (const qsizetype at : std::as_const(new_nodes)) {
+            if (!add(listing.nodes.at(at), folder)) {
+                break;  // at the limit: nothing more found, what is there still there
+            }
         }
     }
     // What is new walked, a level at a time, as the walk does.

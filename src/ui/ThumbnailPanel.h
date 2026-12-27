@@ -274,6 +274,8 @@ public:
     // The groups shown, in their order.
     int GetGroupCount() const { return int(groups_.size()); }
     VfsPath GetGroupFolder(int group) const;
+    // The group of folder's items now; -1 when none.
+    int GroupOf(const VfsPath& folder) const;
     bool IsGroupFolded(int group) const;
     void SetGroupFolded(int group, bool folded);
     void ExpandAllGroups();

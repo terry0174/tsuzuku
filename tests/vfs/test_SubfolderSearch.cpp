@@ -136,6 +136,7 @@ private slots:
     void relist_whileWalking_onceWalked();
     void relist_folderNotWalked_nothingChanges();
     void relist_atTheLimit_theItemsStillThereKept();
+    void relist_renamedAtTheLimit_theNewNameKept();
     void start_folders_knowWhetherTheyHoldImagesOfTheirOwn();
     void start_folderItems_knowTheFolderWalked();
     void start_stoppedAtTheLimit_theFoldersNotListedUnknown();
@@ -890,6 +891,28 @@ void TestSubfolderSearch::relist_imagesAddedOrRemoved_followsThem()
     const SubfolderSearch::Item* item = ItemOf(search, QStringLiteral("new"));
     QVERIFY(item != nullptr);
     QCOMPARE(search.GetFolders().at(item->walked).relative, QStringLiteral("new"));
+}
+
+void TestSubfolderSearch::relist_renamedAtTheLimit_theNewNameKept()
+{
+    // At the limit, an item renamed is not dropped from the results: the old
+    // name leaves first, and the new one takes its place (docs/milestones/
+    // M31-bug-fixes.md).
+    backend_->AddFolder(
+        QStringLiteral("D:/lim"),
+        {{QStringLiteral("a.jpg")}, {QStringLiteral("c.jpg")}, {QStringLiteral("d.jpg")}});
+    SubfolderSearch search(*vfs_);
+    search.SetMaxItems(3);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    QSignalSpy changed(&search, &SubfolderSearch::Changed);
+    search.Start(Host(QStringLiteral("D:/lim")), 5, SortOptions{});
+    QVERIFY(finished.wait());
+    backend_->AddFolder(
+        QStringLiteral("D:/lim"),
+        {{QStringLiteral("a.jpg")}, {QStringLiteral("b.jpg")}, {QStringLiteral("d.jpg")}});
+    search.Relist({QStringLiteral("D:/lim")});
+    QVERIFY(changed.wait());
+    QCOMPARE(Ordered(search), (QStringList{"a.jpg", "b.jpg", "d.jpg"}));
 }
 
 }  // namespace tsuzuku

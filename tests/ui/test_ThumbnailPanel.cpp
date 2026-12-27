@@ -9,6 +9,7 @@
 #include <QListView>
 #include <QMenu>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -162,6 +163,8 @@ private slots:
     void grouped_folded_notWantedForThumbnails();
     void grouped_lastGroupFolded_itsHeaderCanBeScrolledTo();
     void grouped_headerMenu_expandOnlySelectAndOpen();
+    void grouped_headerMenu_groupsOrderedAgainWhileOpen_actsOnItsFolder();
+    void grouped_headerPressedAndMoved_selectionKept();
     void grouped_newSearch_unfoldedComingBackAsLeft();
     void grouped_itemsInTheView_notDraggedOrDroppedThere();
     void groupActions_onlyWhileGrouped();
@@ -4031,6 +4034,60 @@ void TestThumbnailPanel::thumbnails_heldOff_areAskedForAgainUntilMade()
     QVERIFY(held.wait());                                                // again, while it is held
     backend_->ClearError(volume);
     QTRY_VERIFY(StateOf(0) != int(ThumbnailModel::ThumbnailState::Loading));
+}
+
+void TestThumbnailPanel::grouped_headerMenu_groupsOrderedAgainWhileOpen_actsOnItsFolder()
+{
+    // The groups ordered again while its menu is open (more found, their
+    // order turned): it acts on its group's folder, not on the group now in
+    // its place (docs/milestones/M31-bug-fixes.md).
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const VfsPath folder = panel_->GetGroupFolder(1);
+    const std::unique_ptr<QMenu> menu(panel_->CreateGroupMenu(1, panel_.get()));
+    panel_->SetSearchGrouping(SearchGrouping{true, true});
+    QVERIFY(!IsSameLocation(panel_->GetGroupFolder(1), folder));
+    QAction* select = nullptr;
+    for (QAction* action : menu->actions()) {
+        if (action->objectName() == QLatin1String("actionSelectGroup")) {
+            select = action;
+        }
+    }
+    QVERIFY(select != nullptr);
+    select->trigger();
+    QCOMPARE(Names(panel_->GetSelectedNodes()), (QStringList{"extra", "extra 01.jpg"}));
+}
+
+void TestThumbnailPanel::grouped_headerPressedAndMoved_selectionKept()
+{
+    // Pressed on a header, the mouse moved a little before it is let go:
+    // the header's, no rubber band over the items (docs/milestones/
+    // M31-bug-fixes.md).
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const QModelIndex first = List()->model()->index(0, 0);
+    const QPoint item = List()->visualRect(first).center();
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {}, item);
+    const QStringList selected = Names(panel_->GetSelectedNodes());
+    QCOMPARE(selected.size(), 1);
+    // Over another item: a rubber band from where the list was last pressed
+    // would select what is between.
+    const QPoint other = List()->visualRect(List()->model()->index(2, 0)).center();
+    QVERIFY(List()->viewport()->rect().contains(other));
+    const QPoint header = panel_->GetGroupHeaderRect(1).center();
+    QTest::mousePress(List()->viewport(), Qt::LeftButton, {}, header);
+    QMouseEvent move(QEvent::MouseMove, QPointF(other),
+                     List()->viewport()->mapToGlobal(QPointF(other)), Qt::NoButton, Qt::LeftButton,
+                     Qt::NoModifier);
+    QApplication::sendEvent(List()->viewport(), &move);
+    QTest::mouseRelease(List()->viewport(), Qt::LeftButton, {}, other);
+    QCOMPARE(Names(panel_->GetSelectedNodes()), selected);
 }
 
 }  // namespace tsuzuku
