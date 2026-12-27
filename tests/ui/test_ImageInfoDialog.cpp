@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHash>
 #include <QImageReader>
 #include <QLocale>
 #include <QMutex>
@@ -47,18 +48,40 @@ VfsNode NodeOf(const QString& name)
 }
 
 // The file system, where reading a file can be made to wait (as on a slow
-// disk) until it is let go.
+// disk) until it is let go, and a file taken for one only in the cloud;
+// what is read, counted.
 class BlockingBackend : public FileSystemBackend {
 public:
     VfsData Read(const VfsPath& path, qint64 max_size) override
     {
         {
             QMutexLocker lock(&mutex_);
+            ++reads_[path];
             while (path == blocked_) {
                 let_go_.wait(&mutex_);
             }
         }
         return FileSystemBackend::Read(path, max_size);
+    }
+    bool IsOnlyInTheCloud(const VfsPath& path) override
+    {
+        {
+            const QMutexLocker lock(&mutex_);
+            if (path == in_the_cloud_) {
+                return true;
+            }
+        }
+        return FileSystemBackend::IsOnlyInTheCloud(path);
+    }
+    void SetOnlyInTheCloud(const VfsPath& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        in_the_cloud_ = path;
+    }
+    int GetReadCount(const VfsPath& path)
+    {
+        const QMutexLocker lock(&mutex_);
+        return reads_.value(path);
     }
 
     void Block(const VfsPath& path)
@@ -78,6 +101,8 @@ private:
     QMutex mutex_;
     QWaitCondition let_go_;
     VfsPath blocked_;
+    VfsPath in_the_cloud_;
+    QHash<VfsPath, int> reads_;
 };
 
 }  // namespace
@@ -103,6 +128,8 @@ private slots:
     void copy_putsTheTextOnTheClipboard();
     void minimized_keepsWhatItShowsAndClosedDropsIt();
     void minimizedWhileLoading_showsTheImageOnceLoaded();
+    void setImage_onlyInTheCloudFollowingTheSelection_notRead();
+    void setImage_onlyInTheCloudAskedFor_read();
 
 private:
     // Gives the dialog the test image name and waits until it is shown.
@@ -117,6 +144,7 @@ private:
 
 void TestImageInfoDialog::init()
 {
+    backend_.SetOnlyInTheCloud(VfsPath());  // none
     vfs_ = std::make_unique<Vfs>(backend_);
     loader_ = std::make_unique<ImageLoader>(*vfs_);
     scheduler_ = std::make_unique<TaskScheduler>(2);
@@ -388,6 +416,41 @@ void TestImageInfoDialog::minimizedWhileLoading_showsTheImageOnceLoaded()
     dialog_->setWindowState(Qt::WindowNoState);
     QVERIFY(!dialog_->IsLoading());
     QVERIFY(dialog_->GetText().startsWith(QStringLiteral("Name: rgb.png\n")));
+}
+
+void TestImageInfoDialog::setImage_onlyInTheCloudFollowingTheSelection_notRead()
+{
+    // Following the selection of the thumbnails, as their thumbnails do
+    // (M25): a file only in the cloud is not downloaded; what is listed of
+    // it, and why the rest is not (docs/milestones/M31-bug-fixes.md).
+    const QString name = QStringLiteral("png/rgb.png");
+    backend_.SetOnlyInTheCloud(TestImageVfsPath(name));
+    const int reads = backend_.GetReadCount(TestImageVfsPath(name));  // by the tests before
+    QSignalSpy shown(dialog_.get(), &ImageInfoDialog::ImageShown);
+    dialog_->SetImage(NodeOf(name), false);
+    QTRY_VERIFY(!dialog_->IsLoading());
+    QVERIFY(scheduler_->WaitForIdle(10000));
+    QCOMPARE(backend_.GetReadCount(TestImageVfsPath(name)), reads);
+    QVERIFY(dialog_->GetText().contains(QLatin1String("File size:")));
+    QVERIFY2(dialog_->GetText().contains(QLatin1String("Only in the cloud")),
+             qPrintable(dialog_->GetText()));
+    // Asked for then (Ctrl+I): read.
+    dialog_->SetImage(NodeOf(name), true);
+    QVERIFY(shown.wait());
+    QVERIFY(dialog_->GetText().contains(QLatin1String("Format: PNG")));
+}
+
+void TestImageInfoDialog::setImage_onlyInTheCloudAskedFor_read()
+{
+    // Asked for (Ctrl+I, the modes of pages): read, as opening it does (M25).
+    const QString name = QStringLiteral("png/rgb.png");
+    backend_.SetOnlyInTheCloud(TestImageVfsPath(name));
+    const int reads = backend_.GetReadCount(TestImageVfsPath(name));  // by the tests before
+    QSignalSpy shown(dialog_.get(), &ImageInfoDialog::ImageShown);
+    dialog_->SetImage(NodeOf(name), true);
+    QVERIFY(shown.wait());
+    QVERIFY(backend_.GetReadCount(TestImageVfsPath(name)) > reads);
+    QVERIFY(dialog_->GetText().contains(QLatin1String("Format: PNG")));
 }
 
 }  // namespace tsuzuku

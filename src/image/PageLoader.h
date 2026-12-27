@@ -36,6 +36,9 @@ struct LoadedPage {
     // or let go.
     QSize size;
     std::optional<LoadError> error;  // why it failed
+    // Not read: only in the cloud, and asked to leave such files alone
+    // (PageLoader::LoadOriginal(), docs/milestones/M31-bug-fixes.md).
+    bool only_in_the_cloud = false;
     // The image scaled to the size it is shown at (scaled_size), as the
     // geometry given to PageLoader::Load() shows it: the whole page shrunk,
     // or enlarged by an interpolation that enlarges beforehand (docs/
@@ -144,8 +147,10 @@ public:
     // image, unless shown_within, the box the page is shown fitted in, lets
     // it be decoded smaller (縮小解碼). OriginalLoaded() follows. Asking for
     // another in slot drops the one asked for there before.
+    // leave_cloud_only: a file only in the cloud is not downloaded, the page
+    // only_in_the_cloud instead.
     void LoadOriginal(const VfsPath& path, std::optional<QSize> shown_within = std::nullopt,
-                      int slot = 0);
+                      int slot = 0, bool leave_cloud_only = false);
     // Scales image, turned by quarter_turns quarters clockwise, to size (the
     // page as shown, turned), for a screen of device_pixel_ratio, which the
     // result has: drawn as it is. With part (within size), only that part of
@@ -326,7 +331,8 @@ private:
     // progress, if any, follows the tasks.
     void Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token, const VfsPath& path,
                 const PageGeometry& geometry, int slot, Interpolation interpolation,
-                Scaling scaling, int threads, std::shared_ptr<Progress> progress, Done done);
+                Scaling scaling, int threads, std::shared_ptr<Progress> progress, Done done,
+                bool leave_cloud_only = false);
     // Scales page (Deliver(), a preloaded page Load() waited for) as geometry
     // shows it in slot, in the background, as the load of generation:
     // PageLoaded() follows, also when that fails (drawn from its image then).

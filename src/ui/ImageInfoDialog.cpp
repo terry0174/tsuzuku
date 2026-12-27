@@ -124,23 +124,28 @@ ImageInfoDialog::ImageInfoDialog(const ImageLoader& loader, TaskScheduler& sched
     ShowRows();
 }
 
-void ImageInfoDialog::SetImage(const std::optional<VfsNode>& image)
+void ImageInfoDialog::SetImage(const std::optional<VfsNode>& image, bool may_download)
 {
     // The same file: its path, and its size and date where both nodes have
     // them (a page opened before its folder is listed has neither).
     const auto known = [](const VfsNode& node) {
         return node.size > 0 || node.modified.isValid();
     };
+    // Left in the cloud, asked for now: read.
     const bool same = image && image_ && image->path == image_->path &&
                       (!known(*image) || !known(*image_) ||
-                       (image->size == image_->size && image->modified == image_->modified));
+                       (image->size == image_->size && image->modified == image_->modified)) &&
+                      !(in_the_cloud_ && may_download);
     image_ = image;
     if (!same) {
         loaded_ = false;
+        in_the_cloud_ = false;
         facts_.clear();
         warnings_.clear();
         if (image_) {
-            loader_.LoadOriginal(image_->path);  // drops the one asked for before
+            // Drops the one asked for before. Not downloaded when not asked
+            // for (docs/milestones/M31-bug-fixes.md).
+            loader_.LoadOriginal(image_->path, std::nullopt, 0, !may_download);
         } else {
             loader_.CancelOriginal();
         }
@@ -194,6 +199,12 @@ void ImageInfoDialog::OnLoaded(const LoadedPage& page)
     loaded_ = true;
     facts_.clear();
     warnings_.clear();
+    if (page.only_in_the_cloud) {
+        in_the_cloud_ = true;
+        facts_ << Row{QString(), tr("Only in the cloud: downloaded when opened")};
+        ShowRows();
+        return;
+    }
     if (page.image) {
         const LoadedImage& image = *page.image;
         const QString format = FormatName(image.format);

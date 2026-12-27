@@ -177,7 +177,8 @@ void PageLoader::Deliver(const LoadedPage& page, const PageGeometry& geometry, i
         Qt::QueuedConnection);
 }
 
-void PageLoader::LoadOriginal(const VfsPath& path, std::optional<QSize> shown_within, int slot)
+void PageLoader::LoadOriginal(const VfsPath& path, std::optional<QSize> shown_within, int slot,
+                              bool leave_cloud_only)
 {
     slot = Clamped(slot);
     DropOriginal(slot);
@@ -190,12 +191,15 @@ void PageLoader::LoadOriginal(const VfsPath& path, std::optional<QSize> shown_wi
     if (shown_within) {
         fitted.SetViewport(*shown_within, 1.0);
     }
-    Submit(TaskScheduler::Priority::Current, token, path, fitted, 0, interpolation_, Scaling::None,
-           GetDecoderThreads(), nullptr, [receiver = receiver_, slot, generation](LoadedPage page) {
-               Post(receiver, [slot, generation, page = std::move(page)](PageLoader* loader) {
-                   loader->OnOriginal(slot, generation, page);
-               });
-           });
+    Submit(
+        TaskScheduler::Priority::Current, token, path, fitted, 0, interpolation_, Scaling::None,
+        GetDecoderThreads(), nullptr,
+        [receiver = receiver_, slot, generation](LoadedPage page) {
+            Post(receiver, [slot, generation, page = std::move(page)](PageLoader* loader) {
+                loader->OnOriginal(slot, generation, page);
+            });
+        },
+        leave_cloud_only);
 }
 
 void PageLoader::Scale(const QImage& image, int quarter_turns, QSize size, qreal device_pixel_ratio,
@@ -589,7 +593,7 @@ void PageLoader::DecodeAndScale(const ImageLoader& loader, const PageGeometry& g
 void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& token,
                         const VfsPath& path, const PageGeometry& geometry, int slot,
                         Interpolation interpolation, Scaling scaling, int threads,
-                        std::shared_ptr<Progress> progress, Done done)
+                        std::shared_ptr<Progress> progress, Done done, bool leave_cloud_only)
 {
     // The tasks hold what they use, not the loader, which may go first. Any
     // exception ends the loading as a failure, so that the page does not stay
@@ -597,8 +601,8 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
     scheduler_.Submit(
         TaskScheduler::Lane::Read, priority,
         [&loader = loader_, &scheduler = scheduler_, priority, token, path, geometry, slot,
-         interpolation, scaling, threads, progress = std::move(progress),
-         done = std::move(done)](const TaskToken& reading) {
+         interpolation, scaling, threads, progress = std::move(progress), done = std::move(done),
+         leave_cloud_only](const TaskToken& reading) {
             if (reading.IsCancelled()) {
                 return;
             }
@@ -608,6 +612,12 @@ void PageLoader::Submit(TaskScheduler::Priority priority, const TaskTokenPtr& to
             try {
                 LoadedPage page;
                 page.path = path;
+                // Asked here, on the reading thread: attributes only.
+                if (leave_cloud_only && loader.IsOnlyInTheCloud(path)) {
+                    page.only_in_the_cloud = true;
+                    done(std::move(page));
+                    return;
+                }
                 QElapsedTimer timer;
                 timer.start();
                 LoadError error;

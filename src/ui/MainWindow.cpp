@@ -4345,7 +4345,7 @@ void MainWindow::ShowImageInfo()
     // From the context menu over a page beside another: that page, also
     // once the menu is closed (M13-04).
     info_page_ = context_page_;
-    image_info_->SetImage(GetInfoImage());
+    image_info_->SetImage(GetInfoImage(), true);  // asked for: a file only in the cloud too (M25)
     image_info_->show();
     image_info_->raise();
     image_info_->activateWindow();
@@ -4361,8 +4361,11 @@ void MainWindow::UpdateImageInfo()
     if (info_page_ && (!image || image->path != *info_page_)) {
         info_page_.reset();  // not shown any more: the current image again
     }
+    // Following the thumbnails' selection: a file only in the cloud left
+    // alone, as their thumbnails are (docs/milestones/M31-bug-fixes.md); the
+    // page shown in the modes of pages is read anyway.
     if (image_info_ != nullptr && image_info_->isVisible()) {
-        image_info_->SetImage(image);
+        image_info_->SetImage(image, IsViewerMode());
     }
 }
 

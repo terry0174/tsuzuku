@@ -36,7 +36,7 @@ public:
     // not an image. Loaded unless it is the file described already (the same
     // path, and the same size and date where both nodes have them): then
     // only what is listed about its file (size, date) is shown again.
-    void SetImage(const std::optional<VfsNode>& image);
+    void SetImage(const std::optional<VfsNode>& image, bool may_download = true);
 
     // The image given is being loaded.
     bool IsLoading() const;
@@ -63,7 +63,9 @@ private:
 
     PageLoader loader_;
     std::optional<VfsNode> image_;
-    bool loaded_ = false;   // image_'s facts are known (or why they are not)
+    bool loaded_ = false;  // image_'s facts are known (or why they are not)
+    // image_ only in the cloud, not read (SetImage()'s may_download false).
+    bool in_the_cloud_ = false;
     QList<Row> facts_;      // what loading the image told, or why it failed
     QStringList warnings_;  // the decoder's, in English
     QList<Row> rows_;       // shown: the file's, then facts_ (or "Loading…")
