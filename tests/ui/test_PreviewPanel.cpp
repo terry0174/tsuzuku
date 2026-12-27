@@ -2959,7 +2959,10 @@ void TestPreviewPanel::cursorHiddenByKeys_enteredWhereItStands_staysHidden()
     QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
     QEvent leave(QEvent::Leave);
     QApplication::sendEvent(view, &leave);
-    QEnterEvent standing(QPointF(at), QPointF(at), view->mapToGlobal(QPointF(at)));
+    // Named first: GCC 12 takes QEnterEvent standing(QPointF(at), ...) for a
+    // declaration (M30-23).
+    const QPointF standing_at(at);
+    QEnterEvent standing(standing_at, standing_at, view->mapToGlobal(standing_at));
     QApplication::sendEvent(view, &standing);
     QCOMPARE(view->cursor().shape(), Qt::BlankCursor);
     QApplication::sendEvent(view, &leave);

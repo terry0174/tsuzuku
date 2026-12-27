@@ -22,6 +22,7 @@ class TestOverlayScrollBar : public QObject {
 private slots:
     void init();
     void cleanup();
+    void cleanupTestCase();
 
     void place_alongTheContentsEdgeTakingNoRoom();
     void range_nothingToScroll_notThere();
@@ -58,6 +59,12 @@ private slots:
     void mouseMove_overAnotherWidget_letsGo();
 
 private:
+    // The touch screen of the tests that tap (QTest::createTouchDevice()): one
+    // for all of them, made at the first and deleted after the last, as
+    // Qt's documentation has it; one each was left to the end, a leak to
+    // the sanitizers (M30-23).
+    QPointingDevice* TouchScreen();
+    QPointingDevice* touch_screen_ = nullptr;
     // A list of 500 items with the bar over its viewport, as the thumbnails
     // have it (ThumbnailPanel), shown; the mouse moved in its window.
     struct List {
@@ -108,6 +115,20 @@ void TestOverlayScrollBar::MoveOverContent(QPointF pos, Qt::MouseEventSource sou
         QEvent::MouseMove, pos, content_->window()->mapFromGlobal(content_->mapToGlobal(pos)),
         content_->mapToGlobal(pos), Qt::NoButton, Qt::NoButton, Qt::NoModifier, source, device);
     QCoreApplication::sendEvent(content_, &move);
+}
+
+void TestOverlayScrollBar::cleanupTestCase()
+{
+    delete touch_screen_;  // unregistered as it goes
+    touch_screen_ = nullptr;
+}
+
+QPointingDevice* TestOverlayScrollBar::TouchScreen()
+{
+    if (touch_screen_ == nullptr) {
+        touch_screen_ = QTest::createTouchDevice();
+    }
+    return touch_screen_;
 }
 
 void TestOverlayScrollBar::init()
@@ -515,7 +536,7 @@ void TestOverlayScrollBar::mouseMove_synthesizedFromATouch_notTaken()
     // button), then presses: the content's, not the bar's (it jumped the
     // content, the bar unseen).
     bar_->SetRange(900, 300);
-    const QPointingDevice* screen = QTest::createTouchDevice();
+    const QPointingDevice* screen = TouchScreen();
     MoveOverContent(QPointF(content_->width() - 3, 100), Qt::MouseEventSynthesizedByQt, screen);
     QVERIFY(!bar_->IsWide());
     QVERIFY(bar_->testAttribute(Qt::WA_TransparentForMouseEvents));
@@ -531,7 +552,7 @@ void TestOverlayScrollBar::tap_onTheEdgeOfAList_listNotJumped()
     // M30-06, as a touch screen does it: the list stays where it is.
     std::unique_ptr<List> list = ShowList();
     QVERIFY(list != nullptr);
-    QPointingDevice* screen = QTest::createTouchDevice();
+    QPointingDevice* screen = TouchScreen();
     const QPoint at = list->OnTheEdge() + QPoint(0, 100);
     QTest::touchEvent(list->Window(), screen).press(0, at, list->Window());
     QTest::touchEvent(list->Window(), screen).release(0, at, list->Window());
