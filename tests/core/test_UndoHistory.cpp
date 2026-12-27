@@ -106,6 +106,9 @@ private slots:
     void redo_newOperation_nothingToRedo_sameNameKeepsIt();
     void redo_failure_reportedTheRestRedoneTheFailedLeft();
     void checkRedo_itemGoneOrPlaceTaken_explains();
+    void checkRedo_itemChangedAfterTheUndo_saysWhy_data();
+    void checkRedo_itemChangedAfterTheUndo_saysWhy();
+    void checkRedo_folderChangedInsideAfterTheUndo_canBeDone();
     void undoAndRedo_toldWhatLeftItsPlace();
     void undo_folderAndAnItemInsideDeleted_allPutBack();
 
@@ -855,6 +858,62 @@ void TestUndoHistory::undo_folderAndAnItemInsideDeleted_allPutBack()
     const RedoResult redone = history.Redo(history.TakeLastRedo(), control);
     QVERIFY(redone.failed.isEmpty());
     QVERIFY(Tree(Path(QStringLiteral("a"))).isEmpty());
+}
+
+void TestUndoHistory::checkRedo_itemChangedAfterTheUndo_saysWhy_data()
+{
+    QTest::addColumn<QString>("kind");
+    QTest::newRow("deleted") << QStringLiteral("deleted");
+    QTest::newRow("renamed") << QStringLiteral("renamed");
+    QTest::newRow("moved") << QStringLiteral("moved");
+}
+
+void TestUndoHistory::checkRedo_itemChangedAfterTheUndo_saysWhy()
+{
+    // Not the item undone any more: another program replaced it since
+    // (docs/milestones/M31-bug-fixes.md), its size or time of change other
+    // than undoing left them. Not done again, and why.
+    QFETCH(QString, kind);
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    UndoHistory history(shell, SameVolume(true));
+    if (kind == QLatin1String("deleted")) {
+        history.AddDeletion(operations.Delete({Path(QStringLiteral("a/001.jpg"))}, true));
+    } else if (kind == QLatin1String("renamed")) {
+        QVERIFY(
+            QFile::rename(Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg"))));
+        history.AddRename(Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg")));
+    } else {
+        history.AddTransfer(Paste(shell, {Path(QStringLiteral("a/001.jpg"))},
+                                  Path(QStringLiteral("b")), TransferMode::Move));
+    }
+    FakeJobControl control;
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    QVERIFY(Exists(Path(QStringLiteral("a/001.jpg"))));  // where undoing left it
+    QCOMPARE(UndoHistory::CheckRedo(*history.GetLastRedo()), QString());
+    QVERIFY(QFile::remove(Path(QStringLiteral("a/001.jpg"))));
+    CreateFile(Path(QStringLiteral("a/001.jpg")), 5000);
+    const QString why = UndoHistory::CheckRedo(history.TakeLastRedo());
+    QVERIFY2(why.contains(QStringLiteral("changed")), qPrintable(why));
+}
+
+void TestUndoHistory::checkRedo_folderChangedInsideAfterTheUndo_canBeDone()
+{
+    // A folder's time of change follows what it holds: only whether it is
+    // there (docs/milestones/M31-bug-fixes.md).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    UndoHistory history(shell);
+    history.AddDeletion(operations.Delete({Path(QStringLiteral("a/第1卷"))}, true));
+    FakeJobControl control;
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    CreateFile(Path(QStringLiteral("a/第1卷/002.jpg")));
+    QCOMPARE(UndoHistory::CheckRedo(*history.GetLastRedo()), QString());
 }
 
 }  // namespace tsuzuku

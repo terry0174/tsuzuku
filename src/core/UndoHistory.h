@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDateTime>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -26,6 +27,16 @@ struct UndoEntry {
     QList<TrashedItem> trashed;
 };
 
+// An item as undoing left it, to tell whether another program changed it
+// since (docs/milestones/M31-bug-fixes.md): a file's size and time of
+// change. A folder's follow what it holds: not compared.
+struct ItemStamp {
+    QString path;
+    bool folder = false;
+    qint64 size = 0;
+    QDateTime modified;
+};
+
 // An operation undone, that can be done again (docs/milestones/
 // M29.5-tree-jump-redo.md, 設計重點 5): what undoing it did, to do it again
 // and undo it again after.
@@ -44,6 +55,9 @@ struct RedoEntry {
     // replaced, put back, to the trash again before the others take their
     // places.
     QStringList put_back;
+    // The items undoing put back, named back or moved back, as it left them:
+    // another item there since is not done again (CheckRedo()).
+    QList<ItemStamp> stamps;
 };
 
 struct UndoResult {
@@ -132,7 +146,8 @@ public:
     // when it cannot be (CheckRedo()).
     RedoEntry TakeLastRedo();
     // Why entry cannot be done again, as Check(): an item is not there any
-    // more, or another item is where one goes (its place not freed first).
+    // more, or changed since undoing left it, or another item is where one
+    // goes (its place not freed first).
     static QString CheckRedo(const RedoEntry& entry);
     // Does entry again (from TakeLastRedo()), reporting to control: the
     // items put back by undoing to the trash again first, then names

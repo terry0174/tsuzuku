@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSet>
+#include <QTimeZone>
 
 #include <algorithm>
 #include <numeric>
@@ -32,6 +33,19 @@ QString NotThere(const QString& path)
 {
     return QCoreApplication::translate("UndoHistory", "\"%1\" is not there any more.")
         .arg(Native(path));
+}
+
+QString Changed(const QString& path)
+{
+    return QCoreApplication::translate("UndoHistory", "\"%1\" was changed after it was undone.")
+        .arg(Native(path));
+}
+
+// The item at path as it is now (ItemStamp).
+ItemStamp StampOf(const QString& path)
+{
+    const QFileInfo info(path);
+    return ItemStamp{path, info.isDir(), info.size(), info.lastModified(QTimeZone::UTC)};
 }
 
 QString Taken(const QString& path)
@@ -82,6 +96,24 @@ bool HasPath(const QStringList& paths, const QString& path)
 {
     return std::any_of(paths.cbegin(), paths.cend(),
                        [&path](const QString& at) { return at.compare(path, kPathCase) == 0; });
+}
+
+// The stamps of those of stamps that left still does: the items not done
+// again (RedoResult::left).
+QList<ItemStamp> StampsLeft(const QList<ItemStamp>& stamps, const RedoEntry& left)
+{
+    QList<ItemStamp> kept;
+    for (const ItemStamp& stamp : stamps) {
+        const bool still = HasPath(left.put_back, stamp.path) ||
+                           std::any_of(left.items.cbegin(), left.items.cend(),
+                                       [&stamp](const TransferredItem& item) {
+                                           return item.source.compare(stamp.path, kPathCase) == 0;
+                                       });
+        if (still) {
+            kept << stamp;
+        }
+    }
+    return kept;
 }
 
 // The order to go through paths in, as given except that a path held by
@@ -234,6 +266,7 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                 if (renamed.problem == RenameProblem::None) {
                     result.restored << renamed.new_path;
                     result.redo.items.append({renamed.new_path, item.target});
+                    result.redo.stamps << StampOf(renamed.new_path);
                 } else {
                     result.failed.append({item.target, renamed.problem == RenameProblem::NameTaken
                                                            ? Taken(item.source)
@@ -301,6 +334,7 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                     result.gone << item.source;  // where it went
                     back.insert(item.source);
                     result.redo.items.append({item.target, item.source});  // as it was moved
+                    result.redo.stamps << StampOf(item.target);
                 }
                 result.failed << moved.failed;
                 for (const TransferredItem& item : entry.items) {
@@ -339,6 +373,7 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
         if (operations.RestoreFromTrash(item, &error)) {
             result.restored << item.path;
             result.redo.put_back << item.path;
+            result.redo.stamps << StampOf(item.path);
         } else {
             result.failed.append({item.path, error});
             left[order[n]] = true;
@@ -385,6 +420,20 @@ QString UndoHistory::CheckRedo(const RedoEntry& entry)
             return NotThere(path);
         }
     }
+    // Another item since undoing left it there (docs/milestones/
+    // M31-bug-fixes.md): its size or time of change differs, or its kind.
+    for (const ItemStamp& stamp : entry.stamps) {
+        const QFileInfo now(stamp.path);
+        if (!now.exists()) {
+            continue;  // as told below
+        }
+        const bool changed = stamp.folder ? !now.isDir()
+                                          : now.isDir() || now.size() != stamp.size ||
+                                                now.lastModified(QTimeZone::UTC) != stamp.modified;
+        if (changed) {
+            return Changed(stamp.path);
+        }
+    }
     switch (entry.kind) {
         case UndoEntry::Kind::Rename:
         case UndoEntry::Kind::Move:
@@ -422,6 +471,11 @@ RedoResult UndoHistory::Redo(const RedoEntry& entry, IJobControl& control) const
     RedoResult result;
     result.left.kind = entry.kind;
     result.undo.kind = entry.kind;
+    // What is left keeps the stamps of its items (CheckRedo()).
+    const auto finish = [&result, &entry] {
+        result.left.stamps = StampsLeft(entry.stamps, result.left);
+        return result;
+    };
     FileOperations operations(shell_);
     FileProgress progress;
     const bool from_trash =
@@ -460,7 +514,7 @@ RedoResult UndoHistory::Redo(const RedoEntry& entry, IJobControl& control) const
             keep_left();
             result.left.items = entry.items;
             result.left.in_trash = entry.in_trash;
-            return result;
+            return finish();
         }
         QString trash_path;
         QString error;
@@ -519,7 +573,7 @@ RedoResult UndoHistory::Redo(const RedoEntry& entry, IJobControl& control) const
                         result.left.in_trash << entry.in_trash[j];
                     }
                     result.left.items = entry.items;
-                    return result;
+                    return finish();
                 }
                 QString error;
                 if (HasPath(kept, item.path)) {
@@ -572,14 +626,14 @@ RedoResult UndoHistory::Redo(const RedoEntry& entry, IJobControl& control) const
                 }
                 if (moved.canceled) {
                     result.canceled = true;
-                    return result;
+                    return finish();
                 }
             }
             progress.done_items += entry.items.size();
             break;
         }
     }
-    return result;
+    return finish();
 }
 
 void UndoHistory::Add(const UndoEntry& entry)

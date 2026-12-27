@@ -6,6 +6,7 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 #include <optional>
 
 #include <cerrno>
@@ -191,6 +192,9 @@ private slots:
     void systemShell_restoreFromTrash_nameTaken_changesNothing();
     void systemShell_restoreFromTrash_notInTheTrash_fails();
     void systemShell_restoreFromTrash_folderGone_makesItAgain();
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    void systemShell_restoreFromTrash_recordOfAnotherItem_refused();
+#endif
     void systemShell_deleteFile_removesIt();
     void systemShell_deleteReadOnlyFile_removesIt();
     void systemShell_deleteReadOnlyFolder_removesIt();
@@ -1201,6 +1205,36 @@ void TestFileOperations::delete_forGoodFolderHoldingANameEndingWithADot_saysWhy(
     QCOMPARE(result.failed.size(), 1);
     QVERIFY2(result.failed.first().reason.contains(QStringLiteral("rename it first")),
              qPrintable(result.failed.first().reason));
+}
+#endif
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+void TestFileOperations::systemShell_restoreFromTrash_recordOfAnotherItem_refused()
+{
+    // The trash emptied, another item of the same name went in: its record
+    // says it came from elsewhere, and it is not put back here (docs/
+    // milestones/M31-bug-fixes.md). Its own record: put back. The record's
+    // path is URL-encoded (freedesktop.org).
+    const QString name = QStringLiteral("特典 01.jpg");
+    const TrashEntry entry = MakeTrashEntry(Path(QStringLiteral("drive")), name, false);
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a"))));
+    const QString target = Path(QStringLiteral("a/") + name);
+    const auto write_record = [&entry](const QString& from) {
+        QFile record(entry.record);
+        QVERIFY(record.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        record.write("[Trash Info]\nPath=" + QUrl::toPercentEncoding(from, "/") +
+                     "\nDeletionDate=2026-12-27T12:00:00\n");
+    };
+    write_record(Path(QStringLiteral("elsewhere/")) + name);
+    SystemShell shell;
+    QString error;
+    QVERIFY(!shell.RestoreFromTrash(entry.path, target, &error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(!QFileInfo::exists(target));
+    QVERIFY(QFileInfo::exists(entry.path));
+    write_record(target);
+    QVERIFY2(shell.RestoreFromTrash(entry.path, target, &error), qPrintable(error));
+    QVERIFY(QFileInfo(target).isFile());
 }
 #endif
 

@@ -104,6 +104,39 @@ QString TrashRecordOf(const QString& trash_path)
 #endif
 }
 
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+// Where the item at trash_path came from, as its record says (freedesktop.org:
+// "Path=", URL-encoded; absolute in the home trash, from the top folder of
+// the volume in a volume's own, as Qt writes it); empty when it does not say.
+QString TrashedFrom(const QString& trash_path)
+{
+    const QString record = TrashRecordOf(trash_path);
+    QFile file(record);
+    if (record.isEmpty() || !file.open(QIODevice::ReadOnly)) {
+        return QString();
+    }
+    const QList<QByteArray> lines = file.read(64 * 1024).split('\n');
+    for (const QByteArray& line : lines) {
+        if (!line.startsWith("Path=")) {
+            continue;
+        }
+        const QString from = QUrl::fromPercentEncoding(line.mid(5).trimmed());
+        if (from.isEmpty() || QDir::isAbsolutePath(from)) {
+            return QDir::cleanPath(from);
+        }
+        // <top>/.Trash-<uid>/info or <top>/.Trash/<uid>/info.
+        QDir top = QFileInfo(record).dir();
+        top.cdUp();
+        top.cdUp();
+        if (top.dirName() == QLatin1String(".Trash")) {
+            top.cdUp();
+        }
+        return QDir::cleanPath(top.filePath(from));
+    }
+    return QString();
+}
+#endif
+
 // Whether the file system takes name as the name of an item (not empty).
 bool IsValidName(const QString& name)
 {
@@ -492,6 +525,16 @@ bool SystemShell::RestoreFromTrash(const QString& trash_path, const QString& pat
                                              "An item with the same name is there already.");
         return false;
     }
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    // Another item of the same name, which went in after the trash was
+    // emptied (docs/milestones/M31-bug-fixes.md): its record says it came
+    // from elsewhere.
+    if (const QString from = TrashedFrom(trash_path);
+        !from.isEmpty() && from != QDir::cleanPath(path)) {
+        *error = QCoreApplication::translate("FileOperations", "It is not in the Trash any more.");
+        return false;
+    }
+#endif
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
         *error = qt_error_string();
         return false;
