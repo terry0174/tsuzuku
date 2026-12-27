@@ -336,6 +336,7 @@ development_process「發布之後」，2026-12-27：
 - 工作項目 10 的第一部分（選取、同時選了資料夾與它裡面的項目）：新的測試先寫（`gone` 與 `OutermostPaths()` 先宣告，行為不變），確認在修改前失敗（`test_UndoHistory` 2 個、`test_FileActions` 5 個、`test_FileTransfer` 2 個）。「重做移到畫面上的資料夾」的測試一開始碰巧通過（目標資料夾剛好是第一個項目），改為移到不是第一個的資料夾。測試用的 `FakeShell` 加上 `restore_makes_folders`（放回時建立上層的資料夾，同系統）。Windows 建置沒有警告，125 個測試全部通過
 - 工作項目 10 的第二部分（比對是不是當初那一個、Linux 的資源回收筒）：新的測試先寫，確認在修改前失敗（`test_UndoHistory` 3 列；資料夾的對照組修改前後都通過）。Linux 的測試（`test_FileOperations` 1 個）只在 Linux 編譯，在 WSL 確認（見下）。建置時 `tsuzuku_core.lib` 連結出損毀的檔案（LNK1235），照 CLAUDE.md 刪掉 `.ilk` 與大於 100 MB 的 `.pdb` 之後重新建置。Windows 建置沒有警告，125 個測試全部通過
 - 工作項目 10 的第三部分（復原不了的記錄）：新的測試先寫（對話框的介面先改，行為不變），確認在修改前失敗（`test_FileActions` 3 個；做了一部分的對照組修改前後都通過）。改了 1 個既有的測試：`dialogUi_namesLikeHtml_shownAsWritten` 照新的介面呼叫，並加上兩個新的對話框（介面改變，不是放寬）。Windows 建置沒有警告，125 個測試全部通過
+- WSL 的 Debug 建置發現工作項目 7 的 `src/utils/Paths.cpp` 在 Linux 編譯失敗：只在 Windows 用到的兩個函式在其他平台沒有用到，GCC 當成錯誤（`-Werror=unused-function`）。改為只在 Windows 編譯它們（Windows 的程式不變）。修正後 WSL 的建置沒有警告；Linux 的資源回收筒的測試（工作項目 10）在 WSL 確認修改前失敗、修改後通過。Windows 125 個測試全部通過
 
 ## 驗收紀錄
 

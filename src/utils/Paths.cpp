@@ -10,13 +10,13 @@
 
 namespace tsuzuku {
 
+#ifdef Q_OS_WIN
 namespace {
 
 // GetFullPathName()'s path: what Windows makes of path; path itself when it
-// cannot say, or on other systems.
+// cannot say.
 QString FullPath(const QString& native)
 {
-#ifdef Q_OS_WIN
     const std::wstring given = native.toStdWString();
     const DWORD needed = GetFullPathNameW(given.c_str(), 0, nullptr, nullptr);
     if (needed == 0) {
@@ -29,9 +29,6 @@ QString FullPath(const QString& native)
     }
     full.resize(length);
     return QString::fromStdWString(full);
-#else
-    return native;
-#endif
 }
 
 // path absolute, with native separators: QDir::cleanPath() keeps the dots
@@ -46,6 +43,7 @@ QString NativeAbsolute(const QString& path)
 }
 
 }  // namespace
+#endif
 
 bool WindowsChangesPath(const QString& path)
 {
