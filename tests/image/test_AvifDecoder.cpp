@@ -245,6 +245,7 @@ private slots:
     void readInfo_moreItemsThanTheLimit_isUnsupported();
     void decode_gridOfTiles_isDecoded();
     void decode_gridTileLargerThanDeclared_isRefused();
+    void decode_dataLargerThanDeclared_refusedOverThePixelLimit();
     void decode_severalThreads_givesTheSameImage_data();
     void decode_severalThreads_givesTheSameImage();
 };
@@ -489,6 +490,25 @@ void TestAvifDecoder::decode_gridTileLargerThanDeclared_isRefused()
     DecodeError error;
     QVERIFY(!AvifDecoder().Decode(Grid(64, 64), Options(), &error).has_value());
     QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+}
+
+void TestAvifDecoder::decode_dataLargerThanDeclared_refusedOverThePixelLimit()
+{
+    // The pixel limit holds for the image as decoded too, not only for the
+    // size the file says, which it is then scaled to (docs/milestones/
+    // M31-bug-fixes.md): avif/8bit.avif (64 x 48) said to be 32 x 24.
+    QByteArray file = ReadTestImage(QStringLiteral("avif/8bit.avif"));
+    const qsizetype ispe = file.indexOf("ispe");
+    QVERIFY(ispe > 0);
+    file.replace(ispe + 8, 8, BigEndian(32) + BigEndian(24));  // after its version and flags
+    DecodeError error;
+    QVERIFY(!AvifDecoder().Decode(file, DecodeOptions{32 * 24, std::nullopt, 1}, &error));
+    QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+    // Under a limit as large as the data: decoded, scaled to what it says.
+    const std::optional<DecodedImage> decoded =
+        AvifDecoder().Decode(file, DecodeOptions{64 * 48, std::nullopt, 1}, &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(32, 24));
 }
 
 void TestAvifDecoder::decode_severalThreads_givesTheSameImage_data()

@@ -36,6 +36,10 @@ JxlDecoderPtr MakeDecoder(QByteArrayView data, int events, bool keep_orientation
     return decoder;
 }
 
+// More extra channels are refused: libjxl decodes each as a plane of the
+// image's size, though only alpha is used (docs/milestones/M31-bug-fixes.md).
+constexpr uint32_t kMaxExtraChannels = 4;
+
 // The first event of a decoder subscribed to JXL_DEC_BASIC_INFO.
 bool ReadBasicInfo(JxlDecoder* decoder, JxlBasicInfo* basic, DecodeError* error)
 {
@@ -65,6 +69,39 @@ int Milliseconds(const JxlAnimationHeader& animation, uint32_t ticks)
     const double ms =
         std::round(1000.0 * ticks * animation.tps_denominator / animation.tps_numerator);
     return static_cast<int>(std::min(ms, static_cast<double>(std::numeric_limits<int>::max())));
+}
+
+// Refused besides the image's size: more extra channels than
+// kMaxExtraChannels, or a frame (a layer, which can be larger than the image
+// and is allocated whole) over the pixel limit (docs/milestones/
+// M31-bug-fixes.md). The layers are read from the frames' headers.
+bool IsRefused(QByteArrayView data, const JxlBasicInfo& basic, qint64 max_pixels,
+               DecodeError* error)
+{
+    if (basic.num_extra_channels > kMaxExtraChannels) {
+        SetDecodeError(error, LoadError::Reason::UnsupportedFormat,
+                       QStringLiteral("%1 extra channels").arg(basic.num_extra_channels));
+        return true;
+    }
+    if (max_pixels <= 0) {
+        return false;
+    }
+    const JxlDecoderPtr decoder = MakeDecoder(data, JXL_DEC_FRAME, true);
+    if (!decoder || JxlDecoderSetCoalescing(decoder.get(), JXL_FALSE) != JXL_DEC_SUCCESS) {
+        return false;
+    }
+    while (JxlDecoderProcessInput(decoder.get()) == JXL_DEC_FRAME) {
+        JxlFrameHeader header{};
+        if (JxlDecoderGetFrameHeader(decoder.get(), &header) == JXL_DEC_SUCCESS &&
+            qint64(header.layer_info.xsize) * header.layer_info.ysize > max_pixels) {
+            SetDecodeError(error, LoadError::Reason::TooLarge,
+                           QStringLiteral("a layer of %1 x %2 pixels")
+                               .arg(header.layer_info.xsize)
+                               .arg(header.layer_info.ysize));
+            return true;
+        }
+    }
+    return false;
 }
 
 // How long each frame of an animation is shown, in milliseconds, read from
@@ -342,6 +379,9 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
                        QStringLiteral("%1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
         return std::nullopt;
     }
+    if (IsRefused(data, basic, options.max_pixels, error)) {
+        return std::nullopt;
+    }
 
     DecodedImage decoded;
     decoded.bit_depth = static_cast<int>(basic.bits_per_sample);
@@ -427,6 +467,9 @@ std::unique_ptr<FrameReader> JpegXlDecoder::OpenFrames(QByteArrayView data,
     if (options.max_pixels > 0 && qint64(basic.xsize) * basic.ysize > options.max_pixels) {
         SetDecodeError(error, LoadError::Reason::TooLarge,
                        QStringLiteral("%1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
+        return nullptr;
+    }
+    if (IsRefused(data, basic, options.max_pixels, error)) {
         return nullptr;
     }
     DecodedImage colors;

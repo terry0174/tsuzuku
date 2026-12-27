@@ -3,6 +3,7 @@
 #include <QImageReader>
 #include <QRegularExpression>
 #include <QTest>
+#include <QtEndian>
 
 #include <algorithm>
 
@@ -43,6 +44,45 @@ QByteArray OddSizedPng(bool alpha)
     buffer.open(QIODevice::WriteOnly);
     image.save(&buffer, "PNG");
     return data;
+}
+
+quint32 Crc32(QByteArrayView data)
+{
+    quint32 crc = 0xFFFFFFFFu;
+    for (const char c : data) {
+        crc ^= static_cast<uchar>(c);
+        for (int k = 0; k < 8; ++k) {
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    }
+    return ~crc;
+}
+
+QByteArray BigEndian32(quint32 value)
+{
+    QByteArray bytes(4, '\0');
+    qToBigEndian(value, bytes.data());
+    return bytes;
+}
+
+// A PNG chunk: its length, type, data, and the CRC of its type and data.
+QByteArray PngChunk(const char* type, const QByteArray& data)
+{
+    const QByteArray body = QByteArray(type, 4) + data;
+    return BigEndian32(quint32(data.size())) + body + BigEndian32(Crc32(body));
+}
+
+// A PNG of 2 x 2 white pixels with chunks right after its IHDR.
+QByteArray PngWith(const QByteArray& chunks)
+{
+    QImage image(2, 2, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    const qsizetype after_ihdr = 8 + 4 + 4 + 13 + 4;  // the signature and IHDR
+    return png.left(after_ihdr) + chunks + png.mid(after_ihdr);
 }
 
 // image (premultiplied, or opaque) averaged channel by channel in blocks of
@@ -98,6 +138,8 @@ private slots:
     void decode_targetSizeTruncatedFile_averagesWhatWasReadAndGrey();
     void decode_targetSizeWithProfile_keepsTheProfile();
     void decodeMemory_targetSize_isTheSmallerImageAndARow();
+    void decode_manyBrokenChunks_keepsTheFirstWarnings();
+    void decode_compressedTextChunk_isNotDecompressed();
 };
 
 void TestPngDecoder::decode_testImages_matchTheManifest_data()
@@ -334,6 +376,38 @@ void TestPngDecoder::decodeMemory_targetSize_isTheSmallerImageAndARow()
     QVERIFY2(info.has_value(), qPrintable(error.message));
     QCOMPARE(decoder.DecodeMemory(interlaced, *info, Sized(QSize(8, 8))),
              ImageBytes(QSize(64, 48)));
+}
+
+void TestPngDecoder::decode_manyBrokenChunks_keepsTheFirstWarnings()
+{
+    // Each broken chunk gives a warning, kept with the image, written to the
+    // log and listed in the tooltip: the first ten different ones kept, the
+    // others counted (docs/milestones/M31-bug-fixes.md).
+    QByteArray chunks;
+    for (int i = 0; i < 5000; ++i) {
+        chunks += PngChunk("gAMA", QByteArray());  // too short
+    }
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        PngDecoder().Decode(PngWith(chunks), Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QVERIFY2(decoded->warnings.size() <= 11,
+             qPrintable(QStringLiteral("%1 warnings").arg(decoded->warnings.size())));
+    QVERIFY2(decoded->warnings.last().endsWith(QStringLiteral("more warnings")),
+             qPrintable(decoded->warnings.last()));
+}
+
+void TestPngDecoder::decode_compressedTextChunk_isNotDecompressed()
+{
+    // Text chunks are not used: libpng drops them unread instead of
+    // decompressing and keeping them (docs/milestones/M31-bug-fixes.md). A
+    // broken compressed text would give a warning.
+    const QByteArray ztxt = PngChunk("zTXt", QByteArray("comment\0\0", 9) + QByteArray(16, '\xFF'));
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        PngDecoder().Decode(PngWith(ztxt), Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QVERIFY2(decoded->warnings.isEmpty(), qPrintable(decoded->warnings.join(u'\n')));
 }
 
 }  // namespace tsuzuku

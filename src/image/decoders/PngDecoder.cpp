@@ -21,11 +21,17 @@ namespace {
 // libpng reports errors with longjmp. Everything the error path needs lives in
 // this struct, outside the functions that call setjmp, so that no C++ object
 // is skipped by the jump; those functions only use pointers.
+// libpng's warnings kept: the first different ones, the others counted
+// (docs/milestones/M31-bug-fixes.md); a file gives one for each of its
+// broken chunks.
+constexpr qsizetype kMaxWarnings = 10;
+
 struct PngReader {
     QByteArrayView data;
     qsizetype position = 0;
     char error[256] = {};
     QStringList* warnings = nullptr;
+    int more_warnings = 0;  // beyond kMaxWarnings, or the same again
     png_structp png = nullptr;
     png_infop info = nullptr;
 
@@ -160,8 +166,14 @@ void OnError(png_structp png, png_const_charp message)
 void OnWarning(png_structp png, png_const_charp message)
 {
     auto* reader = static_cast<PngReader*>(png_get_error_ptr(png));
-    if (reader->warnings != nullptr) {
-        reader->warnings->append(QString::fromUtf8(message));
+    if (reader->warnings == nullptr) {
+        return;
+    }
+    const QString warning = QString::fromUtf8(message);
+    if (reader->warnings->size() < kMaxWarnings && !reader->warnings->contains(warning)) {
+        reader->warnings->append(warning);
+    } else {
+        ++reader->more_warnings;
     }
 }
 
@@ -266,6 +278,10 @@ bool Create(PngReader* reader)
     if (reader->png == nullptr) {
         return false;
     }
+    // Texts and suggested palettes are not used: dropped unread, instead of
+    // decompressed and kept (docs/milestones/M31-bug-fixes.md).
+    static constexpr png_byte kUnused[] = "tEXt\0zTXt\0iTXt\0sPLT";
+    png_set_keep_unknown_chunks(reader->png, PNG_HANDLE_CHUNK_NEVER, kUnused, 4);
     reader->info = png_create_info_struct(reader->png);
     return reader->info != nullptr;
 }
@@ -359,6 +375,9 @@ std::optional<DecodedImage> PngDecoder::Decode(QByteArrayView data, const Decode
                                 .arg(reader.rows_read)
                                 .arg(qint64(reader.height) * reader.passes)
                                 .arg(QString::fromUtf8(reader.error));
+    }
+    if (reader.more_warnings > 0) {
+        decoded.warnings << QStringLiteral("%1 more warnings").arg(reader.more_warnings);
     }
     if (reader.icc_profile != nullptr) {
         decoded.icc_profile = QByteArray(reinterpret_cast<const char*>(reader.icc_profile),

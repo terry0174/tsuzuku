@@ -68,6 +68,88 @@ QByteArray Bt2100Jxl(JxlTransferFunction transfer)
                       static_cast<qsizetype>(next - output.data()));
 }
 
+// A lossless 8-bit RGB image of canvas whose only frame is layer at 0, 0
+// (cut by the canvas when larger), with extra (optional) channels: the file,
+// or nothing when the encoder fails.
+QByteArray LayeredJxl(QSize canvas, QSize layer, int extra)
+{
+    const JxlEncoderPtr encoder = JxlEncoderMake(nullptr);
+    JxlBasicInfo info;
+    JxlEncoderInitBasicInfo(&info);
+    info.xsize = static_cast<uint32_t>(canvas.width());
+    info.ysize = static_cast<uint32_t>(canvas.height());
+    info.bits_per_sample = 8;
+    info.num_color_channels = 3;
+    info.num_extra_channels = static_cast<uint32_t>(extra);
+    info.uses_original_profile = JXL_TRUE;
+    if (JxlEncoderSetBasicInfo(encoder.get(), &info) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    for (int i = 0; i < extra; ++i) {
+        JxlExtraChannelInfo channel;
+        JxlEncoderInitExtraChannelInfo(JXL_CHANNEL_OPTIONAL, &channel);
+        channel.bits_per_sample = 8;
+        if (JxlEncoderSetExtraChannelInfo(encoder.get(), static_cast<size_t>(i), &channel) !=
+            JXL_ENC_SUCCESS) {
+            return {};
+        }
+    }
+    JxlColorEncoding color{};
+    color.color_space = JXL_COLOR_SPACE_RGB;
+    color.white_point = JXL_WHITE_POINT_D65;
+    color.primaries = JXL_PRIMARIES_SRGB;
+    color.transfer_function = JXL_TRANSFER_FUNCTION_SRGB;
+    color.rendering_intent = JXL_RENDERING_INTENT_RELATIVE;
+    if (JxlEncoderSetColorEncoding(encoder.get(), &color) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    JxlEncoderFrameSettings* settings = JxlEncoderFrameSettingsCreate(encoder.get(), nullptr);
+    if (JxlEncoderSetFrameLossless(settings, JXL_TRUE) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    JxlFrameHeader header;
+    JxlEncoderInitFrameHeader(&header);
+    header.layer_info.have_crop = JXL_TRUE;
+    header.layer_info.xsize = static_cast<uint32_t>(layer.width());
+    header.layer_info.ysize = static_cast<uint32_t>(layer.height());
+    if (JxlEncoderSetFrameHeader(settings, &header) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    const auto pixels = static_cast<size_t>(layer.width()) * static_cast<size_t>(layer.height());
+    const std::vector<uint8_t> samples(pixels * 3, 128);
+    const JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+    if (JxlEncoderAddImageFrame(settings, &format, samples.data(), samples.size()) !=
+        JXL_ENC_SUCCESS) {
+        return {};
+    }
+    const std::vector<uint8_t> plane(pixels, 200);
+    const JxlPixelFormat plane_format{1, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+    for (int i = 0; i < extra; ++i) {
+        if (JxlEncoderSetExtraChannelBuffer(settings, &plane_format, plane.data(), plane.size(),
+                                            static_cast<uint32_t>(i)) != JXL_ENC_SUCCESS) {
+            return {};
+        }
+    }
+    JxlEncoderCloseInput(encoder.get());
+    std::vector<uint8_t> output(64 * 1024);
+    size_t written = 0;
+    for (;;) {
+        uint8_t* next = output.data() + written;
+        size_t available = output.size() - written;
+        const JxlEncoderStatus status = JxlEncoderProcessOutput(encoder.get(), &next, &available);
+        written = static_cast<size_t>(next - output.data());
+        if (status == JXL_ENC_SUCCESS) {
+            break;
+        }
+        if (status != JXL_ENC_NEED_MORE_OUTPUT) {
+            return {};
+        }
+        output.resize(output.size() * 2);
+    }
+    return QByteArray(reinterpret_cast<const char*>(output.data()),
+                      static_cast<qsizetype>(written));
+}
+
 }  // namespace
 
 class TestJpegXlDecoder : public QObject {
@@ -91,6 +173,10 @@ private slots:
     void decode_moreThanThePixelLimit_isRefused();
     void decode_severalThreads_givesTheSameImage_data();
     void decode_severalThreads_givesTheSameImage();
+    void decode_layerLargerThanThePixelLimit_isTooLarge_data();
+    void decode_layerLargerThanThePixelLimit_isTooLarge();
+    void decode_manyExtraChannels_isRefused_data();
+    void decode_manyExtraChannels_isRefused();
 };
 
 void TestJpegXlDecoder::decode_testImages_matchTheManifest_data()
@@ -281,6 +367,59 @@ void TestJpegXlDecoder::decode_severalThreads_givesTheSameImage()
     const std::optional<DecodedImage> four = JpegXlDecoder().Decode(data, threaded, &error);
     QVERIFY(four.has_value());
     QCOMPARE(four->image, one->image);
+}
+
+void TestJpegXlDecoder::decode_layerLargerThanThePixelLimit_isTooLarge_data()
+{
+    // A frame (a layer) can be larger than the image, and libjxl allocates it
+    // whole: each held to the pixel limit too (docs/milestones/
+    // M31-bug-fixes.md).
+    QTest::addColumn<QSize>("layer");
+    QTest::addColumn<bool>("too_large");
+    QTest::newRow("the size of the image") << QSize(64, 64) << false;
+    QTest::newRow("larger than the limit") << QSize(128, 128) << true;
+}
+
+void TestJpegXlDecoder::decode_layerLargerThanThePixelLimit_isTooLarge()
+{
+    QFETCH(QSize, layer);
+    QFETCH(bool, too_large);
+    const QByteArray file = LayeredJxl(QSize(64, 64), layer, 0);
+    QVERIFY(!file.isEmpty());
+    const DecodeOptions options{10'000, std::nullopt, 1};  // over the image's 4,096
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = JpegXlDecoder().Decode(file, options, &error);
+    if (too_large) {
+        QVERIFY(!decoded.has_value());
+        QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+    } else {
+        QVERIFY2(decoded.has_value(), qPrintable(error.message));
+        QCOMPARE(decoded->image.size(), QSize(64, 64));
+    }
+}
+
+void TestJpegXlDecoder::decode_manyExtraChannels_isRefused_data()
+{
+    // libjxl decodes each extra channel as a plane of the image's size, though
+    // only alpha is used: at most 4 (docs/milestones/M31-bug-fixes.md).
+    QTest::addColumn<int>("extra");
+    QTest::addColumn<bool>("refused");
+    QTest::newRow("4") << 4 << false;
+    QTest::newRow("5") << 5 << true;
+}
+
+void TestJpegXlDecoder::decode_manyExtraChannels_isRefused()
+{
+    QFETCH(int, extra);
+    QFETCH(bool, refused);
+    const QByteArray file = LayeredJxl(QSize(16, 16), QSize(16, 16), extra);
+    QVERIFY(!file.isEmpty());
+    DecodeError error;
+    const std::optional<DecodedImage> decoded = JpegXlDecoder().Decode(file, Options(), &error);
+    QCOMPARE(!decoded.has_value(), refused);
+    if (refused) {
+        QCOMPARE(error.reason, LoadError::Reason::UnsupportedFormat);
+    }
 }
 
 }  // namespace tsuzuku

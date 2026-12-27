@@ -257,6 +257,18 @@ private:
     Decoder decoder_;
 };
 
+// dav1d's limit for the image as decoded, as the pixel limit is for the size
+// the file says, which the image is then scaled to (docs/milestones/
+// M31-bug-fixes.md). Set once the boxes are read: libavif refuses larger
+// items as unsupported while it reads them.
+void LimitDecodedSize(avifDecoder* decoder, qint64 max_pixels)
+{
+    if (max_pixels > 0) {
+        decoder->imageSizeLimit =
+            static_cast<uint32_t>(std::min<qint64>(max_pixels, AVIF_DEFAULT_IMAGE_SIZE_LIMIT));
+    }
+}
+
 }  // namespace
 
 QString AvifDecoder::GetName() const
@@ -295,6 +307,7 @@ std::optional<DecodedImage> AvifDecoder::Decode(QByteArrayView data, const Decod
     if (!decoder || IsTooLarge(decoder.get(), options.max_pixels, error)) {
         return std::nullopt;
     }
+    LimitDecodedSize(decoder.get(), options.max_pixels);
     const avifResult result = avifDecoderNextImage(decoder.get());
     if (result != AVIF_RESULT_OK) {
         FailWith(error, result, decoder.get());
@@ -319,6 +332,7 @@ std::unique_ptr<FrameReader> AvifDecoder::OpenFrames(QByteArrayView data,
     if (!decoder || IsTooLarge(decoder.get(), options.max_pixels, error)) {
         return nullptr;
     }
+    LimitDecodedSize(decoder.get(), options.max_pixels);
     return std::make_unique<AvifFrames>(std::move(decoder));
 }
 

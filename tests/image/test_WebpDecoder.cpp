@@ -45,6 +45,20 @@ QByteArray RepeatedFrames(int count)
     return "RIFF" + QByteArray(reinterpret_cast<const char*>(&size), 4) + body;
 }
 
+// The headers of an animated WebP (RIFF and VP8X, 30 bytes) whose canvas is
+// width x height, without its frames.
+QByteArray AnimatedCanvas(quint32 width, quint32 height)
+{
+    QByteArray body("WEBPVP8X\x0A\x00\x00\x00\x02\x00\x00\x00", 16);  // the animation flag
+    for (const quint32 value : {width - 1, height - 1}) {
+        for (int i = 0; i < 3; ++i) {
+            body += char((value >> (8 * i)) & 0xFF);
+        }
+    }
+    const auto size = qToLittleEndian<quint32>(static_cast<quint32>(body.size()));
+    return "RIFF" + QByteArray(reinterpret_cast<const char*>(&size), 4) + body;
+}
+
 // The reference scaled to size, as the thumbnail is.
 QImage ScaledReference(const QString& relative, QSize size)
 {
@@ -78,6 +92,8 @@ private slots:
     void decode_targetSizeAnimation_decodesTheWholeCanvas();
     void decode_targetSizeTruncatedFile_keepsTheWarning();
     void decode_targetSizeWithProfile_keepsTheProfile();
+    void decode_animationCanvasOverLibwebpsLimit_isTooLarge_data();
+    void decode_animationCanvasOverLibwebpsLimit_isTooLarge();
 };
 
 void TestWebpDecoder::decode_testImages_matchTheManifest_data()
@@ -347,6 +363,33 @@ void TestWebpDecoder::decode_targetSizeWithProfile_keepsTheProfile()
                        ScaledReference(QStringLiteral("reference/pattern-rgb.png"), QSize(32, 24)),
                        kLossyQuadrantTolerance, &why),
         qPrintable(why));
+}
+
+void TestWebpDecoder::decode_animationCanvasOverLibwebpsLimit_isTooLarge_data()
+{
+    // libwebp's animation decoder works out places in the canvas in int: at
+    // most 2^29 pixels, whatever the pixel limit (docs/milestones/
+    // M31-bug-fixes.md). Without frames, those taken are corrupt.
+    QTest::addColumn<quint32>("width");
+    QTest::addColumn<quint32>("height");
+    QTest::addColumn<bool>("too_large");
+    QTest::newRow("at the limit") << 32768u << 16384u << false;
+    QTest::newRow("over it") << 32768u << 16385u << true;
+}
+
+void TestWebpDecoder::decode_animationCanvasOverLibwebpsLimit_isTooLarge()
+{
+    QFETCH(quint32, width);
+    QFETCH(quint32, height);
+    QFETCH(bool, too_large);
+    const DecodeOptions options{1'000'000'000, std::nullopt, 1};  // the highest pixel limit
+    const QByteArray data = AnimatedCanvas(width, height);
+    DecodeError error;
+    QVERIFY(!WebpDecoder().Decode(data, options, &error).has_value());
+    QCOMPARE(error.reason == LoadError::Reason::TooLarge, too_large);
+    DecodeError frames_error;
+    QVERIFY(!WebpDecoder().OpenFrames(data, options, &frames_error));
+    QCOMPARE(frames_error.reason == LoadError::Reason::TooLarge, too_large);
 }
 
 }  // namespace tsuzuku

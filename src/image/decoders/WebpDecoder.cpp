@@ -16,6 +16,22 @@ namespace tsuzuku {
 
 namespace {
 
+// libwebp's animation decoder works out places in the canvas in int: an
+// animation's canvas at most 2^29 pixels, whatever the pixel limit (docs/
+// milestones/M31-bug-fixes.md).
+constexpr qint64 kMaxAnimationPixels = qint64(1) << 29;
+
+bool IsAnimationTooLarge(const WebPBitstreamFeatures& features, DecodeError* error)
+{
+    if (qint64(features.width) * features.height <= kMaxAnimationPixels) {
+        return false;
+    }
+    SetDecodeError(
+        error, LoadError::Reason::TooLarge,
+        QStringLiteral("an animation of %1 x %2 pixels").arg(features.width).arg(features.height));
+    return true;
+}
+
 const uint8_t* Bytes(QByteArrayView data)
 {
     return reinterpret_cast<const uint8_t*>(data.data());
@@ -396,6 +412,9 @@ std::unique_ptr<FrameReader> WebpDecoder::OpenFrames(QByteArrayView data,
                        QStringLiteral("%1 x %2 pixels").arg(features.width).arg(features.height));
         return nullptr;
     }
+    if (IsAnimationTooLarge(features, error)) {
+        return nullptr;
+    }
     WebPAnimDecoderOptions decoder_options;
     if (!WebPAnimDecoderOptionsInit(&decoder_options)) {
         SetDecodeError(error, LoadError::Reason::Other,
@@ -448,6 +467,9 @@ std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const Decod
     if (options.max_pixels > 0 && qint64(features.width) * features.height > options.max_pixels) {
         SetDecodeError(error, LoadError::Reason::TooLarge,
                        QStringLiteral("%1 x %2 pixels").arg(features.width).arg(features.height));
+        return std::nullopt;
+    }
+    if (features.has_animation && IsAnimationTooLarge(features, error)) {
         return std::nullopt;
     }
     if (features.has_animation) {
