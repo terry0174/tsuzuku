@@ -202,7 +202,7 @@ development_process「發布之後」，2026-12-27：
 每一項先寫能重現的測試（報告附的重現測試照專案的命名與位置搬進來），確認在修改前失敗。
 
 - [x] 1. 版本號改為 1.6.1
-- [ ] 2. 相依套件（待確認問題 1）：dav1d；libarchive、libavif 的修補（安全性）；更新前後以解碼檢查工具比對
+- [x] 2. 相依套件（待確認問題 1）：dav1d；libarchive、libavif 的修補（安全性）；更新前後以解碼檢查工具比對
 - [ ] 3. 特製的檔案：圖片的解碼（安全性）
 - [ ] 4. 特製的檔案：壓縮檔的列出（安全性）
 - [ ] 5. 介面顯示名稱的方式（安全性）
@@ -282,7 +282,9 @@ development_process「發布之後」，2026-12-27：
 
 ## 實作時的決定
 
-（實作時記下）
+1. **dav1d 1.6.0**（工作項目 2）：overlay 是版本基準的 port，只換版本與 SHA512（1.5.5 以同樣的方法算出的 SHA512 與 vcpkg 的相同，確認算法）；meson 的選項與需要的 meson 版本沒有變。版本基準有 1.6.0 之後拿掉
+2. **libarchive、libavif 的修補**（工作項目 2，安全性）：`limit-7z-bcj2.patch`、`limit-items.patch`、`limit-tile-size.patch`，細節在 1.6.1 發布後補上。libavif 的 `port-version` 改為 2
+3. **grid 的測試資料**（工作項目 2）：grid 的每一格至少要 64×64（MIAF），測試圖片集的圖片是 64×48，不能當作一格；解碼檢查工具的測試也核對測試圖片集的圖片數量。所以另外以 libavif 1.4.2 官方發行的 `avifenc`（同 M4，只在產生時使用）做一張 128×96 的圖片，放在 `tests/avif`（README 寫了產生的方法），測試中以它的影像資料組成 grid
 
 ## 結果
 
@@ -302,6 +304,7 @@ development_process「發布之後」，2026-12-27：
 - 負責人回覆待確認問題 7：A
 - 工作項目 1（`14e0ba0`）：版本號 1.6.1，124 個測試全部通過
 - 工作項目 2 的第一部分：dav1d 1.6.0 的 overlay（`vcpkg-ports/dav1d`，vcpkg 的 port 只換版本與 SHA512；1.5.5 以同樣的方法算出的 SHA512 與 vcpkg 的相同）。Windows 建置沒有警告，124 個測試全部通過；更新前後以解碼檢查工具比對測試圖片集與壓縮檔（`build/scratch/m31-deps`）：118 列、131 張 PNG（含 AVIF 動畫的每一格）與 14 列完全相同
+- 工作項目 2 的第二部分：libarchive、libavif 的修補（安全性，細節在 1.6.1 發布後補上）。新的測試先寫，確認在修補前失敗（`test_LibarchiveReader` 1 個、`test_AvifDecoder` 2 個；grid 的對照組修補前後都通過）。grid 的測試資料見實作時的決定 3。Windows 建置沒有警告，124 個測試全部通過；解碼檢查與更新前相同
 
 ## 驗收紀錄
 

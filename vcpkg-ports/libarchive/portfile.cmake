@@ -29,6 +29,9 @@
 #   program reads, and its header at most 64 MiB, as stored or once decoded.
 #   Without it, the header's tables and blocks are allocated as large as it
 #   says, before the program can refuse it.
+# - limit-7z-bcj2.patch (docs/milestones/M31-bug-fixes.md, work item 2): each
+#   of 7z's three BCJ2 sub-streams, decoded into memory whole, at most 256
+#   MiB, as a dictionary (libarchive 3.8.12 still allocates them whole).
 # Remove a patch once libarchive does the same itself (limit-dictionary.patch:
 # or another way to limit them is found), and the overlay with the last one.
 
@@ -44,6 +47,7 @@ vcpkg_from_github(
         limit-dictionary.patch
         check-stored-crc.patch
         limit-7z-header.patch
+        limit-7z-bcj2.patch
 )
 
 if("xar" IN_LIST FEATURES)

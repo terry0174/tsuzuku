@@ -1,0 +1,23 @@
+Tsuzuku (docs/milestones/M31-bug-fixes.md, work item 2): a tile of a grid
+decoded at most as large as its item declares (ispe), through dav1d's
+frame size limit; a tile without a declared size, single images and
+sequences keep decoder->imageSizeLimit.
+
+diff --git a/src/read.c b/src/read.c
+index 5c8cede..27701f8 100644
+--- a/src/read.c
++++ b/src/read.c
+@@ -6781,6 +6781,13 @@ static avifResult avifDecoderDecodeTiles(avifDecoder * decoder, uint32_t nextIma
+         avifBool isLimitedRangeAlpha = AVIF_FALSE;
+         tile->codec->maxThreads = decoder->maxThreads;
+         tile->codec->imageSizeLimit = decoder->imageSizeLimit;
++        // Tsuzuku: a tile of a grid at most as large as declared.
++        if (info->tileCount > 1) {
++            const uint64_t declared = (uint64_t)tile->width * tile->height;
++            if (declared != 0 && declared < tile->codec->imageSizeLimit) {
++                tile->codec->imageSizeLimit = (uint32_t)declared;
++            }
++        }
+         tile->codec->imageDimensionLimit = decoder->imageDimensionLimit;
+         if (!tile->codec->getNextImage(tile->codec, sample, avifIsAlpha(tile->input->itemCategory), &isLimitedRangeAlpha, tile->image)) {
+             avifDiagnosticsPrintf(&decoder->diag, "tile->codec->getNextImage() failed");

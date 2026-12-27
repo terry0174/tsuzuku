@@ -1,8 +1,8 @@
 {
-  "$comment": "Overlay of microsoft/vcpkg ports/libavif at commit f7892cd41e6cc68fc864df119dc03b9d2b1ce9d5 (MIT License, see LICENSE-vcpkg.txt; the same at 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27), with image-timing-cursor.patch: an image's timing found from where the previous lookup ended in the table of times (M24); see portfile.cmake.",
+  "$comment": "Overlay of microsoft/vcpkg ports/libavif at commit f7892cd41e6cc68fc864df119dc03b9d2b1ce9d5 (MIT License, see LICENSE-vcpkg.txt; the same at 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27), with image-timing-cursor.patch: an image's timing found from where the previous lookup ended in the table of times (M24), limit-items.patch: at most 8192 items, and limit-tile-size.patch: a grid's tiles decoded at most as large as declared (M31); see portfile.cmake.",
   "name": "libavif",
   "version-semver": "1.4.2",
-  "port-version": 1,
+  "port-version": 2,
   "description": "Library for encoding and decoding AVIF files",
   "homepage": "https://github.com/AOMediaCodec/libavif",
   "license": "BSD-2-Clause AND Apache-2.0",

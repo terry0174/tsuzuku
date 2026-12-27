@@ -8,6 +8,12 @@
 #   the table of times, instead of from its first entry for each image
 #   before it; the results are the same. Check it again when libavif is
 #   updated (docs/BUILD.md, 更新相依套件).
+# - limit-items.patch (docs/milestones/M31-bug-fixes.md, work item 2): at most
+#   8192 items in a meta box (AVIF_RESULT_NOT_IMPLEMENTED past them), as
+#   finding an item goes through all those before it.
+# - limit-tile-size.patch (docs/milestones/M31-bug-fixes.md, work item 2): a
+#   tile of a grid decoded at most as large as its item declares (dav1d's
+#   frame size limit); single images and sequences keep imageSizeLimit.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO AOMediaCodec/libavif
@@ -18,6 +24,8 @@ vcpkg_from_github(
         dependencies.diff
         disable-source-utf8.patch
         image-timing-cursor.patch
+        limit-items.patch
+        limit-tile-size.patch
 )
 file(REMOVE_RECURSE "${SOURCE_PATH}/third_party")
 

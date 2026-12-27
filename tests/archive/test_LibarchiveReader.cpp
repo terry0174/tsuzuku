@@ -103,6 +103,7 @@ private slots:
     void read_dictionaryAtTheLimit_isRead();
     void read_dictionaryOverTheLimit_isTooLarge_data();
     void read_dictionaryOverTheLimit_isTooLarge();
+    void read_bcj2StreamOverTheLimit_isTooLarge();
     void kindOfMemoryError_message_limitOrNoMemory_data();
     void kindOfMemoryError_message_limitOrNoMemory();
     void open_7zOfMoreEntriesThanTheLimit_isTooLarge();
@@ -603,6 +604,44 @@ void TestLibarchiveReader::read_dictionaryOverTheLimit_isTooLarge()
     QCOMPARE(data.error->kind, VfsError::Kind::TooLarge);
 }
 
+void TestLibarchiveReader::read_bcj2StreamOverTheLimit_isTooLarge()
+{
+    // A BCJ2 folder as 7zr writes it: the jump, call and main streams
+    // decompressed by LZMA, then BCJ2. The call and jump streams are decoded
+    // into memory whole, as large as the header says: at most as large as a
+    // dictionary (docs/milestones/M31-bug-fixes.md, vcpkg-ports/libarchive).
+    const QByteArray lzma("\x23\x03\x01\x01\x05\x5D\x00\x00\x01\x00", 10);  // a 64 KiB dictionary
+    const QByteArray folder =
+        SevenZipNumber(4) + lzma + lzma + lzma + QByteArray("\x14\x03\x03\x01\x1B", 5) +
+        SevenZipNumber(4) + SevenZipNumber(1) +                                          // BCJ2
+        SevenZipNumber(5) + SevenZipNumber(0) + SevenZipNumber(4) + SevenZipNumber(1) +  // bound:
+        SevenZipNumber(3) + SevenZipNumber(2) +  // jump, call, main into BCJ2
+        SevenZipNumber(2) + SevenZipNumber(6) + SevenZipNumber(1) + SevenZipNumber(0);  // packed
+    constexpr quint64 kLarger = 256 * 1024 * 1024 + 1;
+    QByteArray name;
+    for (const QChar c : QStringLiteral("001.jpg")) {
+        name += LittleEndian(c.unicode(), 2);
+    }
+    const QByteArray header =
+        QByteArray("\x01\x04\x06", 3) + SevenZipNumber(0) + SevenZipNumber(4) +  // kPackInfo
+        QByteArray("\x09", 1) + SevenZipNumber(16) + SevenZipNumber(16) + SevenZipNumber(16) +
+        SevenZipNumber(16) + QByteArray("\x00", 1) + QByteArray("\x07\x0B", 2) + SevenZipNumber(1) +
+        QByteArray("\x00", 1) + folder +                                        // kUnPackInfo
+        QByteArray("\x0C", 1) + SevenZipNumber(16) + SevenZipNumber(kLarger) +  // jump, call,
+        SevenZipNumber(16) + SevenZipNumber(16) + QByteArray("\x00", 1) +       // main, the file
+        QByteArray("\x08\x00\x00", 3) +  // kSubStreamsInfo: one stream (an entry) per folder
+        QByteArray("\x05", 1) + SevenZipNumber(1) +  // kFilesInfo
+        QByteArray("\x11", 1) + SevenZipNumber(1 + name.size() + 2) + QByteArray("\x00", 1) + name +
+        QByteArray("\x00\x00\x00\x00", 4);
+    VfsError error;
+    const auto reader =
+        OpenBytes(SevenZip(QByteArray(64, '\xFF'), header), ArchiveFormat::SevenZip, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    const VfsData data = reader->Read(0, 1000);
+    QVERIFY(data.error);
+    QVERIFY2(data.error->kind == VfsError::Kind::TooLarge, qPrintable(data.error->ToLogString()));
+}
+
 void TestLibarchiveReader::kindOfMemoryError_message_limitOrNoMemory_data()
 {
     // docs/milestones/M18.5-memory.md, 工作項目 6: libarchive says ENOMEM for
@@ -612,6 +651,8 @@ void TestLibarchiveReader::kindOfMemoryError_message_limitOrNoMemory_data()
     QTest::addColumn<VfsError::Kind>("kind");
     QTest::newRow("7z's dictionary")
         << QStringLiteral("LZMA dictionary larger than 256 MiB") << VfsError::Kind::TooLarge;
+    QTest::newRow("7z's BCJ2 stream")
+        << QStringLiteral("7-Zip BCJ2 stream larger than 256 MiB") << VfsError::Kind::TooLarge;
     QTest::newRow("PPMd") << QStringLiteral("PPMd memory larger than 256 MiB")
                           << VfsError::Kind::TooLarge;
     QTest::newRow("xz's memory limit")

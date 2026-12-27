@@ -1,4 +1,5 @@
 #include <QColorSpace>
+#include <QFile>
 #include <QImageReader>
 #include <QMap>
 #include <QTest>
@@ -139,6 +140,87 @@ QByteArray Sequence(int count, const TimeTable& table = {})
            file.mid(at + moov.size()) + track;
 }
 
+QByteArray BigEndian16(quint16 value)
+{
+    const auto big = qToBigEndian(value);
+    return QByteArray(reinterpret_cast<const char*>(&big), 2);
+}
+
+// An AVIF of nothing but the property associations of items 1 to count,
+// none associated with any property: ftyp, and a meta of hdlr, an empty ipco
+// and the ipma.
+QByteArray ItemsOnly(int count)
+{
+    const QByteArray ftyp = Box("ftyp", QByteArray("avif") + BigEndian(0) + "avifmif1");
+    const QByteArray hdlr =
+        Box("hdlr", BigEndian(0) + BigEndian(0) + "pict" + QByteArray(12, '\0') + '\0');
+    QByteArray ipma = BigEndian(0x01000000) + BigEndian(quint32(count));  // version 1: 32-bit IDs
+    for (int id = 1; id <= count; ++id) {
+        ipma += BigEndian(quint32(id)) + '\0';
+    }
+    const QByteArray iprp = Box("iprp", Box("ipco", QByteArray()) + Box("ipma", ipma));
+    return ftyp + Box("meta", BigEndian(0) + hdlr + iprp);
+}
+
+// A grid of 2 x 1 tiles, each the image of tests/avif/tile-128x96.avif said
+// to be tile_width x tile_height (ispe), the grid twice as wide as a tile. A
+// grid's tiles are at least 64 x 64 (MIAF): the test set's images (64 x 48)
+// cannot be tiles.
+QByteArray Grid(quint32 tile_width, quint32 tile_height)
+{
+    QFile source(QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/avif/tile-128x96.avif"));
+    if (!source.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    const QByteArray file = source.readAll();
+    const auto top = BoxesIn("________" + file);
+    const auto meta = BoxesIn(top.value("meta").mid(4));  // after its version and flags
+    const auto ipco = BoxesIn(BoxesIn(meta.value("iprp")).value("ipco"));
+    const QByteArray image = top.value("mdat").mid(8);  // the image's only data
+    // version, flags, rows - 1, columns - 1, width, height
+    const QByteArray grid = QByteArray("\x00\x00\x00\x01", 4) +
+                            BigEndian16(quint16(2 * tile_width)) +
+                            BigEndian16(quint16(tile_height));
+    // Properties: 1 av1C, 2 a tile's size, 3 the grid's.
+    const QByteArray properties = Box(
+        "ipco", ipco.value("av1C") +
+                    Box("ispe", BigEndian(0) + BigEndian(tile_width) + BigEndian(tile_height)) +
+                    Box("ispe", BigEndian(0) + BigEndian(2 * tile_width) + BigEndian(tile_height)));
+    // Each item's associations, the top bit marking the essential ones.
+    const QByteArray ipma =
+        Box("ipma", BigEndian(0) + BigEndian(3) + BigEndian16(1) + QByteArray("\x02\x81\x02", 3) +
+                        BigEndian16(2) + QByteArray("\x02\x81\x02", 3) + BigEndian16(3) +
+                        QByteArray("\x01\x03", 2));
+    const auto infe = [](quint16 id, const char* type) {
+        return Box("infe", BigEndian(0x02000000) + BigEndian16(id) + BigEndian16(0) +
+                               QByteArray(type, 4) + QByteArray(1, '\0'));
+    };
+    const QByteArray iinf = Box("iinf", BigEndian(0) + BigEndian16(3) + infe(1, "av01") +
+                                            infe(2, "av01") + infe(3, "grid"));
+    const QByteArray iref = Box(
+        "iref", BigEndian(0) +
+                    Box("dimg", BigEndian16(3) + BigEndian16(2) + BigEndian16(1) + BigEndian16(2)));
+    // Both tiles the same data; the grid's after it. 32-bit offsets and lengths.
+    const auto iloc = [&](quint32 data_at) {
+        QByteArray items = BigEndian16(3);
+        for (const quint16 id : {quint16(1), quint16(2)}) {
+            items += BigEndian16(id) + BigEndian16(0) + BigEndian16(1) + BigEndian(data_at) +
+                     BigEndian(quint32(image.size()));
+        }
+        items += BigEndian16(3) + BigEndian16(0) + BigEndian16(1) +
+                 BigEndian(data_at + quint32(image.size())) + BigEndian(quint32(grid.size()));
+        return Box("iloc", BigEndian(0) + QByteArray("\x44\x00", 2) + items);
+    };
+    const auto meta_box = [&](quint32 data_at) {
+        return Box("meta", BigEndian(0) + meta.value("hdlr") +
+                               Box("pitm", BigEndian(0) + BigEndian16(3)) + iloc(data_at) + iinf +
+                               iref + Box("iprp", properties + ipma));
+    };
+    const QByteArray ftyp = top.value("ftyp");
+    const auto data_at = quint32(ftyp.size() + meta_box(0).size() + 8);
+    return ftyp + meta_box(data_at) + Box("mdat", image + grid);
+}
+
 }  // namespace
 
 class TestAvifDecoder : public QObject {
@@ -159,6 +241,10 @@ private slots:
     void openFrames_tableOfTimes_givesEachFramesTime_data();
     void openFrames_tableOfTimes_givesEachFramesTime();
     void decode_moreThanThePixelLimit_isRefused();
+    void readInfo_moreItemsThanTheLimit_isUnsupported_data();
+    void readInfo_moreItemsThanTheLimit_isUnsupported();
+    void decode_gridOfTiles_isDecoded();
+    void decode_gridTileLargerThanDeclared_isRefused();
     void decode_severalThreads_givesTheSameImage_data();
     void decode_severalThreads_givesTheSameImage();
 };
@@ -364,6 +450,45 @@ void TestAvifDecoder::decode_moreThanThePixelLimit_isRefused()
                  .Decode(ReadTestImage(QStringLiteral("avif/lossless.avif")), options, &error)
                  .has_value());
     QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+}
+
+void TestAvifDecoder::readInfo_moreItemsThanTheLimit_isUnsupported_data()
+{
+    // Finding an item goes through all those before it: the time to read the
+    // boxes grew with the square of their count (docs/milestones/
+    // M31-bug-fixes.md, vcpkg-ports/libavif).
+    QTest::addColumn<int>("count");
+    QTest::addColumn<bool>("unsupported");
+    QTest::newRow("at the limit") << 8192 << false;  // no image: corrupt
+    QTest::newRow("one more") << 8193 << true;
+}
+
+void TestAvifDecoder::readInfo_moreItemsThanTheLimit_isUnsupported()
+{
+    QFETCH(int, count);
+    QFETCH(bool, unsupported);
+    DecodeError error;
+    QVERIFY(!AvifDecoder().ReadInfo(ItemsOnly(count), &error).has_value());
+    QCOMPARE(error.reason == LoadError::Reason::UnsupportedFormat, unsupported);
+}
+
+void TestAvifDecoder::decode_gridOfTiles_isDecoded()
+{
+    DecodeError error;
+    const std::optional<DecodedImage> decoded =
+        AvifDecoder().Decode(Grid(128, 96), Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(256, 96));
+}
+
+void TestAvifDecoder::decode_gridTileLargerThanDeclared_isRefused()
+{
+    // Each tile decoded at most as large as it says, instead of whatever its
+    // data is (then scaled to it) (docs/milestones/M31-bug-fixes.md,
+    // vcpkg-ports/libavif).
+    DecodeError error;
+    QVERIFY(!AvifDecoder().Decode(Grid(64, 64), Options(), &error).has_value());
+    QCOMPARE(error.reason, LoadError::Reason::Corrupt);
 }
 
 void TestAvifDecoder::decode_severalThreads_givesTheSameImage_data()

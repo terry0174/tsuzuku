@@ -1,0 +1,24 @@
+Tsuzuku (docs/milestones/M31-bug-fixes.md, work item 2): each of the three
+BCJ2 sub-streams, decoded into memory whole, at most 256 MiB, as the
+dictionaries (limit-dictionary.patch, which defines the limit). Error
+ENOMEM: "7-Zip BCJ2 stream larger than 256 MiB".
+
+diff --git a/libarchive/archive_read_support_format_7zip.c b/libarchive/archive_read_support_format_7zip.c
+index 87b3a25..6d20a5f 100644
+--- a/libarchive/archive_read_support_format_7zip.c
++++ b/libarchive/archive_read_support_format_7zip.c
+@@ -4251,6 +4251,14 @@ setup_decode_folder(struct archive_read *a, struct _7z_folder *folder,
+ 				    "platform maximum");
+ 				return (ARCHIVE_FATAL);
+ 			}
++			/* Tsuzuku: at most as large as a dictionary. */
++			if ((uint64_t)zip->folder_outbytes_remaining >
++			    TSUZUKU_DICTIONARY_LIMIT) {
++				free(b[0]); free(b[1]); free(b[2]);
++				archive_set_error(&a->archive, ENOMEM,
++				    "7-Zip BCJ2 stream larger than 256 MiB");
++				return (ARCHIVE_FATAL);
++			}
+ 			b[i] = malloc((size_t)zip->folder_outbytes_remaining);
+ 			if (b[i] == NULL) {
+ 				free(b[0]); free(b[1]); free(b[2]);

@@ -1,0 +1,18 @@
+Tsuzuku (docs/milestones/M31-bug-fixes.md, work item 2): at most 8192 items
+in a meta box; one more is AVIF_RESULT_NOT_IMPLEMENTED. Finding an item
+goes through all those before it, so the time to read the boxes grew with
+the square of their count.
+
+diff --git a/src/read.c b/src/read.c
+index f67adf6..5c8cede 100644
+--- a/src/read.c
++++ b/src/read.c
+@@ -950,6 +950,8 @@ static avifResult avifMetaFindOrCreateItem(avifMeta * meta, uint32_t itemID, avi
+             return AVIF_RESULT_OK;
+         }
+     }
++    // Tsuzuku: at most 8192 items, as finding one is linear in their count.
++    AVIF_CHECKERR(meta->items.count < 8192, AVIF_RESULT_NOT_IMPLEMENTED);
+ 
+     avifDecoderItem ** itemPtr = (avifDecoderItem **)avifArrayPush(&meta->items);
+     AVIF_CHECKERR(itemPtr != NULL, AVIF_RESULT_OUT_OF_MEMORY);
