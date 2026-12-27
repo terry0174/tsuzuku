@@ -65,6 +65,9 @@ public:
     struct LoadResult {
         QString backup_file;   // where an unreadable file was moved; empty if none
         QStringList warnings;  // problems found, in English (for the log)
+        // Read, but not written back: a later version may keep what this one
+        // does not know (docs/milestones/M31-bug-fixes.md).
+        bool later_version = false;
     };
 
     // Why ReadBookmarksFile() refused a file. A folder has its own, to be
@@ -174,6 +177,10 @@ public:
     // must not change the user's bookmarks).
     void SetSaveEnabled(bool enabled) { save_enabled_ = enabled; }
 
+    // Changes are not written: the file could not be read or moved aside, or
+    // is of a later version (Load()).
+    bool IsSaveRefused() const { return save_refused_; }
+
     QString GetFilePath() const { return file_path_; }
 
 signals:
@@ -194,6 +201,7 @@ private:
     Id next_id_ = kBar + 1;
     QList<Id> recent_folders_;   // the most recent first; maybe gone since
     bool save_refused_ = false;  // the file could not be read or moved aside
+    bool kept_as_bak_ = false;   // KeepAsBak() done since Load()
     bool save_enabled_ = true;
 };
 

@@ -14,6 +14,7 @@
 #include <functional>
 
 #include "diagnostics/LogCategories.h"
+#include "library/DataFile.h"
 
 namespace tsuzuku {
 
@@ -292,6 +293,7 @@ BookmarkStore::LoadResult BookmarkStore::Load()
     bar_.children.clear();
     recent_folders_.clear();
     save_refused_ = false;
+    kept_as_bak_ = false;
 
     const QFileInfo info(file_path_);
     if (!info.exists()) {
@@ -343,6 +345,15 @@ BookmarkStore::LoadResult BookmarkStore::Load()
         return result;
     }
 
+    if (IsOfALaterVersion(document.object())) {
+        result.later_version = true;
+        save_refused_ = true;
+        result.warnings << QStringLiteral(
+                               "the bookmarks %1 are of a later version (%2): they are read, "
+                               "but not saved, so that the file is not replaced")
+                               .arg(native_path,
+                                    document.object().value(QStringLiteral("version")).toString());
+    }
     QHash<QString, Id> folders;
     bar_.children = ParseItems(bar.toArray(), QString(), 0, next_id_, result.warnings, folders);
     // The folders chosen last, by their positions from the bar as written:
@@ -590,6 +601,15 @@ bool BookmarkStore::Save(QString* error)
     if (save_refused_) {
         return fail(QStringLiteral("the bookmarks %1 could not be read, so they are not replaced")
                         .arg(QDir::toNativeSeparators(file_path_)));
+    }
+    // The file as it was before this run wrote it, once (docs/milestones/
+    // M31-bug-fixes.md).
+    if (!kept_as_bak_ && QFileInfo::exists(file_path_)) {
+        kept_as_bak_ = true;
+        if (!KeepAsBak(file_path_)) {
+            qCWarning(lcLibrary).noquote()
+                << "Cannot keep a copy of" << QDir::toNativeSeparators(file_path_);
+        }
     }
     const QString folder = QFileInfo(file_path_).absolutePath();
     if (!QDir().mkpath(folder)) {

@@ -293,6 +293,7 @@ development_process「發布之後」，2026-12-27：
    - `WindowsChangesPath()`：Windows 本身的轉換（`GetFullPathName`），殼層也是，用於移到資源回收筒（刪除、複製時取代的項目）。實測殼層把結尾是一個空白的名稱也解析成沒有空白的那一個（`ParseName("abc ")` 是 `abc`），所以資源回收筒連一個空白也拒絕
    - `QtChangesPath()`：Qt 的檔案類別補回路徑最後的一個空白（M22 讓這種名稱可以列出、刪除），用於永久刪除（含資料夾中的每一項）、複製與移動（計畫階段的來源與目標資料夾、資料夾中的項目）、列出資料夾
    - 會被改變時不執行，說明「名稱的結尾是句點或空白，Windows 會當成另一個名稱：請先重新命名」；複製時那一項算失敗（部分失敗，移動不刪除來源），它的資料夾中的項目不再列出。列出時是 `Unsupported` 加上 `kNameChangedByWindowsDetail`，由 `ListingErrorText()` 說明
+9. **較新版本的資料檔、`.bak` 與閱讀歷史的上限**（工作項目 8，待確認問題 4）：`src/library/DataFile.h` 的 `IsOfALaterVersion()`（主版本號比 1 大）與 `KeepAsBak()`。書籤、閱讀歷史、兩種搜尋記錄讀到較新版本的檔案時照讀、不寫回（`IsSaveRefused()`）。書籤與閱讀歷史在讀檔之後第一次寫入之前，把原本的檔案複製成 `.bak`（一份；搜尋記錄不留）。閱讀歷史讀檔時保留到 `kLargestMaxEntries`（1,000，設定的最大值），新增時照上限與讀進來的筆數中較大的截短；上限真的改變（`SetMaxEntries()` 的值不同）時才照新的上限截短，設定照原樣套用時不變
 
 ## 結果
 
@@ -318,6 +319,7 @@ development_process「發布之後」，2026-12-27：
 - 工作項目 5（安全性，細節在 1.6.1 發布後補上）：新的測試先寫（`PlainToolTip()` 先是照舊原樣傳回），確認在修改前失敗（新的 `test_PlainText`，`test_ThumbnailModel`、`test_ElidedLabel`、`test_WelcomeView`、`test_ReadingHistoryDialog`、`test_BookmarkBar`、`test_PageErrorView`、`test_FileActions` 各 1 個；共用的檢查 `tests/ui/PlainTextCheck.h`）。Windows 建置沒有警告，125 個測試全部通過
 - 工作項目 6：新的測試先寫（`test_WindowsInstaller` 1 個），確認在修改前失敗。Windows 建置沒有警告，125 個測試全部通過；模糊測試的建置（改了安裝規則）沒有警告；本機的 Release 打包（`scripts\build.cmd package dev-release`）通過打包的檢查，`imageformats` 只有 `qgif.dll`、`qtiff.dll`
 - 工作項目 7：新的測試先寫（`WindowsChangesPath()` 先是一律傳回 false），確認在修改前失敗（`test_FileOperations` 3 個、`test_FileTransfer` 2 個、`test_FileSystemBackend` 1 個、`test_ErrorText` 1 個；永久刪除那一列在修改前刪到了東西）。修改後 M22 的「結尾是一個空白的資料夾可以列出」失敗，改為分成 Windows 與 Qt 兩種檢查（實作時的決定 8）。測試中 `FileTransfer::Plan()` 當掉：`for (… : QStringList(paths) << folder)` 的暫時清單在 C++20 的範圍 for 中先被銷毀，改為先建立清單。翻譯補上 2 個字串。
+- 工作項目 8 的第一部分（資料檔）：新的測試先寫（介面先加，行為不變），確認在修改前失敗（`test_ReadingHistory` 3 個、`test_BookmarkStore` 2 個、`test_SearchHistory` 1 個）。照新的規則（待確認問題 4）改了 2 個既有的測試：`setMaxEntries_beforeLoad_keepsThatManyOfTheFile` 的後半（上限 20 時讀進的 300 筆照舊保留）、`load_tooManyEntries_keepsTheNewest`（讀檔的上限由預設的 200 改為 1,000）。Windows 建置沒有警告，125 個測試全部通過
 
 ## 驗收紀錄
 

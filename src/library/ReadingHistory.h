@@ -25,6 +25,9 @@ public:
     // How many entries it keeps unless set (SetMaxEntries()): 10 before
     // docs/milestones/M30-startup-history.md (設計重點 3.1).
     static constexpr int kDefaultMaxEntries = 200;
+    // The most kept when loaded, whatever GetMaxEntries() (docs/milestones/
+    // M31-bug-fixes.md): the largest the settings allow.
+    static constexpr int kLargestMaxEntries = 1000;
     // How long after a change it is written, unless set (SetSaveDelay()).
     static constexpr int kSaveDelayMs = 3000;
 
@@ -49,6 +52,9 @@ public:
     struct LoadResult {
         QString backup_file;   // where an unreadable file was moved; empty if none
         QStringList warnings;  // problems found, in English (for the log)
+        // Read, but not written back: a later version may keep what this one
+        // does not know (docs/milestones/M31-bug-fixes.md).
+        bool later_version = false;
     };
 
     explicit ReadingHistory(QString file_path, QObject* parent = nullptr);
@@ -105,6 +111,10 @@ public:
     // A change waits to be written.
     bool IsSavePending() const { return dirty_; }
 
+    // Changes are not written: the file could not be read or moved aside, or
+    // is of a later version (Load()).
+    bool IsSaveRefused() const { return save_refused_; }
+
     // Whether changes are written (on unless set): off, the history is kept
     // in memory only, and the file stays as it is (--screenshot, which must
     // not change the history of the user's program).
@@ -132,6 +142,10 @@ private:
     bool dirty_ = false;
     bool save_refused_ = false;  // the file could not be read or moved aside
     bool save_enabled_ = true;
+    bool kept_as_bak_ = false;  // KeepAsBak() done since Load()
+    // Loaded past max_entries_ (as many as kLargestMaxEntries): kept until the
+    // limit changes.
+    int loaded_count_ = 0;
 };
 
 }  // namespace tsuzuku

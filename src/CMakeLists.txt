@@ -141,6 +141,7 @@ qt_add_library(tsuzuku_core STATIC
     image/ThumbnailService.h
     library/BookmarkStore.cpp
     library/BookmarkStore.h
+    library/DataFile.h
     library/ReadingHistory.cpp
     library/ReadingHistory.h
     library/SearchHistory.cpp

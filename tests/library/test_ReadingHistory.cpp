@@ -62,6 +62,9 @@ class TestReadingHistory : public QObject {
     Q_OBJECT
 
 private slots:
+    void load_laterMajorVersion_readButNotWrittenBack();
+    void save_firstOfTheSession_keepsTheFileBeforeAsBak();
+    void load_moreThanTheLimit_keptUntilTheLimitChanges();
     void init();
 
     void load_missingFile_isEmpty();
@@ -495,8 +498,10 @@ void TestReadingHistory::load_entriesNotValid_areSkipped()
 void TestReadingHistory::load_tooManyEntries_keepsTheNewest()
 {
     QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    // As many as the largest limit when loaded, whatever the limit (docs/
+    // milestones/M31-bug-fixes.md).
     QJsonArray entries;
-    const int most = ReadingHistory::kDefaultMaxEntries;
+    const int most = ReadingHistory::kLargestMaxEntries;
     for (int i = 0; i < most + 2; ++i) {
         entries.append(EntryJson(QStringLiteral("D:/%1").arg(i), QStringLiteral("1.jpg"), 0, 10));
     }
@@ -638,11 +643,12 @@ void TestReadingHistory::setMaxEntries_beforeLoad_keepsThatManyOfTheFile()
     history.Load();
     QCOMPARE(history.GetEntries().size(), 300);
 
+    // Fewer: kept all the same, until the limit changes (docs/milestones/
+    // M31-bug-fixes.md; load_moreThanTheLimit_keptUntilTheLimitChanges()).
     ReadingHistory fewer(HistoryFile());
     fewer.SetMaxEntries(20);
     fewer.Load();
-    QCOMPARE(fewer.GetEntries().size(), 20);
-    QCOMPARE(fewer.GetEntries().last().location.host, QStringLiteral("D:/19"));
+    QCOMPARE(fewer.GetEntries().size(), 300);
     QVERIFY(!fewer.IsSavePending());  // the file as it was until a change
 }
 
@@ -683,6 +689,72 @@ void TestReadingHistory::remove_noneListed_changesNothing()
 
     QCOMPARE(changed.count(), 0);
     QCOMPARE(history.GetEntries().size(), 1);
+}
+
+void TestReadingHistory::load_laterMajorVersion_readButNotWrittenBack()
+{
+    // A later version may keep what this one does not know: read, but not
+    // written back (docs/milestones/M31-bug-fixes.md).
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    QJsonArray entries;
+    for (int i = 0; i < 3; ++i) {
+        entries.append(EntryJson(QStringLiteral("D:/%1").arg(i), QStringLiteral("1.jpg"), 0, 10));
+    }
+    const QByteArray bytes =
+        QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("2.0")},
+                                  {QStringLiteral("entries"), entries},
+                                  {QStringLiteral("later"), true}})
+            .toJson();
+    WriteFile(HistoryFile(), bytes);
+    ReadingHistory history(HistoryFile());
+    const ReadingHistory::LoadResult result = history.Load();
+    QVERIFY(result.later_version);
+    QVERIFY(history.IsSaveRefused());
+    QCOMPARE(history.GetEntries().size(), 3);
+    history.Update(VfsPath{QStringLiteral("D:/new"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QVERIFY(!history.Save());
+    QCOMPARE(ReadFile(HistoryFile()), bytes);
+}
+
+void TestReadingHistory::save_firstOfTheSession_keepsTheFileBeforeAsBak()
+{
+    // One copy back: the file as it was before this run wrote it (docs/
+    // milestones/M31-bug-fixes.md).
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    const QByteArray before =
+        HistoryJson(QJsonArray{EntryJson(QStringLiteral("D:/a"), QStringLiteral("1.jpg"), 0, 10)});
+    WriteFile(HistoryFile(), before);
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(VfsPath{QStringLiteral("D:/b"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QVERIFY(history.Save());
+    QCOMPARE(ReadFile(HistoryFile() + QStringLiteral(".bak")), before);
+    history.Update(VfsPath{QStringLiteral("D:/c"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QVERIFY(history.Save());
+    QCOMPARE(ReadFile(HistoryFile() + QStringLiteral(".bak")), before);  // still the one before
+}
+
+void TestReadingHistory::load_moreThanTheLimit_keptUntilTheLimitChanges()
+{
+    // As many as the largest limit kept when loaded: with the settings not
+    // read (the default limit), a page turned would drop the rest (docs/
+    // milestones/M31-bug-fixes.md). The limit changed drops them.
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    QJsonArray entries;
+    for (int i = 0; i < 300; ++i) {
+        entries.append(EntryJson(QStringLiteral("D:/%1").arg(i), QStringLiteral("1.jpg"), 0, 10));
+    }
+    WriteFile(HistoryFile(), HistoryJson(entries));
+    ReadingHistory history(HistoryFile());
+    history.Load();  // the default, 200
+    QCOMPARE(history.GetEntries().size(), 300);
+    history.Update(VfsPath{QStringLiteral("D:/new"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QCOMPARE(history.GetEntries().size(), 300);  // the oldest dropped
+    QCOMPARE(history.GetEntries().first().location.host, QStringLiteral("D:/new"));
+    history.SetMaxEntries(ReadingHistory::kDefaultMaxEntries);  // the same: nothing changes
+    QCOMPARE(history.GetEntries().size(), 300);
+    history.SetMaxEntries(100);
+    QCOMPARE(history.GetEntries().size(), 100);
 }
 
 }  // namespace tsuzuku

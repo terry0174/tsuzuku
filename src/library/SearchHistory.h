@@ -27,6 +27,9 @@ public:
     struct LoadResult {
         QString backup_file;   // where an unreadable file was moved; empty if none
         QStringList warnings;  // problems found, in English (for the log)
+        // Read, but not written back: a later version may keep what this one
+        // does not know (docs/milestones/M31-bug-fixes.md).
+        bool later_version = false;
     };
 
     explicit SearchHistory(QString file_path, QObject* parent = nullptr);

@@ -13,6 +13,7 @@
 #include <optional>
 
 #include "diagnostics/LogCategories.h"
+#include "library/DataFile.h"
 
 namespace tsuzuku {
 
@@ -101,6 +102,8 @@ ReadingHistory::LoadResult ReadingHistory::Load()
     entries_.clear();
     dirty_ = false;
     save_refused_ = false;
+    kept_as_bak_ = false;
+    loaded_count_ = 0;
     save_timer_.stop();
 
     const QFileInfo info(file_path_);
@@ -153,6 +156,15 @@ ReadingHistory::LoadResult ReadingHistory::Load()
         return result;
     }
 
+    if (IsOfALaterVersion(document.object())) {
+        result.later_version = true;
+        save_refused_ = true;
+        result.warnings << QStringLiteral(
+                               "the reading history %1 is of a later version (%2): it is read, "
+                               "but not saved, so that the file is not replaced")
+                               .arg(native_path,
+                                    document.object().value(QStringLiteral("version")).toString());
+    }
     const QJsonArray array = entries.toArray();
     for (qsizetype i = 0; i < array.size(); ++i) {
         QString why;
@@ -167,10 +179,13 @@ ReadingHistory::LoadResult ReadingHistory::Load()
                                    .arg(why);
             continue;
         }
-        if (entries_.size() < max_entries_) {
+        // As many as the largest limit, whatever this one (docs/milestones/
+        // M31-bug-fixes.md): kept until the limit changes.
+        if (entries_.size() < kLargestMaxEntries) {
             entries_.append(*entry);
         }
     }
+    loaded_count_ = static_cast<int>(entries_.size());
     return result;
 }
 
@@ -204,15 +219,22 @@ void ReadingHistory::Update(const VfsPath& location, const QString& page_name, i
         [&location](const Entry& entry) { return IsSameLocation(entry.location, location); });
     entries_.prepend(Entry{location, page_name, page_index, page_count,
                            QDateTime::currentDateTimeUtc(), mode, finished});
-    if (entries_.size() > max_entries_) {
-        entries_.resize(max_entries_);
+    const int kept = std::max(max_entries_, loaded_count_);
+    if (entries_.size() > kept) {
+        entries_.resize(kept);
     }
     OnChanged();
 }
 
 void ReadingHistory::SetMaxEntries(int count)
 {
+    // The same again (the settings applied as they were): those loaded past
+    // it stay (docs/milestones/M31-bug-fixes.md).
+    if (std::max(count, 1) == max_entries_) {
+        return;
+    }
     max_entries_ = std::max(count, 1);
+    loaded_count_ = 0;
     if (entries_.size() > max_entries_) {
         entries_.resize(max_entries_);
         OnChanged();
@@ -260,6 +282,15 @@ bool ReadingHistory::Save(QString* error)
         return fail(QStringLiteral("the reading history %1 could not be read, so it is not "
                                    "replaced")
                         .arg(QDir::toNativeSeparators(file_path_)));
+    }
+    // The file as it was before this run wrote it, once (docs/milestones/
+    // M31-bug-fixes.md).
+    if (!kept_as_bak_ && QFileInfo::exists(file_path_)) {
+        kept_as_bak_ = true;
+        if (!KeepAsBak(file_path_)) {
+            qCWarning(lcLibrary).noquote()
+                << "Cannot keep a copy of" << QDir::toNativeSeparators(file_path_);
+        }
     }
     const QString folder = QFileInfo(file_path_).absolutePath();
     if (!QDir().mkpath(folder)) {

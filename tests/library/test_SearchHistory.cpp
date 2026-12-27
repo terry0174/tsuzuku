@@ -37,6 +37,7 @@ class TestSearchHistory : public QObject {
     Q_OBJECT
 
 private slots:
+    void load_laterMajorVersion_readButNotWrittenBack();
     void init();
     void load_noFile_isEmpty();
     void add_texts_newestFirstEachOnceTrimmed();
@@ -223,6 +224,25 @@ void TestSearchHistory::setSaveEnabled_off_nothingWritten()
         QCOMPARE(history.GetEntries(), QStringList{QStringLiteral("特典")});
     }
     QVERIFY(!QFileInfo::exists(FilePath()));
+}
+
+void TestSearchHistory::load_laterMajorVersion_readButNotWrittenBack()
+{
+    // docs/milestones/M31-bug-fixes.md: read, but not written back.
+    const QByteArray bytes =
+        QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("2.0")},
+                                  {QStringLiteral("entries"), QJsonArray{QStringLiteral("特典")}}})
+            .toJson();
+    WriteFile(FilePath(), bytes);
+    SearchHistory history(FilePath());
+    const SearchHistory::LoadResult result = history.Load();
+    QVERIFY(result.later_version);
+    QCOMPARE(history.GetEntries(), QStringList{QStringLiteral("特典")});
+    history.Add(QStringLiteral("001"));
+    QVERIFY(!history.Save());
+    QFile file(FilePath());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), bytes);
 }
 
 }  // namespace tsuzuku

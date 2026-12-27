@@ -11,6 +11,7 @@
 #include <QSaveFile>
 
 #include "diagnostics/LogCategories.h"
+#include "library/DataFile.h"
 
 namespace tsuzuku {
 
@@ -87,6 +88,15 @@ SearchHistory::LoadResult SearchHistory::Load()
         return result;
     }
 
+    if (IsOfALaterVersion(document.object())) {
+        result.later_version = true;
+        save_refused_ = true;
+        result.warnings << QStringLiteral(
+                               "the search history %1 is of a later version (%2): it is read, "
+                               "but not saved, so that the file is not replaced")
+                               .arg(native_path,
+                                    document.object().value(QStringLiteral("version")).toString());
+    }
     const QJsonArray array = entries.toArray();
     for (qsizetype i = 0; i < array.size(); ++i) {
         const QString text = array[i].toString().trimmed();

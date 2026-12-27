@@ -107,6 +107,8 @@ class TestBookmarkStore : public QObject {
     Q_OBJECT
 
 private slots:
+    void load_laterMajorVersion_readButNotWrittenBack();
+    void save_firstOfTheSession_keepsTheFileBeforeAsBak();
     void init();
 
     void load_missingFile_isEmpty();
@@ -1238,6 +1240,45 @@ void TestBookmarkStore::import_skipExistingHostInAnotherCase_isTheSameOnWindowsO
     QCOMPARE(result.existing, 0);
     QCOMPARE(result.items.size(), 1);
 #endif
+}
+
+void TestBookmarkStore::load_laterMajorVersion_readButNotWrittenBack()
+{
+    // docs/milestones/M31-bug-fixes.md: read, but not written back.
+    const QByteArray bytes =
+        QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("2.0")},
+                                  {QStringLiteral("bar"), QJsonArray{}},
+                                  {QStringLiteral("later"), true}})
+            .toJson();
+    WriteFile(FilePath(), bytes);
+    BookmarkStore store(FilePath());
+    const BookmarkStore::LoadResult result = store.Load();
+    QVERIFY(result.later_version);
+    QVERIFY(store.IsSaveRefused());
+    store.AddBookmark(QStringLiteral("作品A"), Book(QStringLiteral("作品A")), std::nullopt,
+                      BookmarkStore::kBar);
+    QVERIFY(!store.Save());
+    QCOMPARE(ReadFile(FilePath()), bytes);
+}
+
+void TestBookmarkStore::save_firstOfTheSession_keepsTheFileBeforeAsBak()
+{
+    // docs/milestones/M31-bug-fixes.md: one copy back.
+    const QByteArray before =
+        QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")},
+                                  {QStringLiteral("bar"), QJsonArray{}}})
+            .toJson();
+    WriteFile(FilePath(), before);
+    BookmarkStore store(FilePath());
+    store.Load();
+    store.AddBookmark(QStringLiteral("作品A"), Book(QStringLiteral("作品A")), std::nullopt,
+                      BookmarkStore::kBar);
+    QVERIFY(store.Save());
+    QCOMPARE(ReadFile(FilePath() + QStringLiteral(".bak")), before);
+    store.AddBookmark(QStringLiteral("作品B"), Book(QStringLiteral("作品B")), std::nullopt,
+                      BookmarkStore::kBar);
+    QVERIFY(store.Save());
+    QCOMPARE(ReadFile(FilePath() + QStringLiteral(".bak")), before);  // still the one before
 }
 
 }  // namespace tsuzuku
