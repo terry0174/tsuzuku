@@ -165,6 +165,9 @@ private slots:
     void grouped_headerMenu_expandOnlySelectAndOpen();
     void grouped_headerMenu_groupsOrderedAgainWhileOpen_actsOnItsFolder();
     void grouped_headerPressedAndMoved_selectionKept();
+    void subfolderSearch_changedWhileANameIsEdited_editorKeptShownAfter();
+    void subfolderSearch_changedBetweenTheClicksOfADoubleClick_opened();
+    void subfolderSearch_relistedSame_notShownAgain();
     void grouped_newSearch_unfoldedComingBackAsLeft();
     void grouped_itemsInTheView_notDraggedOrDroppedThere();
     void groupActions_onlyWhileGrouped();
@@ -4088,6 +4091,78 @@ void TestThumbnailPanel::grouped_headerPressedAndMoved_selectionKept()
     QApplication::sendEvent(List()->viewport(), &move);
     QTest::mouseRelease(List()->viewport(), Qt::LeftButton, {}, other);
     QCOMPARE(Names(panel_->GetSelectedNodes()), selected);
+}
+
+void TestThumbnailPanel::subfolderSearch_changedWhileANameIsEdited_editorKeptShownAfter()
+{
+    // Found while a name is edited (docs/milestones/M31-bug-fixes.md): the
+    // editor stays open; what was found is shown once it closes.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    SearchSubfolders(QStringLiteral("extra"));
+    const int count = Model()->rowCount();
+    List()->selectionModel()->setCurrentIndex(Model()->index(1),
+                                              QItemSelectionModel::ClearAndSelect);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 2"), {{QStringLiteral("extra 03.jpg")},
+                                                             {QStringLiteral("extra 04.jpg")},
+                                                             {QStringLiteral("001.jpg")}});
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({series_ + QStringLiteral("/Vol 2")});
+    QVERIFY(changed.wait());
+    QCOMPARE(NameEditor(), editor);
+    QCOMPARE(Model()->rowCount(), count);
+    QTest::keyClick(editor, Qt::Key_Escape);
+    QTRY_VERIFY(NameEditor() == nullptr);
+    QTRY_COMPARE(Model()->rowCount(), count + 1);
+}
+
+void TestThumbnailPanel::subfolderSearch_changedBetweenTheClicksOfADoubleClick_opened()
+{
+    // Found between the two clicks of a double click (docs/milestones/
+    // M31-bug-fixes.md): the item is opened, and what was found shown after.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const int count = Model()->rowCount();
+    const QPoint item = List()->visualRect(Model()->index(1)).center();
+    QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {}, item);
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 2"), {{QStringLiteral("extra 03.jpg")},
+                                                             {QStringLiteral("extra 04.jpg")},
+                                                             {QStringLiteral("001.jpg")}});
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({series_ + QStringLiteral("/Vol 2")});
+    QVERIFY(changed.wait());
+    QTest::mouseDClick(List()->viewport(), Qt::LeftButton, {}, item);
+    QTest::mouseRelease(List()->viewport(), Qt::LeftButton, {}, item);
+    QCOMPARE(activated.count(), 1);
+    QTRY_COMPARE(Model()->rowCount(), count + 1);
+}
+
+void TestThumbnailPanel::subfolderSearch_relistedSame_notShownAgain()
+{
+    // Nothing shown changed (a folder listed again as it was): the list is
+    // not set again, so nothing in it is lost (docs/milestones/
+    // M31-bug-fixes.md).
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    QSignalSpy reset(Model(), &QAbstractItemModel::modelReset);
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 2"),
+                        {{QStringLiteral("extra 03.jpg")},
+                         {QStringLiteral("001.jpg")},
+                         {QStringLiteral("notes.txt"), NodeKind::Other}});
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({series_ + QStringLiteral("/Vol 2")});
+    QVERIFY(changed.wait());
+    QCOMPARE(reset.count(), 0);
 }
 
 }  // namespace tsuzuku

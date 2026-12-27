@@ -82,6 +82,19 @@ constexpr int kTypingPauseMs = 200;
 // when showing them takes long, so that they take a third of the time at most.
 constexpr int kResultsMs = 200;
 constexpr int kResultsCostShare = 3;
+// Found while the view is in use (ThumbnailPanel::IsViewBusy()): tried again
+// this much later.
+constexpr int kBusyRetryMs = 100;
+
+// Whether a and b show the same: the same items, as the results list them.
+bool SameNodes(const QList<VfsNode>& a, const QList<VfsNode>& b)
+{
+    return std::equal(
+        a.cbegin(), a.cend(), b.cbegin(), b.cend(), [](const VfsNode& x, const VfsNode& y) {
+            return x.path == y.path && x.name == y.name && x.kind == y.kind && x.size == y.size &&
+                   x.modified == y.modified && x.hidden == y.hidden;
+        });
+}
 
 }  // namespace
 
@@ -121,6 +134,8 @@ public:
 
     // Opens the editor of the name of index; false when none opened.
     bool EditName(const QModelIndex& index) { return edit(index, AllEditTriggers, nullptr); }
+    // A name is being edited in its cell.
+    bool IsEditing() const { return state() == EditingState; }
 
     // Grouped (docs/milestones/M29-search-covers-sort.md, 設計重點 2.5): each
     // group's rows under its header, the folded groups' rows hidden; the
@@ -474,9 +489,16 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     });
     results_timer_.setSingleShot(true);
     connect(&results_timer_, &QTimer::timeout, this, [this] {
-        if (IsShowingSubfolderResults()) {
-            ShowResults(MatchResults(), results_keep_view_);
+        if (!IsShowingSubfolderResults()) {
+            return;
         }
+        // Found in the background: not while the view is in use (docs/
+        // milestones/M31-bug-fixes.md); what was typed, at once.
+        if (results_keep_view_ && IsViewBusy()) {
+            results_timer_.start(kBusyRetryMs);
+            return;
+        }
+        ShowResults(MatchResults(), results_keep_view_, std::exchange(results_changed_, false));
     });
 
     request_timer_.setSingleShot(true);
@@ -1207,6 +1229,20 @@ QPixmap ThumbnailPanel::DragImageOf(const QModelIndex& pressed, qsizetype count)
 
 bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
 {
+    // The left button over the view, and when it was pressed: results found
+    // meanwhile wait (IsViewBusy()).
+    if (watched == list_->viewport()) {
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        if ((event->type() == QEvent::MouseButtonPress ||
+             event->type() == QEvent::MouseButtonDblClick) &&
+            mouse->button() == Qt::LeftButton) {
+            left_held_ = true;
+            last_press_.start();
+        } else if (event->type() == QEvent::MouseButtonRelease &&
+                   mouse->button() == Qt::LeftButton) {
+            left_held_ = false;
+        }
+    }
     // A group's header (docs/milestones/M29-search-covers-sort.md, 設計重點
     // 2.5): a click folds or unfolds it; the mouse over it shown.
     if (watched == list_->viewport() && list_->IsGrouped()) {
@@ -1787,6 +1823,21 @@ QMenu* ThumbnailPanel::CreateGroupMenu(int group, QWidget* parent)
     return menu;
 }
 
+bool ThumbnailPanel::SameGroups(const QList<ResultGroup>& a, const QList<ResultGroup>& b)
+{
+    return std::equal(a.cbegin(), a.cend(), b.cbegin(), b.cend(),
+                      [](const ResultGroup& x, const ResultGroup& y) {
+                          return x.folder == y.folder && x.title == y.title && x.first == y.first &&
+                                 x.count == y.count;
+                      });
+}
+
+bool ThumbnailPanel::IsViewBusy() const
+{
+    return list_->IsEditing() || left_held_ ||
+           (last_press_.isValid() && last_press_.elapsed() < QApplication::doubleClickInterval());
+}
+
 int ThumbnailPanel::GroupOf(const VfsPath& folder) const
 {
     if (folder.host.isEmpty()) {
@@ -2199,10 +2250,19 @@ void ThumbnailPanel::UpdateResults(ResultsUpdate why)
         case ResultsUpdate::Now:
             break;
         case ResultsUpdate::Walked:
-            ShowResults(MatchResults(), true);
-            return;
         case ResultsUpdate::Changed:
-            ShowResults(MatchResults(), true, true);
+            // Not while the view is in use: a name edited, the left button
+            // held, between the clicks of a double click (docs/milestones/
+            // M31-bug-fixes.md); shown once it is not.
+            if (IsViewBusy()) {
+                if (!results_timer_.isActive()) {
+                    results_keep_view_ = true;
+                    results_timer_.start(kBusyRetryMs);
+                }
+                results_changed_ = results_changed_ || why == ResultsUpdate::Changed;
+                return;
+            }
+            ShowResults(MatchResults(), true, why == ResultsUpdate::Changed);
             return;
         case ResultsUpdate::Typed: {
             // Matching is quick (3 ms for 100,000 names); showing many is not.
@@ -2220,6 +2280,11 @@ void ThumbnailPanel::UpdateResults(ResultsUpdate why)
                 return;  // shown with the next one
             }
             const qint64 wait = std::max<qint64>(kResultsMs, kResultsCostShare * results_cost_ms_);
+            if (IsViewBusy()) {
+                results_keep_view_ = true;
+                results_timer_.start(kBusyRetryMs);
+                return;
+            }
             if (since_results_.isValid() && since_results_.elapsed() < wait) {
                 results_keep_view_ = true;
                 results_timer_.start(int(wait - since_results_.elapsed()));
@@ -2340,7 +2405,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     // Grouped (設計重點 2.5): a group for each folder, in the order of the
     // tree (reversed when descending), the results' order in each.
     QList<int> shown = matches;
-    groups_.clear();
+    const QList<ResultGroup> old_groups = std::exchange(groups_, {});
     const bool grouped = grouping_.by_folder;
     if (grouped) {
         QList<QList<int>> in_folder(walked.size());
@@ -2382,6 +2447,17 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
         node.hidden = item.hidden;
         nodes.append(std::move(node));
         folders.append(folder_name(folder));
+    }
+    // Nothing shown changed (a folder listed again as it was): the list is
+    // not set again, nothing in it lost (docs/milestones/M31-bug-fixes.md).
+    // Not when a view is shown again, nor without results: their message
+    // follows the walk.
+    if (!view && !nodes.isEmpty() && pages_->currentWidget() == list_ &&
+        results_layout_ == !grouped && SameNodes(model_->GetNodes(), nodes) &&
+        model_->GetFolders() == folders && SameGroups(old_groups, groups_)) {
+        since_results_.start();
+        results_cost_ms_ = cost.elapsed();
+        return;
     }
     // The folders under the names when not grouped: the headers say them.
     SetResultsLayout(!grouped);

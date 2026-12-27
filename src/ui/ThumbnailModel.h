@@ -110,6 +110,7 @@ public:
     // subfolders; none otherwise.
     void SetNodes(QList<VfsNode> nodes, QStringList folders = {});
     const QList<VfsNode>& GetNodes() const { return nodes_; }
+    const QStringList& GetFolders() const { return folders_; }  // SetNodes()'s
 
     // The item at row; nullptr when out of range.
     const VfsNode* GetNode(int row) const;

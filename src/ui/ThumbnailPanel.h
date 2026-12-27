@@ -634,8 +634,13 @@ private:
     // when showing them takes long).
     QTimer results_timer_;
     bool results_keep_view_ = false;  // only batches found wait for results_timer_
+    bool results_changed_ = false;    // a file operation's change waits for it too
     QElapsedTimer since_results_;     // since the results were last shown
     qint64 results_cost_ms_ = 0;      // how long that took
+    // The left button held over the view, and when it was last pressed
+    // (IsViewBusy()).
+    bool left_held_ = false;
+    QElapsedTimer last_press_;
     // The searches left, by the tags of their places in the history; the
     // latest kMaxParked.
     static constexpr int kMaxParked = 20;
@@ -674,7 +679,13 @@ private:
         int first = 0;  // its first row
         int count = 0;
     };
-    QList<ResultGroup> groups_;     // shown, in order; none when not grouped
+    QList<ResultGroup> groups_;  // shown, in order; none when not grouped
+    // Whether a and b are the same groups (ShowResults()).
+    static bool SameGroups(const QList<ResultGroup>& a, const QList<ResultGroup>& b);
+    // In use: a name edited, the left button held over the view, or between
+    // the clicks of a double click; results found in the background wait
+    // (docs/milestones/M31-bug-fixes.md).
+    bool IsViewBusy() const;
     QSet<VfsPath> folded_;          // the groups folded, by their folders
     bool dropping_hidden_ = false;  // DropHiddenSelection() deselecting
     bool header_pressed_ = false;   // a header took the press: its release too
