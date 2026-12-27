@@ -276,6 +276,10 @@ public:
     VfsPath GetGroupFolder(int group) const;
     // The group of folder's items now; -1 when none.
     int GroupOf(const VfsPath& folder) const;
+    // image, a result of a search of the subfolders: its page among its
+    // folder's images as the search listed them, and how many; none when it
+    // is not one (docs/milestones/M31-bug-fixes.md).
+    std::optional<std::pair<int, int>> GetResultPage(const VfsPath& image) const;
     bool IsGroupFolded(int group) const;
     void SetGroupFolded(int group, bool folded);
     void ExpandAllGroups();

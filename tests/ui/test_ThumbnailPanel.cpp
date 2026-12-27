@@ -178,6 +178,7 @@ private slots:
     void grouped_allFolded_noCurrentItemToOpen();
     void subfolderSearch_allSelectedShownAgain_oneRange();
     void refreshThumbnails_subfolderResults_theirsForgottenToo();
+    void openSearch_foldersLookedInto_keptAndLookedIntoAgain();
     void grouped_newSearch_unfoldedComingBackAsLeft();
     void grouped_itemsInTheView_notDraggedOrDroppedThere();
     void groupActions_onlyWhileGrouped();
@@ -4348,6 +4349,25 @@ void TestThumbnailPanel::refreshThumbnails_subfolderResults_theirsForgottenToo()
     QTRY_VERIFY(service_->Find(node, panel_->GetThumbnailBox()) != nullptr);
     panel_->RefreshThumbnails();
     QVERIFY(service_->Find(node, panel_->GetThumbnailBox()) == nullptr);
+}
+
+void TestThumbnailPanel::openSearch_foldersLookedInto_keptAndLookedIntoAgain()
+{
+    // A search begun again (the bar opened again while browsing the
+    // results, say): the folders looked into stay as found, to be looked
+    // into again; not forgotten, which left the results browsed only their
+    // archives meanwhile (docs/milestones/M31-bug-fixes.md).
+    AddSeries();
+    UseFolderImagesCheck();
+    NavigateAndWait(series_);
+    const VfsPath folder{series_ + QStringLiteral("/Vol 1"), QString()};
+    QSignalSpy checked(images_check_.get(), &FolderImagesCheck::Checked);
+    images_check_->Request({folder});
+    QVERIFY(checked.wait());
+    QVERIFY(images_check_->Get(folder).has_value());
+    panel_->OpenSearch();
+    QVERIFY(images_check_->Get(folder).has_value());
+    QVERIFY(images_check_->IsStale(folder));
 }
 
 }  // namespace tsuzuku

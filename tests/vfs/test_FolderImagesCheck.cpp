@@ -34,6 +34,8 @@ private slots:
     void clear_forgetsAndDropsTheOneLookedInto();
     void recheck_hosts_theFoldersAtAndDirectlyInThemKeptUntilLookedInto();
     void recheckAll_everyFolder_checkedOnce();
+    void recheck_theOneBeingLookedInto_foundStale_data();
+    void recheck_theOneBeingLookedInto_foundStale();
     void request_inAnArchive_lookedIntoThere();
 
 private:
@@ -232,6 +234,36 @@ void TestFolderImagesCheck::request_inAnArchive_lookedIntoThere()
                    {VfsPath{zip, QStringLiteral("ch1")}, VfsPath{zip, QStringLiteral("ch2")}});
     QCOMPARE(check.Get(VfsPath{zip, QStringLiteral("ch1")}), std::optional(true));
     QCOMPARE(check.Get(VfsPath{zip, QStringLiteral("ch2")}), std::optional(false));
+}
+
+void TestFolderImagesCheck::recheck_theOneBeingLookedInto_foundStale_data()
+{
+    QTest::addColumn<bool>("all");
+    QTest::newRow("its folder changed") << false;
+    QTest::newRow("all (F5)") << true;
+    QTest::newRow("unrelated") << false;
+}
+
+void TestFolderImagesCheck::recheck_theOneBeingLookedInto_foundStale()
+{
+    // Changed while it was being looked into: what was found may be from
+    // before the change, kept as it was until looked into again (docs/
+    // milestones/M31-bug-fixes.md); changed elsewhere, as found.
+    QFETCH(bool, all);
+    const bool unrelated = QByteArray(QTest::currentDataTag()) == "unrelated";
+    backend_->Block(QStringLiteral("D:/s/a"));
+    FolderImagesCheck check(*vfs_);
+    check.Request({Host(QStringLiteral("D:/s/a"))});
+    QTRY_COMPARE(backend_->GetWaitingListings(), 1);
+    if (all) {
+        check.RecheckAll();
+    } else {
+        check.Recheck({unrelated ? QStringLiteral("D:/t") : QStringLiteral("D:/s")});
+    }
+    backend_->Unblock(QStringLiteral("D:/s/a"));
+    QTRY_VERIFY(!check.IsLooking());
+    QCOMPARE(check.Get(Host(QStringLiteral("D:/s/a"))), std::optional(true));
+    QCOMPARE(check.IsStale(Host(QStringLiteral("D:/s/a"))), !unrelated);
 }
 
 }  // namespace tsuzuku

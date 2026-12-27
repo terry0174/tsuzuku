@@ -538,6 +538,7 @@ private slots:
     void switchMode_imageInASubfolderResult_itsFoldersPages_data();
     void switchMode_imageInASubfolderResult_itsFoldersPages();
     void resultsTag_textWithAnAmpersand_shownAsWritten();
+    void bookmarksForDrag_imageInASubfolderResult_itsPage();
     void browseResults_upWithTheirPlaceGone_upAsUsual();
     // Code review (high) of M29-01, M29-02.
     void searchExclude_refreshWithAFolderSelected_searchStays();
@@ -15198,6 +15199,38 @@ void TestMainWindow::resultsTag_textWithAnAmpersand_shownAsWritten()
     auto* button = tag.findChild<QToolButton*>(QStringLiteral("resultsTagButton"));
     QVERIFY(button != nullptr);
     QVERIFY2(button->text().startsWith(QStringLiteral("A&&B")), qPrintable(button->text()));
+}
+
+void TestMainWindow::bookmarksForDrag_imageInASubfolderResult_itsPage()
+{
+    // An image in a subfolder, a result of a search of the subfolders,
+    // dragged to the bookmarks bar: a bookmark of its page, its folder the
+    // book, as its own pages count it (docs/milestones/M31-bug-fixes.md).
+    CreateImages(Data(QStringLiteral("作品A/第3話")),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("002"));
+    QVERIFY(finished.wait());
+    const VfsPath image{Data(QStringLiteral("作品A/第3話/002.png")), QString()};
+    std::optional<VfsNode> node;
+    for (const VfsNode& shown : panel->GetShownNodes()) {
+        if (shown.path == image) {
+            node = shown;
+        }
+    }
+    QVERIFY(node.has_value());
+    const QList<BookmarkBar::NewBookmark> adds = window.BookmarksForDrag({*node});
+    QCOMPARE(adds.size(), 1);
+    QCOMPARE(adds[0].location, (VfsPath{Data(QStringLiteral("作品A/第3話")), QString()}));
+    QVERIFY(adds[0].page.has_value());
+    QCOMPARE(adds[0].page->name, QStringLiteral("002.png"));
+    QCOMPARE(adds[0].page->index, 1);
+    QCOMPARE(adds[0].name, QStringLiteral("第3話 (2/2)"));
 }
 
 }  // namespace tsuzuku

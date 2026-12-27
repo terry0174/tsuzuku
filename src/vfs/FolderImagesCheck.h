@@ -86,6 +86,9 @@ private:
     QHash<VfsPath, Known> known_;
     QList<VfsPath> queue_;
     std::optional<VfsPath> looking_;
+    // looking_ changed meanwhile (Recheck(), RecheckAll()): what is found is
+    // stale (docs/milestones/M31-bug-fixes.md).
+    bool looking_changed_ = false;
     // Set to drop what is being looked into (Clear()); a new one for the next.
     std::shared_ptr<std::atomic<bool>> stopped_ = std::make_shared<std::atomic<bool>>(false);
     QTimer batch_timer_;

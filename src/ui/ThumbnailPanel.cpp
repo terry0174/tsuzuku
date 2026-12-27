@@ -1908,6 +1908,31 @@ bool ThumbnailPanel::IsViewBusy() const
            (last_press_.isValid() && last_press_.elapsed() < QApplication::doubleClickInterval());
 }
 
+std::optional<std::pair<int, int>> ThumbnailPanel::GetResultPage(const VfsPath& image) const
+{
+    const std::optional<VfsPath> folder = image.GetParent();
+    if (!folder || !IsShowingSubfolderResults()) {
+        return std::nullopt;
+    }
+    // Its folder's images, in the order of the results, as its pages are.
+    const QList<SubfolderSearch::Item>& items = subfolder_search_->GetItems();
+    const QList<SubfolderSearch::Folder>& folders = subfolder_search_->GetFolders();
+    int index = -1;
+    int count = 0;
+    for (const int at : subfolder_search_->GetOrder()) {
+        const SubfolderSearch::Item& item = items.at(at);
+        if (item.kind != NodeKind::Image ||
+            !IsSameLocation(folders.at(item.folder).path, *folder)) {
+            continue;
+        }
+        if (IsSameLocation(SubfolderSearch::PathOf(folders.at(item.folder), item.name), image)) {
+            index = count;
+        }
+        ++count;
+    }
+    return index >= 0 ? std::optional(std::pair(index, count)) : std::nullopt;
+}
+
 int ThumbnailPanel::GroupOf(const VfsPath& folder) const
 {
     if (folder.host.isEmpty()) {
@@ -2796,10 +2821,12 @@ void ThumbnailPanel::ShowNoMatch()
 void ThumbnailPanel::ForgetFolderImages()
 {
     // A new search looks into the folders again (M29-01): changes made
-    // elsewhere meanwhile are seen. Not one shown again coming back, whose
-    // folders are as they were shown.
+    // elsewhere meanwhile are seen. As found until then, not forgotten: the
+    // results being browsed keep their folders meanwhile (docs/milestones/
+    // M31-bug-fixes.md). Not one shown again coming back, whose folders are
+    // as they were shown.
     if (folder_images_ != nullptr) {
-        folder_images_->Clear();
+        folder_images_->RecheckAll();
     }
 }
 

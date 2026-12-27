@@ -25,6 +25,7 @@
 #include "library/BookmarkStore.h"
 #include "library/ReadingHistory.h"
 #include "library/SearchHistory.h"
+#include "ui/BookmarkBar.h"
 #include "ui/FolderTreeModel.h"
 #include "vfs/ArchiveBackend.h"
 #include "vfs/ContentNavigator.h"
@@ -46,7 +47,6 @@ class QToolButton;
 namespace tsuzuku {
 
 class AppPaths;
-class BookmarkBar;
 class BookmarkManagerDialog;
 class ElidedLabel;
 class ErrorListDialog;
@@ -135,6 +135,10 @@ public:
 
     // The bookmarks (docs/milestones/M18-bookmarks.md).
     BookmarkStore& GetBookmarks() { return bookmarks_; }
+    // The new bookmarks a drag of nodes from the thumbnails makes
+    // (StartItemDrag()): folders, archives and folders in them; an image, its
+    // page, in the mode images open in.
+    QList<BookmarkBar::NewBookmark> BookmarksForDrag(const QList<VfsNode>& nodes) const;
     // The texts searched for in the thumbnails (docs/milestones/
     // M29-search-covers-sort.md, 設計重點 2.6).
     SearchHistory& GetSearchHistory() { return search_history_; }

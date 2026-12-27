@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <utility>
 
 #include "diagnostics/LogCategories.h"
 
@@ -60,21 +61,27 @@ void FolderImagesCheck::Clear()
     known_.clear();
     queue_.clear();
     looking_.reset();
+    looking_changed_ = false;
     batch_timer_.stop();
 }
 
 void FolderImagesCheck::Recheck(const QStringList& hosts)
 {
-    bool any = false;
-    for (auto it = known_.begin(); it != known_.end(); ++it) {
-        const VfsPath& path = it.key();
+    const auto changed = [&hosts](const VfsPath& path) {
         const std::optional<VfsPath> parent = path.GetParent();
-        const bool changed = std::any_of(hosts.cbegin(), hosts.cend(), [&](const QString& host) {
+        return std::any_of(hosts.cbegin(), hosts.cend(), [&](const QString& host) {
             const VfsPath folder{host, QString()};
             return IsSameLocation(path, folder) || (parent && IsSameLocation(*parent, folder)) ||
                    (!path.inner.isEmpty() && IsAtOrIn(path, host));
         });
-        if (changed && !it->stale) {
+    };
+    // Being looked into: what is found may be from before the change.
+    if (looking_ && changed(*looking_)) {
+        looking_changed_ = true;
+    }
+    bool any = false;
+    for (auto it = known_.begin(); it != known_.end(); ++it) {
+        if (changed(it.key()) && !it->stale) {
             it->stale = true;
             any = true;
         }
@@ -86,6 +93,7 @@ void FolderImagesCheck::Recheck(const QStringList& hosts)
 
 void FolderImagesCheck::RecheckAll()
 {
+    looking_changed_ = looking_.has_value();
     bool any = false;
     for (Known& known : known_) {
         any = any || !known.stale;
@@ -107,6 +115,7 @@ void FolderImagesCheck::LookIntoNext()
         return;
     }
     looking_ = queue_.takeFirst();
+    looking_changed_ = false;
     if (!since_checked_.isValid()) {
         since_checked_.start();
     }
@@ -136,7 +145,9 @@ void FolderImagesCheck::OnLookedInto(const std::shared_ptr<std::atomic<bool>>& s
     }
     looking_.reset();
     if (holds) {
-        known_.insert(folder, Known{*holds, false});
+        // Changed meanwhile: as found, until looked into again (docs/
+        // milestones/M31-bug-fixes.md).
+        known_.insert(folder, Known{*holds, std::exchange(looking_changed_, false)});
     }
     LookIntoNext();
     // Once none is left, at once: the search shows it has ended.

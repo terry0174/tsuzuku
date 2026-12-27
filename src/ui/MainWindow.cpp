@@ -4655,15 +4655,24 @@ QString MainWindow::PageBookmarkName(const VfsPath& book, qsizetype index, qsize
 void MainWindow::StartItemDrag(const QList<VfsNode>& nodes, const QPixmap& image,
                                const QPoint& global)
 {
-    QList<BookmarkBar::NewBookmark> adds;
     QList<VfsPath> paths;
+    for (const VfsNode& node : nodes) {
+        paths << node.path;
+    }
+    bookmark_bar_->StartAddDrag(BookmarksForDrag(nodes),
+                                std::unique_ptr<QMimeData>(ThumbnailModel::MimeOf(paths)), image,
+                                global);
+}
+
+QList<BookmarkBar::NewBookmark> MainWindow::BookmarksForDrag(const QList<VfsNode>& nodes) const
+{
+    QList<BookmarkBar::NewBookmark> adds;
     // An image's page: as the preview mode counts them (the search aside).
     const QList<VfsNode> pages = navigator_.GetImages();
     const BookmarkStore::Mode mode = settings_.GetOpenImageMode() == ViewMode::Reading
                                          ? BookmarkStore::Mode::Reading
                                          : BookmarkStore::Mode::Preview;
     for (const VfsNode& node : nodes) {
-        paths << node.path;
         if (node.kind == NodeKind::Folder || node.kind == NodeKind::Archive) {
             adds.append({node.name, node.path, std::nullopt});  // as the context menu's
             continue;
@@ -4675,15 +4684,21 @@ void MainWindow::StartItemDrag(const QList<VfsNode>& nodes, const QPixmap& image
             return IsSameLocation(at.path, node.path);
         });
         const std::optional<VfsPath> book = node.path.GetParent();
-        if (page == pages.cend() || !book) {
+        if (!book) {
             continue;
         }
-        const qsizetype index = page - pages.cbegin();
-        adds.append({PageBookmarkName(*book, index, pages.size()), *book,
-                     BookmarkStore::Page{node.name, int(index), mode}});
+        if (page != pages.cend()) {
+            const qsizetype index = page - pages.cbegin();
+            adds.append({PageBookmarkName(*book, index, pages.size()), *book,
+                         BookmarkStore::Page{node.name, int(index), mode}});
+        } else if (const auto result = thumbnails_->GetResultPage(node.path)) {
+            // A result in a subfolder: its page in its own folder (docs/
+            // milestones/M31-bug-fixes.md).
+            adds.append({PageBookmarkName(*book, result->first, result->second), *book,
+                         BookmarkStore::Page{node.name, result->first, mode}});
+        }
     }
-    bookmark_bar_->StartAddDrag(adds, std::unique_ptr<QMimeData>(ThumbnailModel::MimeOf(paths)),
-                                image, global);
+    return adds;
 }
 
 void MainWindow::StartTreeDrag(const QModelIndex& index, const QPixmap& image, const QPoint& global)
