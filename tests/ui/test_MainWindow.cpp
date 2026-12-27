@@ -537,6 +537,7 @@ private slots:
     void browseResults_up_backToTheResultsFromAResultOnly();
     void switchMode_imageInASubfolderResult_itsFoldersPages_data();
     void switchMode_imageInASubfolderResult_itsFoldersPages();
+    void resultsTag_textWithAnAmpersand_shownAsWritten();
     void browseResults_upWithTheirPlaceGone_upAsUsual();
     // Code review (high) of M29-01, M29-02.
     void searchExclude_refreshWithAFolderSelected_searchStays();
@@ -15186,6 +15187,17 @@ void TestMainWindow::switchMode_imageInASubfolderResult_itsFoldersPages()
     QCOMPARE(window.GetNavigator().GetLocation(),
              (VfsPath{Data(QStringLiteral("作品A")), QString()}));
     QVERIFY(panel->IsShowingSubfolderResults());
+}
+
+void TestMainWindow::resultsTag_textWithAnAmpersand_shownAsWritten()
+{
+    // The text searched for, as typed: "&" no mnemonic (docs/milestones/
+    // M31-bug-fixes.md).
+    ResultsTag tag;
+    tag.SetResults(QStringLiteral("A&B"), 0, 3);
+    auto* button = tag.findChild<QToolButton*>(QStringLiteral("resultsTagButton"));
+    QVERIFY(button != nullptr);
+    QVERIFY2(button->text().startsWith(QStringLiteral("A&&B")), qPrintable(button->text()));
 }
 
 }  // namespace tsuzuku

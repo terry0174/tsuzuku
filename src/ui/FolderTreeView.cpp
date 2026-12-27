@@ -1003,6 +1003,13 @@ void FolderTreeView::keyPressEvent(QKeyEvent* event)
         event->accept();
         return;
     }
+    // Ctrl+C reaching the tree (the copy action off): nothing, not the
+    // item's name on the clipboard in place of the files cut or copied, as
+    // in the thumbnails (docs/milestones/M31-bug-fixes.md).
+    if (event->matches(QKeySequence::Copy)) {
+        event->accept();
+        return;
+    }
     // F2 and Delete on its item, as in the thumbnails (設計重點 7.5).
     if (event->modifiers() == Qt::NoModifier && currentIndex().isValid()) {
         if (event->key() == Qt::Key_F2) {

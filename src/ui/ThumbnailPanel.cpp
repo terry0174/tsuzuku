@@ -276,6 +276,13 @@ protected:
             event->ignore();  // the select-all action has its own shortcut
             return;
         }
+        // The copy action off (in an archive, nothing selected): nothing,
+        // not the current item's name on the clipboard in place of the files
+        // cut or copied (docs/milestones/M31-bug-fixes.md).
+        if (event->matches(QKeySequence::Copy)) {
+            event->accept();
+            return;
+        }
         QListView::keyPressEvent(event);
     }
 
@@ -498,7 +505,12 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
             results_timer_.start(kBusyRetryMs);
             return;
         }
+        const bool typed = !results_keep_view_;
         ShowResults(MatchResults(), results_keep_view_, std::exchange(results_changed_, false));
+        if (typed) {
+            emit FilterChanged();  // what was typed shown: counted again
+                                   // (docs/milestones/M31-bug-fixes.md)
+        }
     });
 
     request_timer_.setSingleShot(true);
@@ -1100,8 +1112,14 @@ int ThumbnailPanel::DropRowAt(const QList<VfsPath>& items, bool movable, const Q
                     [node](const VfsPath& item) { return IsAtOrIn(node->path, item.host); })) {
         return -1;
     }
-    if (const std::optional<VfsPath> from = items.first().GetParent();
-        from && IsSameLocation(*from, node->path)) {
+    // Where they all are already: nothing to move. Not only the first: the
+    // results of a search of the subfolders come from several folders
+    // (docs/milestones/M31-bug-fixes.md).
+    const bool all_there = std::all_of(items.cbegin(), items.cend(), [node](const VfsPath& item) {
+        const std::optional<VfsPath> from = item.GetParent();
+        return from && IsSameLocation(*from, node->path);
+    });
+    if (all_there) {
         return -1;
     }
     return index.row();
@@ -2833,10 +2851,25 @@ void ThumbnailPanel::OnSearchAccepted()
     if (IsFiltered()) {
         KeepSearchText(true);
     }
+    // What was typed waiting for the pause (many results): shown first, the
+    // first of them selected, not of those before (docs/milestones/
+    // M31-bug-fixes.md).
+    if (results_timer_.isActive() && !results_keep_view_ && IsShowingSubfolderResults()) {
+        ShowResults(MatchResults(), false, std::exchange(results_changed_, false));
+        emit FilterChanged();
+    }
     if (pages_->currentWidget() != list_ || model_->rowCount() == 0) {
         return;  // nothing found: the keys stay in the bar
     }
-    const QModelIndex first = model_->index(0);
+    // The first one shown: not in a folded group.
+    int row = 0;
+    while (row < model_->rowCount() && list_->isRowHidden(row)) {
+        ++row;
+    }
+    if (row == model_->rowCount()) {
+        return;
+    }
+    const QModelIndex first = model_->index(row);
     list_->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
     list_->scrollTo(first);
     list_->setFocus(Qt::OtherFocusReason);

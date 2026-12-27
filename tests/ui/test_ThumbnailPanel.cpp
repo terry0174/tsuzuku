@@ -1,8 +1,10 @@
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QColor>
 #include <QComboBox>
 #include <QContextMenuEvent>
+#include <QGuiApplication>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
@@ -168,6 +170,10 @@ private slots:
     void subfolderSearch_changedWhileANameIsEdited_editorKeptShownAfter();
     void subfolderSearch_changedBetweenTheClicksOfADoubleClick_opened();
     void subfolderSearch_relistedSame_notShownAgain();
+    void subfolderSearch_manyResultsShownAfterThePause_filterChangedTold();
+    void searchAccepted_manyResultsWaitingToBeShown_shownTheFirstSelected();
+    void keyPress_copyNotTakenByAnAction_clipboardKept();
+    void dragOver_resultsOfTwoFoldersOntoTheFolderOfOne_takesThem();
     void grouped_newSearch_unfoldedComingBackAsLeft();
     void grouped_itemsInTheView_notDraggedOrDroppedThere();
     void groupActions_onlyWhileGrouped();
@@ -4163,6 +4169,79 @@ void TestThumbnailPanel::subfolderSearch_relistedSame_notShownAgain()
     search_->Relist({series_ + QStringLiteral("/Vol 2")});
     QVERIFY(changed.wait());
     QCOMPARE(reset.count(), 0);
+}
+
+void TestThumbnailPanel::subfolderSearch_manyResultsShownAfterThePause_filterChangedTold()
+{
+    // Shown once typing pauses: told then too, as the status bar counts
+    // them (docs/milestones/M31-bug-fixes.md).
+    QList<FakeBackend::Entry> pages;
+    for (int i = 0; i <= 10'000; ++i) {
+        pages.append({QStringLiteral("p%1.jpg").arg(i)});
+    }
+    backend_->AddFolder(QStringLiteral("D:/c/huge"), {{QStringLiteral("all"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/huge/all"), pages);
+    UseSubfolderSearch();
+    NavigateAndWait(QStringLiteral("D:/c/huge"));
+    SearchSubfolders(QStringLiteral("p1"));
+    QSignalSpy filter(panel_.get(), &ThumbnailPanel::FilterChanged);
+    panel_->SetFilterText(QStringLiteral("p"));
+    QCOMPARE(filter.count(), 1);  // typed
+    QTRY_COMPARE(Model()->rowCount(), 10'001);
+    QCOMPARE(filter.count(), 2);  // shown
+}
+
+void TestThumbnailPanel::searchAccepted_manyResultsWaitingToBeShown_shownTheFirstSelected()
+{
+    // Enter right after typing, more than 10,000 results waiting for the
+    // pause (docs/milestones/M31-bug-fixes.md): they are shown first, and
+    // the first of them selected.
+    QList<FakeBackend::Entry> pages;
+    for (int i = 0; i <= 10'000; ++i) {
+        pages.append({QStringLiteral("p%1.jpg").arg(i)});
+    }
+    backend_->AddFolder(QStringLiteral("D:/c/huge"), {{QStringLiteral("all"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/huge/all"), pages);
+    UseSubfolderSearch();
+    NavigateAndWait(QStringLiteral("D:/c/huge"));
+    SearchSubfolders(QStringLiteral("p1"));
+    panel_->SetFilterText(QStringLiteral("p"));
+    QVERIFY(Model()->rowCount() < 10'001);  // not yet
+    QTest::keyClick(SearchField(), Qt::Key_Return);
+    QCOMPARE(Model()->rowCount(), 10'001);
+    const QStringList selected = Names(panel_->GetSelectedNodes());
+    QCOMPARE(selected, QStringList{Model()->GetNode(0)->name});
+}
+
+void TestThumbnailPanel::keyPress_copyNotTakenByAnAction_clipboardKept()
+{
+    // Ctrl+C reaching the list (the copy action off: in an archive, nothing
+    // selected): nothing done, not the item's name put on the clipboard in
+    // place of the files cut or copied (docs/milestones/M31-bug-fixes.md).
+    NavigateAndWait(work_);
+    QGuiApplication::clipboard()->setText(QStringLiteral("kept"));
+    List()->setCurrentIndex(Model()->index(2));
+    QTest::keyClick(List(), Qt::Key_C, Qt::ControlModifier);
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("kept"));
+}
+
+void TestThumbnailPanel::dragOver_resultsOfTwoFoldersOntoTheFolderOfOne_takesThem()
+{
+    // Results of a search of the subfolders, from two folders, onto the
+    // folder of one of them (docs/milestones/M31-bug-fixes.md): taken; only
+    // all of them there already is nothing to move.
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const int folder = RowOf(QStringLiteral("extra"));
+    const VfsPath inside{series_ + QStringLiteral("/Vol 1/extra/extra 02.jpg"), QString()};
+    const auto both =
+        ItemsData({inside, VfsPath{series_ + QStringLiteral("/Vol 2/extra 03.jpg"), QString()}});
+    QCOMPARE(panel_->DragOver(*both, GlobalOf(folder)), DropAnswer::Take);
+    const auto there = ItemsData({inside});
+    QVERIFY(panel_->DragOver(*there, GlobalOf(folder)) != DropAnswer::Take);
+    panel_->DragLeft();
 }
 
 }  // namespace tsuzuku

@@ -1,5 +1,7 @@
+#include <QClipboard>
 #include <QContextMenuEvent>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QHelpEvent>
 #include <QImage>
 #include <QInputMethodEvent>
@@ -74,6 +76,7 @@ private slots:
     void holdPaint_atADeepLocation_drawnWithItsStartInSight();
     void drag_pressedAndMovedFarEnough_requestedOnceNothingSelectedOnTheWay();
     void drag_emptySpaceOtherButtonOrModifier_notRequested();
+    void keyPress_copy_clipboardKept();
 
 private:
     // A double click there: a click, the double click (all that
@@ -1359,6 +1362,17 @@ void TestFolderTreeView::drag_emptySpaceOtherButtonOrModifier_notRequested()
     QTest::mouseMove(viewport, empty - far);
     QTest::mouseRelease(viewport, Qt::LeftButton, Qt::NoModifier, empty - far);
     QCOMPARE(asked.count(), 0);
+}
+
+void TestFolderTreeView::keyPress_copy_clipboardKept()
+{
+    // Ctrl+C reaching the tree (the copy action off): nothing done, not the
+    // item's name put on the clipboard in place of the files cut or copied
+    // (docs/milestones/M31-bug-fixes.md).
+    QGuiApplication::clipboard()->setText(QStringLiteral("kept"));
+    tree_->setCurrentIndex(shallow_);
+    QTest::keyClick(tree_.get(), Qt::Key_C, Qt::ControlModifier);
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("kept"));
 }
 
 }  // namespace tsuzuku

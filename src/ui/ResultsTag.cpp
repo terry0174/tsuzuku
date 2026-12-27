@@ -64,8 +64,10 @@ void ResultsTag::SetIconSize(const QSize& size)
 void ResultsTag::UpdateLabel()
 {
     const QFontMetrics metrics(button_->font());
+    // "&" as typed, no mnemonic (docs/milestones/M31-bug-fixes.md).
     const QString text =
-        metrics.elidedText(text_, Qt::ElideRight, metrics.averageCharWidth() * kMaxTextChars);
+        metrics.elidedText(text_, Qt::ElideRight, metrics.averageCharWidth() * kMaxTextChars)
+            .replace(u'&', QStringLiteral("&&"));
     button_->setText(tr("%1 %2 / %3",
                         "the text searched for, the place among the results, "
                         "how many")
