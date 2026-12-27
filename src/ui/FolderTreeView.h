@@ -98,6 +98,11 @@ public:
     // (M29.5-03); none for an empty filter. Meanwhile FindRowsChanged().
     void SetFindHighlight(const NameFilter& filter);
     const NameFilter& GetFindHighlight() const { return find_highlight_; }
+    // The parts of index's name as shown (shown: shortened in the middle, or
+    // the name) that the find highlights: none on a row that is not enabled
+    // ("Loading…"), none across the "…" of a name shortened (docs/
+    // milestones/M31-bug-fixes.md).
+    QList<std::pair<int, int>> FindPartsShown(const QModelIndex& index, const QString& shown) const;
 
     // A drag of items (the thumbnails', or its own, M28.5-19) over a folder
     // or a drive: framed, it takes them; an archive, their own folder, one
@@ -232,6 +237,13 @@ private:
     int pressed_shift_ = 0;
     QDeadlineTimer pressed_shift_time_;
     bool shift_release_ = false;
+    // The item pressed then: what they are sent to stays on its row, in the
+    // view (docs/milestones/M31-bug-fixes.md).
+    QPersistentModelIndex pressed_index_;
+    // Shifted sideways, it is scrolled into sight once no second click comes
+    // (the shift stopped Qt's delayed scroll; docs/milestones/
+    // M31-bug-fixes.md).
+    QTimer scroll_in_timer_;
     QTimer hold_paint_timer_;
     QElapsedTimer held_for_;  // since the loading look showed
     QTimer least_timer_;      // the rest of kLeastLoadingMs, at the location

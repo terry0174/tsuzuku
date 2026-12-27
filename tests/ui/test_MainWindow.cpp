@@ -487,6 +487,7 @@ private slots:
     void folderTree_keys_moveWithoutOpeningEnterOpens();
     void folderTree_ctrlF_inTheTreeItsFindBarInTheThumbnailsTheirSearch();
     void folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened();
+    void folderTree_find_matchShownLater_noLongerSaysNone();
     void folderTree_find_panelClosed_theBarClosedWithIt();
     void folderTree_find_countAndPartsFollowTheTree();
     void folderTree_find_historyItsOwnKeptForTheNextTime();
@@ -15231,6 +15232,37 @@ void TestMainWindow::bookmarksForDrag_imageInASubfolderResult_itsPage()
     QCOMPARE(adds[0].page->name, QStringLiteral("002.png"));
     QCOMPARE(adds[0].page->index, 1);
     QCOMPARE(adds[0].name, QStringLiteral("第3話 (2/2)"));
+}
+
+void TestMainWindow::folderTree_find_matchShownLater_noLongerSaysNone()
+{
+    // None matching, then a folder that matches shown (its folder expanded):
+    // the field no longer framed, as the count says (docs/milestones/
+    // M31-bug-fixes.md).
+    const QString series = Data(QStringLiteral("series"));
+    CreateImages(series + QStringLiteral("/vol1"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/bonus/extra"), {QStringLiteral("001.png")});
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    auto* find_bar = window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"));
+    NavigateAndWait(window, series + QStringLiteral("/vol1"));
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    const VfsPath bonus{series + QStringLiteral("/bonus"), QString()};
+    QTRY_VERIFY(window.GetFolderTreeModel().IndexOf(bonus).isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    QVERIFY(!tree->isExpanded(window.GetFolderTreeModel().IndexOf(bonus)));
+    QTest::keyClick(tree, Qt::Key_F, Qt::ControlModifier);
+    QTest::keyClicks(find_bar->GetField(), QStringLiteral("extra"));
+    QVERIFY(find_bar->IsNoMatch());
+    tree->expand(window.GetFolderTreeModel().IndexOf(bonus));
+    QTRY_VERIFY(window.GetFolderTreeModel()
+                    .IndexOf(VfsPath{series + QStringLiteral("/bonus/extra"), QString()})
+                    .isValid());
+    QTRY_VERIFY(!find_bar->IsNoMatch());
 }
 
 }  // namespace tsuzuku

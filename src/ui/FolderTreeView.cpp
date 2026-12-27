@@ -107,7 +107,7 @@ public:
                                .adjusted(margin, 0, -margin, 0);
         const QString shown =
             item.fontMetrics.elidedText(item.text, item.textElideMode, text.width());
-        const QList<std::pair<int, int>> parts = view->GetFindHighlight().FindIn(shown);
+        const QList<std::pair<int, int>> parts = view->FindPartsShown(index, shown);
         if (parts.isEmpty()) {
             QStyledItemDelegate::paint(painter, option, index);
             return;
@@ -216,6 +216,12 @@ FolderTreeView::FolderTreeView(QWidget* parent) : QTreeView(parent)
     // Renamed from its menu or with F2 (edit()), not by clicking the name.
     setEditTriggers(QAbstractItemView::NoEditTriggers);
     setContextMenuPolicy(Qt::CustomContextMenu);  // the window's menu
+    scroll_in_timer_.setSingleShot(true);
+    connect(&scroll_in_timer_, &QTimer::timeout, this, [this] {
+        if (pressed_index_.isValid() && pressed_index_ == currentIndex()) {
+            scrollTo(pressed_index_);
+        }
+    });
     // As wide as its items, deep ones scrolled to sideways (as File
     // Explorer's): narrower, the indentation of a deep folder would leave
     // no room for its name.
@@ -553,12 +559,24 @@ bool FolderTreeView::viewportEvent(QEvent* event)
     // the left brings under the mouse.
     const bool second_press = event->type() == QEvent::MouseButtonDblClick && pressed_shift_ != 0 &&
                               !pressed_shift_time_.hasExpired();
+    if (event->type() == QEvent::MouseButtonDblClick) {
+        scroll_in_timer_.stop();  // opened: Qt's double click scrolls no more either
+    }
     if (second_press || (event->type() == QEvent::MouseButtonRelease && shift_release_)) {
         const auto* mouse = static_cast<QMouseEvent*>(event);
-        const QPointF offset(pressed_shift_, 0);
-        QMouseEvent moved(event->type(), mouse->position() - offset,
-                          mouse->scenePosition() - offset, mouse->globalPosition(), mouse->button(),
-                          mouse->buttons(), mouse->modifiers(), mouse->pointingDevice());
+        QPointF at = mouse->position() - QPointF(pressed_shift_, 0);
+        // On the row pressed, in the view: a long name's second press went
+        // out of the view, where Qt drops it (docs/milestones/
+        // M31-bug-fixes.md).
+        if (const QRect row = visualRect(pressed_index_).intersected(viewport()->rect());
+            pressed_index_.isValid() && !row.isEmpty()) {
+            at.setX(std::clamp(at.x(), qreal(row.left()), qreal(row.right())));
+            at.setY(std::clamp(at.y(), qreal(row.top()), qreal(row.bottom())));
+        }
+        const QPointF offset = mouse->position() - at;
+        QMouseEvent moved(event->type(), at, mouse->scenePosition() - offset,
+                          mouse->globalPosition(), mouse->button(), mouse->buttons(),
+                          mouse->modifiers(), mouse->pointingDevice());
         moved.setTimestamp(mouse->timestamp());
         shift_release_ = second_press;
         const bool result = QTreeView::viewportEvent(&moved);
@@ -585,6 +603,8 @@ void FolderTreeView::ShiftSidewaysOnPress(const QPoint& pos)
     shift_release_ = pressed_shift_ != 0;
     if (pressed_shift_ != 0) {
         pressed_shift_time_.setRemainingTime(QApplication::doubleClickInterval());
+        pressed_index_ = index;
+        scroll_in_timer_.start(QApplication::doubleClickInterval() + 100);  // as Qt's delay
     }
 }
 
@@ -1031,6 +1051,42 @@ void FolderTreeView::mouseDoubleClickEvent(QMouseEvent* event)
     double_clicked_ = event->button();
     QTreeView::mouseDoubleClickEvent(event);  // doubleClicked() comes from it
     double_clicked_ = Qt::NoButton;
+}
+
+QList<std::pair<int, int>> FolderTreeView::FindPartsShown(const QModelIndex& index,
+                                                          const QString& shown) const
+{
+    // Not on a row that is not enabled: the find neither counts nor finds it.
+    if (find_highlight_.IsEmpty() || !index.flags().testFlag(Qt::ItemIsEnabled)) {
+        return {};
+    }
+    QList<std::pair<int, int>> parts = find_highlight_.FindIn(shown);
+    const QString name = index.data(Qt::DisplayRole).toString();
+    if (shown != name) {
+        // Shortened in the middle: the "…" after what it keeps of the start
+        // of the name is not of the name.
+        qsizetype kept = 0;
+        while (kept < shown.size() && kept < name.size() && shown.at(kept) == name.at(kept)) {
+            ++kept;
+        }
+        // Parts next to each other come as one: split around it.
+        QList<std::pair<int, int>> outside;
+        for (const auto& [start, length] : std::as_const(parts)) {
+            const int end = start + length;
+            if (start > kept || end <= kept) {
+                outside.append({start, length});
+                continue;
+            }
+            if (start < kept) {
+                outside.append({start, int(kept) - start});
+            }
+            if (end > kept + 1) {
+                outside.append({int(kept) + 1, end - int(kept) - 1});
+            }
+        }
+        return outside;
+    }
+    return parts;
 }
 
 void FolderTreeView::ScrollSidewaysTo(const QModelIndex& index)

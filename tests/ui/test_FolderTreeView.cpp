@@ -77,6 +77,9 @@ private slots:
     void drag_pressedAndMovedFarEnough_requestedOnceNothingSelectedOnTheWay();
     void drag_emptySpaceOtherButtonOrModifier_notRequested();
     void keyPress_copy_clipboardKept();
+    void doubleClick_nameLongerThanTheTree_opensTheItemPressed();
+    void click_rowCutOffBelowAndAtTheRight_scrolledIntoSight();
+    void findPartsShown_rowNotEnabledOrAcrossTheEllipsis_none();
 
 private:
     // A double click there: a click, the double click (all that
@@ -1373,6 +1376,75 @@ void TestFolderTreeView::keyPress_copy_clipboardKept()
     tree_->setCurrentIndex(shallow_);
     QTest::keyClick(tree_.get(), Qt::Key_C, Qt::ControlModifier);
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("kept"));
+}
+
+void TestFolderTreeView::doubleClick_nameLongerThanTheTree_opensTheItemPressed()
+{
+    // A narrow tree scrolled to the right; a folder above, its start out at
+    // the left, double-clicked on the part of its name in sight: opened, not
+    // dropped where the tree moved meanwhile (docs/milestones/
+    // M31-bug-fixes.md).
+    tree_->resize(90, 200);
+    QCoreApplication::processEvents();
+    tree_->horizontalScrollBar()->setValue(160);
+    const QModelIndex level = LevelAt(4);
+    QVERIFY(tree_->visualRect(level).left() < -20);
+    const QPoint at(35, tree_->visualRect(level).center().y());
+    QVERIFY(at.y() > 0 && at.y() < tree_->viewport()->height());
+    QSignalSpy opened(tree_.get(), &FolderTreeView::OpenRequested);
+    QTest::mouseClick(tree_->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(tree_->currentIndex(), level);
+    QTest::mouseDClick(tree_->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QTest::mouseRelease(tree_->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(opened.count(), 1);
+    QCOMPARE(opened.first().first().toModelIndex(), QModelIndex(level));
+}
+
+void TestFolderTreeView::click_rowCutOffBelowAndAtTheRight_scrolledIntoSight()
+{
+    // The last row in sight cut off below, its name past the right: clicked,
+    // it is scrolled sideways at once, and into sight after the time of a
+    // double click, as a row whose name fits (docs/milestones/
+    // M31-bug-fixes.md).
+    tree_->resize(220, 190);
+    QCoreApplication::processEvents();
+    tree_->horizontalScrollBar()->setValue(0);
+    tree_->verticalScrollBar()->setValue(0);
+    const QModelIndex row = LevelAt(9);
+    const QRect rect = tree_->visualRect(row);
+    QVERIFY(rect.top() < tree_->viewport()->height());
+    QVERIFY(rect.bottom() >= tree_->viewport()->height());
+    QTest::mouseClick(tree_->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      rect.topLeft() + QPoint(4, 4));
+    QTRY_VERIFY(tree_->visualRect(row).bottom() < tree_->viewport()->height());
+}
+
+void TestFolderTreeView::findPartsShown_rowNotEnabledOrAcrossTheEllipsis_none()
+{
+    // As the find counts and finds them (docs/milestones/M31-bug-fixes.md):
+    // not on a row that is not enabled ("Loading…"); not the "…" of a name
+    // shortened in the middle, which a "." finds.
+    auto* loading = new QStandardItem(QStringLiteral("Loading…"));
+    loading->setEnabled(false);
+    auto* name = new QStandardItem(QStringLiteral("a.b.c.d.e.f.g.h"));
+    model_->invisibleRootItem()->appendRow(loading);
+    model_->invisibleRootItem()->appendRow(name);
+    tree_->SetFindHighlight(NameFilter(QStringLiteral("load")));
+    QVERIFY(tree_->FindPartsShown(loading->index(), loading->text()).isEmpty());
+    tree_->SetFindHighlight(NameFilter(QStringLiteral(".")));
+    const QString shown = QStringLiteral("a.b.…g.h");
+    // The dots in sight, those beside each other maybe as one part; not "…".
+    QString marked(shown.size(), u' ');
+    for (const auto& [start, length] : tree_->FindPartsShown(name->index(), shown)) {
+        marked.replace(start, length, QString(length, u'^'));
+    }
+    QCOMPARE(marked, QStringLiteral(" ^ ^  ^ "));
+    // A name in full: every dot.
+    QString whole(name->text().size(), u' ');
+    for (const auto& [start, length] : tree_->FindPartsShown(name->index(), name->text())) {
+        whole.replace(start, length, QString(length, u'^'));
+    }
+    QCOMPARE(whole, QStringLiteral(" ^ ^ ^ ^ ^ ^ ^ "));
 }
 
 }  // namespace tsuzuku

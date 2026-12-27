@@ -3367,6 +3367,9 @@ void MainWindow::UpdateTreeFind()
     if (!filter.IsEmpty()) {
         const FolderTreeView::FindCount count = folder_tree_->CountMatches(filter);
         tree_find_bar_->SetCount(count.current, count.total);
+        // As the tree changes too (expanded, listed again): framed as the
+        // count says (docs/milestones/M31-bug-fixes.md).
+        tree_find_bar_->SetNoMatch(count.total == 0);
     }
 }
 
