@@ -81,14 +81,17 @@ public:
     std::optional<VfsNode> HiddenItem(const VfsPath& path);
 
     // A location from a path given by the user (command line, drag and drop,
-    // a file:// URL), made absolute and clean; nothing for a blank text. A
+    // a file:// URL), as given (a name can end with a full-width space: docs/
+    // milestones/M31-bug-fixes.md), made absolute and clean; nothing for a
+    // blank text. A
     // path that does not exist on the file system may be inside an archive,
     // e.g. D:/漫畫/第01卷.zip/001.jpg: the first file along it with an
     // archive's extension is the archive.
     std::optional<VfsPath> Parse(const QString& text) const;
     // A path typed in the location field (docs/project_plan.md, 位置欄;
     // M14-10), as Parse(), but without the quotes around it (File Explorer's
-    // Copy as path) and, when relative, from base: the folder shown (inside
+    // Copy as path) and, not there as typed, without the spaces around it
+    // (pasted with them); when relative, from base: the folder shown (inside
     // an archive too); from the current folder while none is. On Windows a
     // drive alone (D:) is its root, as in File Explorer, not its current
     // folder as in a command prompt; \漫畫 is on the drive of base.
@@ -142,6 +145,8 @@ public:
                                     const IVfsBackend::StopRequested& stop = {});
 
 private:
+    // ParseTyped() of text as it is: without the quotes around it, if any.
+    std::optional<VfsPath> ParseTypedAsGiven(const QString& text, const VfsPath& base) const;
     // The backend's listing of container, unsorted; with names_only, its
     // names and kinds only (IVfsBackend::ListNames(), which asks stop).
     VfsListing ListUnsorted(const VfsPath& container, bool names_only = false,

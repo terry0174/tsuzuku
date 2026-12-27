@@ -53,6 +53,9 @@ private slots:
     void parseTyped_relative_isFromTheFolderShown();
     void parseTyped_relativeWithoutAFolderShown_isAsParse();
     void parseTyped_blank_returnsNothing();
+    void parse_nameEndingWithAnIdeographicSpace_isKept();
+    void parseTyped_nameEndingWithAnIdeographicSpace_isThatFolder();
+    void parseTyped_spacesAroundAMissingPath_areDropped();
 #ifdef Q_OS_WIN
     void parseTyped_driveAlone_isItsRoot();
     void parseTyped_fromTheRoot_onTheDriveShown();
@@ -1102,6 +1105,46 @@ void TestVfs::findCover_archiveHeldOff_saysSo()
     QCOMPARE(vfs.FindCover(Host(series), &error), std::nullopt);
     QVERIFY(error);
     QCOMPARE(error->kind, VfsError::Kind::Busy);
+}
+
+void TestVfs::parse_nameEndingWithAnIdeographicSpace_isKept()
+{
+    // From File Explorer, a drop, the open dialog, the last location (docs/
+    // milestones/M31-bug-fixes.md): the path as given, its full-width space
+    // at the end too.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.path() + QStringLiteral("/第1卷\u3000");
+    QVERIFY(QDir().mkpath(folder));
+    const Vfs vfs(*backend_);
+    QCOMPARE(vfs.Parse(QDir::toNativeSeparators(folder)), std::optional(Host(folder)));
+}
+
+void TestVfs::parseTyped_nameEndingWithAnIdeographicSpace_isThatFolder()
+{
+    // Typed as it is: that folder, not the one without the space.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.path() + QStringLiteral("/第1卷\u3000");
+    QVERIFY(QDir().mkpath(folder));
+    QVERIFY(QDir().mkpath(dir.path() + QStringLiteral("/第1卷")));
+    const Vfs vfs(*backend_);
+    QCOMPARE(vfs.ParseTyped(QDir::toNativeSeparators(folder), Host(dir.path())),
+             std::optional(Host(folder)));
+}
+
+void TestVfs::parseTyped_spacesAroundAMissingPath_areDropped()
+{
+    // Pasted with spaces around it: not there as typed, then without them,
+    // as before (docs/milestones/M31-bug-fixes.md).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.path() + QStringLiteral("/漫畫");
+    QVERIFY(QDir().mkpath(folder));
+    const Vfs vfs(*backend_);
+    QCOMPARE(vfs.ParseTyped(QStringLiteral("  %1 \t").arg(QDir::toNativeSeparators(folder)),
+                            Host(dir.path())),
+             std::optional(Host(folder)));
 }
 
 }  // namespace tsuzuku

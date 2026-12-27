@@ -158,10 +158,12 @@ VfsListing Vfs::ListUnsorted(const VfsPath& container, bool names_only,
 
 std::optional<VfsPath> Vfs::Parse(const QString& text) const
 {
-    QString path = text.trimmed();
-    if (path.isEmpty()) {
+    // The spaces around it only tell whether it is blank: a name can end with
+    // one (a full-width space, docs/milestones/M31-bug-fixes.md).
+    if (text.trimmed().isEmpty()) {
         return std::nullopt;
     }
+    QString path = text;
     if (path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
         path = QUrl(path).toLocalFile();
         if (path.isEmpty()) {
@@ -185,11 +187,23 @@ std::optional<VfsPath> Vfs::Parse(const QString& text) const
 
 std::optional<VfsPath> Vfs::ParseTyped(const QString& text, const VfsPath& base) const
 {
-    QString path = text.trimmed();
-    if (path.size() >= 2 && path.startsWith(u'"') && path.endsWith(u'"')) {
-        path = path.mid(1, path.size() - 2).trimmed();
+    // As typed (a name can end with a full-width space); not there, without
+    // the spaces around it, as pasted with them (docs/milestones/
+    // M31-bug-fixes.md).
+    const std::optional<VfsPath> typed = ParseTypedAsGiven(text, base);
+    if (typed && QFileInfo::exists(typed->host)) {
+        return typed;
     }
-    if (path.isEmpty()) {
+    return ParseTypedAsGiven(text.trimmed(), base);  // blank: nothing
+}
+
+std::optional<VfsPath> Vfs::ParseTypedAsGiven(const QString& text, const VfsPath& base) const
+{
+    QString path = text;
+    if (path.size() >= 2 && path.startsWith(u'"') && path.endsWith(u'"')) {
+        path = path.mid(1, path.size() - 2);
+    }
+    if (path.trimmed().isEmpty()) {
         return std::nullopt;
     }
     if (path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
