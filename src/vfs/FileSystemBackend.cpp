@@ -109,6 +109,20 @@ bool IsNeverListed(const QString& name)
     return name == QLatin1String(".DS_Store") || name.startsWith(QLatin1String("._"));
 }
 
+// Whether an item is hidden, as the system marks it (system_hidden); on
+// Unix also by its name starting with a dot. macOS's listing gives Qt the
+// system's flag (UF_HIDDEN) only, which it then takes as all there is to know
+// and never looks at the name (docs/milestones/M30-startup-history.md,
+// M30-24). On Windows a dot is no mark of hidden.
+bool IsHiddenItem([[maybe_unused]] const QString& name, bool system_hidden)
+{
+#ifdef Q_OS_WIN
+    return system_hidden;
+#else
+    return system_hidden || name.startsWith(u'.');
+#endif
+}
+
 #ifdef Q_OS_WIN
 // A hidden item that is the system's too (desktop.ini, Thumbs.db, the
 // recycle bin): not listed when the hidden ones are.
@@ -144,7 +158,7 @@ VfsListing ListFolder(const VfsPath& container, bool details, bool hidden,
             continue;
         }
         node.path = VfsPath{JoinPath(container.host, node.name), QString()};
-        node.hidden = hidden && entry.isHidden();
+        node.hidden = hidden && IsHiddenItem(node.name, entry.isHidden());
 #ifdef Q_OS_WIN
         if (node.hidden && IsSystemItem(node.path.host)) {
             continue;
@@ -235,7 +249,8 @@ std::optional<VfsNode> FileSystemBackend::HiddenItem(const VfsPath& path)
         return std::nullopt;  // listed as the others, or not on the disk
     }
     const QFileInfo info(path.host);
-    if (!info.exists() || !info.isHidden() || IsNeverListed(info.fileName())) {
+    if (!info.exists() || !IsHiddenItem(info.fileName(), info.isHidden()) ||
+        IsNeverListed(info.fileName())) {
         return std::nullopt;
     }
 #ifdef Q_OS_WIN
