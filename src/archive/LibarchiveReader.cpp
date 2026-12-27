@@ -35,8 +35,19 @@ constexpr int kBlockSize = 64 * 1024;  // read from the file, and decompressed, 
 
 // LibarchiveReader::SetListingBudgetForTesting(); 0: not set.
 std::atomic<qint64> listing_budget_for_testing{0};
+// FailReadsForTesting(): the reads that fail, from up to to (from below 0: none).
+std::atomic<qint64> fail_reads_from_for_testing{-1};
+std::atomic<qint64> fail_reads_to_for_testing{-1};
 // libarchive's kOtherError, private to it.
 constexpr int kOtherError = -1;
+
+// The file could not be read (a disk, a network drive): not damaged, and
+// tried again when read again (docs/milestones/M31-bug-fixes.md).
+void SetReadFailed(VfsError* error)
+{
+    error->kind = VfsError::Kind::Other;
+    error->detail = QStringLiteral("Cannot read the file");
+}
 
 // The kind of a failure libarchive reported: too large when the archive asks
 // for more memory than there is, or than allowed (vcpkg-ports/libarchive:
@@ -171,6 +182,9 @@ public:
         bool stop_at_seek = false;
         std::optional<qint64> seeked;
         QByteArray block;  // what libarchive was given last
+        // The file could not be read: what libarchive tells then (a damaged
+        // or cut short archive) is not so (docs/milestones/M31-bug-fixes.md).
+        bool read_failed = false;
     };
 
     static std::unique_ptr<Source> OpenFile(const QString& path, VfsError* error)
@@ -242,6 +256,7 @@ public:
         }
         cursor->source = this;
         cursor->position = 0;
+        cursor->read_failed = false;
         archive_read_set_read_callback(a, &Source::ReadBlock);
         archive_read_set_seek_callback(a, &Source::Seek);
         archive_read_set_skip_callback(a, &Source::Skip);
@@ -279,9 +294,14 @@ private:
             return ARCHIVE_FATAL;
         }
         cursor->block.resize(kBlockSize);
+        const qint64 fail_from = fail_reads_from_for_testing.load();
         const qint64 read =
-            cursor->source->ReadAt(cursor->position, cursor->block.data(), kBlockSize);
+            fail_from >= 0 && cursor->position >= fail_from &&
+                    cursor->position < fail_reads_to_for_testing.load()
+                ? -1
+                : cursor->source->ReadAt(cursor->position, cursor->block.data(), kBlockSize);
         if (read < 0) {
+            cursor->read_failed = true;
             archive_set_error(a, kOtherError, "Cannot read the file");
             return ARCHIVE_FATAL;
         }
@@ -511,6 +531,9 @@ bool LibarchiveReader::StartPass(VfsError* error)
     if (source_->Open(a, &pass.input) != ARCHIVE_OK) {
         error->kind = FailureOf(a, VfsError::Kind::Corrupt);
         error->detail = ErrorString(a);
+        if (pass.input.read_failed) {
+            SetReadFailed(error);
+        }
         archive_read_free(a);
         return false;
     }
@@ -532,6 +555,12 @@ void LibarchiveReader::End(Pass& pass)
 void LibarchiveReader::SetListingBudgetForTesting(qint64 bytes)
 {
     listing_budget_for_testing.store(bytes);
+}
+
+void LibarchiveReader::FailReadsForTesting(qint64 from, qint64 to)
+{
+    fail_reads_to_for_testing.store(to);
+    fail_reads_from_for_testing.store(from);
 }
 
 bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
@@ -648,6 +677,12 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
         if (result == ARCHIVE_EOF) {
             break;
         }
+        if (result < ARCHIVE_WARN && pass.input.read_failed) {
+            // Not where it ends: not listed in part, and listed again when
+            // opened again.
+            SetReadFailed(error);
+            return fail();
+        }
         if (result < ARCHIVE_WARN) {
             // Encrypted names (libarchive marks the header it could not read
             // so), or a damaged archive, which entries with only their
@@ -752,6 +787,11 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             const VfsData data = ReadCurrent(entries_.size() - 1, item.size, -1);
             decompressed += data.bytes.size();
             if (over_budget()) {
+                return fail();
+            }
+            if (pass.handle == nullptr && pass.input.read_failed) {
+                // Not where it ends: not listed in part (as above).
+                SetReadFailed(error);
                 return fail();
             }
             if (pass.handle == nullptr) {
@@ -865,6 +905,9 @@ bool LibarchiveReader::MoveTo(int position, int reading, VfsError* error)
                                                 : FailureOf(pass.handle, VfsError::Kind::Corrupt);
             error->detail = result == ARCHIVE_EOF ? QStringLiteral("the archive ends early")
                                                   : ErrorString(pass.handle);
+            if (result != ARCHIVE_EOF && pass.input.read_failed) {
+                SetReadFailed(error);
+            }
             EndPass();
             return false;
         }
@@ -992,6 +1035,9 @@ VfsData LibarchiveReader::ReadCurrent(qsizetype index, qint64 max_size, qint64 h
                                        : FailureOf(pass.handle, VfsError::Kind::DataCorrupt),
                         index);
             error.detail = ErrorString(pass.handle);
+            if (pass.input.read_failed) {
+                SetReadFailed(&error);  // not damaged: not kept as such
+            }
             if (read == ARCHIVE_FATAL) {
                 EndPass();  // the pass cannot go on
             }

@@ -141,6 +141,8 @@ private slots:
     void read_tarCompressions_giveThePages_data();
     void read_tarCompressions_giveThePages();
     void open_compressedTarCutShort_listsWhatIsBefore();
+    void open_readFailsWhileListingACompressedTar_failsAndListsAllOnceReadable();
+    void read_readFailsInASolidArchive_isTriedAgain();
     void read_largerThanTheLimit_isTooLarge();
     void open_namesBeyondTheLimit_isTooLarge();
     void readHead_entry_givesTheStart();
@@ -1336,6 +1338,50 @@ void TestLibarchiveReader::open_compressedTarCutShort_listsWhatIsBefore()
     const VfsData cut = reader->Read(listed - 1, 1 << 20);
     QVERIFY(cut.error);
     QCOMPARE(cut.error->kind, VfsError::Kind::DataCorrupt);
+}
+
+void TestLibarchiveReader::open_readFailsWhileListingACompressedTar_failsAndListsAllOnceReadable()
+{
+    // A read that fails (a disk, a network drive) is not where the file ends:
+    // not listed in part, and listed whole once it reads (docs/milestones/
+    // M31-bug-fixes.md). Pages larger than a block (64 KiB), not compressed
+    // much: it fails within them.
+    ArchiveDataCache::Instance().Clear();
+    const QList<LibarchiveEntry> pages = Pages(5, 100'000);
+    const QString path =
+        WriteFile(QStringLiteral("failing.cbt"), WriteLibarchive(LibarchiveFormat::TarGzip, pages));
+    LibarchiveReader::FailReadsForTesting(3 * 64 * 1024, 4 * 64 * 1024);
+    const auto restore = qScopeGuard([] { LibarchiveReader::FailReadsForTesting(-1, -1); });
+    VfsError error;
+    QVERIFY(!OpenFile(path, ArchiveFormat::Tar, &error));
+    QCOMPARE(error.kind, VfsError::Kind::Other);
+    LibarchiveReader::FailReadsForTesting(-1, -1);
+    const auto reader = OpenFile(path, ArchiveFormat::Tar, &error);
+    QVERIFY2(reader, qPrintable(error.detail));
+    QCOMPARE(reader->GetEntries().size(), qsizetype(5));
+}
+
+void TestLibarchiveReader::read_readFailsInASolidArchive_isTriedAgain()
+{
+    // A page whose read failed is not damaged: read again, it is read
+    // (docs/milestones/M31-bug-fixes.md). It fails in the 7z's data; its
+    // header, at the end, reads.
+    ArchiveDataCache::Instance().Clear();
+    const QList<LibarchiveEntry> pages = Pages(3, 100'000);
+    const QString path = WriteFile(QStringLiteral("failing.cb7"),
+                                   WriteLibarchive(LibarchiveFormat::SevenZip, pages));
+    VfsError error;
+    const auto reader = OpenFile(path, ArchiveFormat::SevenZip, &error);
+    QVERIFY2(reader, qPrintable(error.detail));
+    LibarchiveReader::FailReadsForTesting(64 * 1024, 2 * 64 * 1024);
+    const auto restore = qScopeGuard([] { LibarchiveReader::FailReadsForTesting(-1, -1); });
+    const VfsData failed = reader->Read(0, 1 << 20);
+    QVERIFY(failed.error);
+    QCOMPARE(failed.error->kind, VfsError::Kind::Other);
+    LibarchiveReader::FailReadsForTesting(-1, -1);
+    const VfsData again = reader->Read(0, 1 << 20);
+    QVERIFY2(!again.error, again.error ? qPrintable(again.error->ToLogString()) : "");
+    QCOMPARE(again.bytes, pages[0].data);
 }
 
 void TestLibarchiveReader::read_largerThanTheLimit_isTooLarge()

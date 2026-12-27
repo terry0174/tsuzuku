@@ -78,6 +78,9 @@ public:
     static constexpr qint64 kListingBytesPerByte = 100;
     // For tests: that limit, instead of the one above (0: the one above).
     static void SetListingBudgetForTesting(qint64 bytes);
+    // For tests: reads of a file from position from up to to fail, as those
+    // of a failing disk would; from below 0: none.
+    static void FailReadsForTesting(qint64 from, qint64 to);
 
     // The archive at file, of format (Rar, SevenZip or Tar); nothing, with
     // the reason in *error, when it cannot be opened. turn: taken while it is

@@ -209,7 +209,7 @@ development_process「發布之後」，2026-12-27：
 - [x] 6. 發布檔：拿掉用不到的 Qt 圖片外掛，升級時刪除舊版留下的；本機建置一次模糊測試（改了安裝規則）
 - [x] 7. Windows 上名稱結尾是句點的項目（設計重點 2.1）
 - [x] 8. 寫不進去、讀不到與較新版本的資料檔（設計重點 2.2、2.3）
-- [ ] 9. 壓縮檔列出的途中讀檔失敗（設計重點 2.4）
+- [x] 9. 壓縮檔列出的途中讀檔失敗（設計重點 2.4）
 - [ ] 10. 重做與復原（設計重點 3）
 - [ ] 11. 搜尋子資料夾 6 項（設計重點 4.1～4.6）
 - [ ] 12. 搜尋子資料夾的低嚴重度 10 項與介面上的 5 項（設計重點 4.7、4.8）
@@ -299,6 +299,7 @@ development_process「發布之後」，2026-12-27：
    - 書籤、閱讀歷史以 `SaveFailed` 訊號告訴主視窗：一連串的失敗只發出一次，寫入成功之後重新計算；設定由主視窗記住。讀不到而拒絕存檔時不再提示（啟動時已說明）
    - 啟動時的提示：較新的版本、讀不到（之後不存檔）、損毀（改名成 `.bad-…`）各一則，都是按一下才消失
    - 結束時：閱讀歷史照舊寫入還沒寫的（包括寫入失敗的）；書籤只在上次寫入失敗時再寫一次，沒有改變的書籤不必每次結束都寫，也不會每次執行都留一份 `.bak`
+11. **壓縮檔讀檔失敗**（工作項目 9）：讀檔失敗時記下（`LibarchiveReader` 的 `Source::Cursor::read_failed`），不採用 libarchive 之後說的損毀或截斷：列出時開啟失敗（`VfsError::Kind::Other`，畫面上是「無法讀取」），不留不完整的目錄，再開啟就重新列出；讀頁時的失敗不記成損毀，再讀一次就重讀。開始一輪讀取（`StartPass()`）、讀頁之前移到那一項（`MoveTo()`）時的讀檔失敗也一樣。測試用的掛勾 `LibarchiveReader::FailReadsForTesting()` 讓一段位置的讀取失敗
 
 ## 結果
 
@@ -326,6 +327,7 @@ development_process「發布之後」，2026-12-27：
 - 工作項目 7：新的測試先寫（`WindowsChangesPath()` 先是一律傳回 false），確認在修改前失敗（`test_FileOperations` 3 個、`test_FileTransfer` 2 個、`test_FileSystemBackend` 1 個、`test_ErrorText` 1 個；永久刪除那一列在修改前刪到了東西）。修改後 M22 的「結尾是一個空白的資料夾可以列出」失敗，改為分成 Windows 與 Qt 兩種檢查（實作時的決定 8）。測試中 `FileTransfer::Plan()` 當掉：`for (… : QStringList(paths) << folder)` 的暫時清單在 C++20 的範圍 for 中先被銷毀，改為先建立清單。翻譯補上 2 個字串。
 - 工作項目 8 的第一部分（資料檔）：新的測試先寫（介面先加，行為不變），確認在修改前失敗（`test_ReadingHistory` 3 個、`test_BookmarkStore` 2 個、`test_SearchHistory` 1 個）。照新的規則（待確認問題 4）改了 2 個既有的測試：`setMaxEntries_beforeLoad_keepsThatManyOfTheFile` 的後半（上限 20 時讀進的 300 筆照舊保留）、`load_tooManyEntries_keepsTheNewest`（讀檔的上限由預設的 200 改為 1,000）。Windows 建置沒有警告，125 個測試全部通過
 - 工作項目 8 的第二部分（提示）：新的測試先寫（`SaveFailed` 訊號與 `IsSaveRefused()` 先宣告，行為不變），確認在修改前失敗（`test_ReadingHistory` 1 個、`test_BookmarkStore` 1 個、`test_MainWindow` 4 個；`test_Settings` 新的那一個只讀已有的狀態，修改前就通過）。結束時再寫一次書籤的測試，確認拿掉那一段時失敗。Windows 建置沒有警告，125 個測試全部通過
+- 工作項目 9：新的測試先寫（先加測試用的掛勾，行為不變），確認在修改前失敗（`test_LibarchiveReader` 2 個：列出的途中讀檔失敗，卻列出了前面的頁；讀頁時讀檔失敗，記成損毀之後不再重讀）。真正截斷的壓縮檔照舊列出前面的頁（既有的測試）。Windows 建置沒有警告，125 個測試全部通過；以解碼檢查工具比對測試壓縮檔，結果與工作項目 3 之後相同
 
 ## 驗收紀錄
 
