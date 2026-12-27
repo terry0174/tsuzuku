@@ -653,6 +653,9 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
         }
         paths << path;
     }
+    // An item in a folder also given goes with it (docs/milestones/
+    // M31-bug-fixes.md).
+    paths = OutermostPaths(paths);
     // Windows would read, write and delete other items (docs/milestones/
     // M31-bug-fixes.md).
     QStringList named = paths;
@@ -694,6 +697,37 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
         plan.items << item;
     }
     return plan;
+}
+
+QStringList FileTransfer::OutermostPaths(const QStringList& paths)
+{
+    // Compared as IsInside() compares, each path looked up once: a selection
+    // of thousands of items.
+    const auto key = [](const QString& path) {
+        const QString canonical = CanonicalPath(path);
+        return kPathCase == Qt::CaseInsensitive ? canonical.toCaseFolded() : canonical;
+    };
+    QStringList keys;
+    keys.reserve(paths.size());
+    for (const QString& path : paths) {
+        keys << key(path);
+    }
+    const QSet<QString> all(keys.cbegin(), keys.cend());
+    QSet<QString> kept;
+    QStringList outermost;
+    for (qsizetype i = 0; i < paths.size(); ++i) {
+        const QString& at = keys.at(i);
+        bool inside = kept.contains(at);  // given again
+        for (qsizetype slash = at.lastIndexOf(u'/'); !inside && slash > 0;
+             slash = at.lastIndexOf(u'/', slash - 1)) {
+            inside = all.contains(at.left(slash));
+        }
+        if (!inside) {
+            outermost << paths.at(i);
+            kept.insert(at);
+        }
+    }
+    return outermost;
 }
 
 bool FileTransfer::ResolveConflicts(TransferPlan& plan, const ConflictDecider& decide)

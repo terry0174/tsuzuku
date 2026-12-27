@@ -239,6 +239,18 @@ bool IsIn(const QString& path, const QString& folder)
                .compare(QDir::cleanPath(folder), kPathCase) == 0;
 }
 
+// Those of paths in folder (IsIn()).
+QStringList ItemsIn(const QStringList& paths, const QString& folder)
+{
+    QStringList in;
+    for (const QString& path : paths) {
+        if (IsIn(path, folder)) {
+            in << path;
+        }
+    }
+    return in;
+}
+
 // The folders that paths are in, each once (FileActions::FoldersChanged()).
 QStringList FoldersOf(const QStringList& paths)
 {
@@ -1083,14 +1095,30 @@ void FileActions::OnRedoFinished(const RedoResult& result, const QString& folder
     if (location.host != folder || !location.inner.isEmpty()) {
         return;  // another folder is shown since
     }
-    // The items done again in this folder, selected.
+    // The items done again in this folder, selected. None: moved again into
+    // a folder shown, it is selected, its cover made again, as when dragged
+    // there; otherwise the item after those gone from here, as after
+    // deleting (docs/milestones/M31-bug-fixes.md).
     QStringList here;
     for (const QString& path : result.redone) {
         if (IsIn(path, folder)) {
             here << path;
         }
     }
-    RefreshSelecting(here);
+    if (here.isEmpty() && entry.kind == UndoEntry::Kind::Move) {
+        for (const VfsNode& node : panel_.GetShownNodes()) {
+            const bool holds =
+                node.kind == NodeKind::Folder &&
+                std::any_of(result.redone.cbegin(), result.redone.cend(),
+                            [&node](const QString& path) { return IsIn(path, node.path.host); });
+            if (holds) {
+                panel_.RefreshThumbnails(QList<VfsNode>{node});
+                RefreshSelecting({node.path.host});
+                return;
+            }
+        }
+    }
+    RefreshSelecting(here, ItemsIn(result.gone, folder));
 }
 
 bool FileActions::ChangesLocation(const UndoEntry& entry) const
@@ -1170,14 +1198,16 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
     if (location.host != folder || !location.inner.isEmpty()) {
         return;  // another folder is shown since
     }
-    // The items back in this folder; the others went back elsewhere.
+    // The items back in this folder; the others went back elsewhere. None:
+    // the item after those gone from here (the copies, the folder made), as
+    // after deleting (docs/milestones/M31-bug-fixes.md).
     QStringList here;
     for (const QString& path : result.restored) {
         if (IsIn(path, folder)) {
             here << path;
         }
     }
-    RefreshSelecting(here);
+    RefreshSelecting(here, ItemsIn(result.gone, folder));
     if (!preview_) {
         return;
     }
@@ -1428,11 +1458,15 @@ bool FileActions::HoldsLocation(const QList<VfsPath>& items) const
     });
 }
 
-void FileActions::RefreshSelecting(const QStringList& paths)
+void FileActions::RefreshSelecting(const QStringList& paths, const QStringList& gone)
 {
     if (paths.isEmpty()) {
-        const VfsNode* current = panel_.GetCurrentNode();
-        navigator_.Refresh(current != nullptr ? std::optional(current->path) : std::nullopt);
+        std::optional<VfsPath> select = ItemAfter(gone);
+        if (!select) {
+            const VfsNode* current = panel_.GetCurrentNode();
+            select = current != nullptr ? std::optional(current->path) : std::nullopt;
+        }
+        navigator_.Refresh(select);
         return;
     }
     navigator_.Refresh(VfsPath{paths.first(), QString()});
@@ -1729,11 +1763,22 @@ void FileActions::DeleteItem(const VfsNode& item)
     Delete({item});
 }
 
-void FileActions::Delete(const QList<VfsNode>& items)
+void FileActions::Delete(const QList<VfsNode>& given)
 {
     // Never an item in an archive: its file is the whole archive (M6-R2).
-    if (items.isEmpty() || IsBusy() || AnyInArchive(items)) {
+    if (given.isEmpty() || IsBusy() || AnyInArchive(given)) {
         return;
+    }
+    // An item in a folder also deleted goes with it, asked about as part of
+    // it (docs/milestones/M31-bug-fixes.md): the results of a search of the
+    // subfolders.
+    const QStringList outermost = FileTransfer::OutermostPaths(HostsOf(given));
+    QSet<QString> left(outermost.cbegin(), outermost.cend());
+    QList<VfsNode> items;
+    for (const VfsNode& item : given) {
+        if (left.remove(item.path.host)) {
+            items << item;
+        }
     }
     const bool use_trash = settings_.GetUseTrash();
     // Deleting for good always asks; moving to the trash as the settings say.
@@ -1789,6 +1834,26 @@ void FileActions::OnDeleteFinished(const DeleteResult& result, bool use_trash,
     }
     if (navigator_.GetLocation().host != folder) {
         return;  // another folder is shown since
+    }
+    // None of them here (the folder tree's, from elsewhere): nothing here is
+    // listed again, its selection and scrolling kept; a folder shown that
+    // held one gets its cover made again, as when moving (docs/milestones/
+    // M31-bug-fixes.md).
+    if (!result.deleted.isEmpty() && ItemsIn(result.deleted, folder).isEmpty()) {
+        QList<VfsNode> held;
+        for (const VfsNode& node : panel_.GetShownNodes()) {
+            const auto in = [&node](const QString& path) {
+                return IsAtOrIn(VfsPath{path, QString()}, node.path.host);
+            };
+            if (node.kind == NodeKind::Folder &&
+                std::any_of(result.deleted.cbegin(), result.deleted.cend(), in)) {
+                held << node;
+            }
+        }
+        if (!held.isEmpty()) {
+            panel_.RefreshThumbnails(held);
+        }
+        return;
     }
     std::optional<VfsPath> select = ItemAfter(result.deleted);
     if (result.deleted.isEmpty()) {

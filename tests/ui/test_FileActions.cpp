@@ -300,6 +300,11 @@ private slots:
     void moveInto_nameTaken_asksAsMovingAndFollowsTheAnswer();
     void moveInto_undo_movesThemBack();
     void moveInto_fromElsewhere_theFolderShownListedOnlyWhenItChanged();
+    void redo_delete_selectsTheItemAfterIt();
+    void redo_moveIntoAFolderShown_selectsThatFolder();
+    void undo_paste_selectsTheItemAfterTheCopies();
+    void deleteItem_elsewhere_theFolderShownNotListedAgain();
+    void delete_folderAndAnItemInItSelected_theItemLeftOut();
     void moveInto_previewMode_theTreesItemsMoved();
     void moveIntoOrDelete_theLocationOrAFolderHoldingIt_notDoneButTold();
     void moveInto_itemsInAnArchive_movesNothing();
@@ -2582,6 +2587,102 @@ void TestFileActions::dialogUi_namesLikeHtml_shownAsWritten()
         show();
         QVERIFY2(format == Qt::PlainText, which);
     }
+}
+
+void TestFileActions::redo_delete_selectsTheItemAfterIt()
+{
+    // As deleting (docs/milestones/M31-bug-fixes.md): not the folder's first
+    // item, which a Delete then would delete.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    Select({6});  // 06.png
+    DeleteAndWait();
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("07.png")});
+    UndoAndWait();
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("06.png")});
+    RedoAndWait();
+    QTRY_COMPARE(SelectedNames(), QStringList{QStringLiteral("07.png")});
+}
+
+void TestFileActions::redo_moveIntoAFolderShown_selectsThatFolder()
+{
+    // As dragging there (docs/milestones/M31-bug-fixes.md). Not the first
+    // item, which was selected instead.
+    shell_.trash_folder = Trash();
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("Vol 2"))));
+    NavigateAndWait();
+    MoveIntoAndWait({QStringLiteral("03.png")}, QStringLiteral("Vol 2"));
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("Vol 2")});
+    UndoAndWait();
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("03.png")});
+    RedoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 2/03.png"))));
+    QTRY_COMPARE(SelectedNames(), QStringList{QStringLiteral("Vol 2")});
+}
+
+void TestFileActions::undo_paste_selectsTheItemAfterTheCopies()
+{
+    // The copies gone, as deleted (docs/milestones/M31-bug-fixes.md).
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    PasteAndWait();
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("a.png")});
+    UndoAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    QTRY_COMPARE(SelectedNames(), QStringList{QStringLiteral("broken.jpg")});
+}
+
+void TestFileActions::deleteItem_elsewhere_theFolderShownNotListedAgain()
+{
+    // As moving between other folders (M28.5-19; docs/milestones/
+    // M31-bug-fixes.md): an item deleted elsewhere (the folder tree's) lists
+    // the folder shown not again, its selection kept.
+    NavigateAndWait();
+    Select({2});  // 02.png
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    VfsNode item;
+    item.path = VfsPath{Other(QStringLiteral("第1卷")), QString()};
+    item.name = QStringLiteral("第1卷");
+    item.kind = NodeKind::Folder;
+    actions_->DeleteItem(item);
+    QTRY_VERIFY(!QFileInfo::exists(Other(QStringLiteral("第1卷"))));
+    QTRY_VERIFY(!actions_->IsBusy());  // a listing again would have started by then
+    QTRY_VERIFY(!navigator_->IsListing());
+    QCOMPARE(ready.count(), 0);
+    QCOMPARE(SelectedNames(), QStringList{QStringLiteral("02.png")});
+}
+
+void TestFileActions::delete_folderAndAnItemInItSelected_theItemLeftOut()
+{
+    // In the results of a search of the subfolders (docs/milestones/
+    // M31-bug-fixes.md): deleted with its folder, not on its own; asked about
+    // as one, and undone, all is back.
+    shell_.trash_folder = Trash();
+    shell_.restore_makes_folders = true;
+    const QByteArray png = ReadTestImage(QStringLiteral("png/rgb.png"));
+    WriteFile(Data(QStringLiteral("Vol 1/特典_01.png")), png);
+    WriteFile(Data(QStringLiteral("Vol 1/002.png")), png);
+    NavigateAndWait();
+    SubfolderSearch search(*vfs_);
+    panel_->SetSubfolderSearch(&search);
+    QSignalSpy finished(&search, &SubfolderSearch::Finished);
+    panel_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    panel_->OpenSearch();
+    panel_->SetFilterText(QStringLiteral("1"));
+    QVERIFY(finished.wait());
+    panel_->SelectItems({Data(QStringLiteral("Vol 1")), Data(QStringLiteral("Vol 1/特典_01.png"))});
+    QCOMPARE(SelectedNames(),
+             (QStringList{QStringLiteral("Vol 1"), QStringLiteral("特典_01.png")}));
+    actions_->DeleteSelected();
+    QTRY_VERIFY(!QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QTRY_VERIFY(!actions_->IsBusy());
+    QCOMPARE(ui_.confirmations, (QList<std::pair<int, bool>>{{1, false}}));
+    Action("action_global_undo")->trigger();
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/002.png"))));
+    QTRY_VERIFY(!actions_->IsBusy());
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/特典_01.png"))));
+    panel_->CloseSearch();  // before the search goes
 }
 
 }  // namespace tsuzuku

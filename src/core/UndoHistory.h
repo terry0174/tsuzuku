@@ -58,6 +58,10 @@ struct UndoResult {
     UndoEntry left;
     // What was undone, to be done again (UndoHistory::AddRedo()).
     RedoEntry redo;
+    // The items that left their places (the copies and the folder made to
+    // the trash, the items moved back from where they went), to select
+    // what comes after them (docs/milestones/M31-bug-fixes.md).
+    QStringList gone;
 };
 
 struct RedoResult {
@@ -71,6 +75,9 @@ struct RedoResult {
     // The part not done again (failed, or canceled before it): it can be
     // done again later (UndoHistory::AddRedo()).
     RedoEntry left;
+    // The items that left their places (deleted again, moved again from
+    // where they were), as UndoResult::gone.
+    QStringList gone;
 };
 
 // The operations of this session that can be undone, in order, and how to

@@ -62,6 +62,9 @@ public:
             *error = QStringLiteral("taken");
             return false;
         }
+        if (restore_makes_folders) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+        }
         if (trash_path.isEmpty() || !QFile::rename(trash_path, path)) {
             *error = QStringLiteral("not in the trash");
             return false;
@@ -105,6 +108,8 @@ public:
 
     bool remove_files = false;
     QString trash_folder;
+    // Putting back makes the folders above it, as the system's shells do.
+    bool restore_makes_folders = false;
     std::function<void()> on_trash;
     QSet<QString> failing;
     QStringList trashed;

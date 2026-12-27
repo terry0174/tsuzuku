@@ -106,6 +106,8 @@ private slots:
     void redo_newOperation_nothingToRedo_sameNameKeepsIt();
     void redo_failure_reportedTheRestRedoneTheFailedLeft();
     void checkRedo_itemGoneOrPlaceTaken_explains();
+    void undoAndRedo_toldWhatLeftItsPlace();
+    void undo_folderAndAnItemInsideDeleted_allPutBack();
 
 private:
     QString Path(const QString& name) const { return dir_->filePath(name); }
@@ -796,6 +798,63 @@ void TestUndoHistory::check_renameOfTheCaseOnly_canBeUndone()
     entry.kind = UndoEntry::Kind::Rename;
     entry.items.append({Path(QStringLiteral("a/cover.jpg")), Path(QStringLiteral("a/Cover.jpg"))});
     QCOMPARE(UndoHistory::Check(entry), QString());
+}
+
+void TestUndoHistory::undoAndRedo_toldWhatLeftItsPlace()
+{
+    // What left its place, to select what comes after it (docs/milestones/
+    // M31-bug-fixes.md): a copy undone, a move undone and done again, a
+    // deletion done again.
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    FileOperations operations(shell);
+    UndoHistory history(shell, SameVolume(true));
+    FakeJobControl control;
+    history.AddTransfer(Paste(shell, {Path(QStringLiteral("a/001.jpg"))}, Path(QStringLiteral("b")),
+                              TransferMode::Copy));
+    QCOMPARE(history.Undo(history.TakeLast(), control).gone,
+             QStringList{Path(QStringLiteral("b/001.jpg"))});
+    history.AddTransfer(Paste(shell, {Path(QStringLiteral("a/001.jpg"))}, Path(QStringLiteral("b")),
+                              TransferMode::Move));
+    const UndoResult moved_back = history.Undo(history.TakeLast(), control);
+    QCOMPARE(moved_back.gone, QStringList{Path(QStringLiteral("b/001.jpg"))});
+    history.AddRedo(moved_back.redo);
+    QCOMPARE(history.Redo(history.TakeLastRedo(), control).gone,
+             QStringList{Path(QStringLiteral("a/001.jpg"))});
+    history.AddDeletion(operations.Delete({Path(QStringLiteral("a/002.jpg"))}, true));
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    QCOMPARE(history.Redo(history.TakeLastRedo(), control).gone,
+             QStringList{Path(QStringLiteral("a/002.jpg"))});
+}
+
+void TestUndoHistory::undo_folderAndAnItemInsideDeleted_allPutBack()
+{
+    // The item deleted first, then its folder (as before the items in a
+    // folder also selected were left out): put back in the reverse order,
+    // the folder first, all is back; done again in the order deleted
+    // (docs/milestones/M31-bug-fixes.md).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/特典"))));
+    CreateFile(Path(QStringLiteral("a/特典/特典_01.jpg")));
+    CreateFile(Path(QStringLiteral("a/特典/002.jpg")));
+    const QStringList before = Tree(Path(QStringLiteral("a")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    shell.restore_makes_folders = true;
+    FileOperations operations(shell);
+    UndoHistory history(shell);
+    history.AddDeletion(operations.Delete(
+        {Path(QStringLiteral("a/特典/特典_01.jpg")), Path(QStringLiteral("a/特典"))}, true));
+    QVERIFY(Tree(Path(QStringLiteral("a"))).isEmpty());
+    FakeJobControl control;
+    const UndoResult result = history.Undo(history.TakeLast(), control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(Tree(Path(QStringLiteral("a"))), before);
+    history.AddRedo(result.redo);
+    const RedoResult redone = history.Redo(history.TakeLastRedo(), control);
+    QVERIFY(redone.failed.isEmpty());
+    QVERIFY(Tree(Path(QStringLiteral("a"))).isEmpty());
 }
 
 }  // namespace tsuzuku

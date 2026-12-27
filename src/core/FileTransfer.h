@@ -101,6 +101,10 @@ public:
     // moving an item into the folder it is in does nothing, so it is left
     // out. Refused when a folder would go into itself.
     static TransferPlan Plan(const QStringList& sources, const QString& folder, TransferMode mode);
+    // paths without those in another one of them, or given again (docs/
+    // milestones/M31-bug-fixes.md): a folder and an item in it, both
+    // selected in the results of a search of the subfolders, are the folder.
+    static QStringList OutermostPaths(const QStringList& paths);
 
     // Asks decide() about each conflict of plan, in order, and applies the
     // answers: Skip leaves the item out, KeepBoth gives it a free name. False

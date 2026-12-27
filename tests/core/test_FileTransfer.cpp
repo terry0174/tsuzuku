@@ -223,6 +223,8 @@ private slots:
     void plan_moveIntoItsOwnFolder_leavesItOut();
     void plan_nameTaken_isAConflict();
     void plan_sameNameTwice_givesTheSecondAFreeName();
+    void outermostPaths_itemsInOthersAndTwice_leftOut();
+    void plan_folderAndAnItemInIt_theItemLeftOut();
     void plan_folderIntoItself_isRefused_data();
     void plan_folderIntoItself_isRefused();
     void plan_sourceEndingWithASeparator_isNamedAsItsFolder();
@@ -1309,6 +1311,37 @@ void TestFileTransfer::run_copyFolderHoldingANameEndingWithADot_saysWhy()
     QVERIFY(!Exists(Path(QStringLiteral("b/第1卷/abc"))));
 }
 #endif
+
+void TestFileTransfer::outermostPaths_itemsInOthersAndTwice_leftOut()
+{
+    // docs/milestones/M31-bug-fixes.md: in another, at any depth, or given
+    // again; a name that only starts as another's is not in it.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷/特典"))));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷 特典"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/特典/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    const QStringList outermost = FileTransfer::OutermostPaths(
+        {Path(QStringLiteral("a/第1卷/特典/001.jpg")), Path(QStringLiteral("a/002.jpg")),
+         Path(QStringLiteral("a/第1卷")), Path(QStringLiteral("a/第1卷/特典")),
+         Path(QStringLiteral("a/第1卷 特典")), Path(QStringLiteral("a/002.jpg"))});
+    QCOMPARE(outermost,
+             (QStringList{Path(QStringLiteral("a/002.jpg")), Path(QStringLiteral("a/第1卷")),
+                          Path(QStringLiteral("a/第1卷 特典"))}));
+}
+
+void TestFileTransfer::plan_folderAndAnItemInIt_theItemLeftOut()
+{
+    // Copied with its folder, not a second time beside it (docs/milestones/
+    // M31-bug-fixes.md).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")));
+    const TransferPlan plan = FileTransfer::Plan(
+        {Path(QStringLiteral("a/第1卷/001.jpg")), Path(QStringLiteral("a/第1卷"))},
+        Path(QStringLiteral("b")), TransferMode::Copy);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    QCOMPARE(plan.items.size(), 1);
+    QCOMPARE(plan.items[0].source, Path(QStringLiteral("a/第1卷")));
+}
 
 }  // namespace tsuzuku
 

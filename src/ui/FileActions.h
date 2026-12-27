@@ -338,13 +338,16 @@ private:
                          const QString& folder);
     // MoveInto()'s; shown: the location shown as it started.
     void OnMoveFinished(const TransferResult& result, const VfsPath& folder, const VfsPath& shown);
-    // Lists the folder again, then selects the items at paths.
-    void RefreshSelecting(const QStringList& paths);
+    // Lists the folder again, then selects the items at paths. None: the
+    // item after those gone from their places, if shown, as after deleting
+    // (docs/milestones/M31-bug-fixes.md); otherwise the current one.
+    void RefreshSelecting(const QStringList& paths, const QStringList& gone = {});
     // Whether one of items is the location or a folder holding it (docs/
     // milestones/M28.5-left-bar.md, M28.5-18): never moved or deleted.
     bool HoldsLocation(const QList<VfsPath>& items) const;
-    // Deletes items (DeleteSelected(), DeleteItem()).
-    void Delete(const QList<VfsNode>& items);
+    // Deletes the items given (DeleteSelected(), DeleteItem()); one in a
+    // folder also given goes with it.
+    void Delete(const QList<VfsNode>& given);
     // The item to select once deleted are gone: the first after them, else
     // the last before them.
     std::optional<VfsPath> ItemAfter(const QStringList& deleted) const;

@@ -6,6 +6,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <numeric>
 
 #include "core/FileJob.h"
 #include "diagnostics/LogCategories.h"
@@ -81,6 +82,37 @@ bool HasPath(const QStringList& paths, const QString& path)
 {
     return std::any_of(paths.cbegin(), paths.cend(),
                        [&path](const QString& at) { return at.compare(path, kPathCase) == 0; });
+}
+
+// The order to go through paths in, as given except that a path held by
+// another of them comes after it (outer first), or before it (not outer
+// first): an item in a folder also deleted (docs/milestones/M31-bug-fixes.md).
+// Paths gone to the trash: compared as written.
+QList<qsizetype> NestedOrder(const QStringList& paths, bool outer_first)
+{
+    QStringList keys;
+    keys.reserve(paths.size());
+    for (const QString& path : paths) {
+        const QString key = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+        keys << (kPathCase == Qt::CaseInsensitive ? key.toCaseFolded() : key);
+    }
+    const QSet<QString> all(keys.cbegin(), keys.cend());
+    QList<int> depth;  // how many of the others hold it
+    depth.reserve(keys.size());
+    for (const QString& key : std::as_const(keys)) {
+        int held = 0;
+        for (qsizetype slash = key.lastIndexOf(u'/'); slash > 0;
+             slash = key.lastIndexOf(u'/', slash - 1)) {
+            held += all.contains(key.left(slash)) ? 1 : 0;
+        }
+        depth << held;
+    }
+    QList<qsizetype> order(paths.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&depth, outer_first](qsizetype a, qsizetype b) {
+        return outer_first ? depth.at(a) < depth.at(b) : depth.at(a) > depth.at(b);
+    });
+    return order;
 }
 
 }  // namespace
@@ -232,6 +264,7 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                 if (shell_.MoveToTrash(item.target, &trash_path, &error)) {
                     qCInfo(lcVfs).noquote()
                         << "Moved" << what << "to the trash:" << Native(item.target);
+                    result.gone << item.target;
                     // Where it is in the trash: put back from there to do it
                     // again (unless the system did not tell).
                     if (!trash_path.isEmpty()) {
@@ -265,6 +298,7 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                 QSet<QString> back;  // where the items moved back were
                 for (const TransferredItem& item : moved.done) {
                     result.restored << item.target;
+                    result.gone << item.source;  // where it went
                     back.insert(item.source);
                     result.redo.items.append({item.target, item.source});  // as it was moved
                 }
@@ -284,12 +318,22 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
             break;
     }
     // The items replaced go back once the items pasted left their places.
-    for (qsizetype i = 0; i < entry.trashed.size(); ++i) {
-        const TrashedItem& item = entry.trashed[i];
+    // A folder before an item in it deleted first (docs/milestones/
+    // M31-bug-fixes.md); otherwise as deleted. What is left keeps the order.
+    QStringList trashed_paths;
+    for (const TrashedItem& item : entry.trashed) {
+        trashed_paths << item.path;
+    }
+    const QList<qsizetype> order = NestedOrder(trashed_paths, true);
+    QList<bool> left(entry.trashed.size(), false);
+    for (qsizetype n = 0; n < order.size(); ++n) {
+        const TrashedItem& item = entry.trashed[order[n]];
         if (!next(item.path)) {
             result.canceled = true;
-            result.left.trashed << entry.trashed.mid(i);
-            return result;
+            for (qsizetype m = n; m < order.size(); ++m) {
+                left[order[m]] = true;
+            }
+            break;
         }
         QString error;
         if (operations.RestoreFromTrash(item, &error)) {
@@ -297,9 +341,14 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
             result.redo.put_back << item.path;
         } else {
             result.failed.append({item.path, error});
-            result.left.trashed << item;
+            left[order[n]] = true;
         }
         ++progress.done_items;
+    }
+    for (qsizetype i = 0; i < entry.trashed.size(); ++i) {
+        if (left[i]) {
+            result.left.trashed << entry.trashed[i];
+        }
     }
     return result;
 }
@@ -389,12 +438,26 @@ RedoResult UndoHistory::Redo(const RedoEntry& entry, IJobControl& control) const
     // The items put back by undoing go to the trash again first: deleted
     // again, or the places of the items pasted freed. Where one stays, what
     // would take its place is left.
+    // An item before the folder it is in, as deleted (docs/milestones/
+    // M31-bug-fixes.md); otherwise as put back. What is left keeps the order.
     QStringList kept;
-    for (qsizetype i = 0; i < entry.put_back.size(); ++i) {
-        const QString& path = entry.put_back[i];
+    const QList<qsizetype> order = NestedOrder(entry.put_back, false);
+    QList<bool> left(entry.put_back.size(), false);
+    const auto keep_left = [&result, &entry, &left] {
+        for (qsizetype i = 0; i < entry.put_back.size(); ++i) {
+            if (left[i]) {
+                result.left.put_back << entry.put_back[i];
+            }
+        }
+    };
+    for (qsizetype n = 0; n < order.size(); ++n) {
+        const QString& path = entry.put_back[order[n]];
         if (!next(path)) {
             result.canceled = true;
-            result.left.put_back << entry.put_back.mid(i);
+            for (qsizetype m = n; m < order.size(); ++m) {
+                left[order[m]] = true;
+            }
+            keep_left();
             result.left.items = entry.items;
             result.left.in_trash = entry.in_trash;
             return result;
@@ -403,18 +466,22 @@ RedoResult UndoHistory::Redo(const RedoEntry& entry, IJobControl& control) const
         QString error;
         if (shell_.MoveToTrash(path, &trash_path, &error)) {
             qCInfo(lcVfs).noquote() << "Moved to the trash again:" << Native(path);
+            if (entry.kind == UndoEntry::Kind::Trash) {
+                result.gone << path;  // otherwise its place is taken again
+            }
             if (!trash_path.isEmpty()) {
                 result.undo.trashed.append({path, trash_path});
             }
         } else {
             result.failed.append({path, error});
-            result.left.put_back << path;
+            left[order[n]] = true;
             kept << path;
             qCWarning(lcVfs).noquote()
                 << "Cannot move to the trash again:" << Native(path) << "-" << error;
         }
         ++progress.done_items;
     }
+    keep_left();
     switch (entry.kind) {
         case UndoEntry::Kind::Rename:
             for (const TransferredItem& item : entry.items) {
@@ -493,6 +560,7 @@ RedoResult UndoHistory::Redo(const RedoEntry& entry, IJobControl& control) const
                 QSet<QString> done;  // where the items moved again were
                 for (const TransferredItem& item : moved.done) {
                     result.redone << item.target;
+                    result.gone << item.source;
                     result.undo.items << item;
                     done.insert(item.source);
                 }
