@@ -1816,8 +1816,11 @@ void TestFileActions::previewMode_undo_whatChangesNoPageUndone()
     QTRY_VERIFY(!actions_->IsBusy());
     QCOMPARE(undo->text(), QStringLiteral("&Undo Rename"));
     QSignalSpy restored(actions_.get(), &FileActions::ImageRestored);
+    // Undone once it is: the listing UndoAndWait() waits for can be the one
+    // after the folder made elsewhere went, later on macOS (M30-24).
     UndoAndWait();
-    QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QTRY_VERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
+    QTRY_VERIFY(!actions_->IsBusy());
     QVERIFY(!QFileInfo::exists(Data(QStringLiteral("Volume 1"))));
     QCOMPARE(restored.count(), 0);  // no page
     QVERIFY(!undo->isEnabled());
