@@ -535,6 +535,8 @@ private slots:
     void browseResults_folderSearchedAlone_keptAndShownAgainComingBack();
     void browseResults_previewMode_nextFolderIsTheNextResult();
     void browseResults_up_backToTheResultsFromAResultOnly();
+    void switchMode_imageInASubfolderResult_itsFoldersPages_data();
+    void switchMode_imageInASubfolderResult_itsFoldersPages();
     void browseResults_upWithTheirPlaceGone_upAsUsual();
     // Code review (high) of M29-01, M29-02.
     void searchExclude_refreshWithAFolderSelected_searchStays();
@@ -15140,6 +15142,50 @@ void TestMainWindow::dataFiles_cannotBeWritten_toldOnceAndTriedAgainAtClose()
     window.close();
     QVERIFY(QFileInfo(bookmarks).isFile());
     QVERIFY(QFileInfo(history).isFile());
+}
+
+void TestMainWindow::switchMode_imageInASubfolderResult_itsFoldersPages_data()
+{
+    QTest::addColumn<QString>("action");
+    QTest::newRow("preview (2)") << QStringLiteral("action_global_toggle_preview_mode");
+    QTest::newRow("reading (3)") << QStringLiteral("action_global_toggle_reading_mode");
+}
+
+void TestMainWindow::switchMode_imageInASubfolderResult_itsFoldersPages()
+{
+    // As a double click opens it (docs/milestones/M31-bug-fixes.md): an
+    // image in a subfolder, a result of a search of the subfolders, opens the
+    // pages of its folder; back, the results again.
+    QFETCH(QString, action);
+    CreateImages(Data(QStringLiteral("作品A/第3話")),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("002"));
+    QVERIFY(finished.wait());
+    const VfsPath image{Data(QStringLiteral("作品A/第3話/002.png")), QString()};
+    panel->SelectItems(QList<VfsPath>{image});
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    Action(window, qPrintable(action))->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A/第3話")), QString()}));
+    if (action.contains(QLatin1String("preview"))) {
+        QTRY_VERIFY(window.IsPreviewMode());
+        QTRY_COMPARE(Preview(window)->GetPagePath(), image);
+    } else {
+        QTRY_VERIFY(window.IsReadingMode());
+        QTRY_COMPARE(Reading(window)->GetCurrentPath(), image);
+    }
+    Action(window, "action_global_go_back")->trigger();
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(panel->IsShowingSubfolderResults());
 }
 
 }  // namespace tsuzuku

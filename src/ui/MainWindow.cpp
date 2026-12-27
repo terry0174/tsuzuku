@@ -3833,25 +3833,31 @@ void MainWindow::OnItemActivated(const VfsNode& node)
             break;
         }
         case NodeKind::Image:
-            if (const std::optional<VfsPath> folder = node.path.GetParent();
-                folder && thumbnails_->IsShowingSubfolderResults() &&
-                !IsSameLocation(*folder, navigator_.GetLocation())) {
-                // A result in a subfolder (docs/milestones/
-                // M29-search-covers-sort.md, 設計重點 2.8.2): the pages of
-                // its folder, as an image opened from outside; the search
-                // kept for coming back. Its path copied: node is the
-                // thumbnails', which another location replaces.
-                const VfsPath image = node.path;
-                navigator_.Navigate(*folder, image);
-                EnterImage(image);
-                results_viewer_folder_ = *folder;
-                break;
-            }
-            EnterImage(node.path);
+            EnterThumbnailImage(node.path, [this](const VfsPath& image) { EnterImage(image); });
             break;
         case NodeKind::Other:
             break;
     }
+}
+
+void MainWindow::EnterThumbnailImage(const VfsPath& path,
+                                     const std::function<void(const VfsPath&)>& enter)
+{
+    // Copied: path may be the thumbnails', which another location replaces.
+    const VfsPath image = path;
+    if (const std::optional<VfsPath> folder = image.GetParent();
+        folder && thumbnails_->IsShowingSubfolderResults() &&
+        !IsSameLocation(*folder, navigator_.GetLocation())) {
+        // A result in a subfolder (docs/milestones/M29-search-covers-sort.md,
+        // 設計重點 2.8.2): the pages of its folder, as an image opened from
+        // outside; the search kept for coming back. After the location
+        // changed: OnLocationChanged() forgets it.
+        navigator_.Navigate(*folder, image);
+        enter(image);
+        results_viewer_folder_ = *folder;
+        return;
+    }
+    enter(image);
 }
 
 void MainWindow::LeaveViewerBack()
@@ -3982,8 +3988,10 @@ void MainWindow::SwitchToPreview()
         }
         return;
     }
+    // As a double click: a result in a subfolder too (docs/milestones/
+    // M31-bug-fixes.md).
     if (const std::optional<VfsPath> image = GetImageToEnter()) {
-        EnterPreview(*image);
+        EnterThumbnailImage(*image, [this](const VfsPath& page) { EnterPreview(page); });
     }
 }
 
@@ -3999,7 +4007,7 @@ void MainWindow::SwitchToReading()
         return;
     }
     if (const std::optional<VfsPath> image = GetImageToEnter()) {
-        EnterReading(*image);
+        EnterThumbnailImage(*image, [this](const VfsPath& page) { EnterReading(page); });
     }
 }
 

@@ -8,6 +8,7 @@
 #include <QTimer>
 
 #include <array>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -296,6 +297,11 @@ private:
     // The current item of the thumbnail view when it is an image, otherwise
     // the first image of the location; none (said so) without images.
     std::optional<VfsPath> GetImageToEnter();
+    // An image of the thumbnails entered by enter (EnterImage(),
+    // EnterPreview(), EnterReading()); a result of a search of the subfolders
+    // in another folder, in the pages of its folder, back to the results
+    // after (docs/milestones/M31-bug-fixes.md).
+    void EnterThumbnailImage(const VfsPath& path, const std::function<void(const VfsPath&)>& enter);
     // Back to the thumbnails, with the page just seen selected.
     void LeaveViewer();
     // Back to Thumbnails of a context menu with the first key of leaving
