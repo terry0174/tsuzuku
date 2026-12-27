@@ -1011,9 +1011,10 @@ private:
     ErrorListDialog* error_list_ = nullptr;  // counts while hidden
     QToolButton* error_count_ = nullptr;     // in the status bar
     QTimer save_timer_;
-    QTimer cursor_timer_;         // the pointer still: HideCursorIfIdle() (M16)
-    bool cursor_hidden_ = false;  // the blank pointer set over the application
-    QPoint cursor_position_;      // where it was last: a move that is none wakes nothing
+    bool settings_failing_ = false;  // the last save failed: told, until one succeeds
+    QTimer cursor_timer_;            // the pointer still: HideCursorIfIdle() (M16)
+    bool cursor_hidden_ = false;     // the blank pointer set over the application
+    QPoint cursor_position_;         // where it was last: a move that is none wakes nothing
     // The window of the program the pointer is over: the one its last event
     // went to (a dialog in front, a menu; none known yet).
     QPointer<QWidget> pointer_window_;

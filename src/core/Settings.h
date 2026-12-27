@@ -65,6 +65,8 @@ public:
     // the folder if needed. Refused before Load(), and after a file could not be
     // read or moved aside, so that the file is not replaced.
     bool Save(QString* error = nullptr);
+    // Save() refuses: the file could not be read or moved aside (Load()).
+    bool IsSaveRefused() const { return save_refused_; }
 
     QString GetFilePath() const { return file_path_; }
 

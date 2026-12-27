@@ -240,11 +240,48 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // As many as kept, before the file's entries are read (docs/milestones/
     // M30-startup-history.md, 設計重點 3.1).
     history_.SetMaxEntries(settings_.GetReadingHistoryLimit());
-    for (const QString& warning : history_.Load().warnings) {
+    // Told once the toasts are made (docs/milestones/M31-bug-fixes.md).
+    QStringList data_notices;
+    if (settings_.IsSaveRefused()) {
+        data_notices << tr("The settings file cannot be read, so the defaults are used. Changes "
+                           "to the settings are not saved this time, so that the file is kept "
+                           "as it is: %1")
+                            .arg(QDir::toNativeSeparators(settings_.GetFilePath()));
+    }
+    const ReadingHistory::LoadResult history_loaded = history_.Load();
+    for (const QString& warning : history_loaded.warnings) {
         qCWarning(lcLibrary).noquote() << "Reading history:" << warning;
     }
-    for (const QString& warning : bookmarks_.Load().warnings) {
+    if (history_loaded.later_version) {
+        data_notices << tr(
+            "The reading history was written by a later version of Tsuzuku. The "
+            "books read are not saved in it, so that what it keeps is not lost.");
+    } else if (history_.IsSaveRefused()) {
+        data_notices << tr("The reading history cannot be read. The books read this time are not "
+                           "saved, so that the file is kept as it is: %1")
+                            .arg(QDir::toNativeSeparators(history_.GetFilePath()));
+    } else if (!history_loaded.backup_file.isEmpty()) {
+        data_notices << tr("The reading history could not be read, so it starts empty. The old "
+                           "file was renamed to %1.")
+                            .arg(QFileInfo(history_loaded.backup_file).fileName());
+    }
+    const BookmarkStore::LoadResult bookmarks_loaded = bookmarks_.Load();
+    for (const QString& warning : bookmarks_loaded.warnings) {
         qCWarning(lcLibrary).noquote() << "Bookmarks:" << warning;
+    }
+    if (bookmarks_loaded.later_version) {
+        data_notices << tr(
+            "The bookmarks were written by a later version of Tsuzuku. Bookmarks "
+            "added or changed are not saved, so that what the file keeps is not "
+            "lost.");
+    } else if (bookmarks_.IsSaveRefused()) {
+        data_notices << tr("The bookmarks cannot be read. Bookmarks added or changed this time "
+                           "are not saved, so that the file is kept as it is: %1")
+                            .arg(QDir::toNativeSeparators(bookmarks_.GetFilePath()));
+    } else if (!bookmarks_loaded.backup_file.isEmpty()) {
+        data_notices << tr("The bookmarks could not be read, so they start empty. The old file "
+                           "was renamed to %1.")
+                            .arg(QFileInfo(bookmarks_loaded.backup_file).fileName());
     }
     for (const QString& warning : search_history_.Load().warnings) {
         qCWarning(lcLibrary).noquote() << "Search history:" << warning;
@@ -432,6 +469,23 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // maximized or full screen on a screen scaled more than 100% (M30-06).
     new EdgePixelForwarder(this);
     toasts_ = new ToastStack(views_, this);
+    for (const QString& notice : data_notices) {
+        ShowToast(notice, true);
+    }
+    // Told once, until written again (docs/milestones/M31-bug-fixes.md); the
+    // reason is logged by the store.
+    connect(&history_, &ReadingHistory::SaveFailed, this, [this] {
+        ShowToast(tr("The reading history cannot be saved to %1. The reason is in the log: "
+                     "Help, Open Log Folder.")
+                      .arg(QDir::toNativeSeparators(history_.GetFilePath())),
+                  true);
+    });
+    connect(&bookmarks_, &BookmarkStore::SaveFailed, this, [this] {
+        ShowToast(tr("The bookmarks cannot be saved to %1. The reason is in the log: Help, Open "
+                     "Log Folder.")
+                      .arg(QDir::toNativeSeparators(bookmarks_.GetFilePath())),
+                  true);
+    });
     loading_ = new LoadingIndicator(views_);
     // In narrow content the toasts keep its corner: neither covers the other
     // (code review).
@@ -1022,6 +1076,14 @@ void MainWindow::closeEvent(QCloseEvent* event)
     }
     SaveSettings();
     history_.SaveNow();
+    // Written again if the last write failed: it may be writable by now
+    // (docs/milestones/M31-bug-fixes.md). The history's waits (SaveNow()).
+    if (bookmarks_.IsSaveFailing()) {
+        QString error;
+        if (!bookmarks_.Save(&error)) {
+            qCWarning(lcLibrary).noquote() << "Cannot write the bookmarks:" << error;
+        }
+    }
     QMainWindow::closeEvent(event);
 }
 
@@ -5159,8 +5221,19 @@ void MainWindow::SaveSettings()
 {
     save_timer_.stop();
     QString error;
-    if (!settings_.Save(&error)) {
-        qCWarning(lcUi).noquote() << "Cannot save the settings:" << error;
+    if (settings_.Save(&error)) {
+        settings_failing_ = false;
+        return;
+    }
+    qCWarning(lcUi).noquote() << "Cannot save the settings:" << error;
+    // Refused: told at the start. Otherwise once, until written again
+    // (docs/milestones/M31-bug-fixes.md).
+    if (!settings_.IsSaveRefused() && !settings_failing_) {
+        settings_failing_ = true;
+        ShowToast(tr("The settings cannot be saved to %1. The reason is in the log: Help, Open "
+                     "Log Folder.")
+                      .arg(QDir::toNativeSeparators(settings_.GetFilePath())),
+                  true);
     }
 }
 

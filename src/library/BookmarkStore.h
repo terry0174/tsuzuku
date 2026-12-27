@@ -182,11 +182,16 @@ public:
     bool IsSaveRefused() const { return save_refused_; }
 
     QString GetFilePath() const { return file_path_; }
+    // The last write failed (SaveFailed()); a later Save() may succeed.
+    bool IsSaveFailing() const { return failing_; }
 
 signals:
     // The items changed (added, renamed, moved, removed); also the last
     // folder.
     void Changed();
+    // Writing failed (not refused: Load() told), the first time since it was
+    // last written (docs/milestones/M31-bug-fixes.md): why, in English.
+    void SaveFailed(const QString& why);
 
 private:
     Item* FindItem(Id id);
@@ -203,6 +208,7 @@ private:
     bool save_refused_ = false;  // the file could not be read or moved aside
     bool kept_as_bak_ = false;   // KeepAsBak() done since Load()
     bool save_enabled_ = true;
+    bool failing_ = false;  // the last write failed: SaveFailed() told it
 };
 
 }  // namespace tsuzuku

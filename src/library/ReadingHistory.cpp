@@ -273,6 +273,14 @@ bool ReadingHistory::Save(QString* error)
         }
         return false;
     };
+    // Told once until it is written again (docs/milestones/M31-bug-fixes.md).
+    const auto cannot_write = [this, &fail](const QString& message) {
+        if (!failing_) {
+            failing_ = true;
+            emit SaveFailed(message);
+        }
+        return fail(message);
+    };
 
     save_timer_.stop();
     if (!dirty_) {
@@ -294,7 +302,7 @@ bool ReadingHistory::Save(QString* error)
     }
     const QString folder = QFileInfo(file_path_).absolutePath();
     if (!QDir().mkpath(folder)) {
-        return fail(
+        return cannot_write(
             QStringLiteral("cannot create the folder %1").arg(QDir::toNativeSeparators(folder)));
     }
     QJsonArray entries;
@@ -305,13 +313,14 @@ bool ReadingHistory::Save(QString* error)
                            {QStringLiteral("entries"), entries}};
     QSaveFile file(file_path_);
     if (!file.open(QIODevice::WriteOnly)) {
-        return fail(file.errorString());
+        return cannot_write(file.errorString());
     }
     file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
     if (!file.commit()) {
-        return fail(file.errorString());
+        return cannot_write(file.errorString());
     }
     dirty_ = false;
+    failing_ = false;
     emit Saved();
     return true;
 }

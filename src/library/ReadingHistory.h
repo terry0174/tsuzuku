@@ -130,6 +130,9 @@ signals:
     void Changed();
     // The file was written.
     void Saved();
+    // Writing failed (not refused: Load() told), the first time since it was
+    // last written (docs/milestones/M31-bug-fixes.md): why, in English.
+    void SaveFailed(const QString& why);
 
 private:
     // The entries changed: Changed(), and written after the save delay.
@@ -143,6 +146,7 @@ private:
     bool save_refused_ = false;  // the file could not be read or moved aside
     bool save_enabled_ = true;
     bool kept_as_bak_ = false;  // KeepAsBak() done since Load()
+    bool failing_ = false;      // the last write failed: SaveFailed() told it
     // Loaded past max_entries_ (as many as kLargestMaxEntries): kept until the
     // limit changes.
     int loaded_count_ = 0;

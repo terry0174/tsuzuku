@@ -65,6 +65,7 @@ private slots:
     void load_laterMajorVersion_readButNotWrittenBack();
     void save_firstOfTheSession_keepsTheFileBeforeAsBak();
     void load_moreThanTheLimit_keptUntilTheLimitChanges();
+    void save_cannotWrite_toldOnceUntilWritten();
     void init();
 
     void load_missingFile_isEmpty();
@@ -755,6 +756,28 @@ void TestReadingHistory::load_moreThanTheLimit_keptUntilTheLimitChanges()
     QCOMPARE(history.GetEntries().size(), 300);
     history.SetMaxEntries(100);
     QCOMPARE(history.GetEntries().size(), 100);
+}
+
+void TestReadingHistory::save_cannotWrite_toldOnceUntilWritten()
+{
+    // Told once, until it is written again (docs/milestones/M31-bug-fixes.md):
+    // a folder where the file goes cannot be written.
+    ReadingHistory history(HistoryFile());
+    history.Load();  // none yet
+    QSignalSpy failed(&history, &ReadingHistory::SaveFailed);
+    QVERIFY(QDir().mkpath(HistoryFile()));
+    history.Update(VfsPath{QStringLiteral("D:/a"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QVERIFY(!history.Save());
+    history.Update(VfsPath{QStringLiteral("D:/b"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QVERIFY(!history.Save());
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(QDir().rmdir(HistoryFile()));
+    QVERIFY(history.Save());
+    QVERIFY(QFile::remove(HistoryFile()));
+    QVERIFY(QDir().mkpath(HistoryFile()));
+    history.Update(VfsPath{QStringLiteral("D:/c"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QVERIFY(!history.Save());
+    QCOMPARE(failed.count(), 2);
 }
 
 }  // namespace tsuzuku

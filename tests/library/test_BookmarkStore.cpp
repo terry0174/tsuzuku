@@ -109,6 +109,7 @@ class TestBookmarkStore : public QObject {
 private slots:
     void load_laterMajorVersion_readButNotWrittenBack();
     void save_firstOfTheSession_keepsTheFileBeforeAsBak();
+    void save_cannotWrite_toldOnceUntilWritten();
     void init();
 
     void load_missingFile_isEmpty();
@@ -1279,6 +1280,26 @@ void TestBookmarkStore::save_firstOfTheSession_keepsTheFileBeforeAsBak()
                       BookmarkStore::kBar);
     QVERIFY(store.Save());
     QCOMPARE(ReadFile(FilePath() + QStringLiteral(".bak")), before);  // still the one before
+}
+
+void TestBookmarkStore::save_cannotWrite_toldOnceUntilWritten()
+{
+    // Told once, until written again (docs/milestones/M31-bug-fixes.md): a
+    // folder where the file goes cannot be written.
+    BookmarkStore store(FilePath());
+    store.Load();  // none yet
+    QSignalSpy failed(&store, &BookmarkStore::SaveFailed);
+    QVERIFY(QDir().mkpath(FilePath()));
+    store.AddBookmark(QStringLiteral("作品A"), Book(QStringLiteral("作品A")), std::nullopt,
+                      BookmarkStore::kBar);
+    QVERIFY(!store.Save());
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(QDir().rmdir(FilePath()));
+    QVERIFY(store.Save());
+    QVERIFY(QFile::remove(FilePath()));
+    QVERIFY(QDir().mkpath(FilePath()));
+    QVERIFY(!store.Save());
+    QCOMPARE(failed.count(), 2);
 }
 
 }  // namespace tsuzuku

@@ -217,6 +217,11 @@ class TestMainWindow : public QObject {
     Q_OBJECT
 
 private slots:
+    void dataFiles_ofALaterVersionAtStart_toldNotSaved();
+    void bookmarks_invalidAtStart_toldWithTheBackupName();
+    void settings_unreadableAtStart_toldNotSaved();
+    void settings_cannotBeWritten_toldOnce();
+    void dataFiles_cannotBeWritten_toldOnceAndTriedAgainAtClose();
     void init();
     void construct_default_hasMenusToolBarViewsAndStatusBar();
     void statusBar_default_hasNoSizeGrip();
@@ -15039,6 +15044,102 @@ void TestMainWindow::openLogFolder_notOpened_saysWhereItIs()
     QVERIFY2(text.startsWith(QStringLiteral("The log folder could not be opened.\n")),
              qPrintable(text));
     QVERIFY2(text.endsWith(QDir::toNativeSeparators(paths_.GetLogDir())), qPrintable(text));
+}
+
+void TestMainWindow::dataFiles_ofALaterVersionAtStart_toldNotSaved()
+{
+    // Why their changes are not written (docs/milestones/M31-bug-fixes.md).
+    QVERIFY(QDir().mkpath(paths_.GetDataDir()));
+    const auto write = [this](const QString& name, const QJsonObject& root) {
+        QFile file(QDir(paths_.GetDataDir()).filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(root).toJson());
+    };
+    write(QStringLiteral("bookmarks.json"),
+          QJsonObject{{QStringLiteral("version"), QStringLiteral("2.0")},
+                      {QStringLiteral("bar"), QJsonArray{}}});
+    write(QStringLiteral("history.json"),
+          QJsonObject{{QStringLiteral("version"), QStringLiteral("2.0")},
+                      {QStringLiteral("entries"), QJsonArray{}}});
+    MainWindow window(*settings_, paths_);
+    const QStringList toasts = Toasts(window);
+    QCOMPARE(toasts.size(), 2);
+    for (const QString& toast : toasts) {
+        QVERIFY2(toast.contains(QStringLiteral("later version")), qPrintable(toast));
+    }
+}
+
+void TestMainWindow::bookmarks_invalidAtStart_toldWithTheBackupName()
+{
+    // docs/milestones/M31-bug-fixes.md: where the file went.
+    QVERIFY(QDir().mkpath(paths_.GetDataDir()));
+    QFile file(QDir(paths_.GetDataDir()).filePath(QStringLiteral("bookmarks.json")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("not JSON");
+    file.close();
+    MainWindow window(*settings_, paths_);
+    QCOMPARE(Toasts(window).size(), 1);
+    QVERIFY2(Toasts(window).first().contains(QStringLiteral("bookmarks.json.bad-")),
+             qPrintable(Toasts(window).first()));
+}
+
+void TestMainWindow::settings_unreadableAtStart_toldNotSaved()
+{
+    // docs/milestones/M31-bug-fixes.md: a folder where the file is.
+    const QString path = dir_->filePath(QStringLiteral("unreadable/settings.json"));
+    QVERIFY(QDir().mkpath(path));
+    Settings settings(path);
+    settings.Load();
+    MainWindow window(settings, paths_);
+    QCOMPARE(Toasts(window).size(), 1);
+    QVERIFY2(Toasts(window).first().contains(QStringLiteral("settings file cannot be read")),
+             qPrintable(Toasts(window).first()));
+}
+
+void TestMainWindow::settings_cannotBeWritten_toldOnce()
+{
+    // Told once, not at each save (docs/milestones/M31-bug-fixes.md): its
+    // folder taken by a file, written nowhere.
+    QFile blocker(dir_->filePath(QStringLiteral("blocker")));
+    QVERIFY(blocker.open(QIODevice::WriteOnly));
+    blocker.close();
+    Settings settings(dir_->filePath(QStringLiteral("blocker/settings.json")));
+    settings.Load();
+    MainWindow window(settings, paths_);
+    window.show();
+    window.close();  // saved as it closes
+    window.show();
+    window.close();
+    QCOMPARE(Toasts(window).size(), 1);
+    QVERIFY2(Toasts(window).first().contains(QStringLiteral("settings cannot be saved")),
+             qPrintable(Toasts(window).first()));
+}
+
+void TestMainWindow::dataFiles_cannotBeWritten_toldOnceAndTriedAgainAtClose()
+{
+    // Told once each, and written as the window closes once they can be
+    // (docs/milestones/M31-bug-fixes.md): a folder where each file goes.
+    const QString bookmarks = QDir(paths_.GetDataDir()).filePath(QStringLiteral("bookmarks.json"));
+    const QString history = QDir(paths_.GetDataDir()).filePath(QStringLiteral("history.json"));
+    MainWindow window(*settings_, paths_);
+    QVERIFY(QDir().mkpath(bookmarks));
+    QVERIFY(QDir().mkpath(history));
+    const VfsPath book{Data(QStringLiteral("作品A")), QString()};
+    window.GetBookmarks().AddBookmark(QStringLiteral("作品A"), book, std::nullopt,
+                                      BookmarkStore::kBar);
+    window.GetBookmarks().AddBookmark(QStringLiteral("作品B"), book, std::nullopt,
+                                      BookmarkStore::kBar);
+    window.GetReadingHistory().Update(book, QStringLiteral("1.png"), 0, 3);
+    window.GetReadingHistory().SaveNow();
+    window.GetReadingHistory().Update(book, QStringLiteral("2.png"), 1, 3);
+    window.GetReadingHistory().SaveNow();
+    QCOMPARE(Toasts(window).size(), 2);
+    QVERIFY(QDir().rmdir(bookmarks));
+    QVERIFY(QDir().rmdir(history));
+    window.show();
+    window.close();
+    QVERIFY(QFileInfo(bookmarks).isFile());
+    QVERIFY(QFileInfo(history).isFile());
 }
 
 }  // namespace tsuzuku

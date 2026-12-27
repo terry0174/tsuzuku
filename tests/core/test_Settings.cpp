@@ -23,6 +23,7 @@ class TestSettings : public QObject {
     Q_OBJECT
 
 private slots:
+    void load_fileIsAFolder_saveRefusedIsTold();
     void init();
     void load_missingFile_usesDefaults();
     void showBookmarksBar_default_isHiddenAndWrittenBack();
@@ -2832,6 +2833,19 @@ void TestSettings::setMouseAction_actionOfAnotherMode_setsTheDefault()
     const QJsonObject mouse = ReadSettingsFile().value(QStringLiteral("mouse")).toObject();
     QCOMPARE(mouse.size(), 13);  // the wheel, the click (two), five inputs a mode
     QVERIFY(!mouse.contains(QStringLiteral("thumbnail_middle_click")));
+}
+
+void TestSettings::load_fileIsAFolder_saveRefusedIsTold()
+{
+    // Not read, and not written over: the window tells (docs/milestones/
+    // M31-bug-fixes.md).
+    QVERIFY(QDir().mkpath(SettingsPath()));
+    Settings settings(SettingsPath());
+    settings.Load();
+    QVERIFY(settings.IsSaveRefused());
+    Settings fine(dir_->filePath(QStringLiteral("other.json")));
+    fine.Load();
+    QVERIFY(!fine.IsSaveRefused());
 }
 
 }  // namespace tsuzuku

@@ -597,6 +597,14 @@ bool BookmarkStore::Save(QString* error)
         }
         return false;
     };
+    // Told once until it is written again (docs/milestones/M31-bug-fixes.md).
+    const auto cannot_write = [this, &fail](const QString& message) {
+        if (!failing_) {
+            failing_ = true;
+            emit SaveFailed(message);
+        }
+        return fail(message);
+    };
 
     if (save_refused_) {
         return fail(QStringLiteral("the bookmarks %1 could not be read, so they are not replaced")
@@ -613,7 +621,7 @@ bool BookmarkStore::Save(QString* error)
     }
     const QString folder = QFileInfo(file_path_).absolutePath();
     if (!QDir().mkpath(folder)) {
-        return fail(
+        return cannot_write(
             QStringLiteral("cannot create the folder %1").arg(QDir::toNativeSeparators(folder)));
     }
     QJsonObject root{{kVersion, QStringLiteral("1.0")}, {kBarKey, ToJson(bar_.children)}};
@@ -629,7 +637,12 @@ bool BookmarkStore::Save(QString* error)
     if (!recent.isEmpty()) {
         root.insert(kRecentFoldersKey, recent);
     }
-    return WriteJson(file_path_, root, error);
+    QString why;
+    if (!WriteJson(file_path_, root, &why)) {
+        return cannot_write(why);
+    }
+    failing_ = false;
+    return true;
 }
 
 bool BookmarkStore::Export(const QString& path, QString* error) const

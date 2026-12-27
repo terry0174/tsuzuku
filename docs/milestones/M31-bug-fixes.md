@@ -208,7 +208,7 @@ development_process「發布之後」，2026-12-27：
 - [x] 5. 介面顯示名稱的方式（安全性）
 - [x] 6. 發布檔：拿掉用不到的 Qt 圖片外掛，升級時刪除舊版留下的；本機建置一次模糊測試（改了安裝規則）
 - [x] 7. Windows 上名稱結尾是句點的項目（設計重點 2.1）
-- [ ] 8. 寫不進去、讀不到與較新版本的資料檔（設計重點 2.2、2.3）
+- [x] 8. 寫不進去、讀不到與較新版本的資料檔（設計重點 2.2、2.3）
 - [ ] 9. 壓縮檔列出的途中讀檔失敗（設計重點 2.4）
 - [ ] 10. 重做與復原（設計重點 3）
 - [ ] 11. 搜尋子資料夾 6 項（設計重點 4.1～4.6）
@@ -294,6 +294,11 @@ development_process「發布之後」，2026-12-27：
    - `QtChangesPath()`：Qt 的檔案類別補回路徑最後的一個空白（M22 讓這種名稱可以列出、刪除），用於永久刪除（含資料夾中的每一項）、複製與移動（計畫階段的來源與目標資料夾、資料夾中的項目）、列出資料夾
    - 會被改變時不執行，說明「名稱的結尾是句點或空白，Windows 會當成另一個名稱：請先重新命名」；複製時那一項算失敗（部分失敗，移動不刪除來源），它的資料夾中的項目不再列出。列出時是 `Unsupported` 加上 `kNameChangedByWindowsDetail`，由 `ListingErrorText()` 說明
 9. **較新版本的資料檔、`.bak` 與閱讀歷史的上限**（工作項目 8，待確認問題 4）：`src/library/DataFile.h` 的 `IsOfALaterVersion()`（主版本號比 1 大）與 `KeepAsBak()`。書籤、閱讀歷史、兩種搜尋記錄讀到較新版本的檔案時照讀、不寫回（`IsSaveRefused()`）。書籤與閱讀歷史在讀檔之後第一次寫入之前，把原本的檔案複製成 `.bak`（一份；搜尋記錄不留）。閱讀歷史讀檔時保留到 `kLargestMaxEntries`（1,000，設定的最大值），新增時照上限與讀進來的筆數中較大的截短；上限真的改變（`SetMaxEntries()` 的值不同）時才照新的上限截短，設定照原樣套用時不變
+10. **寫不進去、讀不到的提示**（工作項目 8，待確認問題 4 的 A）：
+   - 存檔失敗的提示寫出檔案的位置；原因（英文的錯誤訊息）只寫進記錄檔，提示說明記錄檔在「說明 → 開啟記錄檔資料夾」（同當機的提示）
+   - 書籤、閱讀歷史以 `SaveFailed` 訊號告訴主視窗：一連串的失敗只發出一次，寫入成功之後重新計算；設定由主視窗記住。讀不到而拒絕存檔時不再提示（啟動時已說明）
+   - 啟動時的提示：較新的版本、讀不到（之後不存檔）、損毀（改名成 `.bad-…`）各一則，都是按一下才消失
+   - 結束時：閱讀歷史照舊寫入還沒寫的（包括寫入失敗的）；書籤只在上次寫入失敗時再寫一次，沒有改變的書籤不必每次結束都寫，也不會每次執行都留一份 `.bak`
 
 ## 結果
 
@@ -320,6 +325,7 @@ development_process「發布之後」，2026-12-27：
 - 工作項目 6：新的測試先寫（`test_WindowsInstaller` 1 個），確認在修改前失敗。Windows 建置沒有警告，125 個測試全部通過；模糊測試的建置（改了安裝規則）沒有警告；本機的 Release 打包（`scripts\build.cmd package dev-release`）通過打包的檢查，`imageformats` 只有 `qgif.dll`、`qtiff.dll`
 - 工作項目 7：新的測試先寫（`WindowsChangesPath()` 先是一律傳回 false），確認在修改前失敗（`test_FileOperations` 3 個、`test_FileTransfer` 2 個、`test_FileSystemBackend` 1 個、`test_ErrorText` 1 個；永久刪除那一列在修改前刪到了東西）。修改後 M22 的「結尾是一個空白的資料夾可以列出」失敗，改為分成 Windows 與 Qt 兩種檢查（實作時的決定 8）。測試中 `FileTransfer::Plan()` 當掉：`for (… : QStringList(paths) << folder)` 的暫時清單在 C++20 的範圍 for 中先被銷毀，改為先建立清單。翻譯補上 2 個字串。
 - 工作項目 8 的第一部分（資料檔）：新的測試先寫（介面先加，行為不變），確認在修改前失敗（`test_ReadingHistory` 3 個、`test_BookmarkStore` 2 個、`test_SearchHistory` 1 個）。照新的規則（待確認問題 4）改了 2 個既有的測試：`setMaxEntries_beforeLoad_keepsThatManyOfTheFile` 的後半（上限 20 時讀進的 300 筆照舊保留）、`load_tooManyEntries_keepsTheNewest`（讀檔的上限由預設的 200 改為 1,000）。Windows 建置沒有警告，125 個測試全部通過
+- 工作項目 8 的第二部分（提示）：新的測試先寫（`SaveFailed` 訊號與 `IsSaveRefused()` 先宣告，行為不變），確認在修改前失敗（`test_ReadingHistory` 1 個、`test_BookmarkStore` 1 個、`test_MainWindow` 4 個；`test_Settings` 新的那一個只讀已有的狀態，修改前就通過）。結束時再寫一次書籤的測試，確認拿掉那一段時失敗。Windows 建置沒有警告，125 個測試全部通過
 
 ## 驗收紀錄
 
