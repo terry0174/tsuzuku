@@ -86,6 +86,23 @@ constexpr int kResultsCostShare = 3;
 // this much later.
 constexpr int kBusyRetryMs = 100;
 
+// rows as few ranges as they make (any order): one for each row was slow for
+// 100,000 selected (docs/milestones/M31-bug-fixes.md).
+QItemSelection RowRanges(const QAbstractItemModel& model, QList<int> rows)
+{
+    std::sort(rows.begin(), rows.end());
+    QItemSelection selection;
+    for (qsizetype at = 0; at < rows.size();) {
+        qsizetype end = at;
+        while (end + 1 < rows.size() && rows.at(end + 1) <= rows.at(end) + 1) {
+            ++end;
+        }
+        selection.select(model.index(rows.at(at), 0), model.index(rows.at(end), 0));
+        at = end + 1;
+    }
+    return selection;
+}
+
 // Whether a and b show the same: the same items, as the results list them.
 bool SameNodes(const QList<VfsNode>& a, const QList<VfsNode>& b)
 {
@@ -713,8 +730,13 @@ void ThumbnailPanel::RefreshThumbnails()
 {
     if (service_) {
         // Every item of the location, those the search hides too (M16.6 code
-        // review): they are made again once shown.
-        service_->Forget(navigator_.GetItems());
+        // review): they are made again once shown. The results of a search of
+        // the subfolders too (docs/milestones/M31-bug-fixes.md).
+        QList<VfsNode> nodes = navigator_.GetItems();
+        if (IsShowingSubfolderResults()) {
+            nodes += model_->GetNodes();
+        }
+        service_->Forget(nodes);
     }
     reported_.clear();
     list_->viewport()->update();
@@ -791,7 +813,10 @@ bool ThumbnailPanel::EditSelectedName()
 
 const VfsNode* ThumbnailPanel::GetCurrentNode() const
 {
-    return model_->GetNode(list_->currentIndex().row());
+    // In a folded group: not seen, not the current item (docs/milestones/
+    // M31-bug-fixes.md), which Enter, 2 and 3 would open.
+    const int row = list_->currentIndex().row();
+    return row >= 0 && list_->isRowHidden(row) ? nullptr : model_->GetNode(row);
 }
 
 QList<VfsNode> ThumbnailPanel::GetSelectedNodes() const
@@ -1850,6 +1875,33 @@ bool ThumbnailPanel::SameGroups(const QList<ResultGroup>& a, const QList<ResultG
                       });
 }
 
+QList<std::pair<VfsPath, int>> ThumbnailPanel::ItemsInView() const
+{
+    QList<std::pair<VfsPath, int>> items;
+    if (pages_->currentWidget() != list_ || list_->verticalScrollBar()->value() == 0) {
+        return items;  // at the top: kept there
+    }
+    const auto [first, last] = VisibleRows();
+    for (int row = first; row <= last; ++row) {
+        const VfsNode* node = model_->GetNode(row);
+        if (node != nullptr && !list_->isRowHidden(row)) {
+            items.append({node->path, -list_->visualRect(model_->index(row)).top()});
+        }
+    }
+    return items;
+}
+
+std::pair<int, int> ThumbnailPanel::FirstStillShown(
+    const QList<std::pair<VfsPath, int>>& items) const
+{
+    for (const auto& [path, offset] : items) {
+        if (const int row = model_->FindRow(path); row >= 0 && !list_->isRowHidden(row)) {
+            return {row, offset};
+        }
+    }
+    return {-1, 0};
+}
+
 bool ThumbnailPanel::IsViewBusy() const
 {
     return list_->IsEditing() || left_held_ ||
@@ -1918,14 +1970,15 @@ void ThumbnailPanel::DropHiddenSelection()
     if (dropping_hidden_ || !list_->IsGrouped() || folded_.isEmpty()) {
         return;
     }
-    QItemSelection hidden;
+    QList<int> rows;
     for (const QItemSelectionRange& range : list_->selectionModel()->selection()) {
         for (int row = range.top(); row <= range.bottom(); ++row) {
             if (list_->isRowHidden(row)) {
-                hidden.select(model_->index(row), model_->index(row));
+                rows << row;
             }
         }
     }
+    const QItemSelection hidden = RowRanges(*model_, rows);
     if (!hidden.isEmpty()) {
         dropping_hidden_ = true;
         list_->selectionModel()->select(hidden, QItemSelectionModel::Deselect);
@@ -2203,12 +2256,13 @@ void ThumbnailPanel::RestoreFolderSearch(quint64 tag, const ParkedSearch& parked
     }
     select_on_return_.reset();
     if (pages_->currentWidget() == list_) {
-        QItemSelection selection;
+        QList<int> rows;
         for (const VfsPath& path : std::as_const(selected)) {
             if (const int row = model_->FindRow(path); row >= 0) {
-                selection.select(model_->index(row), model_->index(row));
+                rows << row;
             }
         }
+        const QItemSelection selection = RowRanges(*model_, rows);
         const int current_row = current ? model_->FindRow(*current) : -1;
         QItemSelectionModel* selection_model = list_->selectionModel();
         selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
@@ -2405,13 +2459,11 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
             }
         }
     }
-    std::optional<std::pair<VfsPath, int>> top;  // the item, how far above the view's top
-    if (keep_view && pages_->currentWidget() == list_ && list_->verticalScrollBar()->value() > 0) {
-        const int first = VisibleRows().first;
-        if (const VfsNode* node = model_->GetNode(first)) {
-            top = std::pair(node->path, -list_->visualRect(model_->index(first)).top());
-        }
-    }
+    // Those in view, how far above the view's top each is: the first still
+    // there kept where it was (the one at the top deleted: the next,
+    // docs/milestones/M31-bug-fixes.md).
+    const QList<std::pair<VfsPath, int>> tops =
+        keep_view ? ItemsInView() : QList<std::pair<VfsPath, int>>();
 
     const QList<SubfolderSearch::Item>& items = subfolder_search_->GetItems();
     const QList<SubfolderSearch::Folder>& walked = subfolder_search_->GetFolders();
@@ -2511,12 +2563,13 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
         }
         select_on_return_.reset();
     }
-    QItemSelection selection;
+    QList<int> selected_rows;
     for (int row = 0; row < model_->rowCount(); ++row) {
         if (!list_->isRowHidden(row) && selected.contains(model_->GetNode(row)->path)) {
-            selection.select(model_->index(row), model_->index(row));
+            selected_rows << row;
         }
     }
+    QItemSelection selection = RowRanges(*model_, selected_rows);
     int current_row = current ? model_->FindRow(*current) : -1;
     if (current_row >= 0 && list_->isRowHidden(current_row)) {
         current_row = -1;  // in a folded group
@@ -2537,10 +2590,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
                                      QItemSelectionModel::NoUpdate);
     selection_model->select(selection, QItemSelectionModel::ClearAndSelect);
-    int top_row = top ? model_->FindRow(top->first) : -1;
-    if (top_row >= 0 && list_->isRowHidden(top_row)) {
-        top_row = -1;
-    }
+    const auto [top_row, top_offset] = FirstStillShown(tops);
     if (view) {
         // As left (laid out first, for the scroll bar's range).
         list_->doItemsLayout();
@@ -2551,7 +2601,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     } else if (top_row >= 0) {
         // Laid out (scrollTo() does it), then the item as high as it was.
         list_->scrollTo(model_->index(top_row), QAbstractItemView::PositionAtTop);
-        list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + top->second);
+        list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + top_offset);
     } else if (keep_view) {
         list_->scrollToTop();
     } else if (current_row >= 0) {
@@ -2647,13 +2697,11 @@ void ThumbnailPanel::ApplyFilter(bool keep_view)
     if (const VfsNode* node = GetCurrentNode()) {
         current = node->path;
     }
-    std::optional<std::pair<VfsPath, int>> top;  // the item, how far above the view's top
-    if (keep_view && pages_->currentWidget() == list_ && list_->verticalScrollBar()->value() > 0) {
-        const int first = VisibleRows().first;
-        if (const VfsNode* node = model_->GetNode(first)) {
-            top = std::pair(node->path, -list_->visualRect(model_->index(first)).top());
-        }
-    }
+    // Those in view, how far above the view's top each is: the first still
+    // there kept where it was (the one at the top deleted: the next,
+    // docs/milestones/M31-bug-fixes.md).
+    const QList<std::pair<VfsPath, int>> tops =
+        keep_view ? ItemsInView() : QList<std::pair<VfsPath, int>>();
     const QList<VfsNode> shown = Filter(items);
     model_->SetNodes(shown);
     if (shown.isEmpty()) {
@@ -2663,22 +2711,23 @@ void ThumbnailPanel::ApplyFilter(bool keep_view)
         return;
     }
     ShowList();
-    QItemSelection selection;
+    QList<int> rows;
     for (int row = 0; row < int(shown.size()); ++row) {
         if (selected.contains(shown.at(row).path)) {
-            selection.select(model_->index(row), model_->index(row));
+            rows << row;
         }
     }
+    const QItemSelection selection = RowRanges(*model_, rows);
     const int current_row = current ? model_->FindRow(*current) : -1;
     QItemSelectionModel* selection_model = list_->selectionModel();
     selection_model->setCurrentIndex(model_->index(std::max(current_row, 0)),
                                      QItemSelectionModel::NoUpdate);
     selection_model->select(selection, QItemSelectionModel::ClearAndSelect);
-    const int top_row = top ? model_->FindRow(top->first) : -1;
+    const auto [top_row, top_offset] = FirstStillShown(tops);
     if (top_row >= 0) {
         // Laid out (scrollTo() does it), then the item as high as it was.
         list_->scrollTo(model_->index(top_row), QAbstractItemView::PositionAtTop);
-        list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + top->second);
+        list_->verticalScrollBar()->setValue(list_->verticalScrollBar()->value() + top_offset);
     } else if (keep_view || current_row < 0) {
         list_->scrollToTop();
     } else {
@@ -2968,7 +3017,7 @@ void ThumbnailPanel::FitCellsToWidth()
 
 void ThumbnailPanel::ActivateCurrent()
 {
-    if (const VfsNode* node = model_->GetNode(list_->currentIndex().row())) {
+    if (const VfsNode* node = GetCurrentNode()) {
         if (IsFiltered()) {
             KeepSearchText(true);  // a result opened
         }

@@ -686,6 +686,12 @@ private:
     // the clicks of a double click; results found in the background wait
     // (docs/milestones/M31-bug-fixes.md).
     bool IsViewBusy() const;
+    // The items in view, each with how far above the view's top it is; none
+    // at the top (ShowResults(), ApplyFilter()).
+    QList<std::pair<VfsPath, int>> ItemsInView() const;
+    // The first of items still shown (not folded away), its row and how far
+    // above the top; -1 when none.
+    std::pair<int, int> FirstStillShown(const QList<std::pair<VfsPath, int>>& items) const;
     QSet<VfsPath> folded_;          // the groups folded, by their folders
     bool dropping_hidden_ = false;  // DropHiddenSelection() deselecting
     bool header_pressed_ = false;   // a header took the press: its release too

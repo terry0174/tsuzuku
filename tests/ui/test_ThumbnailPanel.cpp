@@ -174,6 +174,10 @@ private slots:
     void searchAccepted_manyResultsWaitingToBeShown_shownTheFirstSelected();
     void keyPress_copyNotTakenByAnAction_clipboardKept();
     void dragOver_resultsOfTwoFoldersOntoTheFolderOfOne_takesThem();
+    void subfolderSearch_topResultGone_theNextKeptWhereItWas();
+    void grouped_allFolded_noCurrentItemToOpen();
+    void subfolderSearch_allSelectedShownAgain_oneRange();
+    void refreshThumbnails_subfolderResults_theirsForgottenToo();
     void grouped_newSearch_unfoldedComingBackAsLeft();
     void grouped_itemsInTheView_notDraggedOrDroppedThere();
     void groupActions_onlyWhileGrouped();
@@ -4242,6 +4246,108 @@ void TestThumbnailPanel::dragOver_resultsOfTwoFoldersOntoTheFolderOfOne_takesThe
     const auto there = ItemsData({inside});
     QVERIFY(panel_->DragOver(*there, GlobalOf(folder)) != DropAnswer::Take);
     panel_->DragLeft();
+}
+
+void TestThumbnailPanel::subfolderSearch_topResultGone_theNextKeptWhereItWas()
+{
+    // The result at the top of the view deleted (listed again without it):
+    // the view stays, the next one where it was; not back at the top (docs/
+    // milestones/M31-bug-fixes.md).
+    QList<FakeBackend::Entry> pages;
+    for (int i = 1; i <= 120; ++i) {
+        pages.append({QStringLiteral("x%1.jpg").arg(i, 3, 10, QLatin1Char('0'))});
+    }
+    backend_->AddFolder(QStringLiteral("D:/c/one"), {{QStringLiteral("A"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/one/A"), pages);
+    UseSubfolderSearch();
+    NavigateAndWait(QStringLiteral("D:/c/one"));
+    SearchSubfolders(QStringLiteral("x"));
+    QScrollBar* bar = List()->verticalScrollBar();
+    QVERIFY(bar->maximum() > 0);
+    bar->setValue(bar->maximum() / 2);
+    const QList<int> rows = VisibleRows();
+    QVERIFY(rows.size() > 1);
+    const QString top = Model()->GetNode(rows.first())->name;
+    // The first one of the next line of the view, its place.
+    int next = rows.first();
+    const int top_y = List()->visualRect(Model()->index(rows.first())).top();
+    while (List()->visualRect(Model()->index(next)).top() == top_y) {
+        ++next;
+    }
+    const QString below = Model()->GetNode(next)->name;
+    const int below_y = List()->visualRect(Model()->index(next)).top();
+    // The whole first line of the view gone.
+    pages.removeIf([&](const FakeBackend::Entry& entry) {
+        const int row = RowOf(entry.name);
+        return row >= rows.first() && row < next;
+    });
+    backend_->AddFolder(QStringLiteral("D:/c/one/A"), pages);
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({QStringLiteral("D:/c/one/A")});
+    QVERIFY(changed.wait());
+    QTRY_VERIFY(RowOf(top) < 0);
+    QVERIFY(bar->value() > 0);
+    QCOMPARE(List()->visualRect(Model()->index(RowOf(below))).top(), below_y);
+}
+
+void TestThumbnailPanel::grouped_allFolded_noCurrentItemToOpen()
+{
+    // Every group folded: no item seen, none the current one; Enter, 2 and 3
+    // open nothing (docs/milestones/M31-bug-fixes.md).
+    AddSeries();
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    panel_->CollapseAllGroups();
+    QVERIFY(panel_->GetCurrentNode() == nullptr);
+    QSignalSpy activated(panel_.get(), &ThumbnailPanel::ItemActivated);
+    panel_->ActivateCurrent();
+    QCOMPARE(activated.count(), 0);
+}
+
+void TestThumbnailPanel::subfolderSearch_allSelectedShownAgain_oneRange()
+{
+    // All selected, shown again (more found): one range, not one for each
+    // item, which was slow for many (docs/milestones/M31-bug-fixes.md).
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    List()->selectAll();
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 2"), {{QStringLiteral("extra 03.jpg")},
+                                                             {QStringLiteral("extra 04.jpg")},
+                                                             {QStringLiteral("001.jpg")}});
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({series_ + QStringLiteral("/Vol 2")});
+    QVERIFY(changed.wait());
+    QTRY_COMPARE(Model()->rowCount(), 6);
+    const QItemSelection selection = List()->selectionModel()->selection();
+    int selected = 0;
+    for (const QItemSelectionRange& range : selection) {
+        selected += range.height();
+    }
+    QCOMPARE(selected, 5);  // the new one not selected
+    QVERIFY2(selection.size() <= 2, qPrintable(QString::number(selection.size())));
+}
+
+void TestThumbnailPanel::refreshThumbnails_subfolderResults_theirsForgottenToo()
+{
+    // F5 on the results of a search of the subfolders: their thumbnails are
+    // made again too, not only the location's (docs/milestones/
+    // M31-bug-fixes.md).
+    AddSeries();
+    backend_->AddFile(series_ + QStringLiteral("/Vol 2/extra 03.jpg"),
+                      ReadTestImage(QStringLiteral("jpeg/baseline.jpg")));
+    UseThumbnails();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra 03"));
+    QCOMPARE(Model()->rowCount(), 1);
+    const VfsNode node = *Model()->GetNode(0);
+    QTRY_VERIFY(service_->Find(node, panel_->GetThumbnailBox()) != nullptr);
+    panel_->RefreshThumbnails();
+    QVERIFY(service_->Find(node, panel_->GetThumbnailBox()) == nullptr);
 }
 
 }  // namespace tsuzuku
