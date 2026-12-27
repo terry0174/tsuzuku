@@ -23,7 +23,7 @@ A welcome screen, opening where you left off, all the reading history and more e
 - **More volumes in the history**: Settings → General → Reading history maximum keeps 10 to 1,000 volumes (200 at first; 10 before)
 - **More external programs**: Settings → File Operations lists the programs to open files with, each with a name you can change: the first is Open with External Program's, and File → Open With (and the context menu of the thumbnails) lists them all, with the system's default program. The program set in 1.5.0 is the first
 - **Fixed**: the scroll bars drawn over the content (1.5.0): the wheel and the buttons other than the left one over them did nothing; a quick move over the edge left the wide bar; dragging one while an auto-hidden bar floated out jumped the content; thumbnails wider than the list had no horizontal bar; the folder tree's horizontal bar flashed at each move; the dark theme's thin bar is clearer over white pages. On a screen scaled more than 100%, the wheel and clicks on the last column (row) of pixels of the maximized or full screen window did nothing
-- **Security**: a check of the external programs could be bypassed (details after the release)
+- **Security**: with quotes around its path (as File Explorer's Copy as path gives it), a batch file (.bat, .cmd), refused since 1.0.4, could still be the external program
 
 **Downloads**:
 
@@ -54,7 +54,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **閱讀歷史保留更多**：「設定 → 通用 → 閱讀歷史最多保留」10～1000 本（一開始 200 本，之前是 10 本）
 - **多個外部程式**：「設定 → 檔案操作」列出開啟檔案用的程式，每個有名稱（可以改）：第一個是「以外部程式開啟」用的，「檔案 → 以…開啟」（與縮圖的右鍵選單）列出全部與系統預設的程式。1.5.0 設定的那一個程式成為第一個
 - **修正**：浮在內容上的捲軸（1.5.0）：滑鼠在捲軸上時滾輪與左鍵以外的按鍵沒有作用；快速劃過邊緣之後留下粗的捲軸；控制列自動隱藏時拖曳捲軸，內容跳一段；縮圖比縮圖區寬時沒有橫的捲軸；資料夾樹的橫捲軸每次移動都閃一下；深色主題的細條在白色的頁面上看得清楚一些。縮放比例大於 100% 的螢幕上，視窗最大化或全螢幕時，最右邊（最下面）那一列像素的滾輪與點擊沒有作用
-- **安全性**：外部程式的一項檢查可以被繞過（細節在發布後補上）
+- **安全性**：外部程式的路徑前後有引號時（檔案總管的「複製為路徑」就是這樣），1.0.4 起不接受的批次檔（.bat、.cmd）仍然可以設成外部程式
 
 **下載**：
 
