@@ -684,6 +684,8 @@ private slots:
     void imageInfo_action_isForImagesAndInTheMenus();
     void imageInfo_pageInAnArchive_showsTheArchiveAndThePathInIt();
     void errorList_ctrlE_showsTheErrorsHereAndFollowsTheLocation();
+    void errorList_brokenFileRenamed_countedOnce();
+    void errorList_brokenImageInASubfolderResult_countedWhileShown();
     void errorList_countInTheStatusBar_opensTheList();
     void errorList_doubleClick_goesToTheItemOrThePage();
     void errorList_shown_checksTheItemsNotInView();
@@ -15340,6 +15342,56 @@ void TestMainWindow::renameAndMove_inTsuzuku_historyAndBookmarksFollow()
     QTRY_VERIFY(QFileInfo::exists(moved));
     QTRY_COMPARE(history_at(), moved);
     QCOMPARE(bookmark_at(), moved);
+}
+
+void TestMainWindow::errorList_brokenFileRenamed_countedOnce()
+{
+    // Renamed (deleted, moved away) after its error: the folder listed again
+    // without the old name, which is counted no more (docs/milestones/
+    // M31-bug-fixes.md); its error by its new name, once.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("broken/jpeg-corrupt.jpg")),
+                        album + QStringLiteral("/002.jpg")));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    auto* list = window.findChild<ErrorListDialog*>();
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QTRY_COMPARE(list->GetCount(), 1);
+    window.GetFileActions().Rename(VfsPath{album + QStringLiteral("/002.jpg"), QString()},
+                                   QStringLiteral("002.jpg"), QStringLiteral("003.jpg"));
+    QTRY_VERIFY(QFileInfo::exists(album + QStringLiteral("/003.jpg")));
+    QTRY_VERIFY2(list->GetText().contains(QStringLiteral("003.jpg")), qPrintable(list->GetText()));
+    QVERIFY2(!list->GetText().contains(QStringLiteral("002.jpg")), qPrintable(list->GetText()));
+    QCOMPARE(list->GetCount(), 1);
+}
+
+void TestMainWindow::errorList_brokenImageInASubfolderResult_countedWhileShown()
+{
+    // A broken image among the results of a search of the subfolders:
+    // counted as the location's are; not once the search is closed (docs/
+    // milestones/M31-bug-fixes.md).
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album + QStringLiteral("/第3話"), {QStringLiteral("001.png")});
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("broken/jpeg-corrupt.jpg")),
+                        album + QStringLiteral("/第3話/002.jpg")));
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    auto* list = window.findChild<ErrorListDialog*>();
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QTRY_VERIFY(!window.IsLoading());
+    QCOMPARE(list->GetCount(), 0);
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("002"));
+    QVERIFY(finished.wait());
+    QTRY_COMPARE(list->GetCount(), 1);
+    panel->CloseSearch();
+    QTRY_COMPARE(list->GetCount(), 0);
 }
 
 }  // namespace tsuzuku

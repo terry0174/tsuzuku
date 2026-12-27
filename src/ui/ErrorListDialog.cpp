@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QClipboard>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QKeySequence>
@@ -19,10 +20,18 @@
 #include "diagnostics/ErrorCenter.h"
 #include "ui/ErrorText.h"
 #include "ui/PlainText.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
 namespace {
+
+// path as IsSameLocation() compares paths, to look up.
+QString LocationKey(const VfsPath& path)
+{
+    const QString host = QDir::cleanPath(path.host);
+    return (kPathCase == Qt::CaseInsensitive ? host.toCaseFolded() : host) + QChar(0) + path.inner;
+}
 
 // A field of a copied row: on one line, without tabs.
 QString Field(QString text)
@@ -99,7 +108,8 @@ ErrorListDialog::ErrorListDialog(ErrorCenter& errors, QWidget* parent)
 }
 
 void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>& items,
-                                  const std::optional<VfsError>& error)
+                                  const std::optional<VfsError>& error,
+                                  const QList<VfsNode>& results)
 {
     const QSet<VfsPath> selected = GetSelectedPaths();  // the same location listed again
     location_ = location;
@@ -107,9 +117,15 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
     to_check_ = 0;
     order_.clear();
     names_.clear();
-    for (qsizetype i = 0; i < items.size(); ++i) {
-        order_.insert(items[i].path, static_cast<int>(i));
-        names_.insert(items[i].path, items[i].name);
+    listed_.clear();
+    // The items, then the results shown (docs/milestones/M31-bug-fixes.md).
+    int order = 0;
+    for (const QList<VfsNode>* nodes : {&items, &results}) {
+        for (const VfsNode& node : *nodes) {
+            order_.insert(node.path, order++);
+            names_.insert(node.path, node.name);
+            listed_.insert(LocationKey(node.path));
+        }
     }
     rows_.clear();
     failed_.clear();
@@ -189,10 +205,10 @@ void ErrorListDialog::OnErrorReported(const LoadError& error)
 
 bool ErrorListDialog::IsHere(const LoadError& error) const
 {
-    // Only the items of the location: the errors of another one are gone
-    // from the ErrorCenter, and so are their signals.
-    const std::optional<VfsPath> parent = error.path.GetParent();
-    return !location_.host.isEmpty() && parent && IsSameLocation(*parent, location_);
+    // Only the items listed now, and the results shown: not those deleted,
+    // moved away or renamed since (docs/milestones/M31-bug-fixes.md). The
+    // errors of another location are gone from the ErrorCenter.
+    return !location_.host.isEmpty() && listed_.contains(LocationKey(error.path));
 }
 
 ErrorListDialog::Row ErrorListDialog::RowOf(const LoadError& error) const

@@ -2627,6 +2627,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
         }
         since_results_.start();
         results_cost_ms_ = cost.elapsed();
+        emit ResultsShown();
         return;
     }
     ShowList();
@@ -2691,6 +2692,7 @@ void ThumbnailPanel::ShowResults(const QList<int>& matches, bool keep_view, bool
     ScheduleRequests();
     since_results_.start();
     results_cost_ms_ = cost.elapsed();
+    emit ResultsShown();
 }
 
 void ThumbnailPanel::SetResultsLayout(bool results)

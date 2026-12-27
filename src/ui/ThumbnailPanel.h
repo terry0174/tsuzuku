@@ -372,6 +372,10 @@ signals:
     // The text of the search changed, or the search was dropped; the items
     // shown follow it already.
     void FilterChanged();
+    // The results of a search of the subfolders shown again (more found, a
+    // folder listed again): the error list follows them (docs/milestones/
+    // M31-bug-fixes.md).
+    void ResultsShown();
     // A condition of the search bar was changed: to be saved.
     void SearchOptionsChanged();
     // The search bar's conditions were shown or hidden: to be saved.

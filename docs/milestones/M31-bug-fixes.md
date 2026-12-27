@@ -214,7 +214,7 @@ development_process「發布之後」，2026-12-27：
 - [x] 11. 搜尋子資料夾 6 項（設計重點 4.1～4.6）
 - [x] 12. 搜尋子資料夾的低嚴重度 10 項與介面上的 5 項（設計重點 4.7、4.8）
 - [x] 13. 資料夾樹（設計重點 5）
-- [ ] 14. 同步與錯誤清單（設計重點 6）
+- [x] 14. 同步與錯誤清單（設計重點 6）
 - [ ] 15. 檔名（設計重點 7）
 - [ ] 16. 其他（設計重點 8）
 - [ ] 17. 文件：`CHANGELOG.md` 的 1.6.1（英文與正體中文；安全性只寫概要）、使用手冊（新的提示、`convmv`）、翻譯、project_plan
@@ -340,6 +340,7 @@ development_process「發布之後」，2026-12-27：
    - 樹的根由一個來源取得（`MainWindow::SetFolderTreeRootsSource()`，預設是系統的磁碟機；測試用自己的），重新取得時只增減有差別的（`FolderTreeModel::UpdateRoots()`），其餘的根保留展開與列出的狀態，網路的根照舊在最後。重新取得的時機：F5、系統說有磁碟區接上或移除時（`WM_DEVICECHANGE` 的 `DBT_DEVICEARRIVAL`、`DBT_DEVICEREMOVECOMPLETE`，在事件迴圈的下一輪）、開啟的位置不在樹中任何一個根之下時。`subst` 不一定發出 `WM_DEVICECHANGE`，那時由 F5 或開啟那裡的位置加進去
    - 列出時的例外：新的 `Vfs::Caught()`、`Vfs::ThrownError()` 把例外轉成列不出的錯誤並記錄，內容導覽、搜尋子資料夾、資料夾樹的背景列出都用它（原本前兩者各有一份）；讀磁碟機名稱時的例外接住，名稱照舊是磁碟機代號
 28. **改名、移動之後的閱讀歷史與書籤**（工作項目 14，設計重點 6.1，待確認問題 6）：`ReadingHistory::RenamePaths()`、`BookmarkStore::RenamePaths()` 以 `RenamedPath()` 改在那個位置或它裡面的路徑；改名的是書中記下的那一頁時改頁的名稱（只在檔案系統中，名稱的比對照系統）。閱讀歷史因此重複時留前面（較新）的；書籤的名稱不改。改名（含復原、重做改名）從 `MainWindow::OnPathMoved()` 呼叫；移動由新的 `FileActions::ItemsMoved()` 告訴主視窗：拖曳移動、貼上剪下的、復原與重做移動
+29. **錯誤清單只收還在清單中的**（工作項目 14，設計重點 6.2 與 4.8 的第 4 點）：`ErrorListDialog::SetLocation()` 記下列出的項目與顯示中的搜尋結果（比對方式同 `IsSameLocation()`），只列它們的錯誤；結果的排在項目之後。檔案操作之後重新列出時，刪除、移走、改名前的項目不再列出（改名的只算新名稱的一次）。主視窗在顯示結果（新的 `ThumbnailPanel::ResultsShown()`）、篩選改變、搜尋關閉時重新整理錯誤清單；背景的檢查照舊只檢查目前的位置，結果的錯誤在產生縮圖時算進來
 
 ## 結果
 
@@ -383,6 +384,7 @@ development_process「發布之後」，2026-12-27：
 - 工作項目 13 的第一部分（長名稱的雙擊、捲進畫面、尋找列）：新的測試先寫，確認在修改前失敗（`test_FolderTreeView` 3 個、`test_MainWindow` 1 個）。報告附的捲進畫面的測試用固定的等待，改為 `QTRY_VERIFY`。Windows 建置沒有警告，125 個測試全部通過
 - 工作項目 13 的第二部分（新接上的磁碟機、背景列出的例外）：新的測試先寫（新的函式先宣告、不做事），確認在修改前失敗（`test_FolderTreeModel` 3 個：列出時丟出例外與讀名稱時丟出例外的兩個在修改前讓測試程式中止，`UpdateRoots()` 的一個比對失敗；`test_MainWindow` 2 個）。直接執行測試程式時以 `-o 檔案,txt` 把結果寫到檔案（輸出到命令列的看不到）。`MainWindow.cpp` 加入 `windows.h` 時先定義 `NOMINMAX`（同其他檔案）。Windows 建置沒有警告，125 個測試全部通過
 - 工作項目 14 的第一部分（改名、移動之後的閱讀歷史與書籤）：新的測試先寫（新的函式先宣告、不做事），確認在修改前失敗（`test_ReadingHistory` 3 個、`test_BookmarkStore` 1 個、`test_MainWindow` 1 個）。Windows 建置沒有警告，125 個測試全部通過
+- 工作項目 14 的第二部分（錯誤清單只收還在清單中的、搜尋結果的錯誤）：新的測試先寫（`SetLocation()` 的參數先加，行為不變），確認在修改前失敗（`test_ErrorListDialog` 3 個、`test_MainWindow` 2 個）。Windows 建置沒有警告，125 個測試全部通過
 
 ## 驗收紀錄
 

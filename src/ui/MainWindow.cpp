@@ -633,6 +633,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // The items counted are those the search shows (M16.6). Its field is
     // only compared with in eventFilter(), which sees the views deleted.
     connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateItemCounts);
+    // The results shown, or the search closed: the error list with them
+    // (docs/milestones/M31-bug-fixes.md).
+    connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateErrorList);
+    connect(thumbnails_, &ThumbnailPanel::ResultsShown, this, &MainWindow::UpdateErrorList);
     connect(thumbnails_, &ThumbnailPanel::SearchOptionsChanged, this, [this] {
         settings_.SetSearchOptions(thumbnails_->GetSearchOptions());
         ScheduleSave();
@@ -4438,11 +4442,15 @@ void MainWindow::ShowErrorList()
 
 void MainWindow::UpdateErrorList()
 {
+    // The results of a search of the subfolders shown: theirs too (docs/
+    // milestones/M31-bug-fixes.md).
+    const QList<VfsNode> results =
+        thumbnails_->IsShowingSubfolderResults() ? thumbnails_->GetShownNodes() : QList<VfsNode>();
     if (navigator_.IsListing()) {
-        error_list_->SetLocation(navigator_.GetLocation(), {}, std::nullopt);
+        error_list_->SetLocation(navigator_.GetLocation(), {}, std::nullopt, results);
     } else {
         error_list_->SetLocation(navigator_.GetLocation(), navigator_.GetItems(),
-                                 navigator_.GetError());
+                                 navigator_.GetError(), results);
     }
     UpdateErrorCheck();
 }

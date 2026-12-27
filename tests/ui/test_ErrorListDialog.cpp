@@ -1,4 +1,5 @@
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QPushButton>
@@ -66,6 +67,9 @@ private slots:
     void setLocation_cannotBeListed_saysWhy();
     void setLocation_encryptedArchive_formatNotRepeated();
     void setLocation_another_startsAgain();
+    void setLocation_itemGoneAfterItsError_isNotListed();
+    void errorReported_ofAnItemNotListed_isNotListed();
+    void setLocation_errorsOfTheResultsShown_listedAfterTheItems();
     void select_row_showsEverythingAboutIt();
     void copyAll_givesRowsWithTabs();
     void ctrlC_copiesTheSelectedRows();
@@ -341,6 +345,41 @@ void TestErrorListDialog::showAndHide_areSignalled()
     dialog_->hide();
     QCOMPARE(shown.count(), 2);
     QCOMPARE(shown.last().first().toBool(), false);
+}
+
+void TestErrorListDialog::setLocation_itemGoneAfterItsError_isNotListed()
+{
+    // Deleted, moved away or renamed after its error (listed again without
+    // it): not listed, not counted (docs/milestones/M31-bug-fixes.md).
+    errors_->Report(DecodeError(QStringLiteral("004.jpg")));
+    errors_->Report(DecodeError(QStringLiteral("003.jpg")));
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items_, std::nullopt);
+    QCOMPARE(Names(), QStringList{QStringLiteral("003.jpg")});
+    QCOMPARE(dialog_->GetCount(), 1);
+}
+
+void TestErrorListDialog::errorReported_ofAnItemNotListed_isNotListed()
+{
+    // Of the location, but not among its items now.
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items_, std::nullopt);
+    errors_->Report(DecodeError(QStringLiteral("004.jpg")));
+    QCoreApplication::processEvents();
+    QCOMPARE(dialog_->GetCount(), 0);
+}
+
+void TestErrorListDialog::setLocation_errorsOfTheResultsShown_listedAfterTheItems()
+{
+    // The results of a search of the subfolders shown: their errors too,
+    // after the items' (docs/milestones/M31-bug-fixes.md); not once the
+    // search is closed (none given).
+    VfsNode result = Item(QStringLiteral("第1話/005.jpg"));
+    result.name = QStringLiteral("005.jpg");
+    errors_->Report(DecodeError(QStringLiteral("第1話/005.jpg")));
+    errors_->Report(DecodeError(QStringLiteral("001.jpg")));
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items_, std::nullopt, {result});
+    QCOMPARE(Names(), (QStringList{QStringLiteral("001.jpg"), QStringLiteral("005.jpg")}));
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items_, std::nullopt);
+    QCOMPARE(Names(), QStringList{QStringLiteral("001.jpg")});
 }
 
 }  // namespace tsuzuku

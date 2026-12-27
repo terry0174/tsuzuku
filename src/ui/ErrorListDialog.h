@@ -39,9 +39,12 @@ public:
 
     // The location now, its items as listed (none while it is being listed)
     // and why it could not be listed: the list starts again, from the errors
-    // the ErrorCenter has.
+    // the ErrorCenter has. Only of the items listed: those of items gone
+    // (deleted, moved away, renamed) are not (docs/milestones/
+    // M31-bug-fixes.md). results: the results of a search of the subfolders
+    // shown, whose errors are listed too, after the items.
     void SetLocation(const VfsPath& location, const QList<VfsNode>& items,
-                     const std::optional<VfsError>& error);
+                     const std::optional<VfsError>& error, const QList<VfsNode>& results = {});
 
     int GetCount() const { return static_cast<int>(rows_.size()); }
 
@@ -97,6 +100,9 @@ private:
 
     ErrorCenter& errors_;
     VfsPath location_;
+    // The items listed and the results shown, by LocationKey(): only their
+    // errors are (IsHere()).
+    QSet<QString> listed_;
     QHash<VfsPath, int> order_;      // the items' places
     QHash<VfsPath, QString> names_;  // the items' names as shown
     QList<Row> rows_;                // as the tree lists them
