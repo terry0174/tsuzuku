@@ -1,0 +1,51 @@
+# Overlay of the upstream dav1d port: microsoft/vcpkg ports/dav1d at
+# commit 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27, the project's baseline
+# (MIT License, see LICENSE-vcpkg.txt), which has dav1d 1.5.5.
+# Changes:
+# - dav1d 1.6.0 instead of 1.5.5 (its SHA512): it fixes out-of-bounds
+#   accesses and rejects frame sizes beyond the sequence header's and tile
+#   groups beyond the tiles (docs/milestones/M31-bug-fixes.md, 待確認問題 1).
+#   Remove this overlay once the baseline has 1.6.0 or later.
+vcpkg_from_github(
+    OUT_SOURCE_PATH SOURCE_PATH
+    REPO videolan/dav1d
+    REF "${VERSION}"
+    SHA512 bde9a178955a5f7dac61af560ebd74eb838ae53821e7f6d4baaca76ea467db89e5306871aebfb092d90003593dcfe89dc0de5fe4742918fa15b04d9b27b16034
+    HEAD_REF master
+)
+
+if (VCPKG_TARGET_ARCHITECTURE STREQUAL "x86" OR VCPKG_TARGET_ARCHITECTURE STREQUAL "x64")
+    vcpkg_find_acquire_program(NASM)
+    get_filename_component(NASM_EXE_PATH ${NASM} DIRECTORY)
+    vcpkg_add_to_path(${NASM_EXE_PATH})
+elseif (VCPKG_TARGET_IS_WINDOWS)
+    vcpkg_find_acquire_program(GASPREPROCESSOR)
+    foreach(GAS_PATH ${GASPREPROCESSOR})
+        get_filename_component(GAS_ITEM_PATH ${GAS_PATH} DIRECTORY)
+        vcpkg_add_to_path(${GAS_ITEM_PATH})
+    endforeach(GAS_PATH)
+endif()
+
+set(LIBRARY_TYPE ${VCPKG_LIBRARY_LINKAGE})
+if (LIBRARY_TYPE STREQUAL "dynamic")
+    set(LIBRARY_TYPE "shared")
+endif(LIBRARY_TYPE STREQUAL "dynamic")
+
+vcpkg_configure_meson(
+    SOURCE_PATH "${SOURCE_PATH}"
+    OPTIONS
+        --default-library=${LIBRARY_TYPE}
+        -Denable_tests=false
+        -Denable_tools=false
+)
+
+vcpkg_install_meson()
+vcpkg_copy_pdbs()
+vcpkg_fixup_pkgconfig()
+
+file(INSTALL "${CMAKE_CURRENT_LIST_DIR}/usage" DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}")
+vcpkg_install_copyright(
+    FILE_LIST
+        "${SOURCE_PATH}/COPYING"
+        "${SOURCE_PATH}/src/ext/x86/x86inc.asm"
+)

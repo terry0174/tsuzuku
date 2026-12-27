@@ -1,0 +1,15 @@
+{
+  "$comment": "Overlay of microsoft/vcpkg ports/dav1d at commit 9fa95bf687fa6ae7f2da0673a8067e5fc1515c27 (MIT License, see LICENSE-vcpkg.txt) with dav1d 1.6.0, which the project's baseline (1.5.5) does not have yet (docs/milestones/M31-bug-fixes.md, 待確認問題 1). Remove it once the baseline has 1.6.0 or later.",
+  "name": "dav1d",
+  "version": "1.6.0",
+  "description": "dav1d is a new open-source AV1 decoder developed by the VideoLAN and FFmpeg communities and sponsored by the Alliance for Open Media.",
+  "homepage": "https://code.videolan.org/videolan/dav1d",
+  "license": "BSD-2-Clause AND ISC",
+  "supports": "!(windows & x86 & !static)",
+  "dependencies": [
+    {
+      "name": "vcpkg-tool-meson",
+      "host": true
+    }
+  ]
+}
