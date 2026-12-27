@@ -45,6 +45,13 @@
 #include <QWheelEvent>
 #include <QWindow>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
 #include "core/FileOperations.h"
@@ -1582,7 +1589,10 @@ void MainWindow::CreateActions()
         folder_images_check_.RecheckAll();
         errors_.Clear();
         reported_pages_.clear();
-        // The folder tree's other folders listed (設計重點 5.5).
+        // The folder tree's drives read again (one connected since: docs/
+        // milestones/M31-bug-fixes.md), its other folders listed (設計重點
+        // 5.5).
+        RefreshTreeRoots();
         folder_model_->RefreshListed(navigator_.GetLocation());
         if (IsPreviewMode()) {
             navigator_.Refresh(preview_->GetPagePath());
@@ -3016,10 +3026,11 @@ void MainWindow::CreateLeftBar()
     connect(tree_find_bar_, &TreeFindBar::TextUsed, &tree_find_history_, &SearchHistory::Add);
     connect(&tree_find_history_, &SearchHistory::Changed, this,
             [this] { tree_find_bar_->SetHistory(tree_find_history_.GetEntries()); });
+    tree_roots_ = &FolderTreeModel::SystemRoots;
 #ifdef Q_OS_WIN
-    MakeFolderTreeModel(FolderTreeModel::SystemRoots(), &FolderTreeModel::ReadVolumeLabel);
+    MakeFolderTreeModel(tree_roots_(), &FolderTreeModel::ReadVolumeLabel);
 #else
-    MakeFolderTreeModel(FolderTreeModel::SystemRoots());
+    MakeFolderTreeModel(tree_roots_());
 #endif
     connect(folder_tree_, &FolderTreeView::OpenRequested, this, &MainWindow::OpenFromTree);
     connect(folder_tree_, &FolderTreeView::DeleteRequested, this, &MainWindow::DeleteFromTree);
@@ -3199,8 +3210,36 @@ void MainWindow::MakeFolderTreeModel(QList<FolderTreeModel::Root> roots,
 
 void MainWindow::SetFolderTreeRoots(QList<FolderTreeModel::Root> roots)
 {
-    MakeFolderTreeModel(std::move(roots));
+    SetFolderTreeRootsSource([roots] { return roots; });
 }
+
+void MainWindow::SetFolderTreeRootsSource(std::function<QList<FolderTreeModel::Root>()> source)
+{
+    tree_roots_ = std::move(source);
+    MakeFolderTreeModel(tree_roots_());
+}
+
+void MainWindow::RefreshTreeRoots()
+{
+    folder_model_->UpdateRoots(tree_roots_());
+}
+
+#ifdef Q_OS_WIN
+bool MainWindow::nativeEvent(const QByteArray& type, void* message, qintptr* result)
+{
+    if (type == "windows_generic_MSG") {
+        const auto* msg = static_cast<const MSG*>(message);
+        // A volume came or went (a USB disk, a card): once the system has it.
+        constexpr WPARAM kArrived = 0x8000;  // DBT_DEVICEARRIVAL
+        constexpr WPARAM kRemoved = 0x8004;  // DBT_DEVICEREMOVECOMPLETE
+        if (msg->message == WM_DEVICECHANGE &&
+            (msg->wParam == kArrived || msg->wParam == kRemoved)) {
+            QMetaObject::invokeMethod(this, &MainWindow::RefreshTreeRoots, Qt::QueuedConnection);
+        }
+    }
+    return QMainWindow::nativeEvent(type, message, result);
+}
+#endif
 
 void MainWindow::UpdateFolderTree()
 {
@@ -3215,6 +3254,11 @@ void MainWindow::UpdateFolderTree()
         }
     }
     folder_model_->SetNetworkRoot(share);
+    // On a drive the tree does not have (connected since): the drives read
+    // again (docs/milestones/M31-bug-fixes.md).
+    if (!location.host.isEmpty() && !share && !folder_model_->HasRootFor(location)) {
+        RefreshTreeRoots();
+    }
     // Its name the title, the whole path in the tooltip (設計重點 8.1,
     // M28.5-12), then what a click on it does (M28.5-16); none open, the
     // panel's own.

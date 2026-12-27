@@ -26,14 +26,7 @@ constexpr int kThreads = 2;
 // also when the backend throws.
 VfsListing ListCaught(Vfs& vfs, const VfsPath& folder, const SortOptions& sort)
 {
-    try {
-        return vfs.List(folder, sort);
-    } catch (const std::exception& exception) {
-        return VfsListing{
-            {}, VfsError{VfsError::Kind::Other, folder, QString::fromLocal8Bit(exception.what())}};
-    } catch (...) {
-        return VfsListing{{}, VfsError{VfsError::Kind::Other, folder, QString()}};
-    }
+    return Vfs::Caught(folder, [&] { return vfs.List(folder, sort); });
 }
 
 // A link to a folder on the disk (a symbolic link, a junction): not followed,

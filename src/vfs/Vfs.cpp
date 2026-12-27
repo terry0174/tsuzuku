@@ -6,6 +6,8 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <exception>
+#include <new>
 
 #include "diagnostics/LogCategories.h"
 #include "utils/NaturalSort.h"
@@ -81,6 +83,27 @@ VfsListing Vfs::List(const VfsPath& container, const SortOptions& sort)
                                          QString::number(list_ms),
                                          QString::number(timer.elapsed() - list_ms));
     return listing;
+}
+
+VfsError Vfs::ThrownError(const VfsPath& path, const std::exception* exception)
+{
+    const bool memory = dynamic_cast<const std::bad_alloc*>(exception) != nullptr;
+    VfsError error{memory ? VfsError::Kind::OutOfMemory : VfsError::Kind::Other, path,
+                   exception != nullptr ? QString::fromLocal8Bit(exception->what())
+                                        : QStringLiteral("unknown exception")};
+    qCWarning(lcVfs).noquote() << QStringLiteral("Listing failed: %1").arg(error.ToLogString());
+    return error;
+}
+
+VfsListing Vfs::Caught(const VfsPath& container, const std::function<VfsListing()>& list)
+{
+    try {
+        return list();
+    } catch (const std::exception& exception) {
+        return VfsListing{{}, ThrownError(container, &exception)};
+    } catch (...) {
+        return VfsListing{{}, ThrownError(container, nullptr)};
+    }
 }
 
 VfsListing Vfs::ListContainers(const VfsPath& container, const SortOptions& sort)

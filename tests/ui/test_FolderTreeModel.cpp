@@ -36,6 +36,9 @@ private slots:
     void fetchMore_loadingMeanwhile_thenTheFoldersAndArchivesInOrder();
     void fetchMore_noFolders_noArrow();
     void fetchMore_cannotBeListed_noItemsAndWhy();
+    void fetchMore_listingThrows_noItemsAndWhy();
+    void roots_labelReaderThrows_theRootKeepsItsName();
+    void updateRoots_oneNewOneGone_theOthersKeptAsTheyAre();
     void archives_listedButNotExpanded();
     void setSortOptions_listedItemsSortedAgain();
     void setSortOptions_whileALevelIsListed_itsItemsInTheNewOrder();
@@ -787,6 +790,62 @@ void TestFolderTreeModel::titleOf_folderArchiveOrRoot_itsNameTheArchivesOrTheRoo
     QCOMPARE(FolderTreeModel::TitleOf(VfsPath{QStringLiteral("//server/share"), QString()}),
              QDir::toNativeSeparators(QStringLiteral("//server/share")));
     QCOMPARE(FolderTreeModel::TitleOf(VfsPath{}), QString());
+}
+
+void TestFolderTreeModel::fetchMore_listingThrows_noItemsAndWhy()
+{
+    // Thrown while listed in the background (docs/milestones/
+    // M31-bug-fixes.md): as a listing that fails, not "Loading…" for ever,
+    // nor the program ended.
+    backend_->ThrowOnList(QStringLiteral("D:/Photos"));
+    MakeModel();
+    Expand(model_->index(1, 0));
+    const QModelIndex photos = Find(QStringLiteral("D:/Photos"));
+    Expand(photos);
+    QCOMPARE(model_->rowCount(photos), 0);
+    QVERIFY(model_->ErrorOf(photos).has_value());
+}
+
+void TestFolderTreeModel::roots_labelReaderThrows_theRootKeepsItsName()
+{
+    // The same for a drive's label read in the background: C:'s throws.
+    MakeModel([](const QString& root) -> QString {
+        if (root.startsWith(QLatin1Char('C'))) {
+            throw std::runtime_error("no label");
+        }
+        return QStringLiteral("Data");
+    });
+    QTRY_COMPARE(model_->index(1, 0).data().toString(), QStringLiteral("Data (D:)"));
+    QCOMPARE(model_->index(0, 0).data().toString(), QStringLiteral("C:"));
+    model_.reset();  // waits for its tasks, C:'s too
+}
+
+void TestFolderTreeModel::updateRoots_oneNewOneGone_theOthersKeptAsTheyAre()
+{
+    // A drive connected, another removed (docs/milestones/M31-bug-fixes.md):
+    // the new one in its place, the one gone dropped; the others as they
+    // were, listed still.
+    backend_->AddFolder(QStringLiteral("E:/"), {Entry{QStringLiteral("Music"), NodeKind::Folder}});
+    MakeModel();
+    Expand(model_->index(1, 0));  // D:
+    const int items = model_->rowCount(model_->index(1, 0));
+    tester_ = std::make_unique<QAbstractItemModelTester>(
+        model_.get(), QAbstractItemModelTester::FailureReportingMode::QtTest);
+    tester_->setUseFetchMore(false);
+    QSignalSpy inserted(model_.get(), &QAbstractItemModel::rowsInserted);
+    model_->UpdateRoots({{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")},
+                         {VfsPath{QStringLiteral("E:/"), QString()}, QStringLiteral("E:")}});
+    QCOMPARE(model_->rowCount(), 2);
+    QCOMPARE(model_->index(0, 0).data().toString(), QStringLiteral("D:"));
+    QVERIFY(model_->IsListed(model_->index(0, 0)));
+    QCOMPARE(model_->rowCount(model_->index(0, 0)), items);
+    QCOMPARE(model_->index(1, 0).data().toString(), QStringLiteral("E:"));
+    QVERIFY(model_->canFetchMore(model_->index(1, 0)));
+    QCOMPARE(inserted.count(), 1);
+    // The same again: nothing changed.
+    model_->UpdateRoots({{VfsPath{QStringLiteral("D:/"), QString()}, QStringLiteral("D:")},
+                         {VfsPath{QStringLiteral("E:/"), QString()}, QStringLiteral("E:")}});
+    QCOMPARE(inserted.count(), 1);
 }
 
 }  // namespace tsuzuku

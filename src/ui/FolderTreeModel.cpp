@@ -1,6 +1,7 @@
 #include "ui/FolderTreeModel.h"
 
 #include <algorithm>
+#include <exception>
 #include <iterator>
 #include <utility>
 
@@ -9,6 +10,7 @@
 #include <QHash>
 #include <QStorageInfo>
 
+#include "diagnostics/LogCategories.h"
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
 #include "ui/PlainText.h"
@@ -465,6 +467,58 @@ void FolderTreeModel::SetNetworkRoot(const std::optional<VfsPath>& share)
     }
 }
 
+void FolderTreeModel::UpdateRoots(QList<Root> roots)
+{
+    const auto fixed = [this] {
+        return static_cast<int>(roots_.size()) - (has_network_root_ ? 1 : 0);
+    };
+    const auto has = [](const QList<Root>& in, const VfsPath& path) {
+        return std::any_of(in.cbegin(), in.cend(),
+                           [&path](const Root& root) { return IsSameLocation(root.path, path); });
+    };
+    // Gone, from the end.
+    for (int row = fixed() - 1; row >= 0; --row) {
+        if (!has(roots, roots_[row]->item.path)) {
+            beginRemoveRows({}, row, row);
+            roots_.erase(roots_.begin() + row);
+            endRemoveRows();
+        }
+    }
+    // New, where they are among the others (which keep their order).
+    int row = 0;
+    for (Root& root : roots) {
+        const auto known = std::find_if(
+            roots_.begin(), roots_.begin() + fixed(),
+            [&root](const auto& node) { return IsSameLocation(node->item.path, root.path); });
+        if (known != roots_.begin() + fixed()) {
+            row = static_cast<int>(known - roots_.begin()) + 1;
+            continue;
+        }
+        beginInsertRows({}, row, row);
+        auto node = std::make_unique<Node>();
+        node->kind = Node::Kind::Root;
+        node->item.path = std::move(root.path);
+        node->item.kind = NodeKind::Folder;
+        node->item.name = root.name;
+        node->name = std::move(root.name);
+        Node* added = node.get();
+        roots_.insert(roots_.begin() + row, std::move(node));
+        endInsertRows();
+        if (read_label_) {
+            ReadLabel(added);
+        }
+        ++row;
+    }
+}
+
+bool FolderTreeModel::HasRootFor(const VfsPath& location) const
+{
+    const int fixed = static_cast<int>(roots_.size()) - (has_network_root_ ? 1 : 0);
+    return std::any_of(roots_.cbegin(), roots_.cbegin() + fixed, [&location](const auto& root) {
+        return IsAtOrIn(location, root->item.path.host);
+    });
+}
+
 void FolderTreeModel::RefreshListed(const VfsPath& except)
 {
     std::vector<Node*> listed;
@@ -654,13 +708,15 @@ void FolderTreeModel::StartListing(Node* node, bool quietly)
     // M29.5-tree-jump-redo.md, 設計重點 3): the other files were sorted with
     // them, then dropped.
     pool_.start([this, path, request, sort, next] {
-        const VfsListing listing = vfs_.ListContainers(path, sort);
+        // Thrown: as a listing that failed (docs/milestones/M31-bug-fixes.md).
+        const VfsListing listing =
+            Vfs::Caught(path, [&] { return vfs_.ListContainers(path, sort); });
         std::optional<VfsPath> hidden;
         if (next && !listing.error &&
             std::none_of(
                 listing.nodes.cbegin(), listing.nodes.cend(),
                 [&next](const VfsNode& item) { return IsSameLocation(item.path, *next); })) {
-            const VfsListing its = vfs_.ListContainers(*next);
+            const VfsListing its = Vfs::Caught(*next, [&] { return vfs_.ListContainers(*next); });
             if (!its.error || its.error->kind != VfsError::Kind::NotFound) {
                 hidden = next;
             }
@@ -857,7 +913,16 @@ void FolderTreeModel::ReadLabel(Node* root)
 {
     const VfsPath path = root->item.path;
     label_pool_.start([this, path] {
-        const QString label = read_label_(path.host);
+        // Thrown: no label, the drive's letter as it is (docs/milestones/
+        // M31-bug-fixes.md).
+        QString label;
+        try {
+            label = read_label_(path.host);
+        } catch (const std::exception& exception) {
+            qCWarning(lcVfs).noquote() << "No label read:" << path.host << exception.what();
+        } catch (...) {
+            qCWarning(lcVfs).noquote() << "No label read:" << path.host;
+        }
         QMetaObject::invokeMethod(
             this, [this, path, label] { OnLabel(path, label); }, Qt::QueuedConnection);
     });

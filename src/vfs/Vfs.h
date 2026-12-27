@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include <exception>
+#include <functional>
 #include <optional>
 
 #include "vfs/IVfsBackend.h"
@@ -50,6 +52,14 @@ public:
     // them; the other files left out before sorting. Call it from a
     // background thread.
     VfsListing ListContainers(const VfsPath& container, const SortOptions& sort = {});
+    // list()'s listing of container; when it throws (memory that ran out in
+    // an archive's tree, anything else), a listing that failed, logged: let
+    // out of a task of a pool, it would end the program (docs/milestones/
+    // M22-critical-fixes.md, M31-bug-fixes.md).
+    static VfsListing Caught(const VfsPath& container, const std::function<VfsListing()>& list);
+    // The error of a listing of path that threw exception (none: not a
+    // std::exception), logged: memory that ran out, or anything else.
+    static VfsError ThrownError(const VfsPath& path, const std::exception* exception);
 
     // The content of the file at path, unless it has more than max_size bytes.
     // Call it from a background thread.

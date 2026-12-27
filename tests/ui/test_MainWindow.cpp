@@ -488,6 +488,8 @@ private slots:
     void folderTree_ctrlF_inTheTreeItsFindBarInTheThumbnailsTheirSearch();
     void folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened();
     void folderTree_find_matchShownLater_noLongerSaysNone();
+    void folderTree_refresh_drivesReadAgain();
+    void folderTree_locationOnADriveNotInTheTree_drivesReadAgain();
     void folderTree_find_panelClosed_theBarClosedWithIt();
     void folderTree_find_countAndPartsFollowTheTree();
     void folderTree_find_historyItsOwnKeptForTheNextTime();
@@ -15263,6 +15265,42 @@ void TestMainWindow::folderTree_find_matchShownLater_noLongerSaysNone()
                     .IndexOf(VfsPath{series + QStringLiteral("/bonus/extra"), QString()})
                     .isValid());
     QTRY_VERIFY(!find_bar->IsNoMatch());
+}
+
+void TestMainWindow::folderTree_refresh_drivesReadAgain()
+{
+    // F5: a drive connected since is in the tree, one removed gone (docs/
+    // milestones/M31-bug-fixes.md); the others as they were.
+    QTemporaryDir other;
+    QVERIFY(other.isValid());
+    QList<FolderTreeModel::Root> roots{{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}};
+    MainWindow window(*settings_, paths_);
+    window.SetFolderTreeRootsSource([&roots] { return roots; });
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    QCOMPARE(window.GetFolderTreeModel().rowCount(), 1);
+    roots.append({VfsPath{other.path(), QString()}, QStringLiteral("Other")});
+    Action(window, "action_global_refresh")->trigger();
+    QTRY_COMPARE(window.GetFolderTreeModel().rowCount(), 2);
+    QCOMPARE(window.GetFolderTreeModel().index(1, 0).data().toString(), QStringLiteral("Other"));
+    roots.removeLast();
+    Action(window, "action_global_refresh")->trigger();
+    QTRY_COMPARE(window.GetFolderTreeModel().rowCount(), 1);
+}
+
+void TestMainWindow::folderTree_locationOnADriveNotInTheTree_drivesReadAgain()
+{
+    // Opened on a drive the tree does not have (connected since): the
+    // drives read again, it is there (docs/milestones/M31-bug-fixes.md).
+    QTemporaryDir other;
+    QVERIFY(other.isValid());
+    CreateImages(other.filePath(QStringLiteral("book")), {QStringLiteral("001.png")});
+    QList<FolderTreeModel::Root> roots{{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}};
+    MainWindow window(*settings_, paths_);
+    window.SetFolderTreeRootsSource([&roots] { return roots; });
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    roots.append({VfsPath{other.path(), QString()}, QStringLiteral("Other")});
+    NavigateAndWait(window, other.filePath(QStringLiteral("book")));
+    QTRY_COMPARE(window.GetFolderTreeModel().rowCount(), 2);
 }
 
 }  // namespace tsuzuku

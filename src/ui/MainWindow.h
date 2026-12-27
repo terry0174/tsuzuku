@@ -110,6 +110,11 @@ public:
     // For tests: the folder tree's roots (the system's by default), so that
     // a test's folders are under one (docs/milestones/M28.5-left-bar.md).
     void SetFolderTreeRoots(QList<FolderTreeModel::Root> roots);
+    // For tests: where the roots come from when they are read again (F5, a
+    // drive connected or removed, a location on a drive the tree does not
+    // have; docs/milestones/M31-bug-fixes.md), the system's drives by
+    // default; read once now.
+    void SetFolderTreeRootsSource(std::function<QList<FolderTreeModel::Root>()> source);
     FolderTreeModel& GetFolderTreeModel() { return *folder_model_; }
     // For tests: whether the auto-hidden bar floats in a moment, the mouse
     // having stopped at its place (docs/milestones/M28.5-left-bar.md,
@@ -249,6 +254,11 @@ protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
+#ifdef Q_OS_WIN
+    // A drive connected or removed (WM_DEVICECHANGE): the folder tree's
+    // drives read again (docs/milestones/M31-bug-fixes.md).
+    bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
+#endif
 
 private:
     void CreateActions();
@@ -556,6 +566,9 @@ private:
     // last root; revealed while the tree shows (not listing anything while
     // it does not, 設計重點 5.6); its name the panel's title (設計重點 8.1).
     void UpdateFolderTree();
+    // The folder tree's roots read again (tree_roots_): F5, a drive connected or
+    // removed, a location on a drive it does not have.
+    void RefreshTreeRoots();
     void RevealLocationInTree();
     // An item of the folder tree double-clicked or opened from its menu
     // (by_mouse), or Enter pressed on it (設計重點 7, M28.5-04): gone to,
@@ -1022,9 +1035,11 @@ private:
     QToolButton* error_count_ = nullptr;     // in the status bar
     QTimer save_timer_;
     bool settings_failing_ = false;  // the last save failed: told, until one succeeds
-    QTimer cursor_timer_;            // the pointer still: HideCursorIfIdle() (M16)
-    bool cursor_hidden_ = false;     // the blank pointer set over the application
-    QPoint cursor_position_;         // where it was last: a move that is none wakes nothing
+    // Where the folder tree's roots come from (SetFolderTreeRootsSource()).
+    std::function<QList<FolderTreeModel::Root>()> tree_roots_;
+    QTimer cursor_timer_;         // the pointer still: HideCursorIfIdle() (M16)
+    bool cursor_hidden_ = false;  // the blank pointer set over the application
+    QPoint cursor_position_;      // where it was last: a move that is none wakes nothing
     // The window of the program the pointer is over: the one its last event
     // went to (a dialog in front, a menu; none known yet).
     QPointer<QWidget> pointer_window_;

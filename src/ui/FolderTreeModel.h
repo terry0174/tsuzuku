@@ -120,6 +120,13 @@ public:
     // A network share as the last root, while the location is in it
     // (設計重點 4.1); none: no such root.
     void SetNetworkRoot(const std::optional<VfsPath>& share);
+    // The roots as roots now has them (the drives read again: one connected,
+    // one removed; docs/milestones/M31-bug-fixes.md): those gone dropped,
+    // the new ones in their places, the others as they are (listed,
+    // expanded). The network root stays last.
+    void UpdateRoots(QList<Root> roots);
+    // Whether location is in one of the roots, the network root aside.
+    bool HasRootFor(const VfsPath& location) const;
     // F5 (設計重點 5.5): the folders listed listed again, in the background,
     // but except (the location, which the thumbnails list).
     void RefreshListed(const VfsPath& except);

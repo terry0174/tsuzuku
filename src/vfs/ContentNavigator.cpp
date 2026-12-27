@@ -32,28 +32,9 @@ bool IsInside(const VfsPath& location, const VfsPath& folder)
     return false;
 }
 
-// The error of a listing of path that threw: memory that ran out (an
-// archive's tree), or anything else. Let out of a task of the pool, it would
-// end the program (docs/milestones/M22-critical-fixes.md).
-VfsError ErrorOf(const VfsPath& path, const std::exception* exception)
-{
-    const bool memory = dynamic_cast<const std::bad_alloc*>(exception) != nullptr;
-    VfsError error{memory ? VfsError::Kind::OutOfMemory : VfsError::Kind::Other, path,
-                   exception != nullptr ? QString::fromLocal8Bit(exception->what())
-                                        : QStringLiteral("unknown exception")};
-    qCWarning(lcVfs).noquote() << QStringLiteral("Listing failed: %1").arg(error.ToLogString());
-    return error;
-}
-
 VfsListing ListCaught(Vfs* vfs, const VfsPath& location, const SortOptions& sort)
 {
-    try {
-        return vfs->List(location, sort);
-    } catch (const std::exception& exception) {
-        return VfsListing{{}, ErrorOf(location, &exception)};
-    } catch (...) {
-        return VfsListing{{}, ErrorOf(location, nullptr)};
-    }
+    return Vfs::Caught(location, [&] { return vfs->List(location, sort); });
 }
 
 // The item to select when the hidden items are not shown, hidden (opened by
@@ -89,7 +70,7 @@ SiblingResult FindSiblingCaught(Vfs* vfs, const VfsPath& location, const SortOpt
     const auto not_listed = [&location](const std::exception* exception) {
         SiblingResult result;
         result.failure = SiblingFailure::ParentNotListed;
-        result.error = ErrorOf(location.GetParent().value_or(location), exception);
+        result.error = Vfs::ThrownError(location.GetParent().value_or(location), exception);
         return result;
     };
     try {
