@@ -110,6 +110,7 @@ private slots:
     void open_shiftJisNames_areDetected();
     void open_big5Names_areDetected();
     void open_detectionOff_usesTheFallback();
+    void open_nameEndingInAnUndecodablePairWith5C_isAFile();
     void open_utf8Names_areTakenAsTheyAre();
     void open_unicodePathField_givesTheName();
     void open_undecodableName_isIncompleteAndKeepsTheBytes();
@@ -724,6 +725,22 @@ void TestZipReader::open_whileOpen_canBeRenamedAndDeleted()
     QVERIFY(QFile::rename(path, renamed));
     QCOMPARE(reader->Read(0, 100).bytes, QByteArray("page"));
     QVERIFY(QFile::remove(renamed));
+}
+
+void TestZipReader::open_nameEndingInAnUndecodablePairWith5C_isAFile()
+{
+    // Its last byte 0x5C, the second byte of a character that cannot be
+    // decoded (docs/milestones/M31-bug-fixes.md): no backslash, not a folder.
+    const QByteArray bytes = WriteZip({ZipEntry{.name = QByteArray("cover\x9E\x5C"), .data = "x"}});
+    VfsError error;
+    const std::unique_ptr<ZipReader> reader = OpenBytes(
+        bytes, &error,
+        ArchiveOptions{.detect_name_encoding = false, .fallback_name_encoding = Encoding::Big5});
+    QVERIFY(reader);
+    QCOMPARE(reader->GetEntries().size(), qsizetype(1));
+    QVERIFY(!reader->GetEntries()[0].folder);
+    QCOMPARE(reader->GetEntries()[0].name,
+             QStringLiteral("cover") + QString(2, QChar::ReplacementCharacter));
 }
 
 }  // namespace tsuzuku

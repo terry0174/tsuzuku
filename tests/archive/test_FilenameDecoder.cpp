@@ -58,6 +58,12 @@ private slots:
     void decode_invalidByteAmongOthers_isReplaced();
     void decode_utf8_givesTheName();
     void decode_invalidUtf8_isIncomplete();
+    void decode_big5Kana_isTheKana_data();
+    void decode_big5Kana_isTheKana();
+    void decode_userDefinedCharacter_isOneReplacementPerByte_data();
+    void decode_userDefinedCharacter_isOneReplacementPerByte();
+    void separatorPositions_undecodablePairWith5C_isNoSeparator();
+    void detect_big5NamesWithKanaAmongHanzi_areBig5();
     void separatorPositions_charactersOfTheirOwn_data();
     void separatorPositions_charactersOfTheirOwn();
     void detect_namesInOneEncoding_findsIt_data();
@@ -383,10 +389,114 @@ void TestFilenameDecoder::constructor_noConverter_toldOnceAndAsciiStays()
     // 表紙: 表 is 0x95 0x5C (the trail byte is the backslash), 紙 0x8E 0x86.
     const QChar none = QChar::ReplacementCharacter;
     QCOMPARE(second.Decode(QByteArray("cover ") + kShiftJisCover, &complete),
-             QStringLiteral("cover ") + none + u'\\' + none + none + QStringLiteral(".jpg"));
+             QStringLiteral("cover ") + QString(4, none) + QStringLiteral(".jpg"));
     QVERIFY(!complete);
 }
 #endif
+
+void TestFilenameDecoder::decode_big5Kana_isTheKana_data()
+{
+    // The kana of Big5 (ETen's, C6E7-C7F2): the kana, on every system (docs/
+    // milestones/M31-bug-fixes.md); Windows' code page gives characters of
+    // the private use area, glibc none.
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("the first hiragana") << QByteArray("\xC6\xE7") << QStringLiteral("\u3041");
+    QTest::newRow("no") << QByteArray("\xC7\x55") << QStringLiteral("\u306E");
+    QTest::newRow("the last hiragana") << QByteArray("\xC7\x7A") << QStringLiteral("\u3093");
+    QTest::newRow("the first katakana") << QByteArray("\xC7\x7B") << QStringLiteral("\u30A1");
+    QTest::newRow("the last katakana") << QByteArray("\xC7\xF2") << QStringLiteral("\u30F6");
+    QTest::newRow("among hanzi") << QByteArray("\xA7\xDA\xC7\x55\xBA\xA9\xB5\x65.jpg")
+                                 << QStringLiteral("我の漫畫.jpg");
+}
+
+void TestFilenameDecoder::decode_big5Kana_isTheKana()
+{
+    QFETCH(QByteArray, bytes);
+    QFETCH(QString, expected);
+    const FilenameDecoder decoder(Encoding::Big5);
+    bool complete = false;
+    QCOMPARE(decoder.Decode(bytes, &complete), expected);
+    QVERIFY(complete);
+}
+
+void TestFilenameDecoder::decode_userDefinedCharacter_isOneReplacementPerByte_data()
+{
+    // A character of a user-defined area (EUDC): nothing to show, on every
+    // system the same (spec 4.3; docs/milestones/M31-bug-fixes.md): each of
+    // its two bytes U+FFFD, the name not decoded completely. Windows' code
+    // pages give characters of the private use area, glibc none.
+    QTest::addColumn<Encoding>("encoding");
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QString>("expected");
+    const QString two(2, QChar::ReplacementCharacter);
+    QTest::newRow("big5 9ea2") << Encoding::Big5
+                               << QByteArray(
+                                      "a\x9E\xA2"
+                                      "b")
+                               << u'a' + two + u'b';
+    QTest::newRow("big5 fa40") << Encoding::Big5
+                               << QByteArray(
+                                      "a\xFA\x40"
+                                      "b")
+                               << u'a' + two + u'b';
+    QTest::newRow("gbk a462") << Encoding::Gbk
+                              << QByteArray(
+                                     "a\xA4\x62"
+                                     "b")
+                              << u'a' + two + u'b';
+    QTest::newRow("gbk aefc") << Encoding::Gbk
+                              << QByteArray(
+                                     "a\xAE\xFC"
+                                     "b")
+                              << u'a' + two + u'b';
+    QTest::newRow("gbk a4fd") << Encoding::Gbk
+                              << QByteArray(
+                                     "a\xA4\xFD"
+                                     "b")
+                              << u'a' + two + u'b';
+    QTest::newRow("shift-jis f040") << Encoding::ShiftJis
+                                    << QByteArray(
+                                           "a\xF0\x40"
+                                           "b")
+                                    << u'a' + two + u'b';
+    // Its second byte the backslash: no backslash, no folder more.
+    QTest::newRow("big5 9e5c") << Encoding::Big5
+                               << QByteArray(
+                                      "\x9E\x5C"
+                                      "001")
+                               << two + QStringLiteral("001");
+}
+
+void TestFilenameDecoder::decode_userDefinedCharacter_isOneReplacementPerByte()
+{
+    QFETCH(Encoding, encoding);
+    QFETCH(QByteArray, bytes);
+    QFETCH(QString, expected);
+    const FilenameDecoder decoder(encoding);
+    bool complete = true;
+    QCOMPARE(decoder.Decode(bytes, &complete), expected);
+    QVERIFY(!complete);
+}
+
+void TestFilenameDecoder::separatorPositions_undecodablePairWith5C_isNoSeparator()
+{
+    // A lead byte and a trail byte are one character, decoded or not (docs/
+    // milestones/M31-bug-fixes.md): its 0x5C is no separator.
+    const FilenameDecoder decoder(Encoding::Big5);
+    QCOMPARE(decoder.SeparatorPositions(QByteArray("\x9E\x5C\x5C"
+                                                   "001")),
+             QList<qsizetype>{2});
+}
+
+void TestFilenameDecoder::detect_big5NamesWithKanaAmongHanzi_areBig5()
+{
+    // Kana among hanzi, read as GBK: rarer characters than as Big5, whose
+    // kana count as rare ones (docs/milestones/M31-bug-fixes.md); GBK
+    // preferred too.
+    const QList<QByteArray> names{QByteArray("\xA7\xDA\xC7\x55\xBA\xA9\xB5\x65.jpg")};
+    QCOMPARE(FilenameDecoder::Detect(names, Encoding::Gbk), Encoding::Big5);
+}
 
 }  // namespace tsuzuku
 

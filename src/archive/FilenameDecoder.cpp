@@ -2,9 +2,11 @@
 
 #include <QtGlobal>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <limits>
+#include <optional>
 
 #include "diagnostics/LogCategories.h"
 
@@ -148,6 +150,38 @@ int CountRare(QByteArrayView raw, FilenameDecoder::Encoding encoding)
     return rare;
 }
 
+// The kana of Big5 (ETen's extension, C6E7-C7F2: hiragana, then katakana from
+// C77B), which Windows' code page 950 gives as characters of the private use
+// area and glibc not at all: the kana on every system (docs/milestones/
+// M31-bug-fixes.md).
+std::optional<char16_t> Big5Kana(uchar lead, uchar trail)
+{
+    const bool low = trail >= 0x40 && trail <= 0x7E;
+    const bool high = trail >= 0xA1 && trail <= 0xFE;
+    if (lead < 0xA1 || (!low && !high)) {
+        return std::nullopt;
+    }
+    // Its place in the code space, 157 codes a lead byte.
+    const int index = (lead - 0xA1) * 157 + (low ? trail - 0x40 : trail - 0xA1 + 63);
+    constexpr int kHiragana = (0xC6 - 0xA1) * 157 + (0xE7 - 0xA1 + 63);  // C6E7
+    constexpr int kKatakana = kHiragana + 83;                            // C77B
+    if (index >= kHiragana && index < kKatakana) {
+        return static_cast<char16_t>(0x3041 + index - kHiragana);
+    }
+    if (index >= kKatakana && index < kKatakana + 86) {
+        return static_cast<char16_t>(0x30A1 + index - kKatakana);
+    }
+    return std::nullopt;
+}
+
+// Whether text has a character of the private use area: a user-defined
+// character (EUDC), nothing to show (spec 4.3).
+bool HasPrivateUse(QStringView text)
+{
+    return std::any_of(text.cbegin(), text.cend(),
+                       [](QChar c) { return c.unicode() >= 0xE000 && c.unicode() <= 0xF8FF; });
+}
+
 // Decodes text from bytes as Qt does for UTF-8: anything invalid becomes
 // U+FFFD.
 QString DecodeUtf8(QByteArrayView raw, bool* complete)
@@ -213,30 +247,45 @@ QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
     if (encoding_ == Encoding::Utf8) {
         return DecodeUtf8(raw, complete);
     }
-    if (complete != nullptr) {
-        *complete = true;
-    }
     const UINT code_page = CodePageOf(encoding_);
     QString text;
-    if (raw.isEmpty() || Convert(code_page, raw, &text)) {
+    // At once, unless something comes out of the private use area: a
+    // user-defined character, or Big5's kana (docs/milestones/
+    // M31-bug-fixes.md).
+    if (raw.isEmpty() || (Convert(code_page, raw, &text) && !HasPrivateUse(text))) {
+        if (complete != nullptr) {
+            *complete = true;
+        }
         return text;
     }
-    // Some bytes are invalid: character by character, each invalid byte
-    // becoming U+FFFD, as on the other platforms.
-    if (complete != nullptr) {
-        *complete = false;
-    }
+    // Character by character, as on the other platforms: a lead byte with a
+    // trail byte is one character, its two bytes U+FFFD when it cannot be
+    // decoded or is a user-defined one; another byte that cannot be, U+FFFD.
+    bool valid = true;
     text.clear();
     for (qsizetype i = 0; i < raw.size();) {
         const qsizetype length = CharacterLength(encoding_, raw, i);
-        QString character;
-        if (length > 0 && Convert(code_page, raw.sliced(i, length), &character)) {
-            text += character;
-            i += length;
-        } else {
-            text += QChar::ReplacementCharacter;
-            ++i;
+        if (length == 2 && encoding_ == Encoding::Big5) {
+            if (const std::optional<char16_t> kana =
+                    Big5Kana(static_cast<uchar>(raw[i]), static_cast<uchar>(raw[i + 1]))) {
+                text += QChar(*kana);
+                i += 2;
+                continue;
+            }
         }
+        const qsizetype bytes = length == 2 ? 2 : 1;
+        QString character;
+        if (length > 0 && Convert(code_page, raw.sliced(i, length), &character) &&
+            !HasPrivateUse(character)) {
+            text += character;
+        } else {
+            text += QString(bytes, QChar::ReplacementCharacter);
+            valid = false;
+        }
+        i += bytes;
+    }
+    if (complete != nullptr) {
+        *complete = valid;
     }
     return text;
 }
@@ -273,6 +322,11 @@ bool ConvertCharacter(iconv_t handle, QByteArrayView character, QByteArray* utf8
     const size_t result = iconv(handle, &in, &in_left, &out, &out_left);
     const QByteArray converted(buffer, out - buffer);
     if (result != 0 || in_left != 0 || converted.isEmpty() || converted == "\xEF\xBF\xBD") {
+        return false;
+    }
+    // A user-defined character (EUDC), as some converters give: nothing to
+    // show (docs/milestones/M31-bug-fixes.md).
+    if (HasPrivateUse(QString::fromUtf8(converted))) {
         return false;
     }
     utf8->append(converted);
@@ -394,14 +448,28 @@ QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
             continue;
         }
         const qsizetype length = CharacterLength(encoding_, raw, i);
+        if (length == 2 && encoding_ == Encoding::Big5) {
+            if (const std::optional<char16_t> kana =
+                    Big5Kana(static_cast<uchar>(raw[i]), static_cast<uchar>(raw[i + 1]))) {
+                utf8 += QString(QChar(*kana)).toUtf8();
+                i += 2;
+                continue;
+            }
+        }
         if (length > 0 && handle != NoHandle() &&
             ConvertCharacter(handle, raw.sliced(i, length), &utf8)) {
             i += length;
             continue;
         }
-        utf8 += "\xEF\xBF\xBD";
+        // A lead byte with a trail byte is one character: its two bytes
+        // U+FFFD (its 0x5C never a backslash), as on Windows (docs/
+        // milestones/M31-bug-fixes.md).
+        const qsizetype bytes = length == 2 ? 2 : 1;
+        for (qsizetype k = 0; k < bytes; ++k) {
+            utf8 += "\xEF\xBF\xBD";
+        }
         valid = false;
-        ++i;
+        i += bytes;
     }
     if (complete != nullptr) {
         *complete = valid;
@@ -425,14 +493,10 @@ QList<qsizetype> FilenameDecoder::SeparatorPositions(QByteArrayView raw) const
             ++i;
             continue;
         }
-        // As Decode() goes: a character that converts takes its bytes, one
-        // that does not only its first.
-        const qsizetype length = CharacterLength(encoding_, raw, i);
-        bool complete = false;
-        if (length > 1) {
-            Decode(raw.sliced(i, length), &complete);
-        }
-        i += complete ? length : 1;
+        // As Decode() goes: a lead byte with a trail byte is one character,
+        // decoded or not (docs/milestones/M31-bug-fixes.md); a lead byte
+        // alone, one byte.
+        i += std::max<qsizetype>(CharacterLength(encoding_, raw, i), 1);
     }
     return positions;
 }
