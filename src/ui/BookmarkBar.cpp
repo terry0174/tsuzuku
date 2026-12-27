@@ -31,6 +31,7 @@
 #include "ui/BookmarkTreeModel.h"
 #include "ui/DropTarget.h"
 #include "ui/Icons.h"
+#include "ui/PlainText.h"
 #include "vfs/VfsNode.h"
 
 namespace tsuzuku {
@@ -47,7 +48,8 @@ constexpr int kMargin = 4;
 // An item's tooltip: its whole name, and where a bookmark leads.
 QString TipOf(const BookmarkStore::Item& item)
 {
-    return item.folder ? item.name : item.name + u'\n' + BookmarkTreeModel::WhereOf(item);
+    return PlainToolTip(item.folder ? item.name
+                                    : item.name + u'\n' + BookmarkTreeModel::WhereOf(item));
 }
 
 // The name as a button or menu shows it: '&' is not an accelerator.

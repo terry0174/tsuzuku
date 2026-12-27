@@ -1,4 +1,5 @@
 #include "ui/BookmarkTreeModel.h"
+#include "ui/PlainText.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -138,7 +139,8 @@ QVariant BookmarkTreeModel::data(const QModelIndex& index, int role) const
             return name && !node->icon.isNull() ? QVariant(node->icon) : QVariant();
         case Qt::ToolTipRole:
             // As on the bookmarks bar: the whole name, and where it leads.
-            return node->folder ? QVariant() : QVariant(node->name + u'\n' + node->where);
+            return node->folder ? QVariant()
+                                : QVariant(PlainToolTip(node->name + u'\n' + node->where));
         default:
             return {};
     }

@@ -81,6 +81,7 @@ private slots:
     void setError_failure_drawsTheIconOfWhy_data();
     void setError_failure_drawsTheIconOfWhy();
     void setListingError_archive_saysWhyOnLinesOfTheirOwn();
+    void setListingError_nameLikeHtml_shownAsWritten();
     void setListingError_notSupported_drawsTheUnsupportedIcon_data();
     void setListingError_notSupported_drawsTheUnsupportedIcon();
     void setError_afterAListingError_saysItIsAnImage();
@@ -119,6 +120,21 @@ void TestPageErrorView::setError_failure_drawsTheIconOfWhy()
     view.SetError(error);
     QCOMPARE(IconHas(view, kUnsupportedColour), unsupported);
     QCOMPARE(IconHas(view, kErrorColour), !unsupported);
+}
+
+void TestPageErrorView::setListingError_nameLikeHtml_shownAsWritten()
+{
+    // A name inside an archive can look like rich text: the labels show it as
+    // written (docs/milestones/M31-bug-fixes.md).
+    PageErrorView view;
+    const VfsPath archive{QStringLiteral("D:/漫畫/a.zip"), QStringLiteral("<b>連載</b>/001.jpg")};
+    const VfsError error{VfsError::Kind::Corrupt, archive, QStringLiteral("<i>a detail</i>")};
+    view.SetListingError(QStringLiteral("Cannot open this archive"), error, error.detail);
+    for (const char* name : {"errorReason", "errorName", "errorPath", "errorDetail"}) {
+        const auto* label = view.findChild<QLabel*>(QLatin1String(name));
+        QVERIFY(label != nullptr);
+        QVERIFY2(label->textFormat() == Qt::PlainText, name);
+    }
 }
 
 void TestPageErrorView::setListingError_archive_saysWhyOnLinesOfTheirOwn()

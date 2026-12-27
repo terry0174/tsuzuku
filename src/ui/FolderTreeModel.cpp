@@ -11,6 +11,7 @@
 
 #include "ui/ErrorText.h"
 #include "ui/Icons.h"
+#include "ui/PlainText.h"
 #include "vfs/Vfs.h"
 
 #ifdef Q_OS_WIN
@@ -237,7 +238,8 @@ QVariant FolderTreeModel::data(const QModelIndex& index, int role) const
             return {};
         case Qt::ToolTipRole:
             // Why it shows no items (設計重點 5.3), as the thumbnails say it.
-            return node->error ? QVariant(ListingErrorText(*node->error)) : QVariant();
+            return node->error ? QVariant(PlainToolTip(ListingErrorText(*node->error)))
+                               : QVariant();
         default:
             return {};
     }

@@ -24,6 +24,7 @@
 #include <utility>
 
 #include "FakeBookmarkPrompts.h"
+#include "PlainTextCheck.h"
 #include "library/BookmarkStore.h"
 #include "ui/BookmarkBar.h"
 #include "ui/BookmarkBubble.h"
@@ -190,6 +191,7 @@ private slots:
     void construct_noBookmarks_showsTheHint();
     void storeChanged_addedRenamedMovedRemoved_buttonsFollow();
     void button_longName_isCutAndTheTooltipHasItAll();
+    void button_nameLikeHtml_tooltipShownAsWritten();
     void button_nameWithAmpersand_isNotAnAccelerator();
     void contextMenu_onBookmark_openEditDeleteThenTheWindows();
     void contextMenu_open_asksToOpenTheBookmark();
@@ -588,6 +590,19 @@ void TestBookmarkBar::storeChanged_addedRenamedMovedRemoved_buttonsFollow()
     QTRY_COMPARE(ShownTexts(), (QStringList{QStringLiteral("B"), QStringLiteral("甲")}));
     store_->Remove(a);
     QTRY_COMPARE(ShownTexts(), QStringList{QStringLiteral("B")});
+}
+
+void TestBookmarkBar::button_nameLikeHtml_tooltipShownAsWritten()
+{
+    // docs/milestones/M31-bug-fixes.md: shown as written.
+    const QString name = QStringLiteral("<b>連載</b>");
+    store_->AddBookmark(
+        name, Book(QStringLiteral("long.zip")),
+        BookmarkStore::Page{QStringLiteral("045.jpg"), 44, BookmarkStore::Mode::Preview},
+        BookmarkStore::kBar);
+    ShowBar(1600);
+    const QString tip = Buttons().at(0)->toolTip();
+    QVERIFY2(AsShown(tip).startsWith(name + u'\n'), qPrintable(tip));
 }
 
 void TestBookmarkBar::button_longName_isCutAndTheTooltipHasItAll()

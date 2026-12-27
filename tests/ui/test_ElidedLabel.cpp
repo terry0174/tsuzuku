@@ -2,6 +2,7 @@
 #include <QImage>
 #include <QTest>
 
+#include "PlainTextCheck.h"
 #include "ui/ElidedLabel.h"
 
 namespace tsuzuku {
@@ -31,6 +32,7 @@ class TestElidedLabel : public QObject {
 private slots:
     void setFullText_room_showsItWhole();
     void setFullText_narrow_shortensTheMiddleWithTheWholeTextAsTooltip();
+    void setFullText_nameLikeHtml_tooltipShownAsWritten();
     void resize_wider_showsMoreAgain();
     void sizeHint_withPadding_drawsTheWholeText();
     void minimumSizeHint_isTheEllipsis();
@@ -47,6 +49,19 @@ void TestElidedLabel::setFullText_room_showsItWhole()
     QCOMPARE(label.text(), QStringLiteral("rgb.png"));
     QCOMPARE(label.GetFullText(), QStringLiteral("rgb.png"));
     QVERIFY(label.toolTip().isEmpty());  // nothing hidden to show
+}
+
+void TestElidedLabel::setFullText_nameLikeHtml_tooltipShownAsWritten()
+{
+    // A page's name, or a folder's, can look like rich text: the tooltip shows
+    // it as written, as the label does (docs/milestones/M31-bug-fixes.md).
+    ElidedLabel label;
+    Show(label);
+    const QString name = QStringLiteral("<b>a very long name</b> of an image_012.jpg");
+    label.SetFullText(name);
+    label.resize(label.sizeHint().width() / 2, label.sizeHint().height());
+    QVERIFY(label.text().contains(kEllipsis));
+    QVERIFY2(ShowsAsWritten(label.toolTip(), name), qPrintable(label.toolTip()));
 }
 
 void TestElidedLabel::setFullText_narrow_shortensTheMiddleWithTheWholeTextAsTooltip()

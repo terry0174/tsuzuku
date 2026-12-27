@@ -58,6 +58,7 @@ PageErrorView::PageErrorView(QWidget* parent) : QWidget(parent)
         auto* label = new QLabel(this);
         label->setObjectName(QLatin1String(name));
         label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        label->setTextFormat(Qt::PlainText);  // names and paths as written
         label->setWordWrap(true);
         return label;
     };

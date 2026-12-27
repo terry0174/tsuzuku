@@ -9,6 +9,7 @@
 
 #include "../image/TestImages.h"
 #include "../vfs/FakeBackend.h"
+#include "PlainTextCheck.h"
 #include "image/ImageLoader.h"
 #include "image/ThumbnailService.h"
 #include "ui/ThumbnailModel.h"
@@ -29,6 +30,7 @@ private slots:
     void decoration_ordinaryFile_lookedUpByTypeWithoutTheFile();
     void decoration_programInArchive_lookedUpByType();
     void toolTip_longName_isFullName();
+    void toolTip_nameLikeHtml_shownAsWritten();
     void getNode_outOfRange_returnsNull();
     void findRow_presentOrAbsentPath_returnsRowOrMinusOne();
     void thumbnailState_withoutService_isNone();
@@ -320,6 +322,17 @@ void TestThumbnailModel::decoration_programInArchive_lookedUpByType()
     QCOMPARE(asked.suffix(), QStringLiteral("exe"));
     QVERIFY(!asked.filePath().startsWith(QStringLiteral("D:/漫畫/第1卷.zip")));
     QVERIFY(!asked.exists());
+}
+
+void TestThumbnailModel::toolTip_nameLikeHtml_shownAsWritten()
+{
+    // A name inside an archive can look like rich text: shown as written
+    // (docs/milestones/M31-bug-fixes.md).
+    ThumbnailModel model;
+    const QString name = QStringLiteral("<b>連載</b> 第01卷.zip");
+    model.SetNodes({Node(name, NodeKind::Archive)});
+    const QString tip = model.data(model.index(0), Qt::ToolTipRole).toString();
+    QVERIFY2(ShowsAsWritten(tip, name), qPrintable(tip));
 }
 
 void TestThumbnailModel::toolTip_longName_isFullName()

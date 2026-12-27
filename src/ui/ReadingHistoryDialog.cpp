@@ -1,4 +1,5 @@
 #include "ui/ReadingHistoryDialog.h"
+#include "ui/PlainText.h"
 
 #include <QAction>
 #include <QCoreApplication>
@@ -503,7 +504,7 @@ void ReadingHistoryDialog::UpdateRows()
         item->setData(0, FolderRole, parent ? parent->ToDisplayString() : QString());
         item->setData(0, PageRole, HistoryPageText(entry));
         item->setData(0, ArchiveRole, IsArchive(entry.location));
-        item->setToolTip(0, path);
+        item->setToolTip(0, PlainToolTip(path));
         items << item;
         locations_ << entry.location;
         paths_ << NameFilter::Normalize(path);
@@ -729,7 +730,8 @@ void ReadingHistoryDialog::MarkGone()
         }
         item->setData(0, GoneRole, gone);
         const QString path = location.ToDisplayString();
-        item->setToolTip(0, gone ? tr("%1\nThis location cannot be found.").arg(path) : path);
+        item->setToolTip(
+            0, PlainToolTip(gone ? tr("%1\nThis location cannot be found.").arg(path) : path));
         changed = true;
     }
     if (changed) {

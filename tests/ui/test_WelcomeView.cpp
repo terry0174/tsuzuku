@@ -9,6 +9,7 @@
 
 #include <memory>
 
+#include "PlainTextCheck.h"
 #include "library/ReadingHistory.h"
 #include "ui/ReadingHistoryText.h"
 #include "ui/WelcomeView.h"
@@ -41,6 +42,7 @@ private slots:
     void construct_buttonsHintAndLinks_asDesigned();
     void setEntries_moreThanTen_listsTheNewestTen();
     void setEntries_book_hasItsNamePageTimeAndPath();
+    void setEntries_pathLikeHtml_tooltipShownAsWritten();
     void setEntries_nameWithAmpersand_takesNoKeyAndShowsAsItIs();
     void setEntries_none_saysSoWithoutTheWholeHistory();
     void setEntries_whileHidden_listedAsItShows();
@@ -138,6 +140,18 @@ void TestWelcomeView::setEntries_moreThanTen_listsTheNewestTen()
     QCOMPARE(Books().size(), 10);
     QCOMPARE(Books().first()->text(), QStringLiteral("卷1"));
     QVERIFY(Button("welcomeAllHistory")->isVisible());
+}
+
+void TestWelcomeView::setEntries_pathLikeHtml_tooltipShownAsWritten()
+{
+    // docs/milestones/M31-bug-fixes.md: shown as written.
+    const ReadingHistory::Entry entry = Entry(QStringLiteral("D:/漫畫/<b>作品A</b>/第1卷.cbz"), 11,
+                                              180, QDateTime::currentDateTimeUtc());
+    view_->SetEntries({entry});
+    Show();
+    QCOMPARE(Books().size(), 1);
+    const QString tip = Books().first()->toolTip();
+    QVERIFY2(ShowsAsWritten(tip, entry.location.ToDisplayString()), qPrintable(tip));
 }
 
 void TestWelcomeView::setEntries_book_hasItsNamePageTimeAndPath()

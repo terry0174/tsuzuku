@@ -1,4 +1,5 @@
 #include "ui/SettingsDialog.h"
+#include "ui/PlainText.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -2339,7 +2340,7 @@ void SettingsDialog::ShowPrograms(int current)
         auto* item = new QTreeWidgetItem(external_programs_,
                                          {program.name, QDir::toNativeSeparators(program.path)});
         item->setFlags(item->flags() | Qt::ItemIsEditable);
-        item->setToolTip(1, QDir::toNativeSeparators(program.path));
+        item->setToolTip(1, PlainToolTip(QDir::toNativeSeparators(program.path)));
         item->setData(1, Qt::UserRole, program.path);
     }
     static_cast<ProgramList*>(external_programs_)->FitNames();

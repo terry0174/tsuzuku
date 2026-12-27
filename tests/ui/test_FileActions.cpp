@@ -1,4 +1,5 @@
 #include <QAction>
+#include <QApplication>
 #include <QCursor>
 #include <QDeadlineTimer>
 #include <QDir>
@@ -8,12 +9,14 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
+#include <QMessageBox>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <QTimer>
 
 #include <atomic>
 #include <functional>
@@ -199,6 +202,7 @@ private slots:
     void previewMode_copyImageAfterAnAnimation_copiesTheNextPageWhole();
     void previewMode_undo_notWhatChangesThePagesAHintInstead();
     void previewMode_undo_whatChangesNoPageUndone();
+    void dialogUi_namesLikeHtml_shownAsWritten();
     void previewMode_undoFolderDeletion_showsNoPage();
     void delete_confirmed_movesToTrashAndSelectsTheNextItem();
     void delete_folderOfAnArchiveJustRead_deletesIt();
@@ -2533,6 +2537,52 @@ void TestFileActions::rename_folderWithAFileOpen_saysWhyAccessIsDenied()
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
 }
 #endif
+
+void TestFileActions::dialogUi_namesLikeHtml_shownAsWritten()
+{
+    // Names in folders and archives can look like rich text: every message
+    // shows them as written (docs/milestones/M31-bug-fixes.md).
+    DialogFileActionsUi ui(nullptr);
+    const QString name = QStringLiteral("<b>連載</b>");
+    const QList<FileOperationFailure> failures{
+        {QStringLiteral("D:/漫畫/<b>連載</b>"), QStringLiteral("<i>denied</i>")}};
+    VfsNode node;
+    node.path = VfsPath{QStringLiteral("D:/漫畫/<b>連載</b>"), QString()};
+    node.name = name;
+    node.kind = NodeKind::Folder;
+    bool dont_ask_again = false;
+    const QList<std::pair<const char*, std::function<void()>>> shows{
+        {"ConfirmDelete", [&] { ui.ConfirmDelete({node}, false, &dont_ask_again); }},
+        {"ConfirmDelete for good", [&] { ui.ConfirmDelete({node}, true, &dont_ask_again); }},
+        {"ShowDeleteFailures", [&] { ui.ShowDeleteFailures(failures, true); }},
+        {"ShowRenameFailure", [&] { ui.ShowRenameFailure(name, QStringLiteral("<i>denied</i>")); }},
+        {"ShowCannotPaste", [&] { ui.ShowCannotPaste(name); }},
+        {"ShowCannotMove", [&] { ui.ShowCannotMove(name); }},
+        {"ShowPasteFailures", [&] { ui.ShowPasteFailures(failures, false); }},
+        {"ShowCannotUndo", [&] { ui.ShowCannotUndo(name); }},
+        {"ShowUndoFailures", [&] { ui.ShowUndoFailures(failures); }},
+        {"ShowCannotRedo", [&] { ui.ShowCannotRedo(name); }},
+        {"ShowRedoFailures", [&] { ui.ShowRedoFailures(failures); }},
+    };
+    for (const auto& [which, show] : shows) {
+        // It waits in a loop of its own: looked at and closed from there.
+        Qt::TextFormat format = Qt::AutoText;
+        QTimer closer;
+        closer.setInterval(10);
+        QObject::connect(&closer, &QTimer::timeout, [&format, &closer] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (box == nullptr) {
+                return;
+            }
+            closer.stop();
+            format = box->textFormat();
+            box->reject();
+        });
+        closer.start();
+        show();
+        QVERIFY2(format == Qt::PlainText, which);
+    }
+}
 
 }  // namespace tsuzuku
 

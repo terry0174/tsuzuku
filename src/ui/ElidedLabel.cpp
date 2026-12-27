@@ -1,4 +1,5 @@
 #include "ui/ElidedLabel.h"
+#include "ui/PlainText.h"
 
 #include <QEvent>
 #include <QFontMetricsF>
@@ -88,9 +89,9 @@ void ElidedLabel::Elide()
         QLabel::setText(shown);
     }
     if (!tool_tip_text_.isEmpty()) {
-        setToolTip(tool_tip_text_);
+        setToolTip(PlainToolTip(tool_tip_text_));
     } else {
-        setToolTip(shown == full_text_ ? QString() : full_text_);
+        setToolTip(shown == full_text_ ? QString() : PlainToolTip(full_text_));
     }
 }
 

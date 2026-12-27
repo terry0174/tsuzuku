@@ -20,6 +20,7 @@
 #include "ui/Appearance.h"
 #include "ui/FolderTreeModel.h"
 #include "ui/OverlayScrollBar.h"
+#include "ui/PlainText.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
 
@@ -181,7 +182,7 @@ public:
         if (!why.isEmpty()) {
             tip += u'\n' + why;
         }
-        QToolTip::showText(event->globalPos(), tip, view->viewport(), option.rect);
+        QToolTip::showText(event->globalPos(), PlainToolTip(tip), view->viewport(), option.rect);
         return true;
     }
 

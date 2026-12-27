@@ -1,4 +1,5 @@
 #include "ui/WelcomeView.h"
+#include "ui/PlainText.h"
 
 #include <QAbstractButton>
 #include <QContextMenuEvent>
@@ -49,7 +50,7 @@ public:
         setText(QString(name_).replace(u'&', QStringLiteral("&&")));
         setAccessibleName(name_);
         setAccessibleDescription(time_.isEmpty() ? page_ : page_ + QStringLiteral(", ") + time_);
-        setToolTip(entry.location.ToDisplayString());
+        setToolTip(PlainToolTip(entry.location.ToDisplayString()));
     }
 
     const VfsPath& GetLocation() const { return location_; }

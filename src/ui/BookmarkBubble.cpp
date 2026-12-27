@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "ui/BookmarkPrompts.h"
+#include "ui/PlainText.h"
 
 namespace tsuzuku {
 
@@ -112,7 +113,7 @@ void BookmarkBubble::FillFolders()
     recent = recent.mid(0, BookmarkStore::kRecentFolders);
     for (const Id folder : std::as_const(recent)) {
         folder_->addItem(store_.Find(folder)->name, QVariant::fromValue(folder));
-        folder_->setItemData(folder_->count() - 1, PathOf(folder), Qt::ToolTipRole);
+        folder_->setItemData(folder_->count() - 1, PlainToolTip(PathOf(folder)), Qt::ToolTipRole);
     }
     if (!recent.isEmpty()) {
         folder_->insertSeparator(folder_->count());

@@ -1,4 +1,5 @@
 #include "ui/ThumbnailModel.h"
+#include "ui/PlainText.h"
 
 #include <QCoreApplication>
 #include <QDataStream>
@@ -246,7 +247,8 @@ QVariant ThumbnailModel::data(const QModelIndex& index, int role) const
             return node->path.inner.isEmpty() && !cut_.isEmpty() &&
                    cut_.contains(CutKey(node->path.host));
         case Qt::ToolTipRole:  // the view shortens long names; and why a thumbnail failed
-            return ToolTipOf(*node, ThumbnailOf(*node), !folders_.value(index.row()).isEmpty());
+            return PlainToolTip(
+                ToolTipOf(*node, ThumbnailOf(*node), !folders_.value(index.row()).isEmpty()));
         case Qt::DecorationRole:
             return IconFor(*node);
         case PathRole:

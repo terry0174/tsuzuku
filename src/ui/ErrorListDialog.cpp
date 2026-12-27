@@ -18,6 +18,7 @@
 
 #include "diagnostics/ErrorCenter.h"
 #include "ui/ErrorText.h"
+#include "ui/PlainText.h"
 
 namespace tsuzuku {
 
@@ -239,7 +240,7 @@ qsizetype ErrorListDialog::AddRow(Row row)
 QTreeWidgetItem* ErrorListDialog::MakeItem(const Row& row)
 {
     auto* item = new QTreeWidgetItem({row.name, row.reason, row.format, row.message});
-    item->setToolTip(0, row.path.ToDisplayString());
+    item->setToolTip(0, PlainToolTip(row.path.ToDisplayString()));
     return item;
 }
 

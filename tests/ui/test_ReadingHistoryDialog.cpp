@@ -20,6 +20,7 @@
 
 #include <memory>
 
+#include "PlainTextCheck.h"
 #include "library/ReadingHistory.h"
 #include "ui/Appearance.h"
 #include "ui/InterfaceStyle.h"
@@ -58,6 +59,7 @@ private slots:
     void historyChanged_whileShown_newLocationsChecked();
     void gone_networkLocation_notChecked();
     void gone_locationMissing_drawnFaint();
+    void toolTip_pathLikeHtml_shownAsWritten();
     void gone_locationBack_notFaintOnceCheckedAgain();
     void contextMenu_onRow_openAndDelete();
     void confirmClear_box_cancelIsTheDefault();
@@ -579,6 +581,20 @@ void TestReadingHistoryDialog::gone_networkLocation_notChecked()
     dialog_->WaitForCheck();
     QVERIFY(!dialog_->IsGone(share));
     QVERIFY(dialog_->IsGone(gone_));
+}
+
+void TestReadingHistoryDialog::toolTip_pathLikeHtml_shownAsWritten()
+{
+    // docs/milestones/M31-bug-fixes.md: shown as written.
+    const VfsPath html{Data(QStringLiteral("作品C/<b>連載</b>")), QString()};
+    history_->Update(html, QStringLiteral("001.jpg"), 0, 8);
+    Show();
+    dialog_->WaitForCheck();
+    const QTreeWidgetItem* row = Row(html);
+    QVERIFY(row != nullptr);
+    const QString text =
+        html.ToDisplayString() + QStringLiteral("\nThis location cannot be found.");
+    QVERIFY2(ShowsAsWritten(row->toolTip(0), text), qPrintable(row->toolTip(0)));
 }
 
 void TestReadingHistoryDialog::gone_locationMissing_drawnFaint()

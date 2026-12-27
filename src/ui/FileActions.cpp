@@ -25,6 +25,7 @@
 #include "image/PageLoader.h"
 #include "ui/ErrorText.h"
 #include "ui/FileProgressDialog.h"
+#include "ui/PlainText.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/Paths.h"
 #include "utils/TaskScheduler.h"
@@ -433,6 +434,7 @@ bool DialogFileActionsUi::ConfirmDelete(const QList<VfsNode>& items, bool for_go
         dont_ask = new QCheckBox(FileActions::tr("Do not ask again"), &box);
         box.setCheckBox(dont_ask);
     }
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
     if (box.clickedButton() != yes) {
         return false;
@@ -461,6 +463,7 @@ void DialogFileActionsUi::ShowDeleteFailures(const QList<FileOperationFailure>& 
                              : FileActions::tr("Cannot Move to %1").arg(TrashName()),
                     text, QMessageBox::Ok, parent_);
     box.setInformativeText(FileActions::FailuresText(failures));
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -481,6 +484,7 @@ void DialogFileActionsUi::ShowRenameFailure(const QString& name, const QString& 
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Rename"),
                     FileActions::tr("\"%1\" keeps its name.").arg(name), QMessageBox::Ok, parent_);
     box.setInformativeText(reason);
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -559,6 +563,7 @@ void DialogFileActionsUi::ShowCannotUndo(const QString& reason)
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Undo"), reason, QMessageBox::Ok,
                     parent_);
     box.setInformativeText(FileActions::tr("It is taken off the list of what can be undone."));
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -571,6 +576,7 @@ void DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& fa
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Undo"), text, QMessageBox::Ok,
                     parent_);
     box.setInformativeText(FileActions::FailuresText(failures));
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -579,6 +585,7 @@ void DialogFileActionsUi::ShowCannotRedo(const QString& reason)
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Redo"), reason, QMessageBox::Ok,
                     parent_);
     box.setInformativeText(FileActions::tr("It is taken off the list of what can be redone."));
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -591,6 +598,7 @@ void DialogFileActionsUi::ShowRedoFailures(const QList<FileOperationFailure>& fa
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Redo"), text, QMessageBox::Ok,
                     parent_);
     box.setInformativeText(FileActions::FailuresText(failures));
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -598,6 +606,7 @@ void DialogFileActionsUi::ShowCannotPaste(const QString& reason)
 {
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Paste"), reason, QMessageBox::Ok,
                     parent_);
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -605,6 +614,7 @@ void DialogFileActionsUi::ShowCannotMove(const QString& reason)
 {
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Move"), reason, QMessageBox::Ok,
                     parent_);
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -624,6 +634,7 @@ void DialogFileActionsUi::ShowPasteFailures(const QList<FileOperationFailure>& f
                     move ? FileActions::tr("Cannot Move") : FileActions::tr("Cannot Copy"), text,
                     QMessageBox::Ok, parent_);
     box.setInformativeText(FileActions::FailuresText(failures));
+    box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
 
@@ -662,7 +673,7 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
         for (const ExternalProgram& program : programs) {
             QString name = program.name;
             QAction* action = open_with_menu_->addAction(name.replace(u'&', QStringLiteral("&&")));
-            action->setToolTip(QDir::toNativeSeparators(program.path));
+            action->setToolTip(PlainToolTip(QDir::toNativeSeparators(program.path)));
             connect(action, &QAction::triggered, this,
                     [this, path = program.path] { OpenWith(path); });
         }

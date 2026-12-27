@@ -305,6 +305,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/PageSlider.h
     ui/PageSliderPreview.cpp
     ui/PageSliderPreview.h
+    ui/PlainText.cpp
+    ui/PlainText.h
     ui/PreviewPanel.cpp
     ui/PreviewPanel.h
     ui/ReadingHistoryDialog.cpp

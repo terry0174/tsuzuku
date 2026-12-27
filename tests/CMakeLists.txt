@@ -492,6 +492,10 @@ tsuzuku_add_test(test_ErrorText
     SOURCES ui/test_ErrorText.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_PlainText
+    SOURCES ui/test_PlainText.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_PageErrorView
     SOURCES ui/test_PageErrorView.cpp
     LIBRARIES tsuzuku_ui

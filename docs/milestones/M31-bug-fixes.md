@@ -205,7 +205,7 @@ development_process「發布之後」，2026-12-27：
 - [x] 2. 相依套件（待確認問題 1）：dav1d；libarchive、libavif 的修補（安全性）；更新前後以解碼檢查工具比對
 - [x] 3. 特製的檔案：圖片的解碼（安全性）
 - [x] 4. 特製的檔案：壓縮檔的列出（安全性）
-- [ ] 5. 介面顯示名稱的方式（安全性）
+- [x] 5. 介面顯示名稱的方式（安全性）
 - [ ] 6. 發布檔：拿掉用不到的 Qt 圖片外掛，升級時刪除舊版留下的；本機建置一次模糊測試（改了安裝規則）
 - [ ] 7. Windows 上名稱結尾是句點的項目（設計重點 2.1）
 - [ ] 8. 寫不進去、讀不到與較新版本的資料檔（設計重點 2.2、2.3）
@@ -287,6 +287,7 @@ development_process「發布之後」，2026-12-27：
 3. **grid 的測試資料**（工作項目 2）：grid 的每一格至少要 64×64（MIAF），測試圖片集的圖片是 64×48，不能當作一格；解碼檢查工具的測試也核對測試圖片集的圖片數量。所以另外以 libavif 1.4.2 官方發行的 `avifenc`（同 M4，只在產生時使用）做一張 128×96 的圖片，放在 `tests/avif`（README 寫了產生的方法），測試中以它的影像資料組成 grid
 4. **特製的圖片的限制**（工作項目 3，安全性）：PNG、WebP、JPEG XL、AVIF 的解碼器，細節在 1.6.1 發布後補上
 5. **壓縮檔的列出**（工作項目 4，安全性）：`LibarchiveReader`，細節在 1.6.1 發布後補上；測試用的掛勾 `LibarchiveReader::SetListingBudgetForTesting()`
+6. **介面顯示名稱的方式**（工作項目 5，安全性）：新的 `PlainToolTip()`（`src/ui/PlainText.h`），細節在 1.6.1 發布後補上
 
 ## 結果
 
@@ -309,6 +310,7 @@ development_process「發布之後」，2026-12-27：
 - 工作項目 2 的第二部分：libarchive、libavif 的修補（安全性，細節在 1.6.1 發布後補上）。新的測試先寫，確認在修補前失敗（`test_LibarchiveReader` 1 個、`test_AvifDecoder` 2 個；grid 的對照組修補前後都通過）。grid 的測試資料見實作時的決定 3。Windows 建置沒有警告，124 個測試全部通過；解碼檢查與更新前相同
 - 工作項目 3（安全性，細節在 1.6.1 發布後補上）：新的測試先寫，確認在修改前失敗（`test_WebpDecoder` 1 個、`test_PngDecoder` 2 個、`test_JpegXlDecoder` 2 個、`test_AvifDecoder` 1 個；對照的列修改前後都通過）。Windows 建置沒有警告，124 個測試全部通過；解碼檢查（含警告）與更新前相同
 - 工作項目 4（安全性，細節在 1.6.1 發布後補上）：新的測試先寫（先加測試用的掛勾，行為不變），確認在修改前失敗（`test_LibarchiveReader` 3 個）。Windows 建置沒有警告，124 個測試全部通過
+- 工作項目 5（安全性，細節在 1.6.1 發布後補上）：新的測試先寫（`PlainToolTip()` 先是照舊原樣傳回），確認在修改前失敗（新的 `test_PlainText`，`test_ThumbnailModel`、`test_ElidedLabel`、`test_WelcomeView`、`test_ReadingHistoryDialog`、`test_BookmarkBar`、`test_PageErrorView`、`test_FileActions` 各 1 個；共用的檢查 `tests/ui/PlainTextCheck.h`）。Windows 建置沒有警告，125 個測試全部通過
 
 ## 驗收紀錄
 

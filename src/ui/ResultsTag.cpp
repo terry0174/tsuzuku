@@ -1,4 +1,5 @@
 #include "ui/ResultsTag.h"
+#include "ui/PlainText.h"
 
 #include <QEvent>
 #include <QFontMetrics>
@@ -50,7 +51,7 @@ void ResultsTag::SetResults(const QString& text, int index, int count)
     text_ = text;
     index_ = index;
     count_ = count;
-    button_->setToolTip(tr("Back to the Search Results for \"%1\"").arg(text));
+    button_->setToolTip(PlainToolTip(tr("Back to the Search Results for \"%1\"").arg(text)));
     UpdateLabel();
 }
 

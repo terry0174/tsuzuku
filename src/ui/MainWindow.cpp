@@ -82,6 +82,7 @@
 #include "ui/OverlayScrollBar.h"
 #include "ui/PageSlider.h"
 #include "ui/PageSliderPreview.h"
+#include "ui/PlainText.h"
 #include "ui/PreviewPanel.h"
 #include "ui/ReadingHistoryDialog.h"
 #include "ui/ReadingHistoryText.h"
@@ -2126,6 +2127,7 @@ void MainWindow::CreateStatusBar()
     left_layout->setSpacing(0);
     item_counts_ = new QLabel(left);
     item_counts_->setObjectName(QStringLiteral("itemCountLabel"));
+    item_counts_->setTextFormat(Qt::PlainText);  // a search's folder's name, as written
     left_layout->addWidget(item_counts_);
     page_number_ = new QToolButton(left);
     page_number_->setObjectName(QStringLiteral("pageNumberButton"));
@@ -4386,7 +4388,7 @@ void MainWindow::UpdateHistoryMenu()
             QStringLiteral("&%1 %2\t%3")
                 .arg(QString::number((i + 1) % 10), name.replace(u'&', QStringLiteral("&&")),
                      HistoryPageText(entry)));
-        action->setToolTip(entry.location.ToDisplayString());
+        action->setToolTip(PlainToolTip(entry.location.ToDisplayString()));
         connect(action, &QAction::triggered, this, [this, entry] { OpenHistoryEntry(entry); });
     }
     history_menu_->addSeparator();
