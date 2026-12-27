@@ -142,6 +142,13 @@ VfsListing ListFolder(const VfsPath& container, bool details, bool hidden,
                       const IVfsBackend::StopRequested& stop)
 {
     VfsListing listing;
+    // Windows would list the folder of the name without the dot at its end
+    // (docs/milestones/M31-bug-fixes.md).
+    if (QtChangesPath(container.host)) {
+        listing.error =
+            VfsError{VfsError::Kind::Unsupported, container, kNameChangedByWindowsDetail};
+        return listing;
+    }
     // Hidden files only when asked for; "." and ".." never; ExcludeOther also
     // leaves out devices, pipes and sockets.
     QDirListing::IteratorFlags flags = QDirListing::IteratorFlag::ExcludeOther;

@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimeZone>
@@ -63,6 +64,7 @@ private slots:
     void isOnlyInTheCloud_missingFile_isFalse();
 #ifdef Q_OS_WIN
     void isOnlyInTheCloud_offlineFile_isTrue();
+    void list_folderNameEndingWithADot_saysWhy();
 #endif
 };
 
@@ -777,6 +779,26 @@ void TestFileSystemBackend::isOnlyInTheCloud_offlineFile_isTrue()
     const bool in_the_cloud = backend.IsOnlyInTheCloud(VfsPath{path, QString()});
     QVERIFY(SetFileAttributesW(native.c_str(), FILE_ATTRIBUTE_NORMAL));
     QVERIFY(in_the_cloud);
+}
+#endif
+
+#ifdef Q_OS_WIN
+void TestFileSystemBackend::list_folderNameEndingWithADot_saysWhy()
+{
+    // Windows drops the dot: the folder "abc" would be listed instead
+    // (docs/milestones/M31-bug-fixes.md).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("abc")));
+    CreateFile(dir.filePath(QStringLiteral("abc/001.jpg")), 10);
+    const QString dotted = dir.filePath(QStringLiteral("abc."));
+    QVERIFY(::CreateDirectoryW(WindowsPath(dotted).c_str(), nullptr));
+    const auto remove = qScopeGuard([&dotted] { ::RemoveDirectoryW(WindowsPath(dotted).c_str()); });
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{dotted, QString()});
+    QVERIFY(listing.error.has_value());
+    QCOMPARE(listing.error->kind, VfsError::Kind::Unsupported);
+    QCOMPARE(listing.error->detail, kNameChangedByWindowsDetail);
 }
 #endif
 

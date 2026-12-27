@@ -174,6 +174,10 @@ void Scan(const QString& root, const QString& relative, QList<Entry>& entries)
         return;
     }
     entry.is_folder = true;
+    if (QtChangesPath(info.filePath())) {
+        entries << entry;  // Windows would list another: left out (CopyEntries())
+        return;
+    }
     const QStringList names =
         QDir(info.filePath())
             .entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
@@ -376,6 +380,11 @@ Runner::Outcome Runner::RunItem(ItemWork& work)
             return Fail(item, QCoreApplication::translate(
                                   "FileTransfer", "It is inside the item it would replace."));
         }
+        // The shell would trash the item of the name without the dot or space
+        // at its end (docs/milestones/M31-bug-fixes.md).
+        if (WindowsChangesPath(item.target)) {
+            return Fail(item, NameChangedByWindowsText());
+        }
         QString trash_path;
         QString error;
         if (!shell_.MoveToTrash(item.target, &trash_path, &error)) {
@@ -483,6 +492,13 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
         QString reason;
         if (left_out) {
             // Its folder failed, and says why.
+        } else if (QtChangesPath(from)) {
+            // Windows would write it as another, and a move delete another
+            // (docs/milestones/M31-bug-fixes.md).
+            reason = NameChangedByWindowsText();
+            if (entry.is_folder) {
+                failed_folders << entry.path + u'/';
+            }
         } else if (entry.is_folder_link) {
             reason =
                 QCoreApplication::translate("FileTransfer", "Links to folders are not copied.");
@@ -636,6 +652,17 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
             return plan;
         }
         paths << path;
+    }
+    // Windows would read, write and delete other items (docs/milestones/
+    // M31-bug-fixes.md).
+    QStringList named = paths;
+    named << folder;
+    for (const QString& path : std::as_const(named)) {
+        if (QtChangesPath(path)) {
+            plan.problem = TransferProblem::NameChangedByWindows;
+            plan.problem_path = path;
+            return plan;
+        }
     }
     for (const QString& source : std::as_const(paths)) {
         if (QFileInfo(source).isDir() && IsInside(folder, source)) {

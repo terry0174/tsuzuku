@@ -45,4 +45,19 @@ inline std::wstring WindowsPath(const QString& path)
 }
 #endif
 
+// Whether Windows takes path for another one: it drops dots and spaces at the
+// end of names (GetFullPathName()); the shell does as well, and so the trash.
+// Such an item can be read and renamed (WindowsPath()), but deleting, copying,
+// moving or listing it would work on the item of the name without them
+// (docs/milestones/M31-bug-fixes.md). False on other systems.
+bool WindowsChangesPath(const QString& path);
+
+// The same for Qt's file classes, which give one space at the end of the path
+// back (QFileSystemEngine::nativeAbsoluteFilePath()): a name ending in one
+// space is the one Qt works on (M22).
+bool QtChangesPath(const QString& path);
+
+// Why such an item is left as it is: rename it first.
+QString NameChangedByWindowsText();
+
 }  // namespace tsuzuku

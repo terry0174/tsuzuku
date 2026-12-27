@@ -99,200 +99,200 @@
 <context>
     <name>ErrorText</name>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="66"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="67"/>
         <source>File not found</source>
         <translation>找不到檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="68"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="280"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="69"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="281"/>
         <source>Access denied</source>
         <translation>拒絕存取</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="70"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="71"/>
         <source>Not a file</source>
         <translation>不是檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="72"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="73"/>
         <source>The file is too large</source>
         <translation>檔案太大</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="79"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="289"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="80"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="294"/>
         <source>Not supported yet</source>
         <translation>尚未支援</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="81"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="294"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="82"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="299"/>
         <source>Corrupt archive</source>
         <translation>壓縮檔損毀</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="83"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="84"/>
         <source>Corrupt data in the archive</source>
         <translation>壓縮檔中的資料損毀</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="89"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="90"/>
         <source>Encrypted: password-protected ZIP files are not supported</source>
         <translation>已加密：不支援有密碼的 ZIP</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="93"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="94"/>
         <source>Encrypted: %1 encryption is not supported</source>
         <translation>已加密：不支援加密的 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="97"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="98"/>
         <source>Encrypted: not supported</source>
         <translation>已加密：不支援</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="101"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="102"/>
         <source>Compression method not supported</source>
         <translation>不支援的壓縮方式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="103"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="314"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="104"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="319"/>
         <source>In use by a file operation</source>
         <translation>正在進行檔案操作</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="108"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="112"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="109"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="113"/>
         <source>Cannot read the file</source>
         <translation>無法讀取檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="114"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="115"/>
         <source>Unknown format</source>
         <translation>無法辨識的格式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="116"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="117"/>
         <source>Format not supported</source>
         <translation>不支援的格式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="118"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="119"/>
         <source>More pixels than the limit</source>
         <translation>超過像素上限</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="120"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="121"/>
         <source>Corrupt file</source>
         <translation>檔案損毀</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="74"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="122"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="298"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="75"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="123"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="303"/>
         <source>Out of memory</source>
         <translation>記憶體不足</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="126"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="127"/>
         <source>Other error</source>
         <translation>其他錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="265"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="266"/>
         <source>Reading</source>
         <translation>讀取</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="267"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="268"/>
         <source>Decoding</source>
         <translation>解碼</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="269"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="270"/>
         <source>Scaling</source>
         <translation>縮放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="278"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="279"/>
         <source>Not found</source>
         <translation>找不到</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="282"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="283"/>
         <source>Not a folder</source>
         <translation>不是資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="30"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="31"/>
         <source>Solid RAR archives older than RAR 5 are not supported</source>
         <translation>不支援 RAR 4 以前的 solid 壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="290"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="295"/>
         <source>Archive format not supported (%1)</source>
         <translation>不支援的壓縮檔格式（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="296"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="301"/>
         <source>Too large</source>
         <translation>太大</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="303"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="308"/>
         <source>Password-protected ZIP files are not supported</source>
         <translation>不支援有密碼的 ZIP</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="307"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="312"/>
         <source>Encrypted %1 archives are not supported</source>
         <translation>不支援加密的 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="311"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="316"/>
         <source>Encrypted archives are not supported</source>
         <translation>不支援加密的壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="321"/>
-        <location filename="../../src/ui/ErrorText.cpp" line="342"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="326"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="347"/>
         <source>Cannot read</source>
         <translation>無法讀取</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="330"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="335"/>
         <source>This is the last search result</source>
         <translation>這是最後一個搜尋結果</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="331"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="336"/>
         <source>This is the first search result</source>
         <translation>這是第一個搜尋結果</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="337"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="342"/>
         <source>This is the top level: there are no folders beside it</source>
         <translation>這是最上層，沒有同一層的資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="340"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="345"/>
         <source>Cannot list the folder above: %1</source>
         <translation>無法列出上一層：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="344"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="349"/>
         <source>This folder is no longer in the folder above</source>
         <translation>目前的資料夾已不在上一層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="347"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="352"/>
         <source>This is the last folder</source>
         <translation>這是最後一個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorText.cpp" line="348"/>
+        <location filename="../../src/ui/ErrorText.cpp" line="353"/>
         <source>This is the first folder</source>
         <translation>這是第一個資料夾</translation>
     </message>
@@ -300,17 +300,17 @@
 <context>
     <name>FileOperations</name>
     <message>
-        <location filename="../../src/core/FileOperations.cpp" line="479"/>
+        <location filename="../../src/core/FileOperations.cpp" line="484"/>
         <source>It is not in the Recycle Bin any more.</source>
         <translation>它已經不在資源回收筒中。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileOperations.cpp" line="481"/>
+        <location filename="../../src/core/FileOperations.cpp" line="486"/>
         <source>It is not in the Trash any more.</source>
         <translation>它已經不在垃圾桶中。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileOperations.cpp" line="486"/>
+        <location filename="../../src/core/FileOperations.cpp" line="491"/>
         <source>An item with the same name is there already.</source>
         <translation>已經有同名的項目。</translation>
     </message>
@@ -328,42 +328,42 @@
         <translation>%1 - 複製 (%2)</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="372"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="376"/>
         <source>An item with the same name is there already.</source>
         <translation>已經有同名的項目。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="376"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="380"/>
         <source>It is inside the item it would replace.</source>
         <translation>它在要取代的項目裡面。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="382"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="391"/>
         <source>Cannot replace the item of the same name: %1</source>
         <translation>無法取代同名的項目：%1</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="450"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="459"/>
         <source>Copied; items were put in the original or changed meanwhile, so it stays with them.</source>
         <translation>已複製；原本的資料夾在這期間放進了其他項目或有項目改變，所以連同它們保留。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="454"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="463"/>
         <source>Copied; the original changed meanwhile, so it stays.</source>
         <translation>已複製；原本的檔案在這期間有改變，所以保留。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="459"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="468"/>
         <source>Copied, but the original cannot be deleted: %1</source>
         <translation>已複製，但無法刪除原本的項目：%1</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="488"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="504"/>
         <source>Links to folders are not copied.</source>
         <translation>指向資料夾的連結不會複製。</translation>
     </message>
     <message>
-        <location filename="../../src/core/FileTransfer.cpp" line="494"/>
+        <location filename="../../src/core/FileTransfer.cpp" line="510"/>
         <source>What it holds cannot be listed: %1</source>
         <translation>無法列出其中的項目：%1</translation>
     </message>
@@ -444,6 +444,14 @@
         <location filename="../../src/ui/InterpolationText.cpp" line="74"/>
         <source>&amp;Lanczos (Slowest, Highest Quality)</source>
         <translation>Lanczos（最慢／最高品質）(&amp;L)</translation>
+    </message>
+</context>
+<context>
+    <name>Paths</name>
+    <message>
+        <location filename="../../src/utils/Paths.cpp" line="78"/>
+        <source>Its name ends with a dot or a space, which Windows takes for another name: rename it first.</source>
+        <translation>名稱的結尾是句點或空白，Windows 會當成另一個名稱：請先重新命名。</translation>
     </message>
 </context>
 <context>
@@ -676,48 +684,48 @@
 <context>
     <name>tsuzuku::BookmarkBar</name>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="185"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="187"/>
         <source>More Bookmarks</source>
         <translation>其他書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="208"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="210"/>
         <source>Bookmark the location with the star at the end of the location field</source>
         <translation>按路徑欄右端的 ☆，把目前的位置加入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="400"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="402"/>
         <source>(Empty)</source>
         <translation>（空的）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="524"/>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="532"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="526"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="534"/>
         <source>&amp;Open</source>
         <translation>開啟(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="530"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="532"/>
         <source>&amp;Rename…</source>
         <translation>重新命名(&amp;R)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="535"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="537"/>
         <source>&amp;Edit…</source>
         <translation>編輯(&amp;E)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="539"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="541"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="542"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="544"/>
         <source>&amp;New Folder…</source>
         <translation>新增資料夾(&amp;N)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBar.cpp" line="583"/>
+        <location filename="../../src/ui/BookmarkBar.cpp" line="585"/>
         <source>Rename Folder</source>
         <translation>重新命名資料夾</translation>
     </message>
@@ -725,48 +733,48 @@
 <context>
     <name>tsuzuku::BookmarkBubble</name>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="40"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="41"/>
         <source>Bookmark Added</source>
         <translation>已加入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="40"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="41"/>
         <source>Edit Bookmark</source>
         <translation>編輯書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="120"/>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="139"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="121"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="140"/>
         <source>Bookmarks Bar</source>
         <translation>書籤列</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="61"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="62"/>
         <source>&amp;Name:</source>
         <translation>名稱(&amp;N)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="62"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="63"/>
         <source>&amp;Folder:</source>
         <translation>資料夾(&amp;F)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="64"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="65"/>
         <source>&amp;Remove</source>
         <translation>移除(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="79"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="80"/>
         <source>&amp;Done</source>
         <translation>完成(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="123"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="124"/>
         <source>Choose Another Folder…</source>
         <translation>選擇其他資料夾…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkBubble.cpp" line="160"/>
+        <location filename="../../src/ui/BookmarkBubble.cpp" line="161"/>
         <source>Choose Folder</source>
         <translation>選擇資料夾</translation>
     </message>
@@ -911,17 +919,17 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::BookmarkTreeModel</name>
     <message>
-        <location filename="../../src/ui/BookmarkTreeModel.cpp" line="154"/>
+        <location filename="../../src/ui/BookmarkTreeModel.cpp" line="156"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkTreeModel.cpp" line="156"/>
+        <location filename="../../src/ui/BookmarkTreeModel.cpp" line="158"/>
         <source>Location</source>
         <translation>位置</translation>
     </message>
     <message>
-        <location filename="../../src/ui/BookmarkTreeModel.cpp" line="275"/>
+        <location filename="../../src/ui/BookmarkTreeModel.cpp" line="277"/>
         <source>Bookmarks Bar</source>
         <translation>書籤列</translation>
     </message>
@@ -1129,116 +1137,116 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::ErrorListDialog</name>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="51"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="159"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="52"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="160"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="51"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="159"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="52"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="160"/>
         <source>Reason</source>
         <translation>原因</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="51"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="159"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="52"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="160"/>
         <source>Format and decoder</source>
         <translation>格式與解碼器</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="51"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="159"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="52"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="160"/>
         <source>Message</source>
         <translation>訊息</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="83"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="84"/>
         <source>Copy &amp;All</source>
         <translation>全部複製(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="85"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="86"/>
         <source>Close</source>
         <translation>關閉</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="122"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="142"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="206"/>
-        <source>Path: %1</source>
-        <translation>路徑：%1</translation>
     </message>
     <message>
         <location filename="../../src/ui/ErrorListDialog.cpp" line="123"/>
         <location filename="../../src/ui/ErrorListDialog.cpp" line="143"/>
         <location filename="../../src/ui/ErrorListDialog.cpp" line="207"/>
+        <source>Path: %1</source>
+        <translation>路徑：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="124"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="144"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="208"/>
         <source>Reason: %1</source>
         <translation>原因：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="125"/>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="216"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="126"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="217"/>
         <source>Message: %1</source>
         <translation>訊息：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="138"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="139"/>
         <source>The name cannot be decoded as %1</source>
         <translation>檔名無法以 %1 解碼</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="144"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="145"/>
         <source>Bytes as stored: %1</source>
         <translation>原始的位元組：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="159"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="160"/>
         <source>Path</source>
         <translation>路徑</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="208"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="209"/>
         <source>Stage: %1</source>
         <translation>階段：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="210"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="211"/>
         <source>Format: %1</source>
         <translation>格式：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="213"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="214"/>
         <source>Decoder: %1</source>
         <translation>解碼器：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="260"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="261"/>
         <source>Error List</source>
         <translation>錯誤清單</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="261"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="262"/>
         <source>Error List - %1</source>
         <translation>錯誤清單 - %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="297"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="298"/>
         <source>No errors</source>
         <translation>沒有錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="298"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="299"/>
         <source>%1 error</source>
         <translation>%1 個錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="298"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="299"/>
         <source>%1 errors</source>
         <translation>%1 個錯誤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ErrorListDialog.cpp" line="301"/>
+        <location filename="../../src/ui/ErrorListDialog.cpp" line="302"/>
         <source>%1 (checked %2 of %3 items)</source>
         <translation>%1（已檢查 %2 / %3 個項目）</translation>
     </message>
@@ -1246,716 +1254,722 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::FileActions</name>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="45"/>
+        <location filename="../../src/ui/FileActions.cpp" line="46"/>
         <source>the Recycle Bin</source>
         <translation>資源回收筒</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="47"/>
+        <location filename="../../src/ui/FileActions.cpp" line="48"/>
         <source>the Trash</source>
         <translation>垃圾桶</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="54"/>
+        <location filename="../../src/ui/FileActions.cpp" line="55"/>
         <source>Move to &amp;Recycle Bin</source>
         <translation>移到資源回收筒(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="56"/>
+        <location filename="../../src/ui/FileActions.cpp" line="57"/>
         <source>Move to &amp;Trash</source>
         <translation>移到垃圾桶(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="73"/>
+        <location filename="../../src/ui/FileActions.cpp" line="74"/>
         <source>Show in &amp;Explorer</source>
         <translation>在檔案總管中顯示(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="75"/>
+        <location filename="../../src/ui/FileActions.cpp" line="76"/>
         <source>Show in &amp;Finder</source>
         <translation>在 Finder 中顯示(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="77"/>
+        <location filename="../../src/ui/FileActions.cpp" line="78"/>
         <source>Show in &amp;File Manager</source>
         <translation>在檔案管理程式中顯示(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="404"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1749"/>
+        <location filename="../../src/ui/FileActions.cpp" line="405"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1770"/>
         <source>Delete</source>
         <translation>刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="406"/>
+        <location filename="../../src/ui/FileActions.cpp" line="407"/>
         <source>Permanently delete &quot;%1&quot;?</source>
         <translation>要永久刪除「%1」嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="407"/>
+        <location filename="../../src/ui/FileActions.cpp" line="408"/>
         <source>Permanently delete these %1 items?</source>
         <translation>要永久刪除這 %1 個項目嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="409"/>
+        <location filename="../../src/ui/FileActions.cpp" line="410"/>
         <source>The files in the folders are deleted too.</source>
         <translation>資料夾中的檔案也會一起刪除。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="411"/>
+        <location filename="../../src/ui/FileActions.cpp" line="412"/>
         <source>This cannot be undone.</source>
         <translation>此動作無法還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="414"/>
-        <location filename="../../src/ui/FileActions.cpp" line="426"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1749"/>
+        <location filename="../../src/ui/FileActions.cpp" line="415"/>
+        <location filename="../../src/ui/FileActions.cpp" line="427"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1770"/>
         <source>Move to %1</source>
         <translation>移到%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="417"/>
+        <location filename="../../src/ui/FileActions.cpp" line="418"/>
         <source>Move &quot;%1&quot; to %2?</source>
         <translation>要把「%1」移到%2嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="418"/>
+        <location filename="../../src/ui/FileActions.cpp" line="419"/>
         <source>Move these %1 items to %2?</source>
         <translation>要把這 %1 個項目移到%2嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="420"/>
+        <location filename="../../src/ui/FileActions.cpp" line="421"/>
         <source>The files in the folders are moved too.</source>
         <translation>資料夾中的檔案也會一起移動。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="422"/>
+        <location filename="../../src/ui/FileActions.cpp" line="423"/>
         <source>They can be restored from %1.</source>
         <translation>之後可以從%1還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="425"/>
+        <location filename="../../src/ui/FileActions.cpp" line="426"/>
         <source>Delete Permanently</source>
         <translation>永久刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="433"/>
+        <location filename="../../src/ui/FileActions.cpp" line="434"/>
         <source>Do not ask again</source>
         <translation>不要再詢問</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="275"/>
+        <location filename="../../src/ui/FileActions.cpp" line="276"/>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="64"/>
+        <location filename="../../src/ui/FileActions.cpp" line="65"/>
         <source>Moving %1 to the Recycle Bin</source>
         <translation>正在把 %1 移到資源回收筒</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="66"/>
+        <location filename="../../src/ui/FileActions.cpp" line="67"/>
         <source>Moving %1 to the Trash</source>
         <translation>正在把 %1 移到垃圾桶</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="86"/>
-        <location filename="../../src/ui/FileActions.cpp" line="100"/>
+        <location filename="../../src/ui/FileActions.cpp" line="87"/>
+        <location filename="../../src/ui/FileActions.cpp" line="101"/>
         <source>&amp;Undo</source>
         <translation>復原(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="90"/>
+        <location filename="../../src/ui/FileActions.cpp" line="91"/>
         <source>&amp;Undo Rename</source>
         <translation>復原重新命名(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="92"/>
+        <location filename="../../src/ui/FileActions.cpp" line="93"/>
         <source>&amp;Undo Delete</source>
         <translation>復原刪除(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="94"/>
+        <location filename="../../src/ui/FileActions.cpp" line="95"/>
         <source>&amp;Undo Copy</source>
         <translation>復原複製(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="96"/>
+        <location filename="../../src/ui/FileActions.cpp" line="97"/>
         <source>&amp;Undo Move</source>
         <translation>復原移動(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="98"/>
+        <location filename="../../src/ui/FileActions.cpp" line="99"/>
         <source>&amp;Undo New Folder</source>
         <translation>復原新增資料夾(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="108"/>
-        <location filename="../../src/ui/FileActions.cpp" line="122"/>
+        <location filename="../../src/ui/FileActions.cpp" line="109"/>
+        <location filename="../../src/ui/FileActions.cpp" line="123"/>
         <source>&amp;Redo</source>
         <translation>重做(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="112"/>
+        <location filename="../../src/ui/FileActions.cpp" line="113"/>
         <source>&amp;Redo Rename</source>
         <translation>重做重新命名(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="114"/>
+        <location filename="../../src/ui/FileActions.cpp" line="115"/>
         <source>&amp;Redo Delete</source>
         <translation>重做刪除(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="116"/>
+        <location filename="../../src/ui/FileActions.cpp" line="117"/>
         <source>&amp;Redo Copy</source>
         <translation>重做複製(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="118"/>
+        <location filename="../../src/ui/FileActions.cpp" line="119"/>
         <source>&amp;Redo Move</source>
         <translation>重做移動(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="120"/>
+        <location filename="../../src/ui/FileActions.cpp" line="121"/>
         <source>&amp;Redo New Folder</source>
         <translation>重做新增資料夾(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="137"/>
+        <location filename="../../src/ui/FileActions.cpp" line="138"/>
         <source>Delete redone: &quot;%1&quot; is in %2</source>
         <translation>已重做刪除：「%1」已移到%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="139"/>
+        <location filename="../../src/ui/FileActions.cpp" line="140"/>
         <source>Delete redone: %1 items are in %2</source>
         <translation>已重做刪除：%1 個項目已移到%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="150"/>
+        <location filename="../../src/ui/FileActions.cpp" line="151"/>
         <source>Rename redone: &quot;%1&quot; is &quot;%2&quot; again</source>
         <translation>已重做重新命名：「%1」改為「%2」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="154"/>
+        <location filename="../../src/ui/FileActions.cpp" line="155"/>
         <source>Copy redone: &quot;%1&quot; is back</source>
         <translation>已重做複製：「%1」已放回</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="155"/>
+        <location filename="../../src/ui/FileActions.cpp" line="156"/>
         <source>Copy redone: %1 copies are back</source>
         <translation>已重做複製：%1 個副本已放回</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="158"/>
+        <location filename="../../src/ui/FileActions.cpp" line="159"/>
         <source>Move redone: &quot;%1&quot; is moved again</source>
         <translation>已重做移動：「%1」已再移過去</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="160"/>
+        <location filename="../../src/ui/FileActions.cpp" line="161"/>
         <source>Move redone: %1 items are moved again</source>
         <translation>已重做移動：%1 個項目已再移過去</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="162"/>
+        <location filename="../../src/ui/FileActions.cpp" line="163"/>
         <source>New folder redone: &quot;%1&quot; is back</source>
         <translation>已重做新增資料夾：「%1」已放回</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="191"/>
+        <location filename="../../src/ui/FileActions.cpp" line="192"/>
         <source>Delete undone: &quot;%1&quot; is back</source>
         <translation>已復原刪除：「%1」已放回</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="192"/>
+        <location filename="../../src/ui/FileActions.cpp" line="193"/>
         <source>Delete undone: %1 items are back</source>
         <translation>已復原刪除：%1 個項目已放回</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="212"/>
+        <location filename="../../src/ui/FileActions.cpp" line="213"/>
         <source>Rename undone: &quot;%1&quot; is &quot;%2&quot; again</source>
         <translation>已復原重新命名：「%1」改回「%2」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="215"/>
+        <location filename="../../src/ui/FileActions.cpp" line="216"/>
         <source>Copy undone: &quot;%1&quot; is in %2</source>
         <translation>已復原複製：「%1」已移到%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="217"/>
+        <location filename="../../src/ui/FileActions.cpp" line="218"/>
         <source>Copy undone: %1 copies are in %2</source>
         <translation>已復原複製：%1 個副本已移到%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="221"/>
+        <location filename="../../src/ui/FileActions.cpp" line="222"/>
         <source>Move undone: &quot;%1&quot; is back where it was</source>
         <translation>已復原移動：「%1」已移回原處</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="223"/>
+        <location filename="../../src/ui/FileActions.cpp" line="224"/>
         <source>Move undone: %1 items are back where they were</source>
         <translation>已復原移動：%1 個項目已移回原處</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="226"/>
+        <location filename="../../src/ui/FileActions.cpp" line="227"/>
         <source>New folder undone: &quot;%1&quot; is in %2</source>
         <translation>已復原新增資料夾：「%1」已移到%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="279"/>
+        <location filename="../../src/ui/FileActions.cpp" line="280"/>
         <source>… and %1 more</source>
         <translation>…以及另外 %1 個</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="299"/>
+        <location filename="../../src/ui/FileActions.cpp" line="300"/>
         <source>Perhaps ransomware protection (of Windows Security, or of an antivirus) blocked Tsuzuku: allow Tsuzuku there.</source>
         <translation>可能是勒索軟體防護（Windows 安全性或防毒軟體的）擋下了 Tsuzuku：請在那裡允許 Tsuzuku。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="310"/>
+        <location filename="../../src/ui/FileActions.cpp" line="311"/>
         <source>Perhaps it, or a file in it, is open in a program; or ransomware protection (of Windows Security, or of an antivirus) blocked Tsuzuku: allow Tsuzuku there.</source>
         <translation>可能是有程式開著它或其中的檔案，或者勒索軟體防護（Windows 安全性或防毒軟體的）擋下了 Tsuzuku：請在那裡允許 Tsuzuku。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="450"/>
+        <location filename="../../src/ui/FileActions.cpp" line="452"/>
         <source>This item could not be deleted:</source>
         <translation>這個項目無法刪除：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="451"/>
+        <location filename="../../src/ui/FileActions.cpp" line="453"/>
         <source>These %1 items could not be deleted:</source>
         <translation>這 %1 個項目無法刪除：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="454"/>
+        <location filename="../../src/ui/FileActions.cpp" line="456"/>
         <source>This item could not be moved to %1:</source>
         <translation>這個項目無法移到%1：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="455"/>
+        <location filename="../../src/ui/FileActions.cpp" line="457"/>
         <source>These %1 items could not be moved to %2:</source>
         <translation>這 %1 個項目無法移到%2：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="460"/>
+        <location filename="../../src/ui/FileActions.cpp" line="462"/>
         <source>Cannot Delete</source>
         <translation>無法刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="461"/>
+        <location filename="../../src/ui/FileActions.cpp" line="463"/>
         <source>Cannot Move to %1</source>
         <translation>無法移到%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="469"/>
+        <location filename="../../src/ui/FileActions.cpp" line="472"/>
         <source>Open with External Program</source>
         <translation>以外部程式開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="470"/>
+        <location filename="../../src/ui/FileActions.cpp" line="473"/>
         <source>Open these %1 items?</source>
         <translation>要開啟這 %1 個項目嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="481"/>
+        <location filename="../../src/ui/FileActions.cpp" line="484"/>
         <source>Rename</source>
         <translation>重新命名</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="482"/>
+        <location filename="../../src/ui/FileActions.cpp" line="485"/>
         <source>&quot;%1&quot; keeps its name.</source>
         <translation>「%1」維持原本的名稱。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="496"/>
+        <location filename="../../src/ui/FileActions.cpp" line="500"/>
         <source>Moved in:</source>
         <translation>移入的：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="509"/>
+        <location filename="../../src/ui/FileActions.cpp" line="513"/>
         <source>Folder</source>
         <translation>資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="519"/>
+        <location filename="../../src/ui/FileActions.cpp" line="523"/>
         <source>Same Name</source>
         <translation>同名的項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="523"/>
+        <location filename="../../src/ui/FileActions.cpp" line="527"/>
         <source>This folder already has &quot;%1&quot;.</source>
         <translation>這個資料夾已經有「%1」。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="527"/>
+        <location filename="../../src/ui/FileActions.cpp" line="531"/>
         <source>&amp;Replace</source>
         <translation>取代(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="528"/>
+        <location filename="../../src/ui/FileActions.cpp" line="532"/>
         <source>&amp;Skip</source>
         <translation>略過(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="529"/>
+        <location filename="../../src/ui/FileActions.cpp" line="533"/>
         <source>&amp;Keep Both</source>
         <translation>保留兩者(&amp;K)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="536"/>
+        <location filename="../../src/ui/FileActions.cpp" line="540"/>
         <source>Apply to all the other items of the same name</source>
         <translation>套用到其餘所有的同名項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="559"/>
-        <location filename="../../src/ui/FileActions.cpp" line="571"/>
+        <location filename="../../src/ui/FileActions.cpp" line="563"/>
+        <location filename="../../src/ui/FileActions.cpp" line="576"/>
         <source>Cannot Undo</source>
         <translation>無法復原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="561"/>
+        <location filename="../../src/ui/FileActions.cpp" line="565"/>
         <source>It is taken off the list of what can be undone.</source>
         <translation>這個操作已從可以復原的清單中移除。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="569"/>
+        <location filename="../../src/ui/FileActions.cpp" line="574"/>
         <source>This item could not be put back:</source>
         <translation>這個項目無法復原：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="570"/>
+        <location filename="../../src/ui/FileActions.cpp" line="575"/>
         <source>These %1 items could not be put back:</source>
         <translation>這 %1 個項目無法復原：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="579"/>
-        <location filename="../../src/ui/FileActions.cpp" line="591"/>
+        <location filename="../../src/ui/FileActions.cpp" line="585"/>
+        <location filename="../../src/ui/FileActions.cpp" line="598"/>
         <source>Cannot Redo</source>
         <translation>無法重做</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="581"/>
+        <location filename="../../src/ui/FileActions.cpp" line="587"/>
         <source>It is taken off the list of what can be redone.</source>
         <translation>這個操作已從可以重做的清單中移除。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="589"/>
+        <location filename="../../src/ui/FileActions.cpp" line="596"/>
         <source>This item could not be done again:</source>
         <translation>這個項目無法重做：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="590"/>
+        <location filename="../../src/ui/FileActions.cpp" line="597"/>
         <source>These %1 items could not be done again:</source>
         <translation>這 %1 個項目無法重做：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="599"/>
+        <location filename="../../src/ui/FileActions.cpp" line="607"/>
         <source>Cannot Paste</source>
         <translation>無法貼上</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="616"/>
+        <location filename="../../src/ui/FileActions.cpp" line="626"/>
         <source>This item could not be moved:</source>
         <translation>這個項目無法移動：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="617"/>
+        <location filename="../../src/ui/FileActions.cpp" line="627"/>
         <source>These %1 items could not be moved:</source>
         <translation>這 %1 個項目無法移動：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="620"/>
+        <location filename="../../src/ui/FileActions.cpp" line="630"/>
         <source>This item could not be copied:</source>
         <translation>這個項目無法複製：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="621"/>
+        <location filename="../../src/ui/FileActions.cpp" line="631"/>
         <source>These %1 items could not be copied:</source>
         <translation>這 %1 個項目無法複製：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="606"/>
-        <location filename="../../src/ui/FileActions.cpp" line="624"/>
+        <location filename="../../src/ui/FileActions.cpp" line="615"/>
+        <location filename="../../src/ui/FileActions.cpp" line="634"/>
         <source>Cannot Move</source>
         <translation>無法移動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="624"/>
+        <location filename="../../src/ui/FileActions.cpp" line="634"/>
         <source>Cannot Copy</source>
         <translation>無法複製</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="653"/>
+        <location filename="../../src/ui/FileActions.cpp" line="664"/>
         <source>Open with E&amp;xternal Program</source>
         <translation>以外部程式開啟(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="656"/>
+        <location filename="../../src/ui/FileActions.cpp" line="667"/>
         <source>Open Wit&amp;h</source>
         <translation>以…開啟(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="672"/>
+        <location filename="../../src/ui/FileActions.cpp" line="683"/>
         <source>&amp;System Default Program</source>
         <translation>系統預設的程式(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="685"/>
+        <location filename="../../src/ui/FileActions.cpp" line="696"/>
         <source>Re&amp;name</source>
         <translation>重新命名(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="686"/>
+        <location filename="../../src/ui/FileActions.cpp" line="697"/>
         <source>Ne&amp;w Folder</source>
         <translation>新增資料夾(&amp;W)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="730"/>
+        <location filename="../../src/ui/FileActions.cpp" line="741"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="885"/>
+        <location filename="../../src/ui/FileActions.cpp" line="896"/>
         <source>%1 is a whole drive or share, and cannot be pasted.</source>
         <translation>「%1」是整個磁碟或分享，不能貼上。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="898"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1265"/>
+        <location filename="../../src/ui/FileActions.cpp" line="901"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1273"/>
+        <source>&quot;%1&quot;: %2</source>
+        <translation>「%1」：%2</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/FileActions.cpp" line="914"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1286"/>
         <source>Moving %1</source>
         <translation>正在移動 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="898"/>
+        <location filename="../../src/ui/FileActions.cpp" line="914"/>
         <source>Copying %1</source>
         <translation>正在複製 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="913"/>
+        <location filename="../../src/ui/FileActions.cpp" line="929"/>
         <source>Cannot undo: it would change the current location or a folder holding it</source>
         <translation>無法復原：這項會改到目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="918"/>
+        <location filename="../../src/ui/FileActions.cpp" line="934"/>
         <source>Cannot undo here: it would change the pages being viewed. Undo it in the thumbnail mode</source>
         <translation>無法在這裡復原：這項會改到正在看的頁，請在縮圖模式中復原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="944"/>
+        <location filename="../../src/ui/FileActions.cpp" line="960"/>
         <source>Undo</source>
         <translation>復原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="944"/>
+        <location filename="../../src/ui/FileActions.cpp" line="960"/>
         <source>Undoing %1</source>
         <translation>正在復原 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="958"/>
+        <location filename="../../src/ui/FileActions.cpp" line="974"/>
         <source>Cannot redo: it would change the current location or a folder holding it</source>
         <translation>無法重做：這項會改到目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="963"/>
+        <location filename="../../src/ui/FileActions.cpp" line="979"/>
         <source>Cannot redo here: it would change the pages being viewed. Redo it in the thumbnail mode</source>
         <translation>無法在這裡重做：這項會改到正在看的頁，請在縮圖模式中重做</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="989"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1005"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="989"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1005"/>
         <source>Redoing %1</source>
         <translation>正在重做 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1063"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1079"/>
         <source>Redoing was canceled</source>
         <translation>已取消重做</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1150"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1166"/>
         <source>Undoing was canceled</source>
         <translation>已取消復原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1235"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1251"/>
         <source>Cannot move: this is the current location or a folder holding it</source>
         <translation>無法移動：這是目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1247"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1263"/>
         <source>&quot;%1&quot; cannot be moved into itself, or into a folder inside it.</source>
         <translation>「%1」不能移到它自己或它裡面的資料夾中。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1252"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1268"/>
         <source>%1 is a whole drive or share, and cannot be moved.</source>
         <translation>「%1」是整個磁碟或分享，不能移動。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1322"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1343"/>
         <source>Moving was canceled</source>
         <translation>已取消移動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1436"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1457"/>
         <source>A batch file (.bat, .cmd) cannot be the external program: choose the program itself in the settings.</source>
         <translation>批次檔（.bat、.cmd）不能當外部程式：請在設定中選擇程式本身。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1445"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1466"/>
         <source>Cannot open &quot;%1&quot;</source>
         <translation>無法開啟「%1」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1447"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1468"/>
         <source>Cannot open %1 items</source>
         <translation>無法開啟 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1472"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1630"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1493"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1651"/>
         <source>Cannot show the folder in the file manager</source>
         <translation>無法在檔案管理程式中顯示資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1486"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1507"/>
         <source>Copying &quot;%1&quot;…</source>
         <translation>正在複製「%1」…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1558"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1579"/>
         <source>Cannot copy &quot;%1&quot;: %2</source>
         <translation>無法複製「%1」：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1578"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1610"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1599"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1631"/>
         <source>New folder</source>
         <translation>新增資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1581"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1613"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1602"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1634"/>
         <source>Cannot create a folder: %1</source>
         <translation>無法建立資料夾：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1639"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1660"/>
         <source>Another file operation is running. Try again once it is done.</source>
         <translation>另一個檔案操作還在進行，請等它完成後再試。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1735"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1756"/>
         <source>Cannot delete: this is the current location or a folder holding it</source>
         <translation>無法刪除：這是目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1750"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1771"/>
         <source>Deleting %1</source>
         <translation>正在刪除 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1765"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1786"/>
         <source>Deleting was canceled</source>
         <translation>已取消刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="836"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1562"/>
+        <location filename="../../src/ui/FileActions.cpp" line="847"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1583"/>
         <source>Copied &quot;%1&quot;</source>
         <translation>已複製「%1」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="511"/>
+        <location filename="../../src/ui/FileActions.cpp" line="515"/>
         <source>modified %1</source>
         <translation>修改於 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="526"/>
+        <location filename="../../src/ui/FileActions.cpp" line="530"/>
         <source>In this folder:</source>
         <translation>這個資料夾中的：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="490"/>
+        <location filename="../../src/ui/FileActions.cpp" line="494"/>
         <source>Pasted:</source>
         <translation>貼上的：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="678"/>
+        <location filename="../../src/ui/FileActions.cpp" line="689"/>
         <source>Copy to Clip&amp;board</source>
         <translation>複製到剪貼簿(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="679"/>
+        <location filename="../../src/ui/FileActions.cpp" line="690"/>
         <source>Cu&amp;t</source>
         <translation>剪下(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="680"/>
+        <location filename="../../src/ui/FileActions.cpp" line="691"/>
         <source>&amp;Copy</source>
         <translation>複製(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="681"/>
+        <location filename="../../src/ui/FileActions.cpp" line="692"/>
         <source>&amp;Paste</source>
         <translation>貼上(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="833"/>
+        <location filename="../../src/ui/FileActions.cpp" line="844"/>
         <source>Cut &quot;%1&quot;</source>
         <translation>已剪下「%1」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="834"/>
+        <location filename="../../src/ui/FileActions.cpp" line="845"/>
         <source>Cut %1 items</source>
         <translation>已剪下 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="837"/>
+        <location filename="../../src/ui/FileActions.cpp" line="848"/>
         <source>Copied %1 items</source>
         <translation>已複製 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="880"/>
+        <location filename="../../src/ui/FileActions.cpp" line="891"/>
         <source>&quot;%1&quot; cannot be pasted into itself, or into a folder inside it.</source>
         <translation>「%1」不能貼到它自己或它裡面的資料夾中。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="897"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1265"/>
+        <location filename="../../src/ui/FileActions.cpp" line="913"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1286"/>
         <source>Moving</source>
         <translation>移動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="897"/>
+        <location filename="../../src/ui/FileActions.cpp" line="913"/>
         <source>Copying</source>
         <translation>複製</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1387"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1408"/>
         <source>Pasting was canceled</source>
         <translation>已取消貼上</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1678"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1699"/>
         <source>A name cannot be empty.</source>
         <translation>名稱不能是空白的。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1683"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1704"/>
         <source>A name cannot contain \ / : * ? &quot; &lt; &gt; |, end with a dot, or be a name Windows keeps for devices, such as CON or NUL.</source>
         <translation>名稱不能包含 \ / : * ? &quot; &lt; &gt; |，不能以句點結尾，也不能是 Windows 保留給裝置的名稱（例如 CON、NUL）。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1686"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1707"/>
         <source>A name cannot contain /, or be . or ..</source>
         <translation>名稱不能包含 /，也不能是 . 或 ..</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1691"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1712"/>
         <source>There is already an item named &quot;%1&quot; here.</source>
         <translation>這裡已經有名為「%1」的項目。</translation>
     </message>
@@ -1991,12 +2005,12 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::FolderTreeModel</name>
     <message>
-        <location filename="../../src/ui/FolderTreeModel.cpp" line="107"/>
+        <location filename="../../src/ui/FolderTreeModel.cpp" line="108"/>
         <source>Home</source>
         <translation>家目錄</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FolderTreeModel.cpp" line="216"/>
+        <location filename="../../src/ui/FolderTreeModel.cpp" line="217"/>
         <source>Loading…</source>
         <translation>讀取中…</translation>
     </message>
@@ -2004,7 +2018,7 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::FolderTreeView</name>
     <message>
-        <location filename="../../src/ui/FolderTreeView.cpp" line="377"/>
+        <location filename="../../src/ui/FolderTreeView.cpp" line="378"/>
         <source>Loading…</source>
         <translation>讀取中…</translation>
     </message>
@@ -2265,777 +2279,777 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::MainWindow</name>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="839"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="841"/>
         <source>The settings file could not be read, so the defaults are used. The old file was renamed to %1.</source>
         <translation>無法讀取設定檔，已改用預設值；原本的檔案已改名為 %1。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1658"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1675"/>
         <source>&amp;File</source>
         <translation>檔案(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1438"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1455"/>
         <source>E&amp;xit</source>
         <translation>結束(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="857"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="859"/>
         <source>Tsuzuku crashed the last time it ran. The log and a crash dump (%1) are in the log folder: Help, Open Log Folder.</source>
         <translation>Tsuzuku 上次執行時當機了。記錄檔與傾印檔（%1）在記錄檔的資料夾：說明 → 開啟記錄檔資料夾。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1434"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1451"/>
         <source>Open &amp;File…</source>
         <translation>開啟檔案(&amp;F)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1436"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1453"/>
         <source>Open F&amp;older…</source>
         <translation>開啟資料夾(&amp;O)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1440"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1457"/>
         <source>&amp;Settings…</source>
         <translation>設定(&amp;S)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1446"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1463"/>
         <source>&amp;Back</source>
         <translation>返回(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1455"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1472"/>
         <source>&amp;Forward</source>
         <translation>前進(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1458"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1475"/>
         <source>&amp;Up</source>
         <translation>上一層(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1483"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1500"/>
         <source>Show Boo&amp;kmarks Bar</source>
         <translation>顯示書籤列(&amp;K)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1496"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1513"/>
         <source>&amp;Refresh</source>
         <translation>重新整理(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1527"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1544"/>
         <source>&amp;Preview Mode</source>
         <translation>預覽模式(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1535"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1552"/>
         <source>&amp;Reading Mode</source>
         <translation>閱讀模式(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1542"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1559"/>
         <source>&amp;Thumbnail Mode</source>
         <translation>縮圖模式(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1564"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1581"/>
         <source>Image &amp;Information…</source>
         <translation>圖片資訊(&amp;I)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1566"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1583"/>
         <source>&amp;Error List</source>
         <translation>錯誤清單(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1588"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1605"/>
         <source>&amp;Name</source>
         <translation>名稱(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1589"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1606"/>
         <source>Date &amp;Modified</source>
         <translation>修改日期(&amp;M)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1590"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1607"/>
         <source>&amp;Size</source>
         <translation>檔案大小(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1591"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="1606"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1608"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1623"/>
         <source>&amp;Reverse Order</source>
         <translation>反向排序(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1597"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1614"/>
         <source>Na&amp;tural Sort</source>
         <translation>自然排序(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1637"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1654"/>
         <source>%1 pixels</source>
         <translation>%1 像素</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1645"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1662"/>
         <source>Show &amp;Names</source>
         <translation>顯示名稱(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1684"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1701"/>
         <source>&amp;Edit</source>
         <translation>編輯(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1704"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1721"/>
         <source>&amp;View</source>
         <translation>檢視(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1734"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1751"/>
         <source>&amp;Page Width</source>
         <translation>頁面寬度(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1767"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1784"/>
         <source>Interpo&amp;lation</source>
         <translation>內插演算法(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3272"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3293"/>
         <source>Reached the last folder, found from the top again</source>
         <translation>已到最後一個資料夾，從頭再找</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3273"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3294"/>
         <source>Reached the first folder, found from the bottom again</source>
         <translation>已到第一個資料夾，從最後再找</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5229"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5250"/>
         <source>search range limit reached: only part of archive &quot;%1&quot; was searched</source>
         <translation>已達搜尋範圍上限，僅搜尋了「%1」壓縮檔的部分內容</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5235"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5256"/>
         <source>search range limit reached: only part of drive &quot;%1&quot; was searched</source>
         <translation>已達搜尋範圍上限，僅搜尋了「%1」磁碟機的部分內容</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5238"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5259"/>
         <source>search range limit reached: only part of folder &quot;%1&quot; was searched</source>
         <translation>已達搜尋範圍上限，僅搜尋了「%1」資料夾的部分內容</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1747"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="1774"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1764"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1791"/>
         <source>&amp;Animation</source>
         <translation>動畫(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1758"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="1783"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1775"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1800"/>
         <source>Playback &amp;Speed</source>
         <translation>播放速度(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1830"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1847"/>
         <source>&amp;Top Bar</source>
         <translation>上方列(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1831"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1848"/>
         <source>&amp;Bottom Bar</source>
         <translation>下方列(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1898"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1915"/>
         <source>Hi&amp;story</source>
         <translation>閱讀歷史(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1905"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1922"/>
         <source>&amp;Bookmarks</source>
         <translation>書籤(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1988"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2005"/>
         <source>Playback Speed</source>
         <translation>播放速度</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2300"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2318"/>
         <source>%1  %2</source>
         <comment>the names of the two pages side by side</comment>
         <translation>%1&#x3000;%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2319"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2337"/>
         <source>%1 · Double Page</source>
         <translation>%1・雙頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2326"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2344"/>
         <source>Click to type in the scale</source>
         <translation>按一下輸入比例</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2356"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="2365"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2374"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2383"/>
         <source>Original Size</source>
         <translation>原始大小</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2357"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2375"/>
         <source>Width %1%</source>
         <translation>寬度 %1%</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2358"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2376"/>
         <source>Click to type in the page width</source>
         <translation>按一下輸入頁面寬度</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2420"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2438"/>
         <source>%1 / %2  %3 / %4</source>
         <translation>%1 / %2&#x3000;%3 / %4</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2420"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2438"/>
         <source>%1 / %2  %3 / %4 (%5)</source>
         <translation>%1 / %2&#x3000;%3 / %4（%5）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2425"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2443"/>
         <source>%1 / %2</source>
         <translation>%1 / %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2426"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2444"/>
         <source>%1 / %2 (%3)</source>
         <translation>%1 / %2（%3）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2470"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2488"/>
         <source>Pages %1–%2 of %3</source>
         <translation>第 %1–%2 / %3 頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2630"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2651"/>
         <source>Page width (%1–%2): Enter to apply, Esc to cancel</source>
         <translation>輸入寬度（%1～%2）：Enter 套用&#x3000;Esc 取消</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2631"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2652"/>
         <source>Scale (%1–%2): Enter to apply, Esc to cancel</source>
         <translation>輸入比例（%1～%2）：Enter 套用&#x3000;Esc 取消</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1480"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1497"/>
         <source>F&amp;older Tree</source>
         <translation>資料夾樹(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4349"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4370"/>
         <source>No Reading History</source>
         <translation>沒有閱讀歷史</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4560"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4581"/>
         <source>%1 (%2/%3)</source>
         <comment>the bookmark of a page: its book, the page, the pages</comment>
         <translation>%1 (%2/%3)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4859"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4880"/>
         <source>&amp;Thumbnail Size</source>
         <translation>縮圖大小(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1842"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="4865"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1859"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4886"/>
         <source>&amp;Sort By</source>
         <translation>排序方式(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1546"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1563"/>
         <source>&amp;Full Screen</source>
         <translation>全螢幕(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1555"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1572"/>
         <source>&amp;Debug Overlay</source>
         <translation>除錯覆蓋層(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1576"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="5047"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1593"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5068"/>
         <source>Back to &amp;Thumbnails</source>
         <translation>回到縮圖模式(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1711"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1728"/>
         <source>&amp;Display Mode</source>
         <translation>顯示方式(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1801"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1818"/>
         <source>Thumbnail Si&amp;ze</source>
         <translation>縮圖大小(&amp;Z)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1861"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1878"/>
         <source>&amp;Go</source>
         <translation>前往(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1910"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1927"/>
         <source>&amp;Help</source>
         <translation>說明(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1913"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1930"/>
         <source>Open &amp;Log Folder</source>
         <translation>開啟記錄檔資料夾(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1916"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1933"/>
         <source>&amp;About Tsuzuku</source>
         <translation>關於 Tsuzuku(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1922"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1939"/>
         <source>Navigation</source>
         <translation>導覽</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2118"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2136"/>
         <source>Go to Page</source>
         <translation>跳頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2459"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="2474"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2477"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2492"/>
         <source>Page %1 of %2</source>
         <translation>第 %1 / %2 頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3691"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3712"/>
         <source>%1 items selected, %2</source>
         <translation>已選取 %1 個項目，共 %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3694"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3715"/>
         <source>%1 items selected</source>
         <translation>已選取 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="632"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="713"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="3933"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="4471"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="634"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="715"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3954"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4492"/>
         <source>There are no images in this folder</source>
         <translation>這個資料夾沒有圖片</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="153"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="155"/>
         <source>%1 (%2)</source>
         <comment>a button and its key</comment>
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="512"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="514"/>
         <source>Bookmarks</source>
         <translation>書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1471"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1488"/>
         <source>&amp;Bookmark This Location…</source>
         <translation>將這個位置加入書籤(&amp;B)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1473"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1490"/>
         <source>Bookmark &amp;Manager…</source>
         <translation>書籤管理員(&amp;M)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1494"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1511"/>
         <source>Go to the Location Field</source>
         <translation>前往路徑欄</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1725"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1742"/>
         <source>Reading Direction</source>
         <translation>閱讀方向</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1727"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1744"/>
         <source>Auto-Rotate</source>
         <translation>自動旋轉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1817"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1834"/>
         <source>La&amp;yout</source>
         <translation>版面(&amp;Y)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1834"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1851"/>
         <source>&amp;Left Bar</source>
         <translation>左側列(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2908"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2929"/>
         <source>Folders</source>
         <translation>資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4308"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4329"/>
         <source>%1 error here: click to see the list</source>
         <translation>這裡有 %1 個錯誤：點一下開啟錯誤清單</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4309"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4330"/>
         <source>%1 errors here: click to see the list</source>
         <translation>這裡有 %1 個錯誤：點一下開啟錯誤清單</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4637"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4658"/>
         <source>Edit Bookmark</source>
         <translation>編輯書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4637"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4658"/>
         <source>Bookmark This Location</source>
         <translation>將這個位置加入書籤</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3202"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="4924"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3223"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4945"/>
         <source>Edit Boo&amp;kmark…</source>
         <translation>編輯書籤(&amp;K)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="925"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="3639"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="927"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3660"/>
         <source>The last location cannot be opened</source>
         <translation>上次的位置無法開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1550"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1567"/>
         <source>Immersive &amp;Mode</source>
         <translation>沉浸模式(&amp;M)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1570"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1587"/>
         <source>&amp;All Reading History…</source>
         <translation>全部的閱讀歷史(&amp;A)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1574"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1591"/>
         <source>&amp;User Guide…</source>
         <translation>使用手冊(&amp;U)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="1602"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="1619"/>
         <source>&amp;Path</source>
         <translation>路徑(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2590"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2611"/>
         <source>← →, wheel: One page   PageUp/PageDown: Ten pages   Digits: Page number   Drag the thumbnails: Move   Enter: Go   Click a thumbnail: Go   Esc: Cancel</source>
         <translation>← →、滾輪：一頁&#x3000;PageUp／PageDown：十頁&#x3000;數字：頁碼&#x3000;拖曳縮圖：移動&#x3000;Enter：前往&#x3000;按縮圖：前往&#x3000;Esc：取消</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2593"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2614"/>
         <source>← →, wheel: One page   PageUp/PageDown: Ten pages   Digits: Page number   Enter: Go   Esc: Cancel</source>
         <translation>← →、滾輪：一頁&#x3000;PageUp／PageDown：十頁&#x3000;數字：頁碼&#x3000;Enter：前往&#x3000;Esc：取消</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2596"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2617"/>
         <source>← →, wheel: One spread   PageUp/PageDown: Ten spreads   Digits: Page number   Drag the thumbnails: Move   Enter: Go   Click a thumbnail: Go   Esc: Cancel</source>
         <translation>← →、滾輪：一組&#x3000;PageUp／PageDown：十組&#x3000;數字：頁碼&#x3000;拖曳縮圖：移動&#x3000;Enter：前往&#x3000;按縮圖：前往&#x3000;Esc：取消</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2599"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2620"/>
         <source>← →, wheel: One spread   PageUp/PageDown: Ten spreads   Digits: Page number   Enter: Go   Esc: Cancel</source>
         <translation>← →、滾輪：一組&#x3000;PageUp／PageDown：十組&#x3000;數字：頁碼&#x3000;Enter：前往&#x3000;Esc：取消</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2965"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2986"/>
         <source>Reveal Current &amp;Location</source>
         <translation>定位到目前的位置(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="2970"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="2991"/>
         <source>&amp;Collapse All</source>
         <translation>全部摺疊(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3094"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="3240"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3115"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3261"/>
         <source>Cannot rename: this is the current location or a folder holding it</source>
         <translation>無法重新命名：這是目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3141"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3162"/>
         <source>Click to reveal it in the tree</source>
         <translation>按一下：定位到目前的位置</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3202"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="4924"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3223"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4945"/>
         <source>&amp;Add Bookmark…</source>
         <translation>加入書籤(&amp;A)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3226"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3247"/>
         <source>Cannot delete: this is the current location or a folder holding it</source>
         <translation>無法刪除：這是目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3797"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3818"/>
         <source>Ne&amp;xt Search Result</source>
         <translation>下一個搜尋結果(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3797"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3818"/>
         <source>Next F&amp;older</source>
         <translation>下一個資料夾(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3802"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3823"/>
         <source>Pre&amp;vious Search Result</source>
         <translation>上一個搜尋結果(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="3802"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="3823"/>
         <source>Previous Fol&amp;der</source>
         <translation>上一個資料夾(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4096"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4117"/>
         <source>Read to page %1 last time</source>
         <translation>上次讀到第 %1 頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4105"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4126"/>
         <source>Continuing at page %1, where you read to</source>
         <translation>接續上次讀到的第 %1 頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4377"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4398"/>
         <source>&amp;Clear Reading History…</source>
         <translation>清除閱讀歷史(&amp;C)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4431"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4452"/>
         <source>The user guide could not be opened.</source>
         <translation>無法開啟使用手冊。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4619"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4640"/>
         <source>Cannot move: this is the current location or a folder holding it</source>
         <translation>無法移動：這是目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4801"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4822"/>
         <source>&amp;Group By</source>
         <translation>分組方式(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4903"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4924"/>
         <source>Open Containing &amp;Folder</source>
         <translation>開啟所在的資料夾(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4950"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4971"/>
         <source>Automatic (%1)</source>
         <translation>自動判斷（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4951"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4972"/>
         <source>Automatic</source>
         <translation>自動判斷</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4953"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4974"/>
         <source>Shift-JIS (Japanese)</source>
         <translation>Shift-JIS（日文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4954"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4975"/>
         <source>Big5 (Traditional Chinese)</source>
         <translation>Big5（正體中文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4955"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4976"/>
         <source>GBK (Simplified Chinese)</source>
         <translation>GBK（簡體中文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4956"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4977"/>
         <source>EUC-KR (Korean)</source>
         <translation>EUC-KR（韓文）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5005"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5026"/>
         <source>Rot&amp;ate and Flip</source>
         <translation>旋轉與翻轉(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5201"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="5216"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5222"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5237"/>
         <source>searching…</source>
         <translation>搜尋中…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5207"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5228"/>
         <source>in &quot;%1&quot; and its subfolders 1 level down</source>
         <translation>在「%1」與往下 1 層的子資料夾中</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5208"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5229"/>
         <source>in &quot;%1&quot; and its subfolders %2 levels down</source>
         <translation>在「%1」與往下 %2 層的子資料夾中</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5217"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5238"/>
         <source>1 item in all</source>
         <translation>全部 1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5218"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5239"/>
         <source>%1 items in all</source>
         <translation>全部 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5211"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="5219"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5232"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5240"/>
         <source>Search results: %1 (%2)</source>
         <translation>搜尋結果：%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5211"/>
-        <location filename="../../src/ui/MainWindow.cpp" line="5219"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5232"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5240"/>
         <source>no items</source>
         <translation>0 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5303"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5324"/>
         <source>Images and archives (%1)</source>
         <translation>圖片與壓縮檔 (%1)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5304"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5325"/>
         <source>All files (*)</source>
         <translation>所有檔案 (*)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5306"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5327"/>
         <source>Open File</source>
         <translation>開啟檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5315"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5336"/>
         <source>Open Folder</source>
         <translation>開啟資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5332"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5353"/>
         <source>The log folder could not be opened.</source>
         <translation>無法開啟記錄檔資料夾。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5343"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5364"/>
         <source>Restart Tsuzuku</source>
         <translation>重新啟動 Tsuzuku</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5348"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5369"/>
         <source>Restart Tsuzuku now?</source>
         <translation>要現在重新啟動 Tsuzuku 嗎？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5351"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5372"/>
         <source>These settings take effect after a restart:</source>
         <translation>這些設定要重新啟動後才會生效：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5352"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5373"/>
         <source>, </source>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5353"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5374"/>
         <source>&amp;Restart Now</source>
         <translation>立即重新啟動(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5354"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5375"/>
         <source>&amp;Later</source>
         <translation>稍後(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5394"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5415"/>
         <source>Language</source>
         <translation>語言</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5397"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5418"/>
         <source>Log files kept</source>
         <translation>保留的記錄檔數量</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5178"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5199"/>
         <source>%1 folder</source>
         <translation>%1 個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="4936"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="4957"/>
         <source>File Na&amp;me Encoding</source>
         <translation>檔名的編碼(&amp;M)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5178"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5199"/>
         <source>%1 folders</source>
         <translation>%1 個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5181"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5202"/>
         <source>%1 archive</source>
         <translation>%1 個壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5181"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5202"/>
         <source>%1 archives</source>
         <translation>%1 個壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5184"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5205"/>
         <source>%1 image</source>
         <translation>%1 張圖片</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5184"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5205"/>
         <source>%1 images</source>
         <translation>%1 張圖片</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5187"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5208"/>
         <source>%1 other file</source>
         <translation>%1 個其他檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5187"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5208"/>
         <source>%1 other files</source>
         <translation>%1 個其他檔案</translation>
     </message>
     <message>
-        <location filename="../../src/ui/MainWindow.cpp" line="5189"/>
+        <location filename="../../src/ui/MainWindow.cpp" line="5210"/>
         <source>, </source>
         <comment>between the item counts in the status bar</comment>
         <translation>、</translation>
@@ -3159,8 +3173,8 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::PageErrorView</name>
     <message>
-        <location filename="../../src/ui/PageErrorView.cpp" line="68"/>
-        <location filename="../../src/ui/PageErrorView.cpp" line="103"/>
+        <location filename="../../src/ui/PageErrorView.cpp" line="69"/>
+        <location filename="../../src/ui/PageErrorView.cpp" line="104"/>
         <source>This image cannot be shown</source>
         <translation>無法顯示這張圖片</translation>
     </message>
@@ -3168,363 +3182,363 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::PreviewPanel</name>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="213"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="284"/>
         <source>&amp;Right to Left</source>
         <translation>由右至左(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="313"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="395"/>
         <source>Fi&amp;rst Page</source>
         <translation>第一頁(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="314"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="396"/>
         <source>&amp;Last Page</source>
         <translation>最後一頁(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="318"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="400"/>
         <source>Zoom &amp;In</source>
         <translation>放大(&amp;I)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="319"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="401"/>
         <source>Zoom &amp;Out</source>
         <translation>縮小(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="320"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="402"/>
         <source>Rotate Ri&amp;ght</source>
         <translation>向右旋轉(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="321"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="403"/>
         <source>Rotate L&amp;eft</source>
         <translation>向左旋轉(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="322"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="404"/>
         <source>Flip &amp;Horizontally</source>
         <translation>水平翻轉(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="324"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="406"/>
         <source>Flip &amp;Vertically</source>
         <translation>垂直翻轉(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="327"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="409"/>
         <source>&amp;Switch Display Mode</source>
         <translation>切換顯示方式(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="328"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="410"/>
         <source>&amp;Type In the Scale…</source>
         <translation>輸入比例…(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="329"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="411"/>
         <source>&amp;Double Page</source>
         <translation>雙頁(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="338"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="420"/>
         <source>&amp;Switch Interpolation</source>
         <translation>切換內插演算法(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="339"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="421"/>
         <source>&amp;Next Frame</source>
         <translation>下一格(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="340"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="422"/>
         <source>P&amp;revious Frame</source>
         <translation>上一格(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="341"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="423"/>
         <source>&amp;Faster</source>
         <translation>加快(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="342"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="424"/>
         <source>S&amp;lower</source>
         <translation>減慢(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="343"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="425"/>
         <source>Rese&amp;t Speed</source>
         <translation>重設速度(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="358"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="440"/>
         <source>&amp;Original Size</source>
         <translation>原始大小(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="360"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="442"/>
         <source>Fit &amp;Width</source>
         <translation>符合視窗寬度(&amp;W)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="362"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="444"/>
         <source>Fit &amp;Height</source>
         <translation>符合視窗高度(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="363"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="445"/>
         <source>Fit Wi&amp;ndow</source>
         <translation>符合視窗(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="400"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="482"/>
         <source>Autoplay: on</source>
         <translation>自動播放：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="400"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="482"/>
         <source>Autoplay: off</source>
         <translation>自動播放：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="404"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="486"/>
         <source>&amp;Autoplay</source>
         <translation>自動播放(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="408"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="490"/>
         <source>Loop: on</source>
         <translation>循環播放：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="408"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="490"/>
         <source>Loop: off</source>
         <translation>循環播放：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="412"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="494"/>
         <source>L&amp;oop</source>
         <translation>循環播放(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="658"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="740"/>
         <source>Decoding cannot keep up with the animations of pages %1 and %2, so they do not play by themselves.</source>
         <translation>這台電腦解碼跟不上第 %1、%2 頁的動畫，停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="661"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="743"/>
         <source>Decoding cannot keep up with the animations of pages %1 and %2, so they do not play by themselves. Press %3 to play them.</source>
         <translation>這台電腦解碼跟不上第 %1、%2 頁的動畫，停止自動播放；按 %3 播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="670"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="752"/>
         <source>Decoding cannot keep up with the animation of page %1 (%2 frames a second needed, about %3 decoded), so it does not play by itself.</source>
         <translation>這台電腦解碼跟不上第 %1 頁的動畫（每秒要 %2 格，約解得出 %3 格），停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="673"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="755"/>
         <source>Decoding cannot keep up with the animation of page %1 (%2 frames a second needed, about %3 decoded), so it does not play by itself. Press %4 to play it.</source>
         <translation>這台電腦解碼跟不上第 %1 頁的動畫（每秒要 %2 格，約解得出 %3 格），停止自動播放；按 %4 播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="687"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="769"/>
         <source>Playback speed: %1</source>
         <translation>播放速度：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="698"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="780"/>
         <source>Frames: %1 / %2  %3 / %4</source>
         <translation>影格：%1 / %2&#x3000;%3 / %4</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="706"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="788"/>
         <source>Frame: %1 / %2</source>
         <translation>影格：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="725"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="807"/>
         <source>&amp;Pause</source>
         <translation>暫停(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="725"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="807"/>
         <source>&amp;Play</source>
         <translation>播放(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="727"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="809"/>
         <source>Pause</source>
         <translation>暫停</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="727"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="809"/>
         <source>Play</source>
         <translation>播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="3236"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="3555"/>
         <source>C&amp;ustom Scale (%1%)</source>
         <translation>指定比例（%1%）(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="720"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="802"/>
         <source>%1 (%2)</source>
         <comment>a button and its key</comment>
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="215"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="286"/>
         <source>Left to Ri&amp;ght</source>
         <translation>由左至右(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="229"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="300"/>
         <source>Don&apos;t Rotat&amp;e</source>
         <translation>不旋轉(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="230"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="301"/>
         <source>Rotate R&amp;ight 90°</source>
         <translation>向右旋轉 90°(&amp;I)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="232"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="303"/>
         <source>Rotate Le&amp;ft 90°</source>
         <translation>向左旋轉 90°(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="234"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="305"/>
         <source>Shrink Only, Ne&amp;ver Enlarge</source>
         <translation>只縮小，不放大(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="743"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="825"/>
         <source>Autoplay</source>
         <translation>自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="744"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="826"/>
         <source>Loop</source>
         <translation>循環播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="807"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="889"/>
         <source>Back to the first page</source>
         <translation>回到第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="810"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="892"/>
         <source>This is the last page</source>
         <translation>這是最後一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="827"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="909"/>
         <source>This is the first page</source>
         <translation>這是第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="913"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="995"/>
         <source>Cover alone: on</source>
         <translation>封面單頁：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="913"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="995"/>
         <source>Cover alone: off</source>
         <translation>封面單頁：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="916"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="998"/>
         <source>Wide pages alone: on</source>
         <translation>橫向圖片單獨顯示：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="917"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="999"/>
         <source>Wide pages alone: off</source>
         <translation>橫向圖片單獨顯示：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="964"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1065"/>
         <source>No blank page before page %1 any more</source>
         <translation>已取消第 %1 頁前面的空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="965"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1066"/>
         <source>No blank page after page %1 any more</source>
         <translation>已取消第 %1 頁後面的空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="966"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1067"/>
         <source>A blank page before page %1</source>
         <translation>已在第 %1 頁前面插入空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="966"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1067"/>
         <source>A blank page after page %1</source>
         <translation>已在第 %1 頁後面插入空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1271"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1375"/>
         <source>Interpolation: %1</source>
         <translation>內插演算法：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="2126"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="2247"/>
         <source>Auto: %1</source>
         <translation>自動：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="311"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="393"/>
         <source>&amp;Next Page</source>
         <translation>下一頁(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="331"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="413"/>
         <source>Shift Pages: Blank Page &amp;Before</source>
         <translation>位移一頁：前面插入空白頁(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="332"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="414"/>
         <source>Shift Pages: Blank Page &amp;After</source>
         <translation>位移一頁：後面插入空白頁(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="333"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="415"/>
         <source>&amp;Cover Alone</source>
         <translation>封面單頁(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="335"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="417"/>
         <source>Wide Pages A&amp;lone</source>
         <translation>橫向圖片單獨顯示(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="644"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="726"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="647"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="729"/>
         <source>Decoding cannot keep up with this animation (%1 frames a second needed, about %2 decoded), so it does not play by itself. Press %3 to play it.</source>
         <translation>這台電腦解碼跟不上這個動畫（每秒要 %1 格，約解得出 %2 格），停止自動播放；按 %3 播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="312"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="394"/>
         <source>&amp;Previous Page</source>
         <translation>上一頁(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="315"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="397"/>
         <source>&amp;Go to Page</source>
         <translation>跳頁(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="316"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="398"/>
         <source>Next F&amp;older</source>
         <translation>下一個資料夾(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="317"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="399"/>
         <source>Previous Fol&amp;der</source>
         <translation>上一個資料夾(&amp;D)</translation>
     </message>
@@ -3532,59 +3546,59 @@ Folders: %4</source>
 <context>
     <name>tsuzuku::ReadingHistoryDialog</name>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="242"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="243"/>
         <source>All Reading History</source>
         <translation>全部的閱讀歷史</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="245"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="246"/>
         <source>&amp;Open</source>
         <translation>開啟(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="246"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="247"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="248"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="249"/>
         <source>C&amp;lear All…</source>
         <translation>清除全部(&amp;L)…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="260"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="261"/>
         <source>Search</source>
         <translation>搜尋</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="732"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="734"/>
         <source>%1
 This location cannot be found.</source>
         <translation>%1
 找不到這個位置。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="744"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="746"/>
         <source>Clear Reading History</source>
         <translation>清除閱讀歷史</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="747"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="749"/>
         <source>Clear the one entry of the reading history?</source>
         <translation>清除這 1 筆閱讀歷史？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="748"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="750"/>
         <source>Clear all %1 entries of the reading history?</source>
         <translation>清除全部 %1 筆閱讀歷史？</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="749"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="751"/>
         <source>This cannot be undone.</source>
         <translation>此動作無法還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="750"/>
+        <location filename="../../src/ui/ReadingHistoryDialog.cpp" line="752"/>
         <source>C&amp;lear</source>
         <translation>清除(&amp;L)</translation>
     </message>
@@ -3871,17 +3885,17 @@ This location cannot be found.</source>
 <context>
     <name>tsuzuku::ResultsTag</name>
     <message>
-        <location filename="../../src/ui/ResultsTag.cpp" line="37"/>
+        <location filename="../../src/ui/ResultsTag.cpp" line="38"/>
         <source>Stop Going Through the Search Results</source>
         <translation>結束依序瀏覽搜尋結果</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ResultsTag.cpp" line="53"/>
+        <location filename="../../src/ui/ResultsTag.cpp" line="54"/>
         <source>Back to the Search Results for &quot;%1&quot;</source>
         <translation>回到「%1」的搜尋結果</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ResultsTag.cpp" line="68"/>
+        <location filename="../../src/ui/ResultsTag.cpp" line="69"/>
         <source>%1 %2 / %3</source>
         <comment>the text searched for, the place among the results, how many</comment>
         <translation>%1 %2 / %3</translation>
@@ -3948,1154 +3962,1154 @@ This location cannot be found.</source>
 <context>
     <name>tsuzuku::SettingsDialog</name>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1220"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1221"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1236"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1237"/>
         <source>&amp;File Operations</source>
         <translation>檔案操作(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1250"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1251"/>
         <source>&amp;Keyboard Shortcuts</source>
         <translation>快速鍵(&amp;K)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1256"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1257"/>
         <source>A&amp;dvanced</source>
         <translation>進階(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1336"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1337"/>
         <source>Takes effect after Tsuzuku is restarted.</source>
         <translation>重新啟動 Tsuzuku 後生效。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1345"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1346"/>
         <source>&amp;Language:</source>
         <translation>語言(&amp;L)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1349"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1350"/>
         <source>Dark</source>
         <translation>深色</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1350"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1351"/>
         <source>Light</source>
         <translation>淺色</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1351"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1352"/>
         <source>Same as the System</source>
         <translation>跟著系統</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1364"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1365"/>
         <source>System</source>
         <translation>依系統</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1373"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1374"/>
         <source>Takes effect when the settings are closed.</source>
         <translation>關閉設定後生效。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1678"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1679"/>
         <source>Thumbnail &amp;size:</source>
         <translation>縮圖大小(&amp;S)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1672"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2094"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1673"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2095"/>
         <source>%1 pixels</source>
         <translation>%1 像素</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="701"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="702"/>
         <source>Restore Defa&amp;ults</source>
         <translation>還原預設值(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1690"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1691"/>
         <source>Same as the Interface</source>
         <translation>與介面相同</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1738"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1739"/>
         <source>Original Size</source>
         <translation>原始大小</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1739"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1740"/>
         <source>Fit Width</source>
         <translation>符合視窗寬度</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1740"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1741"/>
         <source>Fit Height</source>
         <translation>符合視窗高度</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1741"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1742"/>
         <source>Fit Window</source>
         <translation>符合視窗</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1503"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1504"/>
         <source>Auto: area averaging when shrinking, bicubic when enlarging</source>
         <translation>自動：縮小時以面積平均，放大時以雙三次</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1948"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1949"/>
         <source>&amp;Loop</source>
         <translation>循環播放(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1982"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1983"/>
         <source>Playback &amp;speed:</source>
         <translation>播放速度(&amp;S)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1827"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1828"/>
         <source>Right to Left</source>
         <translation>由右至左</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1235"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1236"/>
         <source>A&amp;nimation</source>
         <translation>動畫(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1828"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1829"/>
         <source>Left to Right</source>
         <translation>由左至右</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1580"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1581"/>
         <source>Go to the Next Folder</source>
         <translation>前往下一個資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1043"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1044"/>
         <source>Top bar (toolbar)</source>
         <translation>上方列（工具列）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1045"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1046"/>
         <source>Top bar (menu bar, toolbar)</source>
         <translation>上方列（選單列、工具列）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1232"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1233"/>
         <source>&amp;Thumbnail Mode</source>
         <translation>縮圖模式(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1233"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1234"/>
         <source>&amp;Preview Mode</source>
         <translation>預覽模式(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1234"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1235"/>
         <source>&amp;Reading Mode</source>
         <translation>閱讀模式(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1480"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1481"/>
         <source>Bottom bar (page slider, status bar)</source>
         <translation>下方列（頁面滑桿、狀態列）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1485"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1486"/>
         <source>Unchecked, a bar hides automatically: it shows when the mouse goes to its edge</source>
         <translation>不勾的自動隱藏：滑鼠移到邊緣時浮出</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1487"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1488"/>
         <source>Layout:</source>
         <translation>版面：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1581"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1582"/>
         <source>Back to the First Page</source>
         <translation>回到第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1582"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1583"/>
         <source>Stay on the Last Page</source>
         <translation>停在最後一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1589"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1590"/>
         <source>&amp;After the last page:</source>
         <translation>翻過最後一頁時(&amp;A)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1680"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1681"/>
         <source>Sho&amp;w under the thumbnails</source>
         <translation>在縮圖下方顯示(&amp;W)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1776"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1777"/>
         <source>D&amp;isplay mode:</source>
         <translation>顯示方式(&amp;I)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1839"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1840"/>
         <source>Reading dir&amp;ection:</source>
         <translation>閱讀方向(&amp;E)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1853"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1854"/>
         <source>Left to Right</source>
         <comment>the way the next page is turned</comment>
         <translation>由左向右</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1855"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1856"/>
         <source>Right to Left</source>
         <comment>the way the next page is turned</comment>
         <translation>由右向左</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1867"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1868"/>
         <source>Page turn dire&amp;ction:</source>
         <translation>翻頁方向(&amp;C)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1783"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1784"/>
         <source>Show two pages &amp;side by side</source>
         <translation>兩頁並排顯示(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1786"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1787"/>
         <source>Show the first page &amp;alone (the cover)</source>
         <translation>封面單頁(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1790"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1791"/>
         <source>Show wide pages a&amp;lone</source>
         <translation>橫向圖片單獨顯示(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2555"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2556"/>
         <source>Turn the Page</source>
         <translation>翻頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2556"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2557"/>
         <source>Zoom</source>
         <translation>縮放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2564"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2565"/>
         <source>With Ctrl held, the wheel does the other.</source>
         <translation>按住 Ctrl 時為另一種。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1945"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1946"/>
         <source>&amp;Autoplay</source>
         <translation>自動播放(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2000"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2001"/>
         <source>&amp;In the double page:</source>
         <translation>雙頁時(&amp;I)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2024"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2025"/>
         <source>Frames decoded at &amp;once:</source>
         <translation>同時解碼的格數(&amp;O)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2029"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2030"/>
         <source>The frames are kept in the page cache: Page memory, on the Memory tab.</source>
         <translation>影格放在頁面快取中，上限是「記憶體」頁簽的「頁面快取的記憶體」。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2170"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2171"/>
         <source>G&amp;ap between pages:</source>
         <translation>頁與頁的間距(&amp;A)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2215"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2216"/>
         <source>&amp;Ask before moving items to the Recycle Bin</source>
         <translation>移到資源回收筒前先確認(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2217"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2218"/>
         <source>&amp;Ask before moving items to the Trash</source>
         <translation>移到垃圾桶前先確認(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1857"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2456"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1858"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2457"/>
         <source>By Reading Direction</source>
         <translation>依閱讀方向</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2625"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2626"/>
         <source>T&amp;humbnail memory:</source>
         <translation>縮圖快取的記憶體(&amp;H)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2653"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2654"/>
         <source>Pages solid 7z and RAR archives decompressed on the way: turning back needs no decompressing again.</source>
         <translation>solid 的 7z、RAR 解壓縮出來的頁：翻回時不必重新解壓縮。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2666"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2667"/>
         <source>Decoding &amp;budget:</source>
         <translation>解碼的記憶體(&amp;B)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2668"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2669"/>
         <source>The images decoded at once, together; a larger image is decoded alone.</source>
         <translation>同時解碼的圖片合計；比這更大的圖一次解一張。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2685"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2686"/>
         <source>Larger images are not opened; also how much memory a large image may take.</source>
         <translation>比這更大的圖不開啟；也決定大圖最多用多少記憶體。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2829"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2830"/>
         <source>Log file&amp;s kept:</source>
         <translation>保留的記錄檔數量(&amp;S)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2383"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2384"/>
         <source>Programs (*.exe *.lnk)</source>
         <translation>程式 (*.exe *.lnk)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2735"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2736"/>
         <source>Files are read in order; on a hard disk, 1 or 2 is faster.</source>
         <translation>檔案依順序讀取；收藏在硬碟（HDD）時，1 或 2 較快。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2016"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2740"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2017"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2741"/>
         <source>Automatic (%1)</source>
         <translation>自動（%1）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2617"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2630"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2645"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2659"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2618"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2631"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2646"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2660"/>
         <source>%1 MB</source>
         <translation>%1 MB</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2677"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2678"/>
         <source>%1 megapixels</source>
         <translation>%1 百萬像素</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2627"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2628"/>
         <source>Thumbnails in the thumbnail mode and on the page slider.</source>
         <translation>縮圖模式與頁面滑桿的縮圖</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1231"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1232"/>
         <source>&amp;General</source>
         <translation>通用(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1357"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1358"/>
         <source>T&amp;heme:</source>
         <translation>主題(&amp;H)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1400"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1401"/>
         <source>Thumbnail mode</source>
         <translation>縮圖模式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1401"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1416"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1402"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1417"/>
         <source>Preview mode</source>
         <translation>預覽模式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1402"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1417"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1403"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1418"/>
         <source>Reading mode</source>
         <translation>閱讀模式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1410"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1411"/>
         <source>Open f&amp;olders in:</source>
         <translation>開啟資料夾(&amp;O)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1411"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1412"/>
         <source>A folder or an archive with images shows its first image in this mode; one without images, the thumbnails</source>
         <translation>資料夾或壓縮檔中有圖片時，以這個模式顯示第一張；沒有圖片時以縮圖模式顯示</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1425"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1426"/>
         <source>Open &amp;images in:</source>
         <translation>開啟圖片(&amp;I)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1501"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1502"/>
         <source>Int&amp;erpolation:</source>
         <translation>內插演算法(&amp;E)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1742"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1743"/>
         <source>Custom Scale</source>
         <translation>指定比例</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1841"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1842"/>
         <source>Where pages wider than the window start, and on which side each spread&apos;s first page is</source>
         <translation>比視窗寬的頁面從哪一邊開始，以及雙頁時每組的第一頁在哪一側</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1823"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1824"/>
         <source>These two are for the double page.</source>
         <translation>這兩項在雙頁時使用</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2696"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2697"/>
         <source>Pages pr&amp;eloaded:</source>
         <translation>預載的頁數(&amp;E)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2697"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2698"/>
         <source>On each side of the page shown; 0 for none.</source>
         <translation>目前這一頁的前後各幾頁，0 為不預載</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2026"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2027"/>
         <source>For WebP animations of whole frames, at most as many as the decoding threads; the others decode one frame at a time.</source>
         <translation>用於每一格都是完整畫面的 WebP 動畫，不超過解碼的執行緒數；其他動畫一次解一格。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1329"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1330"/>
         <source>Interface</source>
         <translation>介面</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1380"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2236"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1381"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2237"/>
         <source>Opening</source>
         <translation>開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1460"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1461"/>
         <source>Viewing (Preview and Reading Modes)</source>
         <translation>看圖（預覽、閱讀模式共用）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1621"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1622"/>
         <source>&amp;Show thumbnails</source>
         <translation>顯示縮圖(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1628"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1629"/>
         <source>Going to a page:</source>
         <translation>跳頁時：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1669"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1670"/>
         <source>Thumbnails</source>
         <translation>縮圖</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1375"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1702"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1376"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1703"/>
         <source>Font si&amp;ze:</source>
         <translation>字體大小(&amp;Z)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1599"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1600"/>
         <source>Previous Folder&apos;s First Page</source>
         <translation>上一個資料夾的第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1601"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1602"/>
         <source>Previous Folder&apos;s Last Page</source>
         <translation>上一個資料夾的最後一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1617"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1618"/>
         <source>Ba&amp;ck from the first page:</source>
         <translation>往前翻過第一頁時(&amp;C)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1706"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1707"/>
         <source>Names:</source>
         <translation>名稱：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1735"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1736"/>
         <source>Display</source>
         <translation>顯示</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1809"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1810"/>
         <source>Width ÷ height &gt;</source>
         <translation>寬 ÷ 高 大於</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1821"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1822"/>
         <source>Double page:</source>
         <translation>雙頁：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1943"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1944"/>
         <source>Playback</source>
         <translation>播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1950"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1951"/>
         <source>Playing:</source>
         <translation>播放方式：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1955"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1956"/>
         <source>Do Not Play by Itself, and Say So</source>
         <translation>不自動播放並警告</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1956"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1957"/>
         <source>Play as Usual</source>
         <translation>照常播放</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1965"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1966"/>
         <source>When decoding &amp;cannot keep up:</source>
         <translation>解碼跟不上時(&amp;C)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1967"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1968"/>
         <source>Animations whose frames do not all fit, when they decode slower than they play.</source>
         <translation>放不下全部影格的動畫，自動播放前量出解碼比播放慢時</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1986"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1987"/>
         <source>Double Page</source>
         <translation>雙頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1989"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1990"/>
         <source>Play Both</source>
         <translation>兩個都播</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1990"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1991"/>
         <source>Play in Reading Order</source>
         <translation>按閱讀順序播</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1992"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1993"/>
         <source>Show Each Alone</source>
         <translation>單獨顯示</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2002"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2003"/>
         <source>When both pages of a spread are animations. In reading order: each plays a round in turn, starting with the first page.</source>
         <translation>同一組的兩頁都是動畫時；按閱讀順序播是從第一頁開始，輪流各播一輪</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2008"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2009"/>
         <source>Decoding</source>
         <translation>解碼</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2077"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2078"/>
         <source>Page Width</source>
         <translation>頁面寬度</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2080"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2081"/>
         <source>Percent of the window width</source>
         <translation>視窗寬度的百分比</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2081"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2082"/>
         <source>Original size</source>
         <translation>原始大小</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2158"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2159"/>
         <source> pixels</source>
         <translation> 像素</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2093"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2094"/>
         <source>No limit</source>
         <translation>不限制</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2111"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2112"/>
         <source>%1 of the window width, at most %2</source>
         <translation>視窗寬度的 %1 最多 %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2843"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2844"/>
         <source>When Tsuzuku crashes:</source>
         <translation>當機時：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2172"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2173"/>
         <source>&amp;Smooth scrolling</source>
         <translation>平滑捲動(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2202"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2203"/>
         <source>Move to the Recycle Bin</source>
         <translation>移到資源回收筒</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2204"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2205"/>
         <source>Move to the Trash</source>
         <translation>移到垃圾桶</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2206"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2207"/>
         <source>Delete for Good</source>
         <translation>永久刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2227"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2228"/>
         <source>Delete meth&amp;od:</source>
         <translation>刪除方式(&amp;O)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2229"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2230"/>
         <source>Deleting for good cannot be undone; Tsuzuku asks every time.</source>
         <translation>永久刪除無法還原，每次都會先確認。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2222"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2223"/>
         <source>Deleting for good always asks.</source>
         <translation>永久刪除一律會先確認。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2752"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2753"/>
         <source>Detect each archive&apos;s enc&amp;oding</source>
         <translation>自動判斷每個壓縮檔的編碼(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2759"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2760"/>
         <source>Names in archives:</source>
         <translation>壓縮檔內的檔名：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2762"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2763"/>
         <source>Japanese (Shift-JIS)</source>
         <translation>日文（Shift-JIS）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2763"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2764"/>
         <source>Traditional Chinese (Big5)</source>
         <translation>繁體中文（Big5）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2764"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2765"/>
         <source>Simplified Chinese (GBK)</source>
         <translation>簡體中文（GBK）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2146"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2147"/>
         <source>&amp;Width:</source>
         <translation>寬度(&amp;W)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1272"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1273"/>
         <source>Restore All</source>
         <translation>全部還原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1362"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1691"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1363"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1692"/>
         <source>%1 pt</source>
         <translation>%1 點</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2155"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2156"/>
         <source>Layout and Scrolling</source>
         <translation>版面與捲動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2175"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2176"/>
         <source>Scrolling:</source>
         <translation>捲動：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2198"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2199"/>
         <source>Deleting</source>
         <translation>刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2724"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2725"/>
         <source>Performance</source>
         <translation>效能</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2733"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2734"/>
         <source>Reading t&amp;hreads:</source>
         <translation>讀取的執行緒數(&amp;H)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2747"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2748"/>
         <source>Decod&amp;ing threads:</source>
         <translation>解碼的執行緒數(&amp;I)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2684"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2685"/>
         <source>Pi&amp;xel limit:</source>
         <translation>像素上限(&amp;X)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1254"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1255"/>
         <source>&amp;Mouse</source>
         <translation>滑鼠(&amp;M)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1255"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1256"/>
         <source>Memor&amp;y</source>
         <translation>記憶體(&amp;Y)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1386"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1387"/>
         <source>Welcome screen</source>
         <translation>歡迎畫面</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1387"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1388"/>
         <source>Last folder (thumbnail mode)</source>
         <translation>上次的資料夾（縮圖模式）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1388"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1389"/>
         <source>Last location and mode</source>
         <translation>上次的位置與模式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1394"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1395"/>
         <source>At startup:</source>
         <translation>啟動時：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1395"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1396"/>
         <source>Opening a file or a folder with Tsuzuku (from the file explorer, for example) opens that one</source>
         <translation>以 Tsuzuku 開啟檔案或資料夾時（例如從檔案總管），照舊開啟那一個</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1427"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1428"/>
         <source>Sho&amp;w hidden files and folders</source>
         <translation>顯示隱藏的檔案與資料夾(&amp;W)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1434"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1435"/>
         <source>Hidden items:</source>
         <translation>隱藏的項目：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1435"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1436"/>
         <source>Listed in the thumbnails, the folder tree and the pages, drawn faint; the system&apos;s files stay unlisted</source>
         <translation>縮圖、資料夾樹與預覽、閱讀模式的頁都會列出，畫淡；系統檔照舊不列出</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1444"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1445"/>
         <source>%1 entries</source>
         <translation>%1 筆</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1451"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1452"/>
         <source>Reading history ma&amp;ximum:</source>
         <translation>閱讀歷史最多保留(&amp;X)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1453"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1454"/>
         <source>The History menu lists the newest 10. Lowered, the oldest past it are forgotten when the settings close</source>
         <translation>「閱讀歷史」選單列出最新的 10 筆；調低時，多出的舊的在關閉設定時刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1482"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1483"/>
         <source>Left bar (icon bar)</source>
         <translation>左側列（圖示列）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1508"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1509"/>
         <source>Shrink only, ne&amp;ver enlarge</source>
         <translation>只縮小，不放大(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1516"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1517"/>
         <source>Image size:</source>
         <translation>圖片的大小：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1518"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1519"/>
         <source>Fit window, width and height, and the reading mode&apos;s page width</source>
         <translation>符合視窗、寬度、高度，以及閱讀模式的頁面寬度</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1529"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1530"/>
         <source>Same as the Theme</source>
         <translation>照主題</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1530"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1531"/>
         <source>Black</source>
         <translation>黑</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1531"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1532"/>
         <source>White</source>
         <translation>白</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1532"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1533"/>
         <source>Gray</source>
         <translation>灰</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1533"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1534"/>
         <source>Custom…</source>
         <translation>自訂…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1536"/>
         <location filename="../../src/ui/SettingsDialog.cpp" line="1537"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1538"/>
         <source>Choose a colour</source>
         <translation>選擇顏色</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1576"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1577"/>
         <source>&amp;Background:</source>
         <translation>背景(&amp;B)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1886"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1887"/>
         <source>Don&apos;t Rotate</source>
         <translation>不旋轉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1887"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1888"/>
         <source>Rotate Right 90°</source>
         <translation>向右旋轉 90°</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1888"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1889"/>
         <source>Rotate Left 90°</source>
         <translation>向左旋轉 90°</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1895"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1896"/>
         <source>Auto-rotate &amp;wide pages:</source>
         <translation>自動旋轉(&amp;W)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="1897"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="1898"/>
         <source>In a portrait window, a landscape page shown alone is turned to portrait</source>
         <translation>直立的視窗中，單獨顯示的橫向頁面轉成直的</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2083"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2084"/>
         <source>Typ&amp;e:</source>
         <translation>方式(&amp;E)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2239"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2240"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2239"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2240"/>
         <source>Program</source>
         <translation>程式</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2275"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2276"/>
         <source>Add…</source>
         <translation>新增…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2278"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2279"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2288"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2289"/>
         <source>Move Up</source>
         <translation>上移</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2291"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2292"/>
         <source>Move Down</source>
         <translation>下移</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2313"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2314"/>
         <source>&amp;External programs:</source>
         <translation>外部程式(&amp;E)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2307"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2308"/>
         <source>The first opens the files with Open with External Program; without any, the program the system associates with them does.</source>
         <translation>第一個是「以外部程式開啟」用的；沒有時以系統關聯的程式開啟。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2457"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2458"/>
         <source>Anywhere Next</source>
         <translation>整個畫面下一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2458"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2459"/>
         <source>Don&apos;t Turn Pages</source>
         <translation>不翻頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2460"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2461"/>
         <source>&amp;Click:</source>
         <translation>點擊(&amp;C)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2470"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2471"/>
         <source>Context Menu</source>
         <translation>右鍵選單</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2470"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2471"/>
         <source>None</source>
         <translation>無</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2497"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2498"/>
         <source>When clicks turn pages, clicking twice turns two pages.</source>
         <translation>點擊翻頁時，連點兩下是翻兩頁。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2500"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2501"/>
         <source>Doub&amp;le-click:</source>
         <translation>雙擊(&amp;L)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2524"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2525"/>
         <source>M&amp;iddle button:</source>
         <translation>中鍵(&amp;I)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2530"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2531"/>
         <source>Rig&amp;ht button:</source>
         <translation>右鍵(&amp;H)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2532"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2533"/>
         <source>With an action chosen, Shift+right-click opens the context menu.</source>
         <translation>指定動作時，按住 Shift 按右鍵開啟右鍵選單。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2538"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2539"/>
         <source>&amp;Back button:</source>
         <translation>側鍵（返回）(&amp;B)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2547"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2548"/>
         <source>In the thumbnail mode, the side buttons go back and forward.</source>
         <translation>縮圖模式的側鍵是返回、前進。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2549"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2550"/>
         <source>F&amp;orward button:</source>
         <translation>側鍵（前進）(&amp;O)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2562"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2563"/>
         <source>&amp;Wheel:</source>
         <translation>滾輪(&amp;W)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2607"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2608"/>
         <source>Memory</source>
         <translation>記憶體</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2637"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2638"/>
         <source>P&amp;age memory:</source>
         <translation>頁面快取的記憶體(&amp;A)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2639"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2640"/>
         <source>Pages and animation frames kept in the preview and the reading modes.</source>
         <translation>預覽、閱讀模式中保留的頁面與動畫的影格</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2652"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2653"/>
         <source>&amp;Solid archive memory:</source>
         <translation>solid 壓縮檔快取的記憶體(&amp;S)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2751"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2752"/>
         <source>Archives</source>
         <translation>壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2765"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2766"/>
         <source>Korean (EUC-KR)</source>
         <translation>韓文（EUC-KR）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2773"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2774"/>
         <source>Fallback en&amp;coding:</source>
         <translation>預設的編碼(&amp;C)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2774"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2775"/>
         <source>For names that are not Unicode: tried first when detection cannot tell, always used without it.</source>
         <translation>用於不是 Unicode 的檔名：自動判斷分不出來時優先使用，關閉自動判斷時一律使用。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2779"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2780"/>
         <source>Search</source>
         <translation>搜尋</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2783"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2784"/>
         <source>1 level</source>
         <translation>1 層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2784"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2785"/>
         <source>%1 levels</source>
         <translation>%1 層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2791"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2792"/>
         <source>Search su&amp;bfolders down:</source>
         <translation>搜尋子資料夾時往下(&amp;B)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2793"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2794"/>
         <source>Cle&amp;ar</source>
         <translation>清除(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2808"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2809"/>
         <source>Search history:</source>
         <translation>搜尋記錄：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2810"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2811"/>
         <source>Diagnostics</source>
         <translation>診斷</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2813"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2814"/>
         <source>Debug</source>
         <translation>除錯</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2814"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2815"/>
         <source>Information</source>
         <translation>資訊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2815"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2816"/>
         <source>Warnings</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2821"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2822"/>
         <source>Log &amp;level:</source>
         <translation>記錄等級(&amp;L)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2830"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2831"/>
         <source>Takes effect the next time Tsuzuku starts.</source>
         <translation>下次啟動 Tsuzuku 時生效。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2836"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2837"/>
         <source>&amp;Write a crash dump</source>
         <translation>寫出傾印檔(&amp;W)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2844"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2845"/>
         <source>In the log folder, with the log: what was going on when it crashed, to find out why.</source>
         <translation>放在記錄檔的資料夾，與記錄檔一起：當機時程式在做什麼，用來找出原因。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2850"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2851"/>
         <source>Show the debug o&amp;verlay</source>
         <translation>顯示除錯覆蓋層(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2859"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2860"/>
         <source>Debugging:</source>
         <translation>除錯：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3015"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3016"/>
         <source>Background Colour</source>
         <translation>背景色</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3106"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3107"/>
         <source>none</source>
         <comment>no key, in a note</comment>
         <translation>無</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3110"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3111"/>
         <source>Applies to “%1” and “%2”</source>
         <translation>作用在「%1」「%2」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3112"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3113"/>
         <source>Applies to “%1” and “%2” (%3)</source>
         <translation>作用在「%1」「%2」（%3）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3132"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3133"/>
         <source>100% is the window width, or the limit when the window is wider (%1 to %2 pixels). The toolbar changes these.</source>
         <translation>100% 是視窗寬度，視窗比上限寬時是上限（%1～%2 像素）。工具列改的是這裡</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3137"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3138"/>
         <source>100% is the window width, or the limit when the window is wider (%1 to %2 pixels). The toolbar and %3 change these.</source>
         <translation>100% 是視窗寬度，視窗比上限寬時是上限（%1～%2 像素）。工具列與 %3 改的是這裡</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3113"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3141"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3114"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3142"/>
         <source>, </source>
         <comment>between the keys in a note</comment>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3147"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3148"/>
         <source>What each page takes, in the preview mode.</source>
         <translation>預覽模式中顯示每一頁的耗時</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3148"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3149"/>
         <source>%1: what each page takes, in the preview mode.</source>
         <translation>%1；預覽模式中顯示每一頁的耗時</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3025"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3026"/>
         <source>Restore every setting to its default? The keyboard shortcuts are restored too.</source>
         <translation>要把所有設定還原為預設值嗎？快速鍵也會還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3028"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3029"/>
         <source>Restore</source>
         <translation>還原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2388"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2389"/>
         <source>Choose a Program</source>
         <translation>選擇程式</translation>
     </message>
@@ -5774,52 +5788,52 @@ This location cannot be found.</source>
 <context>
     <name>tsuzuku::ThumbnailModel</name>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="363"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="365"/>
         <source>Location: %1</source>
         <translation>位置：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="366"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="368"/>
         <source>Hidden item</source>
         <translation>隱藏的項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="370"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="372"/>
         <source>Read to the end (%1 pages)</source>
         <translation>讀完，共 %1 頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="371"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="373"/>
         <source>Last read to page %1 of %2</source>
         <translation>上次讀到第 %1 頁，共 %2 頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="379"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="381"/>
         <source>The name cannot be decoded as %1: %2</source>
         <translation>檔名無法以 %1 解碼：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="387"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="389"/>
         <source>Cannot read the cover %1: %2</source>
         <translation>無法讀取封面 %1：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="389"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="391"/>
         <source>Cannot open: %1</source>
         <translation>無法開啟：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="391"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="393"/>
         <source>Cannot read: %1</source>
         <translation>無法讀取：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="399"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="401"/>
         <source>Warnings:</source>
         <translation>解碼時有警告：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/ThumbnailModel.cpp" line="401"/>
+        <location filename="../../src/ui/ThumbnailModel.cpp" line="403"/>
         <source>Only in the cloud: downloaded when opened</source>
         <translation>只在雲端，開啟時才下載</translation>
     </message>
@@ -5949,52 +5963,52 @@ This location cannot be found.</source>
 <context>
     <name>tsuzuku::WelcomeView</name>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="216"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="217"/>
         <source>Open Folder…</source>
         <translation>開啟資料夾…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="219"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="220"/>
         <source>Open File…</source>
         <translation>開啟檔案…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="231"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="232"/>
         <source>You can also drop a folder, an image or an archive here</source>
         <translation>也可以把資料夾、圖片或壓縮檔拖到這裡</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="238"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="239"/>
         <source>Recently Read</source>
         <translation>最近閱讀</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="253"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="254"/>
         <source>No reading history yet</source>
         <translation>還沒有閱讀歷史</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="264"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="265"/>
         <source>User Guide</source>
         <translation>使用手冊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="266"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="267"/>
         <source>Keyboard Shortcuts</source>
         <translation>快速鍵</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="267"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="268"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="301"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="302"/>
         <source>All Reading History…</source>
         <translation>全部的閱讀歷史…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/WelcomeView.cpp" line="303"/>
+        <location filename="../../src/ui/WelcomeView.cpp" line="304"/>
         <source>%1 (%2)</source>
         <comment>a link and its key</comment>
         <translation>%1（%2）</translation>

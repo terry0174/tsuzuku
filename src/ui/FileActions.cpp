@@ -897,6 +897,12 @@ void FileActions::Paste()
                                 .arg(QDir::toNativeSeparators(plan.problem_path)));
         return;
     }
+    if (plan.problem == TransferProblem::NameChangedByWindows) {
+        ui_.ShowCannotPaste(
+            tr("\"%1\": %2")
+                .arg(QFileInfo(plan.problem_path).fileName(), NameChangedByWindowsText()));
+        return;
+    }
     if (!ResolveConflicts(plan, false) || plan.items.isEmpty()) {
         return;  // canceled; or skipped all, or cut and pasted where they are
     }
@@ -1262,6 +1268,12 @@ void FileActions::MoveInto(const QList<VfsPath>& items, const VfsPath& folder)
     if (plan.problem == TransferProblem::RootOfAVolume) {
         ui_.ShowCannotMove(tr("%1 is a whole drive or share, and cannot be moved.")
                                .arg(QDir::toNativeSeparators(plan.problem_path)));
+        return;
+    }
+    if (plan.problem == TransferProblem::NameChangedByWindows) {
+        ui_.ShowCannotMove(
+            tr("\"%1\": %2")
+                .arg(QFileInfo(plan.problem_path).fileName(), NameChangedByWindowsText()));
         return;
     }
     if (!ResolveConflicts(plan, true) || plan.items.isEmpty()) {

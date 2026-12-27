@@ -8,6 +8,10 @@ namespace tsuzuku {
 
 // Why a folder or archive could not be listed, or a file read. The user sees a
 // message chosen from the kind (in the UI's language) plus the system's detail.
+// VfsError::Kind::Unsupported's detail for a folder whose name Windows changes
+// (WindowsChangesPath(), docs/milestones/M31-bug-fixes.md): rename it to open it.
+inline const QString kNameChangedByWindowsDetail = QStringLiteral("name changed by Windows");
+
 struct VfsError {
     enum class Kind {
         NotFound,           // the path does not exist

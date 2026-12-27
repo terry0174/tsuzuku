@@ -20,6 +20,7 @@
 #include "FakeShell.h"
 #include "core/FileJob.h"
 #include "core/FileTransfer.h"
+#include "utils/Paths.h"
 #ifdef Q_OS_WIN
 #include <windows.h>
 // After windows.h.
@@ -177,10 +178,45 @@ private:
 
 }  // namespace
 
+#ifdef Q_OS_WIN
+// An item named as given, though Windows makes none whose name ends with a dot
+// (docs/milestones/M31-bug-fixes.md): a file of content, or a folder without.
+bool MakeAsNamed(const QString& path, const std::optional<QByteArray>& content = std::nullopt)
+{
+    if (!content) {
+        return ::CreateDirectoryW(WindowsPath(path).c_str(), nullptr) != 0;
+    }
+    const HANDLE file = ::CreateFileW(WindowsPath(path).c_str(), GENERIC_WRITE, 0, nullptr,
+                                      CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    DWORD written = 0;
+    const bool done =
+        ::WriteFile(file, content->constData(), DWORD(content->size()), &written, nullptr) != 0;
+    ::CloseHandle(file);
+    return done;
+}
+
+// Removes what MakeAsNamed() made: QTemporaryDir would remove the item of the
+// name without the dot.
+void RemoveAsNamed(const QString& path)
+{
+    if (!::DeleteFileW(WindowsPath(path).c_str())) {
+        ::RemoveDirectoryW(WindowsPath(path).c_str());
+    }
+}
+#endif
+
 class TestFileTransfer : public QObject {
     Q_OBJECT
 
 private slots:
+#ifdef Q_OS_WIN
+    void plan_nameEndingWithADot_isAProblem_data();
+    void plan_nameEndingWithADot_isAProblem();
+    void run_copyFolderHoldingANameEndingWithADot_saysWhy();
+#endif
     void init();
     void plan_copyToAnotherFolder_keepsTheNames();
     void plan_copyNextToItself_addsCopyToTheName();
@@ -1220,6 +1256,59 @@ void TestFileTransfer::onSameVolume_twoFoldersOfOneVolume_isTrue()
     QVERIFY(
         FileTransfer::OnSameVolume(Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("b"))));
 }
+
+#ifdef Q_OS_WIN
+void TestFileTransfer::plan_nameEndingWithADot_isAProblem_data()
+{
+    // Windows drops the dot: "abc." would be read, written and deleted as
+    // "abc" (docs/milestones/M31-bug-fixes.md).
+    QTest::addColumn<QString>("source");
+    QTest::addColumn<QString>("folder");
+    QTest::newRow("an item") << QStringLiteral("a/abc.") << QStringLiteral("b");
+    QTest::newRow("the folder") << QStringLiteral("a/001.jpg") << QStringLiteral("dst.");
+}
+
+void TestFileTransfer::plan_nameEndingWithADot_isAProblem()
+{
+    QFETCH(QString, source);
+    QFETCH(QString, folder);
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("b"))));
+    QVERIFY(MakeAsNamed(Path(QStringLiteral("a/abc.")), QByteArray("dot")));
+    QVERIFY(MakeAsNamed(Path(QStringLiteral("dst."))));
+    const auto remove = qScopeGuard([this] {
+        RemoveAsNamed(Path(QStringLiteral("a/abc.")));
+        RemoveAsNamed(Path(QStringLiteral("dst.")));
+    });
+    for (const TransferMode mode : {TransferMode::Copy, TransferMode::Move}) {
+        const TransferPlan plan = FileTransfer::Plan({Path(source)}, Path(folder), mode);
+        QCOMPARE(plan.problem, TransferProblem::NameChangedByWindows);
+    }
+}
+
+void TestFileTransfer::run_copyFolderHoldingANameEndingWithADot_saysWhy()
+{
+    // Inside a folder copied: "abc." left out, with why, instead of written as
+    // "abc" (docs/milestones/M31-bug-fixes.md); a move keeps its source.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")));
+    const QString dotted = Path(QStringLiteral("a/第1卷/abc."));
+    QVERIFY(MakeAsNamed(dotted, QByteArray("dot")));
+    const auto remove = qScopeGuard([&dotted] { RemoveAsNamed(dotted); });
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.failed.size(), 1);
+    QVERIFY2(result.failed.first().reason.contains(QStringLiteral("rename it first")),
+             qPrintable(result.failed.first().reason));
+    QVERIFY(Exists(Path(QStringLiteral("b/第1卷/001.jpg"))));
+    QVERIFY(!Exists(Path(QStringLiteral("b/第1卷/abc"))));
+}
+#endif
 
 }  // namespace tsuzuku
 

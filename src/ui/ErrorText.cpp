@@ -4,6 +4,7 @@
 #include <QStringList>
 
 #include "archive/ArchiveFactory.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -281,7 +282,11 @@ QString ListingErrorText(const VfsError& error)
         case VfsError::Kind::NotAFolder:
             return QCoreApplication::translate("ErrorText", "Not a folder");
         case VfsError::Kind::Unsupported:
-            // The detail is the archive's format, or a solid RAR 4.
+            // The detail is the archive's format, or a solid RAR 4; or a folder
+            // whose name Windows changes.
+            if (error.detail == kNameChangedByWindowsDetail) {
+                return NameChangedByWindowsText();
+            }
             if (error.detail == kRar4SolidDetail) {
                 return Rar4SolidText();
             }

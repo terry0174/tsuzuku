@@ -3,8 +3,10 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <optional>
 
 #include <cerrno>
 #include <functional>
@@ -22,6 +24,7 @@
 #include "FakeJobControl.h"
 #include "FakeShell.h"
 #include "core/FileOperations.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -88,10 +91,47 @@ bool MakeFolderLink(const QString& target, const QString& link)
 
 }  // namespace
 
+#ifdef Q_OS_WIN
+// An item named as given, though Windows makes none whose name ends with a dot
+// (docs/milestones/M31-bug-fixes.md): a file of content, or a folder without.
+bool MakeAsNamed(const QString& path, const std::optional<QByteArray>& content = std::nullopt)
+{
+    if (!content) {
+        return ::CreateDirectoryW(WindowsPath(path).c_str(), nullptr) != 0;
+    }
+    const HANDLE file = ::CreateFileW(WindowsPath(path).c_str(), GENERIC_WRITE, 0, nullptr,
+                                      CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    DWORD written = 0;
+    const bool done =
+        ::WriteFile(file, content->constData(), DWORD(content->size()), &written, nullptr) != 0;
+    ::CloseHandle(file);
+    return done;
+}
+
+// Removes what MakeAsNamed() made: QTemporaryDir would remove the item of the
+// name without the dot.
+void RemoveAsNamed(const QString& path)
+{
+    if (!::DeleteFileW(WindowsPath(path).c_str())) {
+        ::RemoveDirectoryW(WindowsPath(path).c_str());
+    }
+}
+#endif
+
 class TestFileOperations : public QObject {
     Q_OBJECT
 
 private slots:
+    void windowsChangesPath_names_whetherWindowsChangesThem_data();
+    void windowsChangesPath_names_whetherWindowsChangesThem();
+#ifdef Q_OS_WIN
+    void delete_nameEndingWithADot_otherItemKept_data();
+    void delete_nameEndingWithADot_otherItemKept();
+    void delete_forGoodFolderHoldingANameEndingWithADot_saysWhy();
+#endif
     void init();
     void delete_toTrash_movesEachItemToTheTrashAndLogsIt();
     void delete_forGood_deletesEachItemAndLogsIt();
@@ -1079,6 +1119,90 @@ void TestFileOperations::isAccessDenied_systemsMessage_onWindowsOnly()
 #endif
     QVERIFY(!IsAccessDenied(QString()));
 }
+
+void TestFileOperations::windowsChangesPath_names_whetherWindowsChangesThem_data()
+{
+    // docs/milestones/M31-bug-fixes.md
+    // Qt gives one space at the end of the path back (M22).
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<bool>("by_windows");
+    QTest::addColumn<bool>("by_qt");
+    QTest::newRow("a name") << QStringLiteral("abc") << false << false;
+    QTest::newRow("a dot inside") << QStringLiteral("a.b") << false << false;
+    QTest::newRow("a dot at the end") << QStringLiteral("abc.") << true << true;
+    QTest::newRow("dots at the end") << QStringLiteral("abc..") << true << true;
+    QTest::newRow("a space at the end") << QStringLiteral("abc ") << true << false;
+    QTest::newRow("spaces at the end") << QStringLiteral("abc  ") << true << true;
+    QTest::newRow("in a folder ending with a dot")
+        << QStringLiteral("abc./001.jpg") << true << true;
+}
+
+void TestFileOperations::windowsChangesPath_names_whetherWindowsChangesThem()
+{
+    QFETCH(QString, name);
+    QFETCH(bool, by_windows);
+    QFETCH(bool, by_qt);
+#ifdef Q_OS_WIN
+    QCOMPARE(WindowsChangesPath(Path(name)), by_windows);
+    QCOMPARE(QtChangesPath(Path(name)), by_qt);
+#else
+    Q_UNUSED(by_windows);
+    Q_UNUSED(by_qt);
+    QVERIFY(!WindowsChangesPath(Path(name)));  // only Windows changes names
+    QVERIFY(!QtChangesPath(Path(name)));
+#endif
+}
+
+#ifdef Q_OS_WIN
+void TestFileOperations::delete_nameEndingWithADot_otherItemKept_data()
+{
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<bool>("use_trash");
+    QTest::newRow("for good") << QStringLiteral("abc.") << false;
+    QTest::newRow("to the trash") << QStringLiteral("abc.") << true;
+    // The shell drops a space at the end too.
+    QTest::newRow("a space, to the trash") << QStringLiteral("abc ") << true;
+}
+
+void TestFileOperations::delete_nameEndingWithADot_otherItemKept()
+{
+    // Windows drops the dot: deleting "abc." deleted "abc" (docs/milestones/
+    // M31-bug-fixes.md). Refused, with why.
+    QFETCH(QString, name);
+    QFETCH(bool, use_trash);
+    const QString other = Path(QStringLiteral("abc"));
+    const QString dotted = Path(name);
+    CreateFile(other);
+    QVERIFY(MakeAsNamed(dotted, QByteArray("dot")));
+    const auto remove = qScopeGuard([&dotted] { RemoveAsNamed(dotted); });
+    SystemShell system;
+    FakeShell fake;
+    FileOperations operations(use_trash ? static_cast<IFileSystemShell&>(fake) : system);
+    const DeleteResult result = operations.Delete({dotted}, use_trash, nullptr);
+    QVERIFY(result.deleted.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QVERIFY2(result.failed.first().reason.contains(QStringLiteral("rename it first")),
+             qPrintable(result.failed.first().reason));
+    QVERIFY(QFileInfo::exists(other));
+    QVERIFY(fake.trashed.isEmpty());
+}
+
+void TestFileOperations::delete_forGoodFolderHoldingANameEndingWithADot_saysWhy()
+{
+    // What it holds is deleted one by one: "abc." refused, with why, instead
+    // of the folder said to be not empty (docs/milestones/M31-bug-fixes.md).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("folder"))));
+    const QString dotted = Path(QStringLiteral("folder/abc."));
+    QVERIFY(MakeAsNamed(dotted, QByteArray("dot")));
+    const auto remove = qScopeGuard([&dotted] { RemoveAsNamed(dotted); });
+    SystemShell system;
+    FileOperations operations(system);
+    const DeleteResult result = operations.Delete({Path(QStringLiteral("folder"))}, false, nullptr);
+    QCOMPARE(result.failed.size(), 1);
+    QVERIFY2(result.failed.first().reason.contains(QStringLiteral("rename it first")),
+             qPrintable(result.failed.first().reason));
+}
+#endif
 
 }  // namespace tsuzuku
 

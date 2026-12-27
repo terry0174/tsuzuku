@@ -38,6 +38,7 @@ class TestErrorText : public QObject {
     Q_OBJECT
 
 private slots:
+    void listingErrorText_nameChangedByWindows_saysToRenameIt();
     void siblingNotFoundText_eachFailure_saysWhy();
     void siblingNotFoundText_inTheResults_saysTheirEnd();
     void reasonText_decodeFailure_namesTheReason_data();
@@ -477,6 +478,14 @@ void TestErrorText::siblingNotFoundText_inTheResults_saysTheirEnd()
     result.in_results = true;
     QCOMPARE(SiblingNotFoundText(1, result), QStringLiteral("This is the last search result"));
     QCOMPARE(SiblingNotFoundText(-1, result), QStringLiteral("This is the first search result"));
+}
+
+void TestErrorText::listingErrorText_nameChangedByWindows_saysToRenameIt()
+{
+    // docs/milestones/M31-bug-fixes.md
+    const QString text =
+        ListingErrorText(ListingFailure(VfsError::Kind::Unsupported, kNameChangedByWindowsDetail));
+    QVERIFY2(text.contains(QStringLiteral("rename it")), qPrintable(text));
 }
 
 }  // namespace tsuzuku

@@ -29,6 +29,9 @@ enum class TransferProblem {
     None,
     IntoItself,     // a folder into itself, or into a folder it holds
     RootOfAVolume,  // a drive or a share as a whole: it has no name to paste it as
+    // An item, or the folder, whose name Windows changes (WindowsChangesPath(),
+    // docs/milestones/M31-bug-fixes.md): rename it first.
+    NameChangedByWindows,
 };
 
 // An item to paste: a file, or a folder with all it holds.

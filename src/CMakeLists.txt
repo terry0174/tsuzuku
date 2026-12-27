@@ -147,6 +147,7 @@ qt_add_library(tsuzuku_core STATIC
     library/SearchHistory.h
     utils/NaturalSort.cpp
     utils/NaturalSort.h
+    utils/Paths.cpp
     utils/Paths.h
     utils/TaskScheduler.cpp
     utils/TaskScheduler.h

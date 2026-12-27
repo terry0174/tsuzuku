@@ -166,6 +166,11 @@ bool DeleteTree(const QString& path, const QString& top, QString* error)
         }
         return false;
     };
+    // Windows would delete the item of the name without the dot at its end
+    // (docs/milestones/M31-bug-fixes.md).
+    if (QtChangesPath(path)) {
+        return fail(NameChangedByWindowsText());
+    }
     const QFileInfo info(path);
     const bool link = info.isSymbolicLink() || info.isJunction();
     // A shortcut (.lnk) is a file, though QFileInfo follows it to the folder
@@ -553,8 +558,15 @@ DeleteResult FileOperations::Delete(const QStringList& paths, bool use_trash, IJ
         ++progress.done_items;
         QString error;
         QString trash_path;
-        const bool done = use_trash ? shell_.MoveToTrash(path, &trash_path, &error)
-                                    : shell_.DeletePermanently(path, &error);
+        // Windows would delete the item of the name without the dot at its
+        // end: the shell (the trash) also without a space at its end (docs/
+        // milestones/M31-bug-fixes.md).
+        const bool changed = use_trash ? WindowsChangesPath(path) : QtChangesPath(path);
+        if (changed) {
+            error = NameChangedByWindowsText();
+        }
+        const bool done = !changed && (use_trash ? shell_.MoveToTrash(path, &trash_path, &error)
+                                                 : shell_.DeletePermanently(path, &error));
         if (done) {
             result.deleted << path;
             if (use_trash) {
