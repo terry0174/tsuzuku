@@ -80,13 +80,18 @@ public:
     virtual void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) = 0;
     // Why the last operation cannot be undone; it is taken off the list.
     virtual void ShowCannotUndo(const QString& reason) = 0;
-    // The items that could not be put back, and why.
-    virtual void ShowUndoFailures(const QList<FileOperationFailure>& failures) = 0;
+    // The items that could not be put back, and why. nothing_undone: none
+    // was, and it may never be (no Recycle Bin there): offered to take it
+    // off the list, so that what was done before it can be undone (docs/
+    // milestones/M31-bug-fixes.md); true when the user does.
+    virtual bool ShowUndoFailures(const QList<FileOperationFailure>& failures,
+                                  bool nothing_undone) = 0;
     // The same for redoing (docs/milestones/M29.5-tree-jump-redo.md,
     // 設計重點 5): why the last operation undone cannot be done again (it is
     // taken off the list), and the items that could not be.
     virtual void ShowCannotRedo(const QString& reason) = 0;
-    virtual void ShowRedoFailures(const QList<FileOperationFailure>& failures) = 0;
+    virtual bool ShowRedoFailures(const QList<FileOperationFailure>& failures,
+                                  bool nothing_redone) = 0;
 };
 
 // The message boxes, over parent, and the system clipboard.
@@ -108,9 +113,11 @@ public:
     void ShowCannotMove(const QString& reason) override;
     void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override;
     void ShowCannotUndo(const QString& reason) override;
-    void ShowUndoFailures(const QList<FileOperationFailure>& failures) override;
+    bool ShowUndoFailures(const QList<FileOperationFailure>& failures,
+                          bool nothing_undone) override;
     void ShowCannotRedo(const QString& reason) override;
-    void ShowRedoFailures(const QList<FileOperationFailure>& failures) override;
+    bool ShowRedoFailures(const QList<FileOperationFailure>& failures,
+                          bool nothing_redone) override;
 
 private:
     // AskConflict()'s question: incoming names the row of the item coming.

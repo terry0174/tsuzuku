@@ -1296,7 +1296,7 @@ Folders: %4</source>
     </message>
     <message>
         <location filename="../../src/ui/FileActions.cpp" line="417"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1817"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1861"/>
         <source>Delete</source>
         <translation>刪除</translation>
     </message>
@@ -1323,7 +1323,7 @@ Folders: %4</source>
     <message>
         <location filename="../../src/ui/FileActions.cpp" line="427"/>
         <location filename="../../src/ui/FileActions.cpp" line="439"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1817"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1861"/>
         <source>Move to %1</source>
         <translation>移到%1</translation>
     </message>
@@ -1621,7 +1621,7 @@ Folders: %4</source>
     </message>
     <message>
         <location filename="../../src/ui/FileActions.cpp" line="575"/>
-        <location filename="../../src/ui/FileActions.cpp" line="588"/>
+        <location filename="../../src/ui/FileActions.cpp" line="589"/>
         <source>Cannot Undo</source>
         <translation>無法復原</translation>
     </message>
@@ -1631,260 +1631,280 @@ Folders: %4</source>
         <translation>這個操作已從可以復原的清單中移除。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="586"/>
+        <location filename="../../src/ui/FileActions.cpp" line="587"/>
         <source>This item could not be put back:</source>
         <translation>這個項目無法復原：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="587"/>
+        <location filename="../../src/ui/FileActions.cpp" line="588"/>
         <source>These %1 items could not be put back:</source>
         <translation>這 %1 個項目無法復原：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="597"/>
-        <location filename="../../src/ui/FileActions.cpp" line="610"/>
+        <location filename="../../src/ui/FileActions.cpp" line="601"/>
+        <source>&amp;Remove from Undo List</source>
+        <translation>從復原的記錄移除(&amp;R)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/FileActions.cpp" line="614"/>
+        <location filename="../../src/ui/FileActions.cpp" line="628"/>
         <source>Cannot Redo</source>
         <translation>無法重做</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="599"/>
+        <location filename="../../src/ui/FileActions.cpp" line="616"/>
         <source>It is taken off the list of what can be redone.</source>
         <translation>這個操作已從可以重做的清單中移除。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="608"/>
+        <location filename="../../src/ui/FileActions.cpp" line="626"/>
         <source>This item could not be done again:</source>
         <translation>這個項目無法重做：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="609"/>
+        <location filename="../../src/ui/FileActions.cpp" line="627"/>
         <source>These %1 items could not be done again:</source>
         <translation>這 %1 個項目無法重做：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="619"/>
+        <location filename="../../src/ui/FileActions.cpp" line="634"/>
+        <source>Nothing could be done again. If it never can be, take it off the list, so that what was undone before it can be done again.</source>
+        <translation>什麼都沒有重做。如果一直無法重做，可以把它從重做的記錄移除，之前復原的操作才能重做。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/FileActions.cpp" line="637"/>
+        <source>&amp;Remove from Redo List</source>
+        <translation>從重做的記錄移除(&amp;R)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/FileActions.cpp" line="650"/>
         <source>Cannot Paste</source>
         <translation>無法貼上</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="638"/>
+        <location filename="../../src/ui/FileActions.cpp" line="669"/>
         <source>This item could not be moved:</source>
         <translation>這個項目無法移動：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="639"/>
+        <location filename="../../src/ui/FileActions.cpp" line="670"/>
         <source>These %1 items could not be moved:</source>
         <translation>這 %1 個項目無法移動：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="642"/>
+        <location filename="../../src/ui/FileActions.cpp" line="673"/>
         <source>This item could not be copied:</source>
         <translation>這個項目無法複製：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="643"/>
+        <location filename="../../src/ui/FileActions.cpp" line="674"/>
         <source>These %1 items could not be copied:</source>
         <translation>這 %1 個項目無法複製：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="627"/>
-        <location filename="../../src/ui/FileActions.cpp" line="646"/>
+        <location filename="../../src/ui/FileActions.cpp" line="658"/>
+        <location filename="../../src/ui/FileActions.cpp" line="677"/>
         <source>Cannot Move</source>
         <translation>無法移動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="646"/>
+        <location filename="../../src/ui/FileActions.cpp" line="596"/>
+        <source>Nothing could be undone. If it never can be (for example, %1 cannot be used there), take it off the list, so that what was done before it can be undone. What it made stays where it is: delete it yourself if you do not need it.</source>
+        <translation>什麼都沒有復原。如果一直無法復原（例如那裡不能用%1），可以把它從復原的記錄移除，之前的操作才能復原。它產生的項目留在原處，不需要的話請自己刪除。</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/FileActions.cpp" line="677"/>
         <source>Cannot Copy</source>
         <translation>無法複製</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="676"/>
+        <location filename="../../src/ui/FileActions.cpp" line="707"/>
         <source>Open with E&amp;xternal Program</source>
         <translation>以外部程式開啟(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="679"/>
+        <location filename="../../src/ui/FileActions.cpp" line="710"/>
         <source>Open Wit&amp;h</source>
         <translation>以…開啟(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="695"/>
+        <location filename="../../src/ui/FileActions.cpp" line="726"/>
         <source>&amp;System Default Program</source>
         <translation>系統預設的程式(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="708"/>
+        <location filename="../../src/ui/FileActions.cpp" line="739"/>
         <source>Re&amp;name</source>
         <translation>重新命名(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="709"/>
+        <location filename="../../src/ui/FileActions.cpp" line="740"/>
         <source>Ne&amp;w Folder</source>
         <translation>新增資料夾(&amp;W)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="753"/>
+        <location filename="../../src/ui/FileActions.cpp" line="784"/>
         <source>&amp;Delete</source>
         <translation>刪除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="908"/>
+        <location filename="../../src/ui/FileActions.cpp" line="939"/>
         <source>%1 is a whole drive or share, and cannot be pasted.</source>
         <translation>「%1」是整個磁碟或分享，不能貼上。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="914"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1305"/>
+        <location filename="../../src/ui/FileActions.cpp" line="945"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1349"/>
         <source>&quot;%1&quot;: %2</source>
         <translation>「%1」：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="927"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1318"/>
+        <location filename="../../src/ui/FileActions.cpp" line="958"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1362"/>
         <source>Moving %1</source>
         <translation>正在移動 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="927"/>
+        <location filename="../../src/ui/FileActions.cpp" line="958"/>
         <source>Copying %1</source>
         <translation>正在複製 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="942"/>
+        <location filename="../../src/ui/FileActions.cpp" line="973"/>
         <source>Cannot undo: it would change the current location or a folder holding it</source>
         <translation>無法復原：這項會改到目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="947"/>
+        <location filename="../../src/ui/FileActions.cpp" line="978"/>
         <source>Cannot undo here: it would change the pages being viewed. Undo it in the thumbnail mode</source>
         <translation>無法在這裡復原：這項會改到正在看的頁，請在縮圖模式中復原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="973"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1004"/>
         <source>Undo</source>
         <translation>復原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="973"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1004"/>
         <source>Undoing %1</source>
         <translation>正在復原 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="987"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1018"/>
         <source>Cannot redo: it would change the current location or a folder holding it</source>
         <translation>無法重做：這項會改到目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="992"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1023"/>
         <source>Cannot redo here: it would change the pages being viewed. Redo it in the thumbnail mode</source>
         <translation>無法在這裡重做：這項會改到正在看的頁，請在縮圖模式中重做</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1018"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1049"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1018"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1049"/>
         <source>Redoing %1</source>
         <translation>正在重做 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1092"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1129"/>
         <source>Redoing was canceled</source>
         <translation>已取消重做</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1195"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1239"/>
         <source>Undoing was canceled</source>
         <translation>已取消復原</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1282"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1326"/>
         <source>Cannot move: this is the current location or a folder holding it</source>
         <translation>無法移動：這是目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1294"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1338"/>
         <source>&quot;%1&quot; cannot be moved into itself, or into a folder inside it.</source>
         <translation>「%1」不能移到它自己或它裡面的資料夾中。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1299"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1343"/>
         <source>%1 is a whole drive or share, and cannot be moved.</source>
         <translation>「%1」是整個磁碟或分享，不能移動。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1375"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1419"/>
         <source>Moving was canceled</source>
         <translation>已取消移動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1493"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1537"/>
         <source>A batch file (.bat, .cmd) cannot be the external program: choose the program itself in the settings.</source>
         <translation>批次檔（.bat、.cmd）不能當外部程式：請在設定中選擇程式本身。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1502"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1546"/>
         <source>Cannot open &quot;%1&quot;</source>
         <translation>無法開啟「%1」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1504"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1548"/>
         <source>Cannot open %1 items</source>
         <translation>無法開啟 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1529"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1687"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1573"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1731"/>
         <source>Cannot show the folder in the file manager</source>
         <translation>無法在檔案管理程式中顯示資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1543"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1587"/>
         <source>Copying &quot;%1&quot;…</source>
         <translation>正在複製「%1」…</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1615"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1659"/>
         <source>Cannot copy &quot;%1&quot;: %2</source>
         <translation>無法複製「%1」：%2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1635"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1667"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1679"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1711"/>
         <source>New folder</source>
         <translation>新增資料夾</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1638"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1670"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1682"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1714"/>
         <source>Cannot create a folder: %1</source>
         <translation>無法建立資料夾：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1696"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1740"/>
         <source>Another file operation is running. Try again once it is done.</source>
         <translation>另一個檔案操作還在進行，請等它完成後再試。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1803"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1847"/>
         <source>Cannot delete: this is the current location or a folder holding it</source>
         <translation>無法刪除：這是目前的位置或它的上層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1818"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1862"/>
         <source>Deleting %1</source>
         <translation>正在刪除 %1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1833"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1877"/>
         <source>Deleting was canceled</source>
         <translation>已取消刪除</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="859"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1619"/>
+        <location filename="../../src/ui/FileActions.cpp" line="890"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1663"/>
         <source>Copied &quot;%1&quot;</source>
         <translation>已複製「%1」</translation>
     </message>
@@ -1904,78 +1924,78 @@ Folders: %4</source>
         <translation>貼上的：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="701"/>
+        <location filename="../../src/ui/FileActions.cpp" line="732"/>
         <source>Copy to Clip&amp;board</source>
         <translation>複製到剪貼簿(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="702"/>
+        <location filename="../../src/ui/FileActions.cpp" line="733"/>
         <source>Cu&amp;t</source>
         <translation>剪下(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="703"/>
+        <location filename="../../src/ui/FileActions.cpp" line="734"/>
         <source>&amp;Copy</source>
         <translation>複製(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="704"/>
+        <location filename="../../src/ui/FileActions.cpp" line="735"/>
         <source>&amp;Paste</source>
         <translation>貼上(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="856"/>
+        <location filename="../../src/ui/FileActions.cpp" line="887"/>
         <source>Cut &quot;%1&quot;</source>
         <translation>已剪下「%1」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="857"/>
+        <location filename="../../src/ui/FileActions.cpp" line="888"/>
         <source>Cut %1 items</source>
         <translation>已剪下 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="860"/>
+        <location filename="../../src/ui/FileActions.cpp" line="891"/>
         <source>Copied %1 items</source>
         <translation>已複製 %1 個項目</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="903"/>
+        <location filename="../../src/ui/FileActions.cpp" line="934"/>
         <source>&quot;%1&quot; cannot be pasted into itself, or into a folder inside it.</source>
         <translation>「%1」不能貼到它自己或它裡面的資料夾中。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="926"/>
-        <location filename="../../src/ui/FileActions.cpp" line="1318"/>
+        <location filename="../../src/ui/FileActions.cpp" line="957"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1362"/>
         <source>Moving</source>
         <translation>移動</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="926"/>
+        <location filename="../../src/ui/FileActions.cpp" line="957"/>
         <source>Copying</source>
         <translation>複製</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1440"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1484"/>
         <source>Pasting was canceled</source>
         <translation>已取消貼上</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1735"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1779"/>
         <source>A name cannot be empty.</source>
         <translation>名稱不能是空白的。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1740"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1784"/>
         <source>A name cannot contain \ / : * ? &quot; &lt; &gt; |, end with a dot, or be a name Windows keeps for devices, such as CON or NUL.</source>
         <translation>名稱不能包含 \ / : * ? &quot; &lt; &gt; |，不能以句點結尾，也不能是 Windows 保留給裝置的名稱（例如 CON、NUL）。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1743"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1787"/>
         <source>A name cannot contain /, or be . or ..</source>
         <translation>名稱不能包含 /，也不能是 . 或 ..</translation>
     </message>
     <message>
-        <location filename="../../src/ui/FileActions.cpp" line="1748"/>
+        <location filename="../../src/ui/FileActions.cpp" line="1792"/>
         <source>There is already an item named &quot;%1&quot; here.</source>
         <translation>這裡已經有名為「%1」的項目。</translation>
     </message>

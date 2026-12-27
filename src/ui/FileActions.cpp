@@ -579,7 +579,8 @@ void DialogFileActionsUi::ShowCannotUndo(const QString& reason)
     box.exec();
 }
 
-void DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& failures)
+bool DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& failures,
+                                           bool nothing_undone)
 {
     const QString text =
         failures.size() == 1
@@ -587,9 +588,26 @@ void DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& fa
             : FileActions::tr("These %1 items could not be put back:").arg(failures.size());
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Undo"), text, QMessageBox::Ok,
                     parent_);
-    box.setInformativeText(FileActions::FailuresText(failures));
+    QString informative = FileActions::FailuresText(failures);
+    QPushButton* take_off = nullptr;
+    if (nothing_undone) {
+        // OK keeps it, as before (docs/milestones/M31-bug-fixes.md).
+        informative += QStringLiteral("\n\n") +
+                       FileActions::tr(
+                           "Nothing could be undone. If it never can be (for example, "
+                           "%1 cannot be used there), take it off the list, so that "
+                           "what was done before it can be undone. What it made stays "
+                           "where it is: delete it yourself if you do not need it.")
+                           .arg(TrashName());
+        take_off =
+            box.addButton(FileActions::tr("&Remove from Undo List"), QMessageBox::DestructiveRole);
+        box.setDefaultButton(QMessageBox::Ok);
+        box.setEscapeButton(QMessageBox::Ok);  // Esc keeps it too
+    }
+    box.setInformativeText(informative);
     box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
+    return take_off != nullptr && box.clickedButton() == take_off;
 }
 
 void DialogFileActionsUi::ShowCannotRedo(const QString& reason)
@@ -601,7 +619,8 @@ void DialogFileActionsUi::ShowCannotRedo(const QString& reason)
     box.exec();
 }
 
-void DialogFileActionsUi::ShowRedoFailures(const QList<FileOperationFailure>& failures)
+bool DialogFileActionsUi::ShowRedoFailures(const QList<FileOperationFailure>& failures,
+                                           bool nothing_redone)
 {
     const QString text =
         failures.size() == 1
@@ -609,9 +628,23 @@ void DialogFileActionsUi::ShowRedoFailures(const QList<FileOperationFailure>& fa
             : FileActions::tr("These %1 items could not be done again:").arg(failures.size());
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Redo"), text, QMessageBox::Ok,
                     parent_);
-    box.setInformativeText(FileActions::FailuresText(failures));
+    QString informative = FileActions::FailuresText(failures);
+    QPushButton* take_off = nullptr;
+    if (nothing_redone) {
+        informative += QStringLiteral("\n\n") +
+                       FileActions::tr(
+                           "Nothing could be done again. If it never can be, take it off "
+                           "the list, so that what was undone before it can be done "
+                           "again.");
+        take_off =
+            box.addButton(FileActions::tr("&Remove from Redo List"), QMessageBox::DestructiveRole);
+        box.setDefaultButton(QMessageBox::Ok);
+        box.setEscapeButton(QMessageBox::Ok);  // Esc keeps it too
+    }
+    box.setInformativeText(informative);
     box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
+    return take_off != nullptr && box.clickedButton() == take_off;
 }
 
 void DialogFileActionsUi::ShowCannotPaste(const QString& reason)
@@ -1059,9 +1092,11 @@ bool FileActions::ChangesPages(const RedoEntry& entry) const
 void FileActions::OnRedoFinished(const RedoResult& result, const QString& folder,
                                  const RedoEntry& entry)
 {
-    // Done again: undone by Ctrl+Z again. What could not be stays next.
+    // Done again: undone by Ctrl+Z again. What could not be stays next;
+    // unless nothing was, and the user takes it off (below).
     undo_.Add(result.undo);
-    undo_.AddRedo(result.left);
+    const bool nothing_redone =
+        !result.canceled && result.redone.isEmpty() && result.gone.isEmpty();
     // Named again: what was in it too.
     if (entry.kind == UndoEntry::Kind::Rename) {
         for (const TransferredItem& item : result.undo.items) {
@@ -1085,8 +1120,12 @@ void FileActions::OnRedoFinished(const RedoResult& result, const QString& folder
     if (const QString done = RedoneText(entry, result); !done.isEmpty()) {
         emit StatusMessage(done);
     }
-    if (!result.failed.isEmpty()) {
-        ui_.ShowRedoFailures(result.failed);
+    // Nothing done again: it can be taken off the list, so that what was
+    // undone before it can be done again (docs/milestones/M31-bug-fixes.md).
+    const bool take_off =
+        !result.failed.isEmpty() && ui_.ShowRedoFailures(result.failed, nothing_redone);
+    if (!take_off) {
+        undo_.AddRedo(result.left);
     }
     if (result.canceled) {
         emit StatusMessage(tr("Redoing was canceled"));
@@ -1155,10 +1194,12 @@ bool FileActions::ChangesPages(const UndoEntry& entry) const
 void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder,
                                  const UndoEntry& entry)
 {
-    // What could not be undone yet stays next: Ctrl+Z again, once it can be.
-    // What was undone can be done again (M29.5).
-    undo_.Add(result.left);
+    // What could not be undone yet stays next: Ctrl+Z again, once it can be;
+    // unless nothing was, and the user takes it off (below). What was undone
+    // can be done again (M29.5).
     undo_.AddRedo(result.redo);
+    const bool nothing_undone =
+        !result.canceled && result.restored.isEmpty() && result.gone.isEmpty();
     // Named as before again: what was in it too (the location, M28.5).
     if (entry.kind == UndoEntry::Kind::Rename) {
         for (const TransferredItem& item : entry.items) {
@@ -1188,8 +1229,13 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
     if (const QString done = UndoneText(entry, result.left); !done.isEmpty()) {
         emit StatusMessage(done);
     }
-    if (!result.failed.isEmpty()) {
-        ui_.ShowUndoFailures(result.failed);
+    // Nothing undone (no Recycle Bin there, say): it can be taken off the
+    // list, so that what was done before it can be undone (docs/milestones/
+    // M31-bug-fixes.md).
+    const bool take_off =
+        !result.failed.isEmpty() && ui_.ShowUndoFailures(result.failed, nothing_undone);
+    if (!take_off) {
+        undo_.Add(result.left);
     }
     if (result.canceled) {
         emit StatusMessage(tr("Undoing was canceled"));

@@ -115,14 +115,18 @@ public:
     }
     void ShowCannotMove(const QString& reason) override { cannot_move << reason; }
     void ShowCannotUndo(const QString& reason) override { cannot_undo << reason; }
-    void ShowUndoFailures(const QList<FileOperationFailure>& failures) override
+    bool ShowUndoFailures(const QList<FileOperationFailure>& failures, bool nothing_undone) override
     {
         undo_failures = failures;
+        offered_to_take_off << nothing_undone;
+        return nothing_undone && take_off;
     }
     void ShowCannotRedo(const QString& reason) override { cannot_redo << reason; }
-    void ShowRedoFailures(const QList<FileOperationFailure>& failures) override
+    bool ShowRedoFailures(const QList<FileOperationFailure>& failures, bool nothing_redone) override
     {
         redo_failures = failures;
+        offered_to_take_off << nothing_redone;
+        return nothing_redone && take_off;
     }
     void ShowPasteFailures(const QList<FileOperationFailure>& failures, bool move) override
     {
@@ -156,6 +160,10 @@ public:
     QList<FileOperationFailure> undo_failures;
     QStringList cannot_redo;
     QList<FileOperationFailure> redo_failures;
+    // ShowUndoFailures(), ShowRedoFailures(): whether each offered to take
+    // the entry off its list, and whether the user does when offered.
+    QList<bool> offered_to_take_off;
+    bool take_off = false;
 };
 
 void WriteFile(const QString& path, const QByteArray& data)
@@ -305,6 +313,10 @@ private slots:
     void undo_paste_selectsTheItemAfterTheCopies();
     void deleteItem_elsewhere_theFolderShownNotListedAgain();
     void delete_folderAndAnItemInItSelected_theItemLeftOut();
+    void undo_nothingUndone_takenOffWhenAskedTheOneBeforeNext();
+    void undo_nothingUndoneKept_triedAgain();
+    void undo_partlyUndone_notOffered();
+    void redo_nothingRedone_takenOffWhenAsked();
     void moveInto_previewMode_theTreesItemsMoved();
     void moveIntoOrDelete_theLocationOrAFolderHoldingIt_notDoneButTold();
     void moveInto_itemsInAnArchive_movesNothing();
@@ -2565,9 +2577,11 @@ void TestFileActions::dialogUi_namesLikeHtml_shownAsWritten()
         {"ShowCannotMove", [&] { ui.ShowCannotMove(name); }},
         {"ShowPasteFailures", [&] { ui.ShowPasteFailures(failures, false); }},
         {"ShowCannotUndo", [&] { ui.ShowCannotUndo(name); }},
-        {"ShowUndoFailures", [&] { ui.ShowUndoFailures(failures); }},
+        {"ShowUndoFailures", [&] { ui.ShowUndoFailures(failures, false); }},
+        {"ShowUndoFailures, nothing undone", [&] { ui.ShowUndoFailures(failures, true); }},
         {"ShowCannotRedo", [&] { ui.ShowCannotRedo(name); }},
-        {"ShowRedoFailures", [&] { ui.ShowRedoFailures(failures); }},
+        {"ShowRedoFailures", [&] { ui.ShowRedoFailures(failures, false); }},
+        {"ShowRedoFailures, nothing redone", [&] { ui.ShowRedoFailures(failures, true); }},
     };
     for (const auto& [which, show] : shows) {
         // It waits in a loop of its own: looked at and closed from there.
@@ -2683,6 +2697,80 @@ void TestFileActions::delete_folderAndAnItemInItSelected_theItemLeftOut()
     QTRY_VERIFY(!actions_->IsBusy());
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1/特典_01.png"))));
     panel_->CloseSearch();  // before the search goes
+}
+
+void TestFileActions::undo_nothingUndone_takenOffWhenAskedTheOneBeforeNext()
+{
+    // A paste where the copy cannot go to the trash (no Recycle Bin there):
+    // offered to take it off the list; taken off, what was done before it
+    // is undone next (docs/milestones/M31-bug-fixes.md). The copy stays.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    RenameAndWait(1, QStringLiteral("x.png"));  // 01.png
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    PasteAndWait();
+    shell_.failing.insert(Data(QStringLiteral("a.png")));
+    ui_.take_off = true;
+    UndoAndWait();
+    QCOMPARE(ui_.undo_failures.size(), 1);
+    QCOMPARE(ui_.offered_to_take_off, QList<bool>{true});
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("a.png"))));
+    UndoAndWait();
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("01.png"))));
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("x.png"))));
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("a.png"))));
+}
+
+void TestFileActions::undo_nothingUndoneKept_triedAgain()
+{
+    // Not taken off (OK): tried again by the next Ctrl+Z, as before.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    PutOnClipboard({Other(QStringLiteral("a.png"))}, false);
+    PasteAndWait();
+    shell_.failing.insert(Data(QStringLiteral("a.png")));
+    UndoAndWait();
+    QCOMPARE(ui_.offered_to_take_off, QList<bool>{true});
+    shell_.failing.clear();
+    UndoAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
+}
+
+void TestFileActions::undo_partlyUndone_notOffered()
+{
+    // Something undone: what is left stays, as before (docs/milestones/
+    // M31-bug-fixes.md).
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    PutOnClipboard({Other(QStringLiteral("a.png")), Other(QStringLiteral("第1卷"))}, false);
+    PasteAndWait();
+    shell_.failing.insert(Data(QStringLiteral("a.png")));
+    ui_.take_off = true;
+    UndoAndWait();
+    QCOMPARE(ui_.offered_to_take_off, QList<bool>{false});
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("第1卷"))));
+    shell_.failing.clear();
+    UndoAndWait();
+    QVERIFY(!QFileInfo::exists(Data(QStringLiteral("a.png"))));
+}
+
+void TestFileActions::redo_nothingRedone_takenOffWhenAsked()
+{
+    // The same for redoing (docs/milestones/M31-bug-fixes.md): a deletion
+    // whose item cannot go to the trash again.
+    shell_.trash_folder = Trash();
+    NavigateAndWait();
+    Select({5});  // 05.png
+    DeleteAndWait();
+    UndoAndWait();
+    QVERIFY(Action("action_global_redo")->isEnabled());
+    shell_.failing.insert(Data(QStringLiteral("05.png")));
+    ui_.take_off = true;
+    RedoAndWait();
+    QCOMPARE(ui_.redo_failures.size(), 1);
+    QCOMPARE(ui_.offered_to_take_off, QList<bool>{true});
+    QVERIFY(QFileInfo::exists(Data(QStringLiteral("05.png"))));
+    QTRY_VERIFY(!Action("action_global_redo")->isEnabled());
 }
 
 }  // namespace tsuzuku
