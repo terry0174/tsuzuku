@@ -21,13 +21,17 @@ if(WIN32)
     # Qt: its libraries, the plugins the program uses and its zh-TW
     # translation. Not what the program has no use for: TLS and network
     # information (M6-R3), touch input, and the software OpenGL and the
-    # shader compilers (the widgets are drawn without the GPU).
+    # shader compilers (the widgets are drawn without the GPU); the image
+    # formats besides GIF and TIFF, which the program decodes with libraries
+    # of its own or not at all (docs/milestones/M31-bug-fixes.md; the
+    # installer deletes those an earlier version installed).
     install(CODE [[
         execute_process(
             COMMAND "$<TARGET_FILE:Qt6::windeployqt>"
                     --translations zh_TW --no-compiler-runtime
                     --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
                     --skip-plugin-types tls,networkinformation,generic
+                    --exclude-plugins qicns,qico,qjpeg,qsvg,qtga,qwbmp,qwebp
                     "${CMAKE_INSTALL_PREFIX}/tsuzuku.exe"
             COMMAND_ERROR_IS_FATAL ANY
         )

@@ -144,10 +144,13 @@ $required = @(
     'archive.dll', 'avif.dll', 'dav1d.dll', 'jxl.dll', 'libwebp.dll', 'turbojpeg.dll', 'zip.dll'
 )
 # Not needed (cmake/Install.cmake): TLS and network information (M6-R3),
-# touch input, the software OpenGL and the shader compilers; vcpkg's build
-# tool; debug builds and symbols.
+# touch input, the software OpenGL and the shader compilers, the image formats
+# besides GIF and TIFF (M31); vcpkg's build tool; debug builds and symbols.
 $forbidden = @(
     'tls', 'networkinformation', 'generic',
+    'imageformats\qicns.dll', 'imageformats\qico.dll', 'imageformats\qjpeg.dll',
+    'imageformats\qsvg.dll', 'imageformats\qtga.dll', 'imageformats\qwbmp.dll',
+    'imageformats\qwebp.dll',
     'opengl32sw.dll', 'd3dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll',
     'pkgconf-8.dll', 'Qt6Cored.dll', 'portable.ini'
 )

@@ -66,6 +66,7 @@ private slots:
     void script_onlyTheTypesTheProgramReads();
     void script_tasks_tickTheGroupsOfTheProject();
     void script_untickedTasks_removeWhatTheyRegistered();
+    void script_pluginsNotDeployed_deletedOnUpgrade();
 };
 
 void TestWindowsInstaller::script_eachType_isRegisteredInItsGroup()
@@ -182,6 +183,27 @@ void TestWindowsInstaller::script_untickedTasks_removeWhatTheyRegistered()
     QCOMPARE(tasks, (QSet<QString>{QStringLiteral("images"), QStringLiteral("comics"),
                                    QStringLiteral("archives"), QStringLiteral("folders")}));
     QCOMPARE(handled, tasks);
+}
+
+void TestWindowsInstaller::script_pluginsNotDeployed_deletedOnUpgrade()
+{
+    // The image format plugins cmake/Install.cmake leaves out: an earlier
+    // version installed them, and Qt loads those it finds (docs/milestones/
+    // M31-bug-fixes.md).
+    QFile install(QStringLiteral(TSUZUKU_SOURCE_DIR "/cmake/Install.cmake"));
+    QVERIFY(install.open(QIODevice::ReadOnly));
+    const QRegularExpressionMatch match =
+        QRegularExpression(QStringLiteral("--exclude-plugins\\s+(\\S+)"))
+            .match(QString::fromUtf8(install.readAll()));
+    QVERIFY(match.hasMatch());
+    const QStringList plugins = match.captured(1).split(u',');
+    QVERIFY(plugins.contains(QStringLiteral("qjpeg")));
+    const QStringList lines = ScriptLines();
+    for (const QString& plugin : plugins) {
+        const QString line =
+            QStringLiteral("Type: files; Name: \"{app}\\imageformats\\%1.dll\"").arg(plugin);
+        QVERIFY2(lines.contains(line), qPrintable(line));
+    }
 }
 
 }  // namespace tsuzuku

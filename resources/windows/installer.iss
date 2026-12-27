@@ -86,6 +86,18 @@ Name: "images"; Description: "{cm:AssociateImages}"; GroupDescription: "{cm:Asso
 Name: "comics"; Description: "{cm:AssociateComics}"; GroupDescription: "{cm:AssociationsGroup}"
 Name: "archives"; Description: "{cm:AssociateArchives}"; GroupDescription: "{cm:AssociationsGroup}"; Flags: unchecked
 
+; Qt's image format plugins the program no longer brings (M31,
+; cmake/Install.cmake): those an earlier version installed, which Qt would
+; load still.
+[InstallDelete]
+Type: files; Name: "{app}\imageformats\qicns.dll"
+Type: files; Name: "{app}\imageformats\qico.dll"
+Type: files; Name: "{app}\imageformats\qjpeg.dll"
+Type: files; Name: "{app}\imageformats\qsvg.dll"
+Type: files; Name: "{app}\imageformats\qtga.dll"
+Type: files; Name: "{app}\imageformats\qwbmp.dll"
+Type: files; Name: "{app}\imageformats\qwebp.dll"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 

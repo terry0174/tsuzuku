@@ -206,7 +206,7 @@ development_process「發布之後」，2026-12-27：
 - [x] 3. 特製的檔案：圖片的解碼（安全性）
 - [x] 4. 特製的檔案：壓縮檔的列出（安全性）
 - [x] 5. 介面顯示名稱的方式（安全性）
-- [ ] 6. 發布檔：拿掉用不到的 Qt 圖片外掛，升級時刪除舊版留下的；本機建置一次模糊測試（改了安裝規則）
+- [x] 6. 發布檔：拿掉用不到的 Qt 圖片外掛，升級時刪除舊版留下的；本機建置一次模糊測試（改了安裝規則）
 - [ ] 7. Windows 上名稱結尾是句點的項目（設計重點 2.1）
 - [ ] 8. 寫不進去、讀不到與較新版本的資料檔（設計重點 2.2、2.3）
 - [ ] 9. 壓縮檔列出的途中讀檔失敗（設計重點 2.4）
@@ -288,6 +288,7 @@ development_process「發布之後」，2026-12-27：
 4. **特製的圖片的限制**（工作項目 3，安全性）：PNG、WebP、JPEG XL、AVIF 的解碼器，細節在 1.6.1 發布後補上
 5. **壓縮檔的列出**（工作項目 4，安全性）：`LibarchiveReader`，細節在 1.6.1 發布後補上；測試用的掛勾 `LibarchiveReader::SetListingBudgetForTesting()`
 6. **介面顯示名稱的方式**（工作項目 5，安全性）：新的 `PlainToolTip()`（`src/ui/PlainText.h`），細節在 1.6.1 發布後補上
+7. **Qt 圖片外掛**（工作項目 6）：windeployqt 的 `--exclude-plugins qicns,qico,qjpeg,qsvg,qtga,qwbmp,qwebp`；Windows 與 AppImage 的打包檢查這 7 個不能出現；安裝檔的 `[InstallDelete]` 刪除舊版留下的。圖示由 `QSvgRenderer` 直接繪製，不需要 `qsvg`（Linux 的 `libqsvgicon` 照舊）。`test_WindowsInstaller` 檢查 `cmake/Install.cmake` 不部署的每一個，安裝檔都會刪除
 
 ## 結果
 
@@ -311,6 +312,7 @@ development_process「發布之後」，2026-12-27：
 - 工作項目 3（安全性，細節在 1.6.1 發布後補上）：新的測試先寫，確認在修改前失敗（`test_WebpDecoder` 1 個、`test_PngDecoder` 2 個、`test_JpegXlDecoder` 2 個、`test_AvifDecoder` 1 個；對照的列修改前後都通過）。Windows 建置沒有警告，124 個測試全部通過；解碼檢查（含警告）與更新前相同
 - 工作項目 4（安全性，細節在 1.6.1 發布後補上）：新的測試先寫（先加測試用的掛勾，行為不變），確認在修改前失敗（`test_LibarchiveReader` 3 個）。Windows 建置沒有警告，124 個測試全部通過
 - 工作項目 5（安全性，細節在 1.6.1 發布後補上）：新的測試先寫（`PlainToolTip()` 先是照舊原樣傳回），確認在修改前失敗（新的 `test_PlainText`，`test_ThumbnailModel`、`test_ElidedLabel`、`test_WelcomeView`、`test_ReadingHistoryDialog`、`test_BookmarkBar`、`test_PageErrorView`、`test_FileActions` 各 1 個；共用的檢查 `tests/ui/PlainTextCheck.h`）。Windows 建置沒有警告，125 個測試全部通過
+- 工作項目 6：新的測試先寫（`test_WindowsInstaller` 1 個），確認在修改前失敗。Windows 建置沒有警告，125 個測試全部通過；模糊測試的建置（改了安裝規則）沒有警告；本機的 Release 打包（`scripts\build.cmd package dev-release`）通過打包的檢查，`imageformats` 只有 `qgif.dll`、`qtiff.dll`
 
 ## 驗收紀錄
 

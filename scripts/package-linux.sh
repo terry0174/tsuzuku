@@ -118,8 +118,12 @@ for dir in wayland-shell-integration wayland-decoration-client wayland-graphics-
 done
 linuxdeploy-x86_64.AppImage --appdir "$APPDIR" "${wayland_added[@]}"
 # Not what the program has no use for (as on Windows): TLS and network
-# information (M6-R3), touch input; Qt's translations other than zh-TW.
+# information (M6-R3), touch input, the image formats besides GIF and TIFF
+# (M31); Qt's translations other than zh-TW.
 rm -rf "$APPDIR/usr/plugins/tls" "$APPDIR/usr/plugins/networkinformation" "$APPDIR/usr/plugins/generic"
+for plugin in icns ico jpeg svg tga wbmp webp; do
+    rm -f "$APPDIR/usr/plugins/imageformats/libq$plugin.so"
+done
 if [ -d "$APPDIR/usr/translations" ]; then
     find "$APPDIR/usr/translations" -type f ! -name '*_zh_TW.qm' -delete
 fi
@@ -203,7 +207,9 @@ for file in usr/bin/tsuzuku usr/lib/libQt6Core.so.6 usr/lib/libQt6WaylandClient.
     "usr/share/applications/$APP_ID.desktop" "usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"; do
     [ -e "$APPDIR/$file" ] || fail "missing in the AppImage: $file"
 done
-for file in usr/plugins/tls usr/plugins/networkinformation usr/plugins/generic; do
+for file in usr/plugins/tls usr/plugins/networkinformation usr/plugins/generic \
+    usr/plugins/imageformats/libqicns.so usr/plugins/imageformats/libqico.so usr/plugins/imageformats/libqjpeg.so usr/plugins/imageformats/libqsvg.so \
+    usr/plugins/imageformats/libqtga.so usr/plugins/imageformats/libqwbmp.so usr/plugins/imageformats/libqwebp.so; do
     [ ! -e "$APPDIR/$file" ] || fail "should not be in the AppImage: $file"
 done
 ! grep -rq "export QT_QPA_PLATFORMTHEME" "$APPDIR/apprun-hooks" || fail "a start hook still sets the platform theme"
