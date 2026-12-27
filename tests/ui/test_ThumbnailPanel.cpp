@@ -179,6 +179,8 @@ private slots:
     void subfolderSearch_allSelectedShownAgain_oneRange();
     void refreshThumbnails_subfolderResults_theirsForgottenToo();
     void openSearch_foldersLookedInto_keptAndLookedIntoAgain();
+    void grouped_arrowDown_withinAGroupAndIntoANarrowerOne();
+    void grouped_arrowUp_intoANarrowerGroupItsLastLine();
     void grouped_newSearch_unfoldedComingBackAsLeft();
     void grouped_itemsInTheView_notDraggedOrDroppedThere();
     void groupActions_onlyWhileGrouped();
@@ -410,6 +412,14 @@ private:
     const QString series_ = QStringLiteral("D:/c/series");
     void AddSeries();
     void UseSubfolderSearch();
+    // Folders A, B and C under D:/c/g, for groups of different widths
+    // (columns: how many in a line).
+    void AddGroupsOfWidths(int columns);
+    // How many items the first group has in its first line.
+    int ColumnsOfTheGroups() const;
+    // How many items the groups have in a line: a group of many measured
+    // (D:/c/w/Many), the search closed after.
+    int MeasureColumns();
     // Opens the search bar with the subfolders toggle lit, types text and
     // waits until the walk ends.
     void SearchSubfolders(const QString& text);
@@ -4368,6 +4378,107 @@ void TestThumbnailPanel::openSearch_foldersLookedInto_keptAndLookedIntoAgain()
     panel_->OpenSearch();
     QVERIFY(images_check_->Get(folder).has_value());
     QVERIFY(images_check_->IsStale(folder));
+}
+
+void TestThumbnailPanel::AddGroupsOfWidths(int columns)
+{
+    // A: two lines, the second of 2; B: narrower than a line (2); C: a line
+    // and one.
+    QList<FakeBackend::Entry> a;
+    for (int i = 1; i <= columns + 2; ++i) {
+        a.append({QStringLiteral("a%1.jpg").arg(i, 2, 10, QLatin1Char('0'))});
+    }
+    QList<FakeBackend::Entry> c;
+    for (int i = 1; i <= columns + 1; ++i) {
+        c.append({QStringLiteral("c%1.jpg").arg(i, 2, 10, QLatin1Char('0'))});
+    }
+    backend_->AddFolder(QStringLiteral("D:/c/g"), {{QStringLiteral("A"), NodeKind::Folder},
+                                                   {QStringLiteral("B"), NodeKind::Folder},
+                                                   {QStringLiteral("C"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/g/A"), a);
+    backend_->AddFolder(QStringLiteral("D:/c/g/B"),
+                        {{QStringLiteral("b01.jpg")}, {QStringLiteral("b02.jpg")}});
+    backend_->AddFolder(QStringLiteral("D:/c/g/C"), c);
+}
+
+int TestThumbnailPanel::MeasureColumns()
+{
+    panel_->SetThumbnailSize(96);  // a few in a line
+    QList<FakeBackend::Entry> wide;
+    for (int i = 1; i <= 40; ++i) {
+        wide.append({QStringLiteral("w%1.jpg").arg(i, 2, 10, QLatin1Char('0'))});
+    }
+    // The folder's name not searched for: the first group is its items.
+    backend_->AddFolder(QStringLiteral("D:/c/w"), {{QStringLiteral("Many"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/c/w/Many"), wide);
+    NavigateAndWait(QStringLiteral("D:/c/w"));
+    SearchSubfolders(QStringLiteral("w"));
+    const int columns = ColumnsOfTheGroups();
+    panel_->CloseSearch();
+    return columns;
+}
+
+int TestThumbnailPanel::ColumnsOfTheGroups() const
+{
+    // The items of the first group in its first line.
+    const int top = List()->visualRect(Model()->index(0)).top();
+    int columns = 0;
+    while (columns < Model()->rowCount() &&
+           List()->visualRect(Model()->index(columns)).top() == top) {
+        ++columns;
+    }
+    return columns;
+}
+
+void TestThumbnailPanel::grouped_arrowDown_withinAGroupAndIntoANarrowerOne()
+{
+    // docs/milestones/M31-bug-fixes.md: down a line in the group, the column
+    // kept, the line's last item where it is shorter; out of it, the next
+    // group's first line, a group narrower than the column too (as File
+    // Explorer's).
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    const int columns = MeasureColumns();
+    QVERIFY2(columns >= 3, qPrintable(QString::number(columns)));
+    AddGroupsOfWidths(columns);
+    NavigateAndWait(QStringLiteral("D:/c/g"));
+    SearchSubfolders(QStringLiteral("jpg"));
+    ActivatePanel();
+    const auto at = [this](const QString& name) {
+        return Model()->index(RowOf(name));
+    };
+    const auto name = [](int i) {
+        return QStringLiteral("a%1.jpg").arg(i, 2, 10, QLatin1Char('0'));
+    };
+    List()->setCurrentIndex(at(name(columns)));  // A's first line, its last column
+    QTest::keyClick(List(), Qt::Key_Down);
+    QCOMPARE(panel_->GetCurrentNode()->name, name(columns + 2));  // the second line's last
+    QTest::keyClick(List(), Qt::Key_Down);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("b02.jpg"));  // B's last
+    QTest::keyClick(List(), Qt::Key_Down);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("c02.jpg"));  // the column kept
+}
+
+void TestThumbnailPanel::grouped_arrowUp_intoANarrowerGroupItsLastLine()
+{
+    // Up out of a group: the previous group's last line, the column kept,
+    // its last item where it is shorter (docs/milestones/M31-bug-fixes.md).
+    UseSubfolderSearch();
+    panel_->SetSearchGrouping(SearchGrouping{});
+    const int columns = MeasureColumns();
+    QVERIFY2(columns >= 3, qPrintable(QString::number(columns)));
+    AddGroupsOfWidths(columns);
+    NavigateAndWait(QStringLiteral("D:/c/g"));
+    SearchSubfolders(QStringLiteral("jpg"));
+    ActivatePanel();
+    const auto name = [](QChar group, int i) {
+        return QStringLiteral("%1%2.jpg").arg(group).arg(i, 2, 10, QLatin1Char('0'));
+    };
+    List()->setCurrentIndex(Model()->index(RowOf(name(u'c', columns))));  // C's last column
+    QTest::keyClick(List(), Qt::Key_Up);
+    QCOMPARE(panel_->GetCurrentNode()->name, QStringLiteral("b02.jpg"));
+    QTest::keyClick(List(), Qt::Key_Up);
+    QCOMPARE(panel_->GetCurrentNode()->name, name(u'a', columns + 2));  // A's last line: 2 items
 }
 
 }  // namespace tsuzuku

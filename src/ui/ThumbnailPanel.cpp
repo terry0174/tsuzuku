@@ -311,6 +311,59 @@ protected:
         }
     }
 
+    // Grouped, ↓ and ↑ go by the groups' lines (docs/milestones/
+    // M31-bug-fixes.md), not as the free layout's nearest item, which passed
+    // groups narrower than the column by: down or up a line in the group, the
+    // column kept, the line's last item where it is shorter; out of it, the
+    // next unfolded group's first line, or the previous one's last line, as
+    // File Explorer's.
+    QModelIndex moveCursor(CursorAction action, Qt::KeyboardModifiers modifiers) override
+    {
+        const QModelIndex current = currentIndex();
+        if (groups_.isEmpty() || (action != MoveDown && action != MoveUp) || !current.isValid()) {
+            return QListView::moveCursor(action, modifiers);
+        }
+        const int row = current.row();
+        const auto group =
+            std::find_if(groups_.cbegin(), groups_.cend(), [row](const GroupLayout& at) {
+                return !at.folded && row >= at.first && row < at.first + at.count;
+            });
+        if (group == groups_.cend()) {
+            return QListView::moveCursor(action, modifiers);
+        }
+        const int at = row - group->first;
+        const int column = at % columns_;
+        const int line = at / columns_;
+        const int last_line = (group->count - 1) / columns_;
+        // In a group, the column on a line, or the line's last item.
+        const auto in = [this, column](const GroupLayout& in_group, int on_line) {
+            const int start = on_line * columns_;
+            const int last = std::min(start + columns_, in_group.count) - 1;
+            return model()->index(in_group.first + std::min(start + column, last), 0);
+        };
+        if (action == MoveDown) {
+            if (line < last_line) {
+                return in(*group, line + 1);
+            }
+            for (auto next = group + 1; next != groups_.cend(); ++next) {
+                if (!next->folded && next->count > 0) {
+                    return in(*next, 0);
+                }
+            }
+            return current;  // the last line of the last group
+        }
+        if (line > 0) {
+            return in(*group, line - 1);
+        }
+        for (auto previous = group; previous != groups_.cbegin();) {
+            --previous;
+            if (!previous->folded && previous->count > 0) {
+                return in(*previous, (previous->count - 1) / columns_);
+            }
+        }
+        return current;  // the first line of the first group
+    }
+
 private:
     int HeaderHeight() const { return fontMetrics().height() + 2 * kHeaderPadding; }
 
