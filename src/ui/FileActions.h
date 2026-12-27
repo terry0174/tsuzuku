@@ -279,6 +279,10 @@ signals:
     // what was in it under to (the folder tree and the history follow it,
     // M28.5).
     void PathMoved(const QString& from, const QString& to);
+    // Items moved to another folder (MoveInto(), a paste of what was cut,
+    // undone or done again): each at its target now; the reading history
+    // and the bookmarks follow them (docs/milestones/M31-bug-fixes.md).
+    void ItemsMoved(const QList<tsuzuku::TransferredItem>& items);
     // Folders whose items an operation or Undo() changed (deleted, moved out
     // or in, pasted, put back; not renamed: PathMoved()): what is listed of
     // them to be listed again (the folder tree's, docs/milestones/

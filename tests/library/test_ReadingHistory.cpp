@@ -66,6 +66,9 @@ private slots:
     void save_firstOfTheSession_keepsTheFileBeforeAsBak();
     void load_moreThanTheLimit_keptUntilTheLimitChanges();
     void save_cannotWrite_toldOnceUntilWritten();
+    void renamePaths_folderRenamed_entriesInItFollow();
+    void renamePaths_pageRenamed_itsNameFollows();
+    void renamePaths_twiceAfterwards_theNewerKept();
     void init();
 
     void load_missingFile_isEmpty();
@@ -778,6 +781,54 @@ void TestReadingHistory::save_cannotWrite_toldOnceUntilWritten()
     history.Update(VfsPath{QStringLiteral("D:/c"), QString()}, QStringLiteral("1.jpg"), 0, 10);
     QVERIFY(!history.Save());
     QCOMPARE(failed.count(), 2);
+}
+
+void TestReadingHistory::renamePaths_folderRenamed_entriesInItFollow()
+{
+    // Renamed or moved in Tsuzuku (docs/milestones/M31-bug-fixes.md): the
+    // entries at it or in it, by the new path; the others as they are.
+    ReadingHistory history(HistoryFile());
+    history.Update(VfsPath{QStringLiteral("D:/c/series/vol1"), QString()}, QStringLiteral("1.jpg"),
+                   0, 9);
+    history.Update(VfsPath{QStringLiteral("D:/c/series/vol2.zip"), QStringLiteral("inner")},
+                   QStringLiteral("2.jpg"), 1, 9);
+    history.Update(VfsPath{QStringLiteral("D:/c/other"), QString()}, QStringLiteral("3.jpg"), 2, 9);
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+    history.RenamePaths(QStringLiteral("D:/c/series"), QStringLiteral("D:/c/系列"));
+    QCOMPARE(changed.count(), 1);
+    const QList<ReadingHistory::Entry> entries = history.GetEntries();
+    QCOMPARE(entries.size(), 3);
+    QCOMPARE(entries[0].location, (VfsPath{QStringLiteral("D:/c/other"), QString()}));
+    QCOMPARE(entries[1].location,
+             (VfsPath{QStringLiteral("D:/c/系列/vol2.zip"), QStringLiteral("inner")}));
+    QCOMPARE(entries[2].location, (VfsPath{QStringLiteral("D:/c/系列/vol1"), QString()}));
+    // None at it or in it: nothing changed.
+    history.RenamePaths(QStringLiteral("D:/elsewhere"), QStringLiteral("D:/else"));
+    QCOMPARE(changed.count(), 1);
+}
+
+void TestReadingHistory::renamePaths_pageRenamed_itsNameFollows()
+{
+    // The page seen last renamed: its name too, so that it is opened there.
+    ReadingHistory history(HistoryFile());
+    history.Update(VfsPath{QStringLiteral("D:/c/vol1"), QString()}, QStringLiteral("003.jpg"), 2,
+                   9);
+    history.RenamePaths(QStringLiteral("D:/c/vol1/003.jpg"), QStringLiteral("D:/c/vol1/003a.jpg"));
+    QCOMPARE(history.GetEntries().first().page_name, QStringLiteral("003a.jpg"));
+    QCOMPARE(history.GetEntries().first().location,
+             (VfsPath{QStringLiteral("D:/c/vol1"), QString()}));
+}
+
+void TestReadingHistory::renamePaths_twiceAfterwards_theNewerKept()
+{
+    // Renamed to the path of another entry (two names swapped, a folder
+    // moved where one of the same name was): one entry, the newer.
+    ReadingHistory history(HistoryFile());
+    history.Update(VfsPath{QStringLiteral("D:/c/a"), QString()}, QStringLiteral("1.jpg"), 0, 9);
+    history.Update(VfsPath{QStringLiteral("D:/c/b"), QString()}, QStringLiteral("5.jpg"), 4, 9);
+    history.RenamePaths(QStringLiteral("D:/c/a"), QStringLiteral("D:/c/b"));
+    QCOMPARE(history.GetEntries().size(), 1);
+    QCOMPARE(history.GetEntries().first().page_name, QStringLiteral("5.jpg"));  // the newer
 }
 
 }  // namespace tsuzuku

@@ -538,6 +538,15 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     // What a file operation renamed or deleted: the location and the folder
     // tree follow (docs/milestones/M28.5-left-bar.md, 設計重點 9.2, 9.3).
     connect(file_actions_.get(), &FileActions::PathMoved, this, &MainWindow::OnPathMoved);
+    // Moved elsewhere: what was read and bookmarked by where they went
+    // (docs/milestones/M31-bug-fixes.md).
+    connect(file_actions_.get(), &FileActions::ItemsMoved, this,
+            [this](const QList<TransferredItem>& items) {
+                for (const TransferredItem& item : items) {
+                    history_.RenamePaths(item.source, item.target);
+                    bookmarks_.RenamePaths(item.source, item.target);
+                }
+            });
     connect(file_actions_.get(), &FileActions::FoldersChanged, this,
             [this](const QStringList& folders) {
                 for (const QString& folder : folders) {
@@ -3465,6 +3474,10 @@ void MainWindow::OnPathMoved(const QString& from, const QString& to)
     // location in it listed again by its new name (LocationRenamed()).
     // The folder tree first: revealing the location by its new name finds it.
     folder_model_->RenamePaths(old_path, new_path);
+    // What was read and bookmarked by the new name (docs/milestones/
+    // M31-bug-fixes.md).
+    history_.RenamePaths(old_path, new_path);
+    bookmarks_.RenamePaths(old_path, new_path);
     preview_->RenamePaths(old_path, new_path);
     reading_->RenamePaths(old_path, new_path);
     navigator_.RenamePaths(old_path, new_path);

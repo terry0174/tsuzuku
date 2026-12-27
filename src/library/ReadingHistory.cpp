@@ -14,6 +14,7 @@
 
 #include "diagnostics/LogCategories.h"
 #include "library/DataFile.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -323,6 +324,43 @@ bool ReadingHistory::Save(QString* error)
     failing_ = false;
     emit Saved();
     return true;
+}
+
+void ReadingHistory::RenamePaths(const QString& from, const QString& to)
+{
+    const VfsPath item{from, QString()};
+    const std::optional<VfsPath> parent = item.GetParent();
+    const QString old_name = item.GetName();
+    const QString new_name = VfsPath{to, QString()}.GetName();
+    bool changed = false;
+    for (Entry& entry : entries_) {
+        if (const VfsPath location = RenamedPath(entry.location, from, to);
+            location != entry.location) {
+            entry.location = location;
+            changed = true;
+        } else if (parent && entry.location.inner.isEmpty() &&
+                   IsSameLocation(entry.location, *parent) &&
+                   entry.page_name.compare(old_name, kPathCase) == 0) {
+            entry.page_name = new_name;  // the page itself
+            changed = true;
+        }
+    }
+    if (!changed) {
+        return;
+    }
+    // Two at one location now: the newer, the first, kept.
+    QList<Entry> kept;
+    kept.reserve(entries_.size());
+    for (const Entry& entry : std::as_const(entries_)) {
+        const bool again = std::any_of(kept.cbegin(), kept.cend(), [&entry](const Entry& at) {
+            return IsSameLocation(at.location, entry.location);
+        });
+        if (!again) {
+            kept << entry;
+        }
+    }
+    entries_ = std::move(kept);
+    OnChanged();
 }
 
 void ReadingHistory::SetSaveEnabled(bool enabled)

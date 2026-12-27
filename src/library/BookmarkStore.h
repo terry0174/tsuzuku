@@ -114,6 +114,11 @@ public:
                    Id folder, int position = -1);
     // Adds a folder, as AddBookmark() does.
     Id AddFolder(const QString& name, Id folder, int position = -1);
+    // from renamed (or moved) to to in Tsuzuku (docs/milestones/
+    // M31-bug-fixes.md): the bookmarks of it or in it by the new path, a
+    // page's name when the page itself was; their names kept. Changed()
+    // (and written) when any changed.
+    void RenamePaths(const QString& from, const QString& to);
     // Renames an item (not the bar); false when there is none.
     bool Rename(Id id, const QString& name);
     // Moves id into folder at position among its items without id, the end

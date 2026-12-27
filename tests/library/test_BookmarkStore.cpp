@@ -110,6 +110,7 @@ private slots:
     void load_laterMajorVersion_readButNotWrittenBack();
     void save_firstOfTheSession_keepsTheFileBeforeAsBak();
     void save_cannotWrite_toldOnceUntilWritten();
+    void renamePaths_folderRenamed_bookmarksInItFollowNamesKept();
     void init();
 
     void load_missingFile_isEmpty();
@@ -1300,6 +1301,37 @@ void TestBookmarkStore::save_cannotWrite_toldOnceUntilWritten()
     QVERIFY(QDir().mkpath(FilePath()));
     QVERIFY(!store.Save());
     QCOMPARE(failed.count(), 2);
+}
+
+void TestBookmarkStore::renamePaths_folderRenamed_bookmarksInItFollowNamesKept()
+{
+    // Renamed or moved in Tsuzuku (docs/milestones/M31-bug-fixes.md): the
+    // bookmarks of it or in it by the new path, in folders too, a page's
+    // name when the page itself was renamed; their names as the user has
+    // them.
+    BookmarkStore store(FilePath());
+    store.Load();
+    const BookmarkStore::Id folder = store.AddFolder(QStringLiteral("收藏"), BookmarkStore::kBar);
+    store.AddBookmark(QStringLiteral("第1卷"),
+                      VfsPath{QStringLiteral("D:/c/series/vol1"), QString()}, std::nullopt, folder);
+    store.AddBookmark(QStringLiteral("第1卷 (3/9)"),
+                      VfsPath{QStringLiteral("D:/c/series/vol1"), QString()},
+                      BookmarkStore::Page{QStringLiteral("003.jpg"), 2}, BookmarkStore::kBar);
+    store.AddBookmark(QStringLiteral("其他"), VfsPath{QStringLiteral("D:/c/other"), QString()},
+                      std::nullopt, BookmarkStore::kBar);
+    QSignalSpy changed(&store, &BookmarkStore::Changed);
+    store.RenamePaths(QStringLiteral("D:/c/series"), QStringLiteral("D:/c/系列"));
+    QCOMPARE(changed.count(), 1);
+    const QList<BookmarkStore::Item>& bar = store.GetBar().children;
+    QCOMPARE(bar[0].children[0].location, (VfsPath{QStringLiteral("D:/c/系列/vol1"), QString()}));
+    QCOMPARE(bar[0].children[0].name, QStringLiteral("第1卷"));
+    QCOMPARE(bar[1].location, (VfsPath{QStringLiteral("D:/c/系列/vol1"), QString()}));
+    QCOMPARE(bar[2].location, (VfsPath{QStringLiteral("D:/c/other"), QString()}));
+    store.RenamePaths(QStringLiteral("D:/c/系列/vol1/003.jpg"),
+                      QStringLiteral("D:/c/系列/vol1/003a.jpg"));
+    QCOMPARE(store.GetBar().children[1].page->name, QStringLiteral("003a.jpg"));
+    store.RenamePaths(QStringLiteral("D:/elsewhere"), QStringLiteral("D:/else"));
+    QCOMPARE(changed.count(), 2);  // nothing changed the last time
 }
 
 }  // namespace tsuzuku

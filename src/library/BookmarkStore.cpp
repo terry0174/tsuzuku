@@ -15,6 +15,7 @@
 
 #include "diagnostics/LogCategories.h"
 #include "library/DataFile.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -643,6 +644,37 @@ bool BookmarkStore::Save(QString* error)
     }
     failing_ = false;
     return true;
+}
+
+void BookmarkStore::RenamePaths(const QString& from, const QString& to)
+{
+    const VfsPath item{from, QString()};
+    const std::optional<VfsPath> parent = item.GetParent();
+    const QString old_name = item.GetName();
+    const QString new_name = VfsPath{to, QString()}.GetName();
+    bool changed = false;
+    const std::function<void(QList<Item>&)> follow = [&](QList<Item>& items) {
+        for (Item& at : items) {
+            if (at.folder) {
+                follow(at.children);
+                continue;
+            }
+            if (const VfsPath location = RenamedPath(at.location, from, to);
+                location != at.location) {
+                at.location = location;
+                changed = true;
+            } else if (at.page && parent && at.location.inner.isEmpty() &&
+                       IsSameLocation(at.location, *parent) &&
+                       at.page->name.compare(old_name, kPathCase) == 0) {
+                at.page->name = new_name;  // the page itself
+                changed = true;
+            }
+        }
+    };
+    follow(bar_.children);
+    if (changed) {
+        OnChanged();
+    }
 }
 
 bool BookmarkStore::Export(const QString& path, QString* error) const

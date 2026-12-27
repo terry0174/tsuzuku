@@ -89,6 +89,11 @@ public:
     void Update(const VfsPath& location, const QString& page_name, int page_index, int page_count,
                 Mode mode = Mode::Preview, bool finished = false);
 
+    // from renamed (or moved) to to in Tsuzuku (docs/milestones/
+    // M31-bug-fixes.md): the entries at it or in it by the new path, the
+    // page's name when the page itself was; two at the same location after,
+    // the newer kept. Changed() when any changed.
+    void RenamePaths(const QString& from, const QString& to);
     // Forgets every entry, and writes that at once.
     void Clear();
 

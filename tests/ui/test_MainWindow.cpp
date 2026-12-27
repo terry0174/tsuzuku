@@ -501,6 +501,7 @@ private slots:
     void folderTree_locationAndFoldersHoldingIt_notRenamedOrDeletedAHintInstead();
     void undo_aModeOfPages_theTreesRenameUndoneThere();
     void redo_bothKeys_theRenameDoneAgainWithAHint();
+    void renameAndMove_inTsuzuku_historyAndBookmarksFollow();
     void folderTree_newFolder_madeInItsItemItsNameEdited();
     void folderTree_f2AndDelete_theTreesItemNotTheThumbnails();
     void folderTree_dragOver_takesAFolderRefusesWhatCannotTakeThem();
@@ -15301,6 +15302,44 @@ void TestMainWindow::folderTree_locationOnADriveNotInTheTree_drivesReadAgain()
     roots.append({VfsPath{other.path(), QString()}, QStringLiteral("Other")});
     NavigateAndWait(window, other.filePath(QStringLiteral("book")));
     QTRY_COMPARE(window.GetFolderTreeModel().rowCount(), 2);
+}
+
+void TestMainWindow::renameAndMove_inTsuzuku_historyAndBookmarksFollow()
+{
+    // docs/milestones/M31-bug-fixes.md: renamed in Tsuzuku, undone, then
+    // moved (as dragged into a folder): the reading history and the
+    // bookmarks by the new paths, the bookmark's name as the user has it.
+    const QString book = Data(QStringLiteral("作品A/第3話"));
+    CreateImages(book, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    QVERIFY(QDir().mkpath(Data(QStringLiteral("書架"))));
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    window.GetReadingHistory().Update(VfsPath{book, QString()}, QStringLiteral("002.png"), 1, 2);
+    window.GetBookmarks().AddBookmark(QStringLiteral("第3話"), VfsPath{book, QString()},
+                                      std::nullopt, BookmarkStore::kBar);
+    const auto history_at = [&window] {
+        return window.GetReadingHistory().GetEntries().first().location.host;
+    };
+    const auto bookmark_at = [&window] {
+        return window.GetBookmarks().GetBar().children.first().location.host;
+    };
+    const QString renamed = Data(QStringLiteral("作品A/第03話"));
+    window.GetFileActions().Rename(VfsPath{book, QString()}, QStringLiteral("第3話"),
+                                   QStringLiteral("第03話"));
+    QTRY_VERIFY(QFileInfo::exists(renamed));
+    QTRY_COMPARE(history_at(), renamed);
+    QCOMPARE(bookmark_at(), renamed);
+    QCOMPARE(window.GetBookmarks().GetBar().children.first().name, QStringLiteral("第3話"));
+    Action(window, "action_global_undo")->trigger();
+    QTRY_VERIFY(QFileInfo::exists(book));
+    QTRY_COMPARE(history_at(), book);
+    QCOMPARE(bookmark_at(), book);
+    const QString moved = Data(QStringLiteral("書架/第3話"));
+    window.GetFileActions().MoveInto({VfsPath{book, QString()}},
+                                     VfsPath{Data(QStringLiteral("書架")), QString()});
+    QTRY_VERIFY(QFileInfo::exists(moved));
+    QTRY_COMPARE(history_at(), moved);
+    QCOMPARE(bookmark_at(), moved);
 }
 
 }  // namespace tsuzuku

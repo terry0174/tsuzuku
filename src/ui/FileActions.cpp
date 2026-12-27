@@ -1097,12 +1097,15 @@ void FileActions::OnRedoFinished(const RedoResult& result, const QString& folder
     undo_.Add(result.undo);
     const bool nothing_redone =
         !result.canceled && result.redone.isEmpty() && result.gone.isEmpty();
-    // Named again: what was in it too.
+    // Named again: what was in it too. Moved again: where they went.
     if (entry.kind == UndoEntry::Kind::Rename) {
         for (const TransferredItem& item : result.undo.items) {
             emit PathMoved(item.source, item.target);
         }
     } else {
+        if (entry.kind == UndoEntry::Kind::Move && !result.undo.items.isEmpty()) {
+            emit ItemsMoved(result.undo.items);
+        }
         // Deleted, moved or put back again: the folders they are in now and
         // were in.
         QStringList paths = entry.put_back;
@@ -1208,6 +1211,15 @@ void FileActions::OnUndoFinished(const UndoResult& result, const QString& folder
             }
         }
     } else {
+        // Moved back: from where they went (the redo's targets) to where they
+        // were.
+        if (entry.kind == UndoEntry::Kind::Move && !result.redo.items.isEmpty()) {
+            QList<TransferredItem> back;
+            for (const TransferredItem& item : result.redo.items) {
+                back.append({item.target, item.source});
+            }
+            emit ItemsMoved(back);
+        }
         // Put back, moved back, or gone (copies, a folder made): the folders
         // they are in now and were in (docs/milestones/M28.5-left-bar.md,
         // 設計重點 5.5).
@@ -1387,6 +1399,9 @@ bool FileActions::ResolveConflicts(TransferPlan& plan, bool moved)
 void FileActions::OnMoveFinished(const TransferResult& result, const VfsPath& folder,
                                  const VfsPath& shown)
 {
+    if (!result.done.isEmpty()) {
+        emit ItemsMoved(result.done);
+    }
     undo_.AddTransfer(result);
     if (!result.done.isEmpty()) {
         emit FoldersChanged(FoldersChangedBy(result, folder.host));
@@ -1467,6 +1482,9 @@ void FileActions::OnPasteFinished(const TransferResult& result,
                                   const ClipboardFiles& from_clipboard, const QString& folder)
 {
     undo_.AddTransfer(result);
+    if (result.mode == TransferMode::Move && !result.done.isEmpty()) {
+        emit ItemsMoved(result.done);
+    }
     if (!result.done.isEmpty()) {
         emit FoldersChanged(FoldersChangedBy(result, folder));
     }
