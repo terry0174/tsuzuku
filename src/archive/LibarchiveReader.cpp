@@ -18,6 +18,7 @@
 #include <archive_entry.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <clocale>
 #include <utility>
@@ -31,6 +32,9 @@ namespace tsuzuku {
 namespace {
 
 constexpr int kBlockSize = 64 * 1024;  // read from the file, and decompressed, at a time
+
+// LibarchiveReader::SetListingBudgetForTesting(); 0: not set.
+std::atomic<qint64> listing_budget_for_testing{0};
 // libarchive's kOtherError, private to it.
 constexpr int kOtherError = -1;
 
@@ -216,6 +220,7 @@ public:
     Source& operator=(const Source&) = delete;
 
     bool IsInMemory() const { return in_memory_; }
+    qint64 GetSize() const { return in_memory_ ? memory_.size() : size_; }
 
     // The first size bytes (all of a shorter archive).
     QByteArray ReadStart(qsizetype size)
@@ -524,6 +529,11 @@ void LibarchiveReader::End(Pass& pass)
     pass.read_data = false;
 }
 
+void LibarchiveReader::SetListingBudgetForTesting(qint64 bytes)
+{
+    listing_budget_for_testing.store(bytes);
+}
+
 bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
                                  const ListingTurn& turn)
 {
@@ -585,6 +595,19 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             break;
     }
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    const qint64 testing_budget = listing_budget_for_testing.load();
+    const qint64 budget =
+        testing_budget > 0 ? testing_budget
+                           : std::max(kMinListingBytes, kListingBytesPerByte * source_->GetSize());
+    qint64 decompressed = 0;  // while listing, up to budget
+    const auto over_budget = [&decompressed, budget, error] {
+        if (decompressed <= budget) {
+            return false;
+        }
+        error->kind = VfsError::Kind::TooLarge;
+        error->detail = QStringLiteral("decompresses to more than %1 bytes").arg(budget);
+        return true;
+    };
     // Not listed after all: what the listing kept is of no use.
     const auto fail = [this, &cache] {
         EndPass();
@@ -592,6 +615,24 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             cache.Remove(cache_key_);
         }
         return false;
+    };
+    // The current entry, not kept, decompressed to go on: in blocks, asked to
+    // stop after each, instead of in one go while libarchive skips it, which
+    // cannot be stopped (docs/milestones/M31-bug-fixes.md). Damaged, it ends
+    // early: the next header tells. False: stopped, or over the budget.
+    const auto drain = [&] {
+        QByteArray block(kBlockSize, Qt::Uninitialized);
+        while (true) {
+            const la_ssize_t read =
+                archive_read_data(pass.handle, block.data(), static_cast<size_t>(block.size()));
+            if (read <= 0) {
+                return true;
+            }
+            decompressed += read;
+            if (over_budget() || stopped()) {
+                return false;
+            }
+        }
     };
     QList<QByteArray> legacy_names;
     QList<qsizetype> to_decode;  // the entries whose names are bytes to decode
@@ -628,15 +669,19 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             return fail();
         }
         pass.cursor = ++position;
-        const auto type = archive_entry_filetype(entry);
-        const bool folder = type == AE_IFDIR;
-        if (!folder && (type != AE_IFREG || archive_entry_hardlink(entry) != nullptr)) {
-            continue;  // links and devices: no pages
-        }
-        if (entries_.size() >= kMaxEntries) {
+        // Every header: links and devices too (docs/milestones/M31-bug-fixes.md).
+        if (position >= kMaxEntries) {
             error->kind = VfsError::Kind::TooLarge;
             error->detail = QStringLiteral("more than %1 entries").arg(kMaxEntries);
             return fail();
+        }
+        const auto type = archive_entry_filetype(entry);
+        const bool folder = type == AE_IFDIR;
+        if (!folder && (type != AE_IFREG || archive_entry_hardlink(entry) != nullptr)) {
+            if (listing_reads && !drain()) {
+                return fail();
+            }
+            continue;  // links and devices: no pages
         }
         ArchiveEntry item;
         const int entry_format = archive_format(pass.handle);
@@ -705,6 +750,10 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             entries_.append(item);
             positions_.append(position);
             const VfsData data = ReadCurrent(entries_.size() - 1, item.size, -1);
+            decompressed += data.bytes.size();
+            if (over_budget()) {
+                return fail();
+            }
             if (pass.handle == nullptr) {
                 // The pass could not go on. Too large, or memory ran out: the
                 // archive cannot be listed, and is tried again when opened
@@ -741,6 +790,9 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
         }
         entries_.append(item);
         positions_.append(position);
+        if (listing_reads && !folder && !drain()) {
+            return fail();
+        }
     }
     EndPass();
     if (position < 0 && format_ == ArchiveFormat::Rar) {

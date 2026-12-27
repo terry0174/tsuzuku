@@ -70,6 +70,14 @@ public:
     // And names of at most this many bytes in all: those of a compressed
     // TAR are not limited by its size (docs/milestones/M22-critical-fixes.md).
     static constexpr qsizetype kMaxNamesSize = 32 * 1024 * 1024;
+    // Listing an archive decompressed to be listed (a compressed TAR, a solid
+    // RAR 5) decompresses at most the larger of kMinListingBytes and
+    // kListingBytesPerByte times its size: a small file can decompress to
+    // terabytes (docs/milestones/M31-bug-fixes.md).
+    static constexpr qint64 kMinListingBytes = qint64(1) << 30;
+    static constexpr qint64 kListingBytesPerByte = 100;
+    // For tests: that limit, instead of the one above (0: the one above).
+    static void SetListingBudgetForTesting(qint64 bytes);
 
     // The archive at file, of format (Rar, SevenZip or Tar); nothing, with
     // the reason in *error, when it cannot be opened. turn: taken while it is

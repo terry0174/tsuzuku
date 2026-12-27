@@ -1,6 +1,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimeZone>
@@ -104,6 +105,9 @@ private slots:
     void read_dictionaryOverTheLimit_isTooLarge_data();
     void read_dictionaryOverTheLimit_isTooLarge();
     void read_bcj2StreamOverTheLimit_isTooLarge();
+    void open_stopRequestedWhileSkippingALargeEntry_notOpened();
+    void open_compressedTarDecompressingFarMoreThanItsSize_isTooLarge();
+    void open_moreHeadersThanTheLimit_isTooLarge();
     void kindOfMemoryError_message_limitOrNoMemory_data();
     void kindOfMemoryError_message_limitOrNoMemory();
     void open_7zOfMoreEntriesThanTheLimit_isTooLarge();
@@ -640,6 +644,82 @@ void TestLibarchiveReader::read_bcj2StreamOverTheLimit_isTooLarge()
     const VfsData data = reader->Read(0, 1000);
     QVERIFY(data.error);
     QVERIFY2(data.error->kind == VfsError::Kind::TooLarge, qPrintable(data.error->ToLogString()));
+}
+
+void TestLibarchiveReader::open_stopRequestedWhileSkippingALargeEntry_notOpened()
+{
+    // An entry too large for the cache is not kept, but decompressed to go on:
+    // in blocks, asked to stop after each, instead of in one go that cannot
+    // be stopped (docs/milestones/M31-bug-fixes.md).
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    const qint64 max_bytes = cache.GetMaxBytes();
+    const auto restore = qScopeGuard([&cache, max_bytes] { cache.SetMaxBytes(max_bytes); });
+    cache.Clear();
+    cache.SetMaxBytes(1024 * 1024);  // entries of more than 256 KiB not kept
+    const QString tar = WriteFile(
+        QStringLiteral("large.tar.gz"),
+        WriteLibarchive(
+            LibarchiveFormat::TarGzip,
+            {LibarchiveEntry{.raw_name = "01.jpg", .data = QByteArray(4 * 1024 * 1024, '\0')}}));
+    int asked = 0;
+    ListingTurn turn;
+    turn.stop = [&asked] {
+        return ++asked >= 10;
+    };
+    VfsError error;
+    QVERIFY(!LibarchiveReader::Open(QFileInfo(tar), ArchiveFormat::Tar, {}, &error, turn));
+    QCOMPARE(asked, 10);
+}
+
+void TestLibarchiveReader::open_compressedTarDecompressingFarMoreThanItsSize_isTooLarge()
+{
+    // A small file can decompress to terabytes: listing one decompressed to be
+    // listed decompresses at most 1 GiB or 100 times its size, the larger
+    // (docs/milestones/M31-bug-fixes.md); here at most 1 MiB.
+    LibarchiveReader::SetListingBudgetForTesting(1024 * 1024);
+    const auto restore = qScopeGuard([] { LibarchiveReader::SetListingBudgetForTesting(0); });
+    ArchiveDataCache::Instance().Clear();
+    const QString tar = WriteFile(
+        QStringLiteral("zeros.tar.gz"),
+        WriteLibarchive(
+            LibarchiveFormat::TarGzip,
+            {LibarchiveEntry{.raw_name = "01.jpg", .data = QByteArray(4 * 1024 * 1024, '\0')}}));
+    VfsError error;
+    QVERIFY(!LibarchiveReader::Open(QFileInfo(tar), ArchiveFormat::Tar, {}, &error));
+    QCOMPARE(error.kind, VfsError::Kind::TooLarge);
+}
+
+void TestLibarchiveReader::open_moreHeadersThanTheLimit_isTooLarge()
+{
+    // Links and devices give no pages, but count as entries: as many headers
+    // as entries at most (docs/milestones/M31-bug-fixes.md). A TAR of
+    // symbolic links, the same header again and again.
+    QByteArray link(512, '\0');  // the fields not written are zeros
+    const auto put = [&link](qsizetype at, const char* text) {
+        link.replace(at, qsizetype(qstrlen(text)), text);
+    };
+    put(0, "a.jpg");          // name
+    put(100, "0000644");      // mode
+    put(108, "0000000");      // owner
+    put(116, "0000000");      // group
+    put(124, "00000000000");  // size
+    put(136, "00000000000");  // time
+    put(148, "        ");     // the checksum, as spaces to work it out
+    put(156, "2");            // a symbolic link
+    put(157, "b.jpg");        // to
+    put(257, "ustar");
+    put(263, "00");
+    int sum = 0;
+    for (const char c : std::as_const(link)) {
+        sum += static_cast<uchar>(c);
+    }
+    put(148, QByteArray::number(sum, 8).rightJustified(6, '0').constData());
+    link[154] = '\0';
+    const QByteArray tar =
+        link.repeated(LibarchiveReader::kMaxEntries + 1) + QByteArray(1024, '\0');
+    VfsError error;
+    QVERIFY(!OpenBytes(tar, ArchiveFormat::Tar, &error));
+    QCOMPARE(error.kind, VfsError::Kind::TooLarge);
 }
 
 void TestLibarchiveReader::kindOfMemoryError_message_limitOrNoMemory_data()
