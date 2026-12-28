@@ -448,8 +448,26 @@ QSize WebpDecoder::DecodedSize(QByteArrayView data, const ImageInfo& info,
 qint64 WebpDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
                                  const DecodeOptions& options) const
 {
-    const qint64 image = ImageBytes(DecodedSize(data, info, options));
-    return info.animated || info.frame_count > 1 ? 2 * image : image;
+    const QSize decoded = DecodedSize(data, info, options);
+    const qint64 image = ImageBytes(decoded);
+    if (info.animated || info.frame_count > 1) {
+        return 2 * image;
+    }
+    if (decoded == info.size) {
+        return image;  // whole: what libwebp keeps is no more than the copy made after
+    }
+    // Smaller: libwebp keeps a lossless image's pixels (VP8L), and a lossy
+    // one's alpha plane, whole whatever it decodes to (M31.5, IMD-05).
+    WebPBitstreamFeatures features;
+    if (WebPGetFeatures(Bytes(data), static_cast<size_t>(data.size()), &features) !=
+        VP8_STATUS_OK) {
+        return image;
+    }
+    const qint64 pixels = qint64(info.size.width()) * info.size.height();
+    if (features.format == 2) {
+        return image + 4 * pixels;
+    }
+    return features.has_alpha ? image + pixels : image;
 }
 
 std::optional<DecodedImage> WebpDecoder::Decode(QByteArrayView data, const DecodeOptions& options,

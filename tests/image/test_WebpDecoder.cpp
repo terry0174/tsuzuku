@@ -77,6 +77,8 @@ private slots:
     void testImages_qtReader_agreesWithTheReferences();
     void readInfo_animation_reportsTheFrameCount();
     void readInfo_notWebp_failsAsCorrupt();
+    void decodeMemory_targetSize_countsWhatLibwebpKeepsWhole_data();
+    void decodeMemory_targetSize_countsWhatLibwebpKeepsWhole();
     void decode_moreThanThePixelLimit_isRefused();
     void decode_truncatedOpaqueFile_fillsTheRestOpaque();
     void decode_animationOfOneFrame_hasNoWarning();
@@ -149,6 +151,35 @@ void TestWebpDecoder::readInfo_animation_reportsTheFrameCount()
     QVERIFY2(info.has_value(), qPrintable(error.message));
     QCOMPARE(info->size, QSize(64, 48));
     QCOMPARE(info->frame_count, 2);
+}
+
+void TestWebpDecoder::decodeMemory_targetSize_countsWhatLibwebpKeepsWhole_data()
+{
+    // Decoded smaller (a thumbnail): the smaller image, and what libwebp keeps
+    // whole whatever it decodes to (M31.5, IMD-05): a lossless image's pixels
+    // (VP8L), a lossy one's alpha plane.
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<int>("whole_bytes_per_pixel");
+    QTest::newRow("lossy") << QStringLiteral("webp/lossy.webp") << 0;
+    QTest::newRow("lossy with alpha") << QStringLiteral("webp/lossy-alpha.webp") << 1;
+    QTest::newRow("lossless") << QStringLiteral("webp/lossless.webp") << 4;
+    QTest::newRow("lossless with alpha") << QStringLiteral("webp/lossless-alpha.webp") << 4;
+}
+
+void TestWebpDecoder::decodeMemory_targetSize_countsWhatLibwebpKeepsWhole()
+{
+    QFETCH(QString, file);
+    QFETCH(int, whole_bytes_per_pixel);
+    const WebpDecoder decoder;
+    const QByteArray data = ReadTestImage(file);
+    DecodeError error;
+    const std::optional<ImageInfo> info = decoder.ReadInfo(data, &error);
+    QVERIFY2(info.has_value(), qPrintable(error.message));
+    DecodeOptions options;
+    options.target_size = QSize(8, 8);
+    const qint64 pixels = qint64(info->size.width()) * info->size.height();
+    QCOMPARE(decoder.DecodeMemory(data, *info, options),
+             ImageBytes(FitWithin(info->size, QSize(8, 8))) + whole_bytes_per_pixel * pixels);
 }
 
 void TestWebpDecoder::readInfo_notWebp_failsAsCorrupt()

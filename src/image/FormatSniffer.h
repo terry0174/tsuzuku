@@ -23,6 +23,10 @@ enum class ImageFormat {
 // The format of an image from its first bytes (magic numbers); the file name
 // extension is not used. Short or unrecognized data is Unknown.
 ImageFormat SniffFormat(QByteArrayView data);
+// The most SniffFormat() looks at: a box header of 16 bytes, its brand and
+// version, and 64 compatible brands (AVIF, HEIF). Data this long or longer
+// that it does not recognize is none of the formats.
+inline constexpr qsizetype kMaxSniffBytes = 16 + 8 + 4 * 64;
 
 // The name shown to the user and in the log, e.g. "JPEG XL"; empty for Unknown.
 QString FormatName(ImageFormat format);

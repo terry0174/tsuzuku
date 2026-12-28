@@ -186,7 +186,9 @@ std::optional<ImageHeader> ImageLoader::ReadHeader(const VfsPath& path, bool ani
     failure.path = path;
     failure.stage = LoadError::Stage::Decode;
     ImageFormat format = SniffFormat(data);
-    if (format == ImageFormat::Unknown && !whole) {  // too little to tell
+    // Too little to tell; with more, not an image: the rest is not read in
+    // vain (M31.5, IMD-07).
+    if (format == ImageFormat::Unknown && !whole && data.size() < kMaxSniffBytes) {
         if (!read_whole()) {
             return FailQuietly(ReadFailure(path, *read_error), error);
         }

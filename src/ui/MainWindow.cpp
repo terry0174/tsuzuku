@@ -527,6 +527,25 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
                 // And the folders beside the location (RD-04, M31.5).
                 reading_->FoldersChanged(folders);
                 preview_->FoldersChanged(folders);
+                // The covers of the folders a level or two above them, which
+                // can be in them (Vfs::FindCover()): made again (M31.5, IMP
+                // 的觀察 2). Their own dates, their keys, did not change.
+                QList<VfsNode> above;
+                QSet<QString> seen;
+                for (const QString& folder : folders) {
+                    std::optional<VfsPath> path = VfsPath{folder, QString()}.GetParent();
+                    for (int level = 0; level < 2 && path; ++level) {
+                        if (!seen.contains(path->host)) {
+                            seen.insert(path->host);
+                            VfsNode node;
+                            node.path = *path;
+                            node.kind = NodeKind::Folder;
+                            above.append(node);
+                        }
+                        path = path->GetParent();
+                    }
+                }
+                thumbnails_->RefreshThumbnails(above);
             });
     connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
         if (IsReadingMode()) {

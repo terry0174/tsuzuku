@@ -246,6 +246,8 @@ private slots:
     void decode_gridOfTiles_isDecoded();
     void decode_gridTileLargerThanDeclared_isRefused();
     void decode_dataLargerThanDeclared_refusedOverThePixelLimit();
+    void readInfo_edgeLongerThan32768_isRead();
+    void readInfo_morePixelsThanLibavifDecodes_isUnsupported();
     void decode_severalThreads_givesTheSameImage_data();
     void decode_severalThreads_givesTheSameImage();
 };
@@ -509,6 +511,36 @@ void TestAvifDecoder::decode_dataLargerThanDeclared_refusedOverThePixelLimit()
         AvifDecoder().Decode(file, DecodeOptions{64 * 48, std::nullopt, 1}, &error);
     QVERIFY2(decoded.has_value(), qPrintable(error.message));
     QCOMPARE(decoded->image.size(), QSize(32, 24));
+}
+
+void TestAvifDecoder::readInfo_edgeLongerThan32768_isRead()
+{
+    // A long strip (avif/8bit.avif said to be 64 x 40000): libavif's limit
+    // of the edges is not applied, only that of the pixels (M31.5, IMD-06:
+    // said to be damaged).
+    QByteArray file = ReadTestImage(QStringLiteral("avif/8bit.avif"));
+    const qsizetype ispe = file.indexOf("ispe");
+    QVERIFY(ispe > 0);
+    file.replace(ispe + 8, 8, BigEndian(64) + BigEndian(40000));  // after its version and flags
+    DecodeError error;
+    const std::optional<ImageInfo> info = AvifDecoder().ReadInfo(file, &error);
+    QVERIFY2(info.has_value(), qPrintable(error.message));
+    QCOMPARE(info->size, QSize(64, 40000));
+}
+
+void TestAvifDecoder::readInfo_morePixelsThanLibavifDecodes_isUnsupported()
+{
+    // More pixels than libavif decodes (16384 x 16384), whatever the pixel
+    // limit: not supported, saying how many it decodes (M31.5, IMD-06,
+    // 待確認問題 9 的 (4)).
+    QByteArray file = ReadTestImage(QStringLiteral("avif/8bit.avif"));
+    const qsizetype ispe = file.indexOf("ispe");
+    QVERIFY(ispe > 0);
+    file.replace(ispe + 8, 8, BigEndian(20000) + BigEndian(20000));
+    DecodeError error;
+    QVERIFY(!AvifDecoder().ReadInfo(file, &error));
+    QCOMPARE(error.reason, LoadError::Reason::UnsupportedFormat);
+    QVERIFY2(error.message.contains(QStringLiteral("268435456")), qPrintable(error.message));
 }
 
 void TestAvifDecoder::decode_severalThreads_givesTheSameImage_data()

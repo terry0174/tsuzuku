@@ -1155,7 +1155,7 @@ class ImageCache {
 2. 以檔頭判斷實際格式（`FormatSniffer`；副檔名只作參考，兩者不一致時加上警告）；空檔案回報「損毀」，HEIC 回報「此版本不支援」
 3. 依格式選擇解碼器（`FindDecoder()`），先讀取檔頭資訊（尺寸、方向、影格數），並檢查像素上限（`performance.max_image_megapixels`）
 4. 解碼成 `QImage`。產生縮圖（`LoadOptions::fit_within`）時，JPEG、WebP 直接在解碼時縮小：JPEG 從 libjpeg-turbo 的 n/8 比例中選最小、但仍涵蓋縮圖尺寸的（無損 JPEG 不能縮小），WebP 直接輸出縮圖的尺寸，PNG 以 2、4、8 倍逐列平均（不小於縮圖的尺寸；interlaced 的仍整張解碼，M18.5）；縮圖的大小依檔案中的方向轉成儲存時的方向再交給解碼器
-5. 色彩管理（ICC 色彩描述檔或 AVIF 的 CICP 轉 sRGB）與套用方向（EXIF 方向、AVIF 的旋轉與鏡像），由 `ImageLoader` 統一處理；libjxl 與 Qt（TIFF）自己轉正，有損的 JPEG XL 由 libjxl 直接輸出 sRGB
+5. 色彩管理（ICC 色彩描述檔或 AVIF 的 CICP 轉 sRGB）與套用方向（EXIF 方向、AVIF 的旋轉與鏡像；AVIF 的裁切 `clap` 不套用，是已知的限制，M31.5），由 `ImageLoader` 統一處理；libjxl 與 Qt（TIFF）自己轉正，有損的 JPEG XL 由 libjxl 直接輸出 sRGB
 6. 縮放：縮圖以 Qt 的平滑縮放縮到剛好放進格子（`FitWithin()`：保持比例、不放大，圖片與格子一起轉向時結果也剛好轉向），尺寸只由原圖決定，各格式一致。縮圖在第 5 步之前先縮小，色彩管理與轉正只處理縮圖大小的像素；CMYK 例外（Qt 縮放時會不經描述檔轉成 RGB），在第 5 步之後才縮小。預覽與閱讀模式的縮放（`Resampler`）在 M7、M11 加入
 
 一律從記憶體解碼，解碼器不需要處理檔案路徑，也就沒有非 ASCII 路徑的問題。任何一步失敗時，`LoadError` 都會記錄對應的階段、原因的分類、依檔頭判斷的格式、解碼器與函式庫的錯誤訊息，並寫入記錄檔。`ImageLoader::Load()` 是同步的，不保留狀態，可以在多個執行緒同時呼叫；也可以分成 `Read()` 與 `Decode()`，讓讀取與解碼在不同的執行緒進行（縮圖如此）。非同步、優先順序與取消由 `TaskScheduler` 處理（見「多執行緒載入」）。

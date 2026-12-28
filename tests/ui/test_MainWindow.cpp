@@ -678,6 +678,7 @@ private slots:
     void readingHistory_bookOpenedAgain_keepsItsPageUntilAnotherIsShown();
     void readingHistory_pageAsTheBookOpenedSeenAWhile_recorded();
     void readingHistory_readingModeOpenedAtALaterPage_heldAsWell();
+    void foldersChanged_coversOfTheFoldersAbove_madeAgain();
     void readingHistory_lastPageShown_recordedReadToTheEndUntilTurnedBack();
     void readingHistory_doublePageLastSpread_recordedReadToTheEnd();
     void readingHistory_readingModeAtTheEnd_recordedReadToTheEnd();
@@ -12989,6 +12990,33 @@ void TestMainWindow::readingHistory_readingModeOpenedAtALaterPage_heldAsWell()
     QTRY_COMPARE(history.GetEntries().size(), 1);
     QCOMPARE(history.GetEntries()[0].page_index, 1);
     QCOMPARE(history.GetEntries()[0].mode, ReadingHistory::Mode::Reading);
+}
+
+void TestMainWindow::foldersChanged_coversOfTheFoldersAbove_madeAgain()
+{
+    // The program's own operation in a folder (FileActions::FoldersChanged()):
+    // the covers of the folders a level or two above it, which can be in it
+    // (Vfs::FindCover()), are made again (M31.5, IMP 的觀察 2: kept until F5,
+    // of an image deleted, say). Those changed by other programs: M34.
+    const QString series = Data(QStringLiteral("系列"));
+    const QString volume = series + QStringLiteral("/第1卷");
+    const QString chapter = volume + QStringLiteral("/第1話");
+    CreateImages(chapter, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    QSignalSpy changed(&window.GetThumbnailService(), &ThumbnailService::ThumbnailChanged);
+    const auto made = [&changed](const QString& folder) {
+        return std::any_of(changed.cbegin(), changed.cend(),
+                           [&folder](const QList<QVariant>& args) {
+                               return args.at(0).value<VfsPath>() == VfsPath{folder, QString()};
+                           });
+    };
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    QTRY_VERIFY(made(volume));  // its cover, from 第1話
+    changed.clear();
+    emit window.GetFileActions().FoldersChanged({chapter});
+    QTRY_VERIFY(made(volume));
 }
 
 void TestMainWindow::readingHistory_lastPageShown_recordedReadToTheEndUntilTurnedBack()

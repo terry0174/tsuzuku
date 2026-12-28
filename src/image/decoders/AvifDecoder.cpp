@@ -33,6 +33,14 @@ void FailWith(DecodeError* error, avifResult result, const avifDecoder* decoder)
         reason = LoadError::Reason::OutOfMemory;
     } else if (result == AVIF_RESULT_NOT_IMPLEMENTED || result == AVIF_RESULT_NO_CODEC_AVAILABLE) {
         reason = LoadError::Reason::UnsupportedFormat;
+    } else if (result == AVIF_RESULT_BMFF_PARSE_FAILED &&
+               message.contains(QLatin1String("dimensions are too large"))) {
+        // More pixels than libavif decodes, whatever the pixel limit: not
+        // supported, saying how many it does (M31.5, IMD-06).
+        reason = LoadError::Reason::UnsupportedFormat;
+        message = QStringLiteral("AVIF images of more than %1 pixels are not decoded (%2)")
+                      .arg(AVIF_DEFAULT_IMAGE_SIZE_LIMIT)
+                      .arg(message);
     }
     SetDecodeError(error, reason, message);
 }
@@ -48,6 +56,9 @@ Decoder Parse(QByteArrayView data, int threads, DecodeError* error)
         return nullptr;
     }
     decoder->maxThreads = std::max(1, threads);
+    // Edges of any length (a long strip), the pixels within libavif's limit
+    // and the pixel limit (M31.5, IMD-06: "damaged" past 32768).
+    decoder->imageDimensionLimit = 0;
     // Accept files that miss boxes the specification requires but decoders do
     // not need (pixi, for example), as browsers do.
     decoder->strictFlags = AVIF_STRICT_DISABLED;

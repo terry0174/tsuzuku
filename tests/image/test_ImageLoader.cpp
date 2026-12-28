@@ -203,6 +203,7 @@ private slots:
     void readHeader_testImages_sizeAndAnimationAsLoaded_data();
     void readHeader_testImages_sizeAndAnimationAsLoaded();
     void readHeader_largeFile_readsOnlyTheStart();
+    void readHeader_largeFileNotAnImage_readsOnlyTheStart();
     void readHeader_jpegFrameBeyondTheStart_readsTheWholeFile();
     void readHeader_gifSecondFrameBeyondTheStart_readsTheWholeFileForTheAnimation();
     void readHeader_webpAnimationBeyondTheStart_animatedFromTheStart();
@@ -1033,6 +1034,25 @@ void TestImageLoader::readHeader_largeFile_readsOnlyTheStart()
     QVERIFY2(header.has_value(), qPrintable(error.message));
     QCOMPARE(header->size, QSize(64, 48));  // turned upright
     QVERIFY(!header->animated);
+    QCOMPARE(backend.head_reads, 1);
+    QCOMPARE(backend.reads, 0);
+}
+
+void TestImageLoader::readHeader_largeFileNotAnImage_readsOnlyTheStart()
+{
+    // Named as an image, not one (a page that failed to download): its start
+    // tells it is none, the rest is not read in vain (M31.5, IMD-07).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const VfsPath path = WriteFile(dir, QStringLiteral("001.jpg"),
+                                   QByteArray("<!DOCTYPE html>") + QByteArray(200'000, ' '));
+    QVERIFY(!path.host.isEmpty());
+    CountingBackend backend;
+    Vfs vfs(backend);
+    const ImageLoader loader(vfs);
+    LoadError error;
+    QVERIFY(!loader.ReadHeader(path, true, &error));
+    QCOMPARE(error.reason, LoadError::Reason::UnknownFormat);
     QCOMPARE(backend.head_reads, 1);
     QCOMPARE(backend.reads, 0);
 }
