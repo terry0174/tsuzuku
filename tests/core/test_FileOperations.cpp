@@ -195,6 +195,7 @@ private slots:
     void systemShell_restoreFromTrash_folderGone_makesItAgain();
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
     void systemShell_restoreFromTrash_recordOfAnotherItem_refused();
+    void systemShell_restoreFromTrash_deletedByALink_putsItBack();
 #endif
     void systemShell_deleteFile_removesIt();
     void systemShell_deleteReadOnlyFile_removesIt();
@@ -1262,6 +1263,36 @@ void TestFileOperations::systemShell_restoreFromTrash_recordOfAnotherItem_refuse
     write_record(target);
     QVERIFY2(shell.RestoreFromTrash(entry.path, target, &error), qPrintable(error));
     QVERIFY(QFileInfo(target).isFile());
+}
+
+void TestFileOperations::systemShell_restoreFromTrash_deletedByALink_putsItBack()
+{
+    // Deleted by a path through a link to its folder (code review): Qt
+    // writes the path given, in a volume's trash cut by the length of the
+    // volume's top folder, also when it leads there through a link from
+    // elsewhere (QFileSystemEngine::moveFileToTrash()), which made the record
+    // read as another place. Put back; also by a record of the folder the
+    // link leads to (another program's).
+    const QString name = QStringLiteral("特典 01.jpg");
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("real"))));
+    const QString link = Path(QStringLiteral("alias"));
+    QVERIFY(QFile::link(Path(QStringLiteral("real")), link));
+    const QString target = link + u'/' + name;
+    const QString top = Path(QStringLiteral("drive"));
+    const auto restore_with = [&](const QByteArray& recorded) {
+        const TrashEntry entry = MakeTrashEntry(top, name, false);
+        QFile record(entry.record);
+        QVERIFY(record.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        record.write("[Trash Info]\nPath=" + recorded + "\nDeletionDate=2026-12-28T12:00:00\n");
+        record.close();
+        SystemShell shell;
+        QString error;
+        QVERIFY2(shell.RestoreFromTrash(entry.path, target, &error), qPrintable(error));
+        QVERIFY(QFileInfo(target).isFile());
+        QVERIFY(QFile::remove(target));
+    };
+    restore_with(QUrl::toPercentEncoding(target.mid(top.size() + 1), "/"));
+    restore_with(QUrl::toPercentEncoding(Path(QStringLiteral("real/")) + name, "/"));
 }
 #endif
 

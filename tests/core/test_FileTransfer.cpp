@@ -85,6 +85,18 @@ bool MakeFolderLink(const QString& target, const QString& link)
 #endif
 }
 
+// A second name for the file at existing (a hard link): the same file.
+bool MakeHardLink(const QString& existing, const QString& link)
+{
+#ifdef Q_OS_WIN
+    return ::CreateHardLinkW(WindowsPath(link).c_str(), WindowsPath(existing).c_str(), nullptr) !=
+           0;
+#else
+    return ::link(QFile::encodeName(existing).constData(), QFile::encodeName(link).constData()) ==
+           0;
+#endif
+}
+
 // Removes the link itself, never what it points to.
 void RemoveFolderLink(const QString& link)
 {
@@ -222,10 +234,13 @@ private slots:
     void plan_copyToAnotherFolder_keepsTheNames();
     void plan_copyNextToItself_addsCopyToTheName();
     void plan_ownFolderByALink_nextToItself();
+    void plan_moveALinkIntoTheFolderItLeadsTo_notIntoItself();
+    void plan_fileSystemWithoutNumbersOfItems_comparedByPath();
     void plan_moveIntoItsOwnFolder_leavesItOut();
     void plan_nameTaken_isAConflict();
     void plan_sameNameTwice_givesTheSecondAFreeName();
     void outermostPaths_itemsInOthersAndTwice_leftOut();
+    void outermostPaths_linkToTheFolderOfAnother_bothKept();
     void plan_folderAndAnItemInIt_theItemLeftOut();
     void plan_folderIntoItself_isRefused_data();
     void plan_folderIntoItself_isRefused();
@@ -246,6 +261,7 @@ private slots:
     void run_replaceFails_leavesBothItems();
     void run_replaceItemHoldingTheSource_isRefused();
     void run_replaceTheSourceByALink_isRefused();
+    void run_replaceAHardLinkToTheSource_replaced();
     void run_nameTakenSincePlanned_isNotWrittenOver();
     void run_missingSource_failsWithAReason();
     void run_progress_countsItemsAndBytes();
@@ -344,6 +360,46 @@ void TestFileTransfer::plan_ownFolderByALink_nextToItself()
     plan = FileTransfer::Plan({Path(QStringLiteral("a/001.jpg"))}, link, TransferMode::Move);
     QCOMPARE(plan.problem, TransferProblem::None);
     QVERIFY(plan.items.isEmpty());
+}
+
+void TestFileTransfer::plan_moveALinkIntoTheFolderItLeadsTo_notIntoItself()
+{
+    // A link to a folder moved into that folder: the link goes, not the
+    // folder; taken by what it leads to, it was refused as into itself (code
+    // review).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("b/sub"))));
+    const QString link = Path(QStringLiteral("a/連結"));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a"))));
+    QVERIFY(MakeFolderLink(Path(QStringLiteral("b")), link));
+    const auto remove_link = qScopeGuard([&link] { RemoveFolderLink(link); });
+    const TransferPlan plan =
+        FileTransfer::Plan({link}, Path(QStringLiteral("b/sub")), TransferMode::Move);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    QCOMPARE(plan.items.size(), 1);
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("b/sub/連結")));
+}
+
+void TestFileTransfer::plan_fileSystemWithoutNumbersOfItems_comparedByPath()
+{
+    // Some file systems number no item (SMB servers, WebDAV, FUSE): all are 0
+    // there, which made every item the same one (code review): unknown, the
+    // paths compared alone.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("b"))));
+    FileTransfer::SetItemIdsForTesting([](const QString&, bool) {
+        return std::optional<FileTransfer::ItemIds>(
+            FileTransfer::ItemIds{QByteArray("volume"), QByteArray(16, '\0')});
+    });
+    const auto restore = qScopeGuard([] { FileTransfer::SetItemIdsForTesting({}); });
+    TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/第1卷"))},
+                                           Path(QStringLiteral("b")), TransferMode::Copy);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    QCOMPARE(plan.items.size(), 1);
+    plan = FileTransfer::Plan({Path(QStringLiteral("a/001.jpg"))}, Path(QStringLiteral("b")),
+                              TransferMode::Move);
+    QCOMPARE(plan.items.size(), 1);  // not "where it is already"
+    QCOMPARE(plan.items[0].target, Path(QStringLiteral("b/001.jpg")));
 }
 
 void TestFileTransfer::plan_moveIntoItsOwnFolder_leavesItOut()
@@ -830,6 +886,32 @@ void TestFileTransfer::run_replaceTheSourceByALink_isRefused()
     QCOMPARE(result.failed.size(), 2);
     QVERIFY(shell.trashed.isEmpty());
     QVERIFY(Exists(Path(QStringLiteral("a/第1卷/001.jpg"))));
+}
+
+void TestFileTransfer::run_replaceAHardLinkToTheSource_replaced()
+{
+    // The item of the same name is a hard link to the source, in another
+    // folder: another entry, which goes to the trash without the source. The
+    // same file, it was refused as the source itself (code review).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("snap1"))));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("snap2"))));
+    CreateFile(Path(QStringLiteral("snap1/x.jpg")), 4);
+    QVERIFY(MakeHardLink(Path(QStringLiteral("snap1/x.jpg")), Path(QStringLiteral("snap2/x.jpg"))));
+    TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("snap1/x.jpg"))},
+                                           Path(QStringLiteral("snap2")), TransferMode::Copy);
+    QCOMPARE(plan.items.size(), 1);
+    QVERIFY(plan.items[0].conflict);
+    QVERIFY(FileTransfer::ResolveConflicts(plan, Always(ConflictChoice::Replace)));
+    FakeShell shell;
+    shell.remove_files = true;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY2(result.failed.isEmpty(), qPrintable(result.failed.value(0).reason));
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(shell.trashed.size(), 1);
+    QVERIFY(Exists(Path(QStringLiteral("snap1/x.jpg"))));
+    QVERIFY(Exists(Path(QStringLiteral("snap2/x.jpg"))));
 }
 
 void TestFileTransfer::run_nameTakenSincePlanned_isNotWrittenOver()
@@ -1431,6 +1513,21 @@ void TestFileTransfer::outermostPaths_itemsInOthersAndTwice_leftOut()
     QCOMPARE(outermost,
              (QStringList{Path(QStringLiteral("a/002.jpg")), Path(QStringLiteral("a/第1卷")),
                           Path(QStringLiteral("a/第1卷 特典"))}));
+}
+
+void TestFileTransfer::outermostPaths_linkToTheFolderOfAnother_bothKept()
+{
+    // A link to a folder among the items, and an item in that folder: the
+    // item is not in the link, which goes alone (deleted as a link, never
+    // copied as a folder): kept. Compared through the link, it was left out,
+    // and so never deleted or copied (code review).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("R/real"))));
+    CreateFile(Path(QStringLiteral("R/real/x.jpg")));
+    const QString link = Path(QStringLiteral("R/alias"));
+    QVERIFY(MakeFolderLink(Path(QStringLiteral("R/real")), link));
+    const auto remove_link = qScopeGuard([&link] { RemoveFolderLink(link); });
+    const QStringList items{link, Path(QStringLiteral("R/real/x.jpg"))};
+    QCOMPARE(FileTransfer::OutermostPaths(items), items);
 }
 
 void TestFileTransfer::plan_folderAndAnItemInIt_theItemLeftOut()

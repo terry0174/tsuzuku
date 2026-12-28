@@ -64,11 +64,24 @@ QString CanonicalPath(const QString& path)
     return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
 }
 
-// Whether path is folder, or inside it, by their paths.
+// The path of the item itself, the links of its folders resolved: a link
+// leads elsewhere, but goes alone (moved, deleted as a link).
+QString ItemPath(const QString& path)
+{
+    const QFileInfo info(path);
+    const QString folder = info.absolutePath();
+    if (folder == info.absoluteFilePath()) {
+        return CanonicalPath(path);  // the root
+    }
+    return QDir(CanonicalPath(folder)).filePath(info.fileName());
+}
+
+// Whether path is folder, or inside it, by their paths: what is at path as it
+// is reached, folder the item itself (a link not followed: code review).
 bool IsInsideByPath(const QString& path, const QString& folder)
 {
     const QString child = CanonicalPath(path);
-    QString parent = CanonicalPath(folder);
+    QString parent = ItemPath(folder);
     if (child.compare(parent, kPathCase) == 0) {
         return true;
     }
@@ -78,48 +91,77 @@ bool IsInsideByPath(const QString& path, const QString& folder)
     return child.startsWith(parent, kPathCase);
 }
 
+// The ids of the item at path (FileTransfer::ItemIds): the system's, unless
+// a test set its own.
+std::function<std::optional<FileTransfer::ItemIds>(const QString&, bool)>& ItemIdsForTesting()
+{
+    static std::function<std::optional<FileTransfer::ItemIds>(const QString&, bool)> lookup;
+    return lookup;
+}
+
+// The system's ids of the item at path: the volume and the item's number
+// there. A link followed to what it leads to, or the link itself; nothing
+// when it cannot be opened.
+std::optional<FileTransfer::ItemIds> SystemItemIds(const QString& path, bool follow)
+{
+#ifdef Q_OS_WIN
+    // A folder too.
+    const HANDLE handle = CreateFileW(
+        WindowsPath(path).c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | (follow ? 0 : FILE_FLAG_OPEN_REPARSE_POINT), nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return std::nullopt;
+    }
+    std::optional<FileTransfer::ItemIds> ids;
+    FILE_ID_INFO id{};
+    BY_HANDLE_FILE_INFORMATION information{};
+    if (GetFileInformationByHandleEx(handle, FileIdInfo, &id, sizeof(id))) {
+        ids =
+            FileTransfer::ItemIds{QByteArray(reinterpret_cast<const char*>(&id.VolumeSerialNumber),
+                                             sizeof(id.VolumeSerialNumber)),
+                                  QByteArray(reinterpret_cast<const char*>(id.FileId.Identifier),
+                                             sizeof(id.FileId.Identifier))};
+    } else if (GetFileInformationByHandle(handle, &information)) {
+        // A file system without numbers of 128 bits
+        QByteArray item(reinterpret_cast<const char*>(&information.nFileIndexHigh),
+                        sizeof(information.nFileIndexHigh));
+        item.append(reinterpret_cast<const char*>(&information.nFileIndexLow),
+                    sizeof(information.nFileIndexLow));
+        ids = FileTransfer::ItemIds{
+            QByteArray(reinterpret_cast<const char*>(&information.dwVolumeSerialNumber),
+                       sizeof(information.dwVolumeSerialNumber)),
+            item};
+    }
+    CloseHandle(handle);
+    return ids;
+#else
+    struct stat status{};
+    const QByteArray native = QFile::encodeName(path);
+    if ((follow ? ::stat(native.constData(), &status) : ::lstat(native.constData(), &status)) !=
+        0) {
+        return std::nullopt;
+    }
+    return FileTransfer::ItemIds{
+        QByteArray(reinterpret_cast<const char*>(&status.st_dev), sizeof(status.st_dev)),
+        QByteArray(reinterpret_cast<const char*>(&status.st_ino), sizeof(status.st_ino))};
+#endif
+}
+
 // What tells the item at path from all others: its volume and its number
 // there, the same by any path to it (a link, a junction, which Qt's canonical
 // path does not follow, a drive of subst, a short name, a mapped network
 // drive; docs/milestones/M31-bug-fixes.md). Empty when it cannot be opened.
-QByteArray ItemIdentity(const QString& path)
+QByteArray ItemIdentity(const QString& path, bool follow = true)
 {
-#ifdef Q_OS_WIN
-    // A folder too, links followed.
-    const HANDLE handle = CreateFileW(WindowsPath(path).c_str(), FILE_READ_ATTRIBUTES,
-                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-    if (handle == INVALID_HANDLE_VALUE) {
+    const std::optional<FileTransfer::ItemIds> ids =
+        ItemIdsForTesting() ? ItemIdsForTesting()(path, follow) : SystemItemIds(path, follow);
+    // Some file systems number no item (SMB servers, WebDAV, FUSE): all are 0
+    // there, which would make every item the same one (code review).
+    if (!ids || std::all_of(ids->item.cbegin(), ids->item.cend(), [](char c) { return c == 0; })) {
         return {};
     }
-    QByteArray identity;
-    FILE_ID_INFO id{};
-    BY_HANDLE_FILE_INFORMATION information{};
-    if (GetFileInformationByHandleEx(handle, FileIdInfo, &id, sizeof(id))) {
-        identity.append(reinterpret_cast<const char*>(&id.VolumeSerialNumber),
-                        sizeof(id.VolumeSerialNumber));
-        identity.append(reinterpret_cast<const char*>(id.FileId.Identifier),
-                        sizeof(id.FileId.Identifier));
-    } else if (GetFileInformationByHandle(handle, &information)) {
-        // A file system without numbers of 128 bits
-        identity.append(reinterpret_cast<const char*>(&information.dwVolumeSerialNumber),
-                        sizeof(information.dwVolumeSerialNumber));
-        identity.append(reinterpret_cast<const char*>(&information.nFileIndexHigh),
-                        sizeof(information.nFileIndexHigh));
-        identity.append(reinterpret_cast<const char*>(&information.nFileIndexLow),
-                        sizeof(information.nFileIndexLow));
-    }
-    CloseHandle(handle);
-    return identity;
-#else
-    struct stat status{};
-    if (::stat(QFile::encodeName(path).constData(), &status) != 0) {
-        return {};
-    }
-    QByteArray identity(reinterpret_cast<const char*>(&status.st_dev), sizeof(status.st_dev));
-    identity.append(reinterpret_cast<const char*>(&status.st_ino), sizeof(status.st_ino));
-    return identity;
-#endif
+    return ids->volume + ids->item;
 }
 
 // The identities of the item at path and of the folders it is in.
@@ -141,14 +183,28 @@ QSet<QByteArray> IdentitiesUpFrom(const QString& path)
 }
 
 // Whether path is folder, or inside it: by their paths, or as items of the
-// file system (another path to folder, R2-B08).
+// file system (another path to folder, R2-B08). folder is what goes when it
+// is replaced: its entry, the same name in the same folder (a hard link
+// elsewhere is another entry); a link to a folder goes alone, a real folder
+// with all it holds (code review).
 bool IsInside(const QString& path, const QString& folder)
 {
     if (IsInsideByPath(path, folder)) {
         return true;
     }
+    const QFileInfo item(path);
+    const QFileInfo target(folder);
+    if (item.fileName().compare(target.fileName(), kPathCase) == 0) {
+        const QByteArray at = ItemIdentity(item.absolutePath());
+        if (!at.isEmpty() && at == ItemIdentity(target.absolutePath())) {
+            return true;
+        }
+    }
+    if (!IsFolder(target) || IsFolderLink(target)) {
+        return false;
+    }
     const QByteArray identity = ItemIdentity(folder);
-    return !identity.isEmpty() && IdentitiesUpFrom(path).contains(identity);
+    return !identity.isEmpty() && IdentitiesUpFrom(item.absolutePath()).contains(identity);
 }
 
 // A name split where a number goes: a file's before its extension ("001"
@@ -765,7 +821,8 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
             if (!folder_and_up) {
                 folder_and_up = IdentitiesUpFrom(folder);
             }
-            const QByteArray identity = ItemIdentity(source);
+            // The item itself: a link goes alone (code review).
+            const QByteArray identity = ItemIdentity(source, false);
             into_itself = !identity.isEmpty() && folder_and_up->contains(identity);
         }
         if (into_itself) {
@@ -810,11 +867,13 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
 
 QStringList FileTransfer::OutermostPaths(const QStringList& paths)
 {
-    // Compared as IsInsideByPath() compares, each path looked up once: a selection
-    // of thousands of items.
+    // Each path looked up once: a selection of thousands of items.
     const auto key = [](const QString& path) {
-        const QString canonical = CanonicalPath(path);
-        return kPathCase == Qt::CaseInsensitive ? canonical.toCaseFolded() : canonical;
+        // As written, links not followed: a link goes alone (deleted as a
+        // link, a folder's never copied), what its folder holds is not in it
+        // (code review).
+        const QString written = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+        return kPathCase == Qt::CaseInsensitive ? written.toCaseFolded() : written;
     };
     QStringList keys;
     keys.reserve(paths.size());
@@ -887,6 +946,12 @@ TransferResult FileTransfer::Run(const TransferPlan& plan, IJobControl& control)
     }
     Runner(shell_, rename_, control, result).Run(plan.items, same_volume_, plan.folder);
     return result;
+}
+
+void FileTransfer::SetItemIdsForTesting(
+    std::function<std::optional<ItemIds>(const QString& path, bool follow)> lookup)
+{
+    ItemIdsForTesting() = std::move(lookup);
 }
 
 bool FileTransfer::OnSameVolume(const QString& source, const QString& folder)

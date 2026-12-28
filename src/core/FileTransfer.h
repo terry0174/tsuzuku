@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -121,6 +122,17 @@ public:
     TransferResult Run(const TransferPlan& plan, IJobControl& control);
 
     static bool OnSameVolume(const QString& source, const QString& folder);
+
+    // What tells an item from all others in the file system: its volume and
+    // its number there (docs/milestones/M31-bug-fixes.md).
+    struct ItemIds {
+        QByteArray volume;
+        QByteArray item;
+    };
+    // The tests: ids from lookup (path, whether a link is followed) in place
+    // of the system's; none to go back to them.
+    static void SetItemIdsForTesting(
+        std::function<std::optional<ItemIds>(const QString& path, bool follow)> lookup);
 
 private:
     IFileSystemShell& shell_;

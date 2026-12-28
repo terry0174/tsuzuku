@@ -107,22 +107,23 @@ QString TrashRecordOf(const QString& trash_path)
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
 // Where the item at trash_path came from, as its record says (freedesktop.org:
 // "Path=", URL-encoded; absolute in the home trash, from the top folder of
-// the volume in a volume's own, as Qt writes it); empty when it does not say.
-QString TrashedFrom(const QString& trash_path)
+// the volume in a volume's own).
+struct TrashRecord {
+    QString path;  // as written; empty when it does not say
+    QString top;   // the top folder of the volume whose trash it is
+};
+
+TrashRecord ReadTrashRecord(const QString& trash_path)
 {
     const QString record = TrashRecordOf(trash_path);
     QFile file(record);
     if (record.isEmpty() || !file.open(QIODevice::ReadOnly)) {
-        return QString();
+        return {};
     }
     const QList<QByteArray> lines = file.read(64 * 1024).split('\n');
     for (const QByteArray& line : lines) {
         if (!line.startsWith("Path=")) {
             continue;
-        }
-        const QString from = QUrl::fromPercentEncoding(line.mid(5).trimmed());
-        if (from.isEmpty() || QDir::isAbsolutePath(from)) {
-            return QDir::cleanPath(from);
         }
         // <top>/.Trash-<uid>/info or <top>/.Trash/<uid>/info.
         QDir top = QFileInfo(record).dir();
@@ -131,9 +132,38 @@ QString TrashedFrom(const QString& trash_path)
         if (top.dirName() == QLatin1String(".Trash")) {
             top.cdUp();
         }
-        return QDir::cleanPath(top.filePath(from));
+        return {QUrl::fromPercentEncoding(line.mid(5).trimmed()), top.absolutePath()};
     }
-    return QString();
+    return {};
+}
+
+// Whether record says its item came from path: the same path. Qt writes the
+// path given, in a volume's trash cut by the length of the volume's top folder,
+// also when it leads there through a link from elsewhere (QFileSystemEngine::
+// moveFileToTrash()); another program may write where the link leads, the
+// same folder by another path (code review).
+bool RecordSaysFrom(const TrashRecord& record, const QString& path)
+{
+    if (record.path.isEmpty()) {
+        return true;  // it does not say
+    }
+    const QString cleaned = QDir::cleanPath(path);
+    const bool absolute = QDir::isAbsolutePath(record.path);
+    const QString from =
+        QDir::cleanPath(absolute ? record.path : QDir(record.top).filePath(record.path));
+    if (from == cleaned) {
+        return true;
+    }
+    if (!absolute && cleaned.mid(record.top.size() + 1) == record.path) {
+        return true;
+    }
+    const QFileInfo item(cleaned);
+    const QFileInfo recorded(from);
+    if (item.fileName() != recorded.fileName()) {
+        return false;
+    }
+    const QString folder = QFileInfo(item.absolutePath()).canonicalFilePath();
+    return !folder.isEmpty() && folder == QFileInfo(recorded.absolutePath()).canonicalFilePath();
 }
 #endif
 
@@ -533,8 +563,7 @@ bool SystemShell::RestoreFromTrash(const QString& trash_path, const QString& pat
     // Another item of the same name, which went in after the trash was
     // emptied (docs/milestones/M31-bug-fixes.md): its record says it came
     // from elsewhere.
-    if (const QString from = TrashedFrom(trash_path);
-        !from.isEmpty() && from != QDir::cleanPath(path)) {
+    if (!RecordSaysFrom(ReadTrashRecord(trash_path), path)) {
         *error = QCoreApplication::translate("FileOperations", "It is not in the Trash any more.");
         return false;
     }
