@@ -22,7 +22,7 @@ Fixes for 1.6.0. / 1.6.0 的修正。
 - **Folder tree**: double-clicking a long name scrolled sideways opens it; a folder is scrolled into view after the double-click interval, not between the two clicks; Find's "no match" follows the tree, and disabled rows and the "…" of shortened names are not marked; a drive connected while Tsuzuku runs appears (Windows), one removed goes, F5 lists the drives again; an unexpected error while listing a folder in the background no longer ends Tsuzuku: the folder cannot be listed instead
 - **Reading history and bookmarks** follow an item renamed or moved in Tsuzuku (undo and redo too): before, they pointed to the old path ("not found"). Bookmarks keep their names
 - **Error list**: only the files still in the list (not those deleted, moved or renamed since); a renamed one counts once
-- **File names**: a folder whose name ends in a full-width space opens; Japanese kana in Big5 names show (as boxes before, or the archive taken as GBK); user-defined characters in Big5 and GBK names show as `�`, the same on Windows and Linux (on Linux, some made another folder level)
+- **File names**: a folder whose name ends in a full-width space opens; Japanese kana in Big5 names show (as boxes before, or the archive taken as GBK); user-defined characters in Big5 and GBK names show as `�`, the same on Windows and Linux (on Linux, some made another folder level); characters of GBK that Windows kept in the private use area (ḿ, the vertical punctuation, radicals) show as the real ones, on Linux too
 - **Names that are not UTF-8** (Linux): a folder holding items whose names are not UTF-8 (a ZIP made on Japanese Windows and extracted with `unzip`, say) no longer looks empty without a word: the bottom right says how many cannot be shown. Copying such a folder no longer says done without them, moving it to another drive leaves it where it is, and deleting it for good says why it stays. The User Guide tells how to convert the names (`convmv`)
 - **Pasting into the same folder by another path** (a junction, a `subst` drive, a short name, a mapped network drive; Windows): a copy next to the item, as in its own folder; a move does nothing. Before, it asked to replace the item, and replacing it sent the item itself to the trash
 - **Search bar**: closed and opened again, ↑ starts from the newest search again (it went on from the one shown last; with one search, it did nothing)
@@ -58,7 +58,7 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **資料夾樹**：橫向捲動之後雙擊長的名稱可以開啟；資料夾在雙擊的間隔之後才捲進畫面，不在兩下點擊之間移動；尋找列的「沒有符合」跟著樹更新，停用的列與縮短名稱的「…」不標示；Tsuzuku 開著時接上的磁碟機會出現（Windows），移除的會拿掉，F5 也重新列出磁碟機；背景列出資料夾時意外的錯誤不再讓 Tsuzuku 結束，改為列不出那個資料夾
 - **閱讀歷史與書籤**：在 Tsuzuku 中改名或移動之後跟著改（復原、重做也是），原本指向舊的路徑（「找不到」）。書籤的名稱不變
 - **錯誤清單**：只列還在清單中的檔案（不再列之後刪除、移走或改名的），改名的只算一次
-- **檔名**：名稱結尾是全形空白的資料夾開得了；Big5 檔名中的日文假名顯示正確（原本是方框，或整個壓縮檔被判斷成 GBK）；Big5 與 GBK 檔名中的造字顯示成 `�`，Windows 與 Linux 相同（Linux 上有些會多出一層資料夾）
+- **檔名**：名稱結尾是全形空白的資料夾開得了；Big5 檔名中的日文假名顯示正確（原本是方框，或整個壓縮檔被判斷成 GBK）；Big5 與 GBK 檔名中的造字顯示成 `�`，Windows 與 Linux 相同（Linux 上有些會多出一層資料夾）；Windows 放在私用區的 GBK 標準字（ḿ、直式的標點、部首等）顯示成真正的字，Linux 上也是
 - **名稱不是 UTF-8 的項目**（Linux）：資料夾中有名稱不是 UTF-8 的項目時（例如在日文 Windows 上做的 ZIP，以 `unzip` 解開），不再看起來是空的又沒有說明：右下說明有幾個無法顯示。複製這種資料夾時不再說完成卻少了它們，移到其他磁碟時整個資料夾留在原處，永久刪除時說明它留著的原因。使用手冊說明如何轉換名稱（`convmv`）
 - **以其他路徑貼到同一個資料夾**（連結點、`subst` 的磁碟機、短檔名、對應的網路磁碟機；Windows）：在項目旁邊建立副本，同貼到它所在的資料夾；移動不做事。原本問要不要取代，取代時把項目本身送進資源回收筒
 - **搜尋列**：關閉再打開之後，↑ 從最新的搜尋開始（原本接著上次顯示的那一筆；只有一筆時沒有反應）

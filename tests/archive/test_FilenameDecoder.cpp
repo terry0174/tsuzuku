@@ -62,6 +62,8 @@ private slots:
     void decode_big5Kana_isTheKana();
     void decode_userDefinedCharacter_isOneReplacementPerByte_data();
     void decode_userDefinedCharacter_isOneReplacementPerByte();
+    void decode_gbkCharacterOfThePrivateUseArea_itsRealCharacter_data();
+    void decode_gbkCharacterOfThePrivateUseArea_itsRealCharacter();
     void separatorPositions_undecodablePairWith5C_isNoSeparator();
     void detect_big5NamesWithKanaAmongHanzi_areBig5();
     void separatorPositions_charactersOfTheirOwn_data();
@@ -477,6 +479,34 @@ void TestFilenameDecoder::decode_userDefinedCharacter_isOneReplacementPerByte()
     bool complete = true;
     QCOMPARE(decoder.Decode(bytes, &complete), expected);
     QVERIFY(!complete);
+}
+
+void TestFilenameDecoder::decode_gbkCharacterOfThePrivateUseArea_itsRealCharacter_data()
+{
+    // Characters of GBK that Windows' code page 936 gives from the private
+    // use area, though GB18030 gives them real ones: taken for user-defined
+    // characters, they were U+FFFD (code review). The real ones, on every
+    // system the same; an unassigned code stays U+FFFD (the test above).
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("a8bc") << QByteArray("\xA8\xBC") << QString(QChar(0x1E3F));  // ḿ
+    QTest::newRow("a6d9") << QByteArray("\xA6\xD9") << QString(QChar(0xFE10));  // ︐
+    QTest::newRow("a989") << QByteArray("\xA9\x89") << QString(QChar(0x303E));
+    QTest::newRow("fe50") << QByteArray("\xFE\x50") << QString(QChar(0x2E81));
+    QTest::newRow("fea0") << QByteArray("\xFE\xA0") << QString(QChar(0x9FBB));
+    QTest::newRow("a2e3") << QByteArray("\xA2\xE3") << QString(QChar(0x20AC));  // €
+}
+
+void TestFilenameDecoder::decode_gbkCharacterOfThePrivateUseArea_itsRealCharacter()
+{
+    QFETCH(QByteArray, bytes);
+    QFETCH(QString, expected);
+    const FilenameDecoder decoder(Encoding::Gbk);
+    bool complete = false;
+    // Among other characters: 拼音 (C6B4 D2F4)
+    const QByteArray name = bytes + QByteArray("\xC6\xB4\xD2\xF4.jpg");
+    QCOMPARE(decoder.Decode(name, &complete), expected + QStringLiteral("拼音.jpg"));
+    QVERIFY(complete);
 }
 
 void TestFilenameDecoder::separatorPositions_undecodablePairWith5C_isNoSeparator()
