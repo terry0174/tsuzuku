@@ -13,6 +13,7 @@
 
 class QCheckBox;
 class QLabel;
+class QScreen;
 class QTreeWidget;
 class QTabWidget;
 
@@ -102,6 +103,9 @@ private:
     void FitTheTallestPage();
     // What the window system puts around the dialog, its title bar too.
     QSize FrameSize() const;
+    // The screen it is fitted to: its window's, where it is shown over it
+    // (QDialog), not its own, which can be another (ST-05, M31.5).
+    QScreen* FittingScreen() const;
     QWidget* CreateGeneralPage();
     QWidget* CreateThumbnailsPage();
     QWidget* CreatePreviewPage();
@@ -158,7 +162,8 @@ private:
     // Give the values of the sliders of each page the same width, again
     // when the dialog's font changes.
     QList<std::function<void()>> align_values_;
-    bool fitted_ = false;  // FitTheTallestPage() done
+    bool fitted_ = false;               // FitTheTallestPage() done
+    QWidget* shortcuts_tab_ = nullptr;  // the shortcuts' tab, when given them
     std::function<bool()> restore_all_question_;
     std::function<std::optional<QColor>(const QColor&)> color_picker_;
 };

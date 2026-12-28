@@ -448,6 +448,11 @@ tsuzuku_add_test(test_SettingsDialog
     SOURCES ui/test_SettingsDialog.cpp
     LIBRARIES tsuzuku_ui
 )
+# Offscreen with two screens (initMain()): apart from test_SettingsDialog.
+tsuzuku_add_test(test_SettingsDialogScreens
+    SOURCES ui/test_SettingsDialogScreens.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_SystemOpen
     SOURCES ui/test_SystemOpen.cpp
     LIBRARIES tsuzuku_ui

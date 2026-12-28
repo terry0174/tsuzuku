@@ -54,6 +54,7 @@
 #include <functional>
 #include <initializer_list>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -546,12 +547,14 @@ private:
     mutable int spin_box_height_ = -1;  // WithSpinBoxHeight(); -1: not known yet
 };
 
-// A note under a setting: smaller, dimmed text that wraps.
+// A note under a setting: text that wraps, in the theme's secondary colour
+// (the style sheet's settingNote; R3-U04, M31.5: the disabled colour before,
+// too faint to read on the light theme). Greyed with its row when that is.
 QLabel* Note(const QString& text, QWidget* parent)
 {
     auto* note = new QLabel(text, parent);
     note->setWordWrap(true);
-    note->setEnabled(false);  // the dimmed text colour
+    note->setProperty("settingNote", true);
     // At the top of the room it has: more than its lines left it centred,
     // away from what it is about (待處理清單 M8-R3).
     note->setAlignment(Qt::AlignLeft | Qt::AlignTop);
@@ -1236,19 +1239,40 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     tabs_->addTab(CreateAnimationPage(), tr("A&nimation"));
     tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
     if (shortcuts != nullptr) {
-        // In the room the other pages keep for the scroll bar (Page()): its
-        // edges where theirs are (M30-13).
-        auto* holder = new QWidget(tabs_);
-        auto* holder_layout = new QVBoxLayout(holder);
-        holder_layout->setContentsMargins(OverlayScrollBar::kRoom, 0, OverlayScrollBar::kRoom, 0);
-        auto* page = new ShortcutsPage(*shortcuts, holder);
-        holder_layout->addWidget(page);
+        // Scrolled as a whole when the dialog is shorter than it, as the
+        // other pages (Page()): at the largest fonts on a short screen its
+        // list was squeezed to a few lines (R2-U139, M31.5); the list scrolls
+        // itself within. In the room the other pages keep for the scroll bar:
+        // its edges where theirs are (M30-13).
+        shortcuts_tab_ = new QWidget(tabs_);
+        auto* content = new QWidget;
+        auto* content_layout = new QVBoxLayout(content);
+        content_layout->setContentsMargins(OverlayScrollBar::kRoom, 0, OverlayScrollBar::kRoom, 0);
+        auto* page = new ShortcutsPage(*shortcuts, content);
+        content_layout->addWidget(page);
+        auto* scroll = new PageScrollArea(shortcuts_tab_);
+        scroll->setObjectName(QStringLiteral("shortcutsScroll"));
+        scroll->setFocusPolicy(Qt::NoFocus);  // as Page()'s
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setWidget(content);
+        scroll->viewport()->setAutoFillBackground(false);
+        content->setAutoFillBackground(false);
+        connect(qApp, &QApplication::focusChanged, scroll,
+                [scroll](QWidget* /*old*/, QWidget* now) {
+                    if (now != nullptr && scroll->widget()->isAncestorOf(now)) {
+                        scroll->ensureWidgetVisible(now);
+                    }
+                });
+        auto* tab_layout = new QVBoxLayout(shortcuts_tab_);  // Page()'s margins
+        tab_layout->addWidget(scroll);
         connect(page, &ShortcutsPage::ShortcutsChanged, this, [this, shortcuts] {
             settings_.SetKeyboardShortcuts(
                 shortcuts->SaveToSettings(settings_.GetKeyboardShortcuts()));
             Changed("keyboard_shortcuts");
         });
-        tabs_->addTab(holder, tr("&Keyboard Shortcuts"));
+        tabs_->addTab(shortcuts_tab_, tr("&Keyboard Shortcuts"));
     }
     // M26 (待確認問題 2): after the shortcuts'; its own lists of the actions.
     // M is its letter, Y the memory's since (實作時的決定 29).
@@ -1550,13 +1574,18 @@ QWidget* SettingsDialog::CreateGeneralPage()
             Changed("viewer.background");
         }
     };
+    // Custom… chosen again from the list, which then does not change, picks
+    // another colour (ST-07, M31.5); moved onto with the keys or the wheel,
+    // the list changes, then is activated: picked once, by the change.
+    auto picked_by_change = std::make_shared<bool>(false);
     connect(background, &QComboBox::currentIndexChanged, this,
-            [this, background, show_background, set_background] {
+            [this, background, show_background, set_background, picked_by_change] {
                 const auto kind = static_cast<Kind>(background->currentData().toInt());
                 if (kind != Kind::Custom) {
                     set_background(PageBackground{.kind = kind});
                     return;
                 }
+                *picked_by_change = true;
                 // Cancelled: the list back to the background as it is.
                 if (const std::optional<QColor> color = PickBackgroundColor()) {
                     set_background(PageBackground{.kind = kind, .custom = *color});
@@ -1569,6 +1598,16 @@ QWidget* SettingsDialog::CreateGeneralPage()
             set_background(PageBackground{.kind = Kind::Custom, .custom = *color});
         }
     });
+    connect(background, &QComboBox::activated, this,
+            [this, background, set_background, picked_by_change](int index) {
+                if (std::exchange(*picked_by_change, false) ||
+                    static_cast<Kind>(background->itemData(index).toInt()) != Kind::Custom) {
+                    return;
+                }
+                if (const std::optional<QColor> color = PickBackgroundColor()) {
+                    set_background(PageBackground{.kind = Kind::Custom, .custom = *color});
+                }
+            });
     background_row->setFocusProxy(background);
     auto* background_layout = new QHBoxLayout(background_row);
     background_layout->setContentsMargins(0, 0, 0, 0);
@@ -1631,11 +1670,13 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // Through the controls, which apply and log each change.
     connect(
         AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [language, theme, font, startup, open_folder, open_image, show_hidden, history_limit,
-         top_bar, bottom_bar, left_bar, interpolation, shrink_only, set_background, at_last_page,
+        [theme, font, startup, open_folder, open_image, show_hidden, history_limit, top_bar,
+         bottom_bar, left_bar, interpolation, shrink_only, set_background, at_last_page,
          previous_folder_page, thumbnails] {
             const Settings defaults{QString()};  // never loaded: every value is the default
-            language->setCurrentIndex(std::max(language->findData(defaults.GetLanguage()), 0));
+            // Not the language (R2-U138, M31.5): its default, Traditional
+            // Chinese, may not be one the user reads, and it asked to restart
+            // in it.
             theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
             font->SetValue(defaults.GetFontSize());
             startup->setCurrentIndex(
@@ -1705,6 +1746,9 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
     name_font_layout->addWidget(name_font_label);
     name_font_layout->addWidget(name_font, 1);
     AddRow(form, tr("Names:"), names, Stack({names, Indented(name_font_row)}));
+    // Of the names under the thumbnails: greyed without them (R2-U145, M31.5).
+    name_font_row->setEnabled(names->isChecked());
+    connect(names, &QCheckBox::toggled, name_font_row, &QWidget::setEnabled);
 
     connect(AddRestoreButton(page, QStringLiteral("thumbnailsDefaults")), &QPushButton::clicked,
             this, [size, names, name_font] {
@@ -2771,10 +2815,18 @@ QWidget* SettingsDialog::CreateAdvancedPage()
         settings_.SetFallbackFilenameEncoding(chosen);
         Changed("archive.fallback_filename_encoding");
     });
+    // Changing them opens the archive being read again, in the thumbnail mode
+    // (MainWindow): said here (R2-U142, M31.5).
+    QLabel* reopens = Note(tr("Changed while an archive is open, it is opened again, in the "
+                              "thumbnail mode."),
+                           page);
+    reopens->setObjectName(QStringLiteral("archiveNamesNote"));
     AddRow(form, tr("Fallback en&coding:"), encoding,
-           Stack({encoding, Note(tr("For names that are not Unicode: tried first when detection "
-                                    "cannot tell, always used without it."),
-                                 page)}));
+           Stack({encoding,
+                  Note(tr("For names that are not Unicode: tried first when detection "
+                          "cannot tell, always used without it."),
+                       page),
+                  reopens}));
 
     // docs/milestones/M29-search-covers-sort.md, 設計重點 2.3 (圖 7).
     AddSection(form, tr("Search"));
@@ -2859,7 +2911,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     debug_overlay_note_->setObjectName(QStringLiteral("debugOverlayNote"));
     AddRow(form, tr("Debugging:"), overlay, Stack({overlay, debug_overlay_note_}));
 
-    align_values_ << LineUp({read, decode, logs});
+    align_values_ << LineUp({read, decode, search_levels, logs});  // levels: M31.5
 
     // The names in archives too (M15: left out since M9).
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
@@ -2883,8 +2935,8 @@ QWidget* SettingsDialog::CreateAdvancedPage()
 
 void SettingsDialog::ShowShortcutsTab()
 {
-    if (auto* page = tabs_->findChild<ShortcutsPage*>()) {
-        tabs_->setCurrentWidget(page->parentWidget());  // its tab: the room around it (M30-13)
+    if (shortcuts_tab_ != nullptr) {
+        tabs_->setCurrentWidget(shortcuts_tab_);
     }
 }
 
@@ -2909,9 +2961,20 @@ QSize SettingsDialog::FrameSize() const
     return frame;
 }
 
+QScreen* SettingsDialog::FittingScreen() const
+{
+    // Windows can make the dialog on another screen (where its window was),
+    // and it worked its size out there before it was shown over its window:
+    // on a taller screen it went down past the window's, Close out of view.
+    if (const QWidget* window = parentWidget() != nullptr ? parentWidget()->window() : nullptr) {
+        return window->screen();
+    }
+    return screen();
+}
+
 void SettingsDialog::FitTheScreensWidth()
 {
-    const int most = screen()->availableGeometry().width() - FrameSize().width();
+    const int most = FittingScreen()->availableGeometry().width() - FrameSize().width();
     if (width() <= most) {
         return;  // every tab in view
     }
@@ -2939,7 +3002,7 @@ void SettingsDialog::FitTheTallestPage()
     for (int i = 0; i < tabs_->count(); ++i) {
         const QWidget* page = tabs_->widget(i);
         const auto* scroll = page->findChild<QScrollArea*>(QString(), Qt::FindDirectChildrenOnly);
-        if (scroll == nullptr) {
+        if (scroll == nullptr || page == shortcuts_tab_) {
             continue;  // the shortcuts: their list scrolls itself
         }
         const QMargins margins = page->layout()->contentsMargins();
@@ -2961,7 +3024,7 @@ void SettingsDialog::FitTheTallestPage()
         return;
     }
     // Within the screen, its frame too.
-    const int most = screen()->availableGeometry().height() - FrameSize().height();
+    const int most = FittingScreen()->availableGeometry().height() - FrameSize().height();
     resize(width(), std::max(std::min(height() + extra, most), minimumSizeHint().height()));
 }
 
@@ -3001,8 +3064,9 @@ void SettingsDialog::OnRestoreAll()
             button->click();
         }
     }
-    if (auto* reset = findChild<QPushButton*>(QStringLiteral("shortcutResetAll"))) {
-        reset->click();
+    // Not through Reset All, which asks again (R2-U137, M31.5).
+    if (auto* page = findChild<ShortcutsPage*>()) {
+        page->ResetAll();
     }
 }
 

@@ -287,9 +287,20 @@ std::map<KeyContext, std::map<KeyAction, QList<QKeySequence>>> DefaultBindings()
 // keyboard_shortcuts.version (M26.5): not a context.
 const QString kVersionName = QStringLiteral("version");
 
+// At most kMaxIssues listed (CS-05, M31.5): the ones after are only
+// counted, in a last MoreIssues; the issue returned for them is not kept.
 ShortcutLoadIssue& AddIssue(QList<ShortcutLoadIssue>& issues, ShortcutLoadIssue::Kind kind,
                             const QString& name, const QString& value = {})
 {
+    if (issues.size() >= KeyboardShortcutManager::kMaxIssues) {
+        if (issues.size() == KeyboardShortcutManager::kMaxIssues) {
+            issues.emplace_back().kind = ShortcutLoadIssue::Kind::MoreIssues;
+        }
+        ++issues.last().more;
+        static thread_local ShortcutLoadIssue not_listed;
+        not_listed = ShortcutLoadIssue{};
+        return not_listed;
+    }
     ShortcutLoadIssue& issue = issues.emplace_back();
     issue.kind = kind;
     issue.name = name;
@@ -323,10 +334,13 @@ std::optional<QList<QKeySequence>> ReadKeys(const QJsonValue& value, const QStri
         AddIssue(issues, Kind::NotAStringOrArray, name);
         return std::nullopt;
     }
-    // Two keys or more (M26, 設計重點 1.4): those that can be used.
+    // Two keys or more (M26, 設計重點 1.4): those that can be used, of the
+    // first kMaxKeysRead (CS-05, M31.5: each is compared with those before).
     const QJsonArray array = value.toArray();
+    const qsizetype read = std::min(array.size(), KeyboardShortcutManager::kMaxKeysRead);
     QList<QKeySequence> left_out;  // after the first kMaxShortcuts
-    for (const QJsonValue& entry : array) {
+    for (qsizetype i = 0; i < read; ++i) {
+        const QJsonValue entry = array.at(i);
         const QString text = entry.isString() ? entry.toString() : JsonText(entry);
         const QKeySequence sequence =
             entry.isString() ? KeyboardShortcutManager::Normalized(FromText(text)) : QKeySequence();
@@ -341,9 +355,10 @@ std::optional<QList<QKeySequence>> ReadKeys(const QJsonValue& value, const QStri
             sequences.append(sequence);
         }
     }
-    if (!left_out.isEmpty()) {
+    if (!left_out.isEmpty() || read < array.size()) {
         AddIssue(issues, Kind::TooManyKeys, name,
-                 QKeySequence::listToString(left_out, QKeySequence::PortableText));
+                 QKeySequence::listToString(left_out, QKeySequence::PortableText))
+            .more = array.size() - read;
     }
     // Nothing written there can be used: as a key that is not one.
     if (sequences.isEmpty() && !array.isEmpty()) {
@@ -678,7 +693,14 @@ QString KeyboardShortcutManager::Describe(const ShortcutLoadIssue& issue)
                        "%1: \"%2\" repeats an earlier key, or starts as one does; "
                        "left out")
                 .arg(path, issue.value);
+        case ShortcutLoadIssue::Kind::MoreIssues:
+            return QStringLiteral("%1 more not listed").arg(issue.more);
         case ShortcutLoadIssue::Kind::TooManyKeys:
+            if (issue.more > 0) {
+                return QStringLiteral("%1: more than %2 keys; \"%3\" left out, and %4 not read")
+                    .arg(path, QString::number(kMaxShortcuts), issue.value)
+                    .arg(issue.more);
+            }
             return QStringLiteral("%1: more than %2 keys; \"%3\" left out")
                 .arg(path, QString::number(kMaxShortcuts), issue.value);
         case ShortcutLoadIssue::Kind::Conflict:

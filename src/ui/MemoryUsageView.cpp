@@ -71,7 +71,7 @@ PartColors ColorsOf(Part part)
 
 QLabel* Dimmed(QLabel* label)
 {
-    label->setEnabled(false);  // the dimmed text colour, as the notes
+    label->setProperty("settingNote", true);  // the secondary colour, as the notes
     return label;
 }
 
@@ -115,6 +115,12 @@ private:
 class FlowLayout : public QLayout {
 public:
     FlowLayout(int horizontal, int vertical) : horizontal_(horizontal), vertical_(vertical) {}
+    void SetSpacing(int horizontal, int vertical)
+    {
+        horizontal_ = horizontal;
+        vertical_ = vertical;
+        invalidate();
+    }
     ~FlowLayout() override
     {
         while (QLayoutItem* item = FlowLayout::takeAt(0)) {
@@ -241,11 +247,14 @@ protected:
         for (qsizetype i = 0; i < rects.size(); ++i) {
             if (rects[i].contains(help->pos())) {
                 const MemoryEstimate::Item& item = view_->estimate_.items[i];
-                QToolTip::showText(
-                    help->globalPos(),
-                    QStringLiteral("%1 %2\n%3")
-                        .arg(PartName(item.part), SizeText(item.most), PartDescription(item.part)),
-                    this, rects[i].toAlignedRect());
+                // As rich text, which Qt wraps (plain text it does not: a
+                // long line at the largest fonts; R2-U145, M31.5), escaped.
+                QToolTip::showText(help->globalPos(),
+                                   QStringLiteral("<p>%1 %2<br>%3</p>")
+                                       .arg(PartName(item.part).toHtmlEscaped(),
+                                            SizeText(item.most).toHtmlEscaped(),
+                                            PartDescription(item.part).toHtmlEscaped()),
+                                   this, rects[i].toAlignedRect());
                 return true;
             }
         }
@@ -293,9 +302,7 @@ MemoryUsageView::MemoryUsageView(QWidget* parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("memoryUsage"));
     computer_ = MemoryEstimate::GetComputerMemory();
-    auto* layout = new QVBoxLayout(this);
-    const int margin = fontMetrics().height() * 2 / 3;
-    layout->setContentsMargins(margin, margin, margin, margin);
+    auto* layout = new QVBoxLayout(this);  // its margins: ApplyFontSizes()
 
     auto* title = new QLabel(tr("Expected use"), this);
     QFont bold = title->font();
@@ -329,7 +336,8 @@ MemoryUsageView::MemoryUsageView(QWidget* parent) : QWidget(parent)
     layout->addWidget(bar_);
 
     // The legend, in the bar's order, as many a row as fit.
-    auto* legend = new FlowLayout(fontMetrics().height(), fontMetrics().height() / 4);
+    auto* legend = new FlowLayout(0, 0);  // its spacing: ApplyFontSizes()
+    legend_layout_ = legend;
     for (int i = 0; i < 7; ++i) {
         auto* item = new QWidget(this);
         auto* item_layout = new QHBoxLayout(item);
@@ -357,16 +365,25 @@ MemoryUsageView::MemoryUsageView(QWidget* parent) : QWidget(parent)
     warning_->setObjectName(QStringLiteral("memoryWarning"));
     auto* warning_layout = new QHBoxLayout(warning_);
     warning_layout->setContentsMargins(0, 0, 0, 0);
-    auto* icon = new QLabel(warning_);
-    const int side = fontMetrics().height();
-    icon->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(side, side));
-    warning_layout->addWidget(icon, 0, Qt::AlignTop);
+    warning_icon_ = new QLabel(warning_);  // its picture: ApplyFontSizes()
+    warning_layout->addWidget(warning_icon_, 0, Qt::AlignTop);
     warning_text_ = new QLabel(warning_);
     warning_text_->setObjectName(QStringLiteral("memoryWarningText"));
     warning_text_->setWordWrap(true);
     warning_layout->addWidget(warning_text_, 1);
     layout->addWidget(warning_);
     warning_->hide();
+    ApplyFontSizes();
+}
+
+void MemoryUsageView::ApplyFontSizes()
+{
+    const int line = fontMetrics().height();
+    const int margin = line * 2 / 3;
+    layout()->setContentsMargins(margin, margin, margin, margin);
+    static_cast<FlowLayout*>(legend_layout_)->SetSpacing(line, line / 4);
+    warning_icon_->setPixmap(
+        style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(line, line));
 }
 
 void MemoryUsageView::SetEstimate(const MemoryEstimate& estimate)
@@ -494,6 +511,9 @@ void MemoryUsageView::changeEvent(QEvent* event)
     QWidget::changeEvent(event);
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
         update();  // the theme's colours
+    }
+    if (event->type() == QEvent::FontChange) {
+        ApplyFontSizes();
     }
 }
 

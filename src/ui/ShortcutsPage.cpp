@@ -237,6 +237,19 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
         box.edit = new QKeySequenceEdit(this);
         box.edit->setObjectName(QStringLiteral("shortcutEdit%1").arg(i + 1));
         box.edit->setMaximumSequenceLength(1);  // one key combination, no chords
+        // Tab and Shift+Tab move on, as elsewhere: Qt's own ending keys are
+        // Tab and Backtab without Shift, and Shift+Tab, Backtab with Shift,
+        // was recorded. Esc leaves the box (eventFilter()). None can be
+        // recorded: the tip says so, and how the control bars' Tab comes back
+        // (ST-06, R2-U141, M31.5).
+        box.edit->setFinishingKeyCombinations({QKeyCombination(Qt::Key_Tab),
+                                               QKeyCombination(Qt::Key_Backtab),
+                                               QKeyCombination(Qt::ShiftModifier, Qt::Key_Backtab),
+                                               QKeyCombination(Qt::ShiftModifier, Qt::Key_Tab)});
+        box.edit->setToolTip(
+            tr("Press the keys for the action. Tab and Esc leave this box, so "
+               "they cannot be set here: Reset gives an action its default keys "
+               "back, Tab too."));
         box.clear = new QPushButton(tr("Clear"), this);
         box.clear->setObjectName(QStringLiteral("shortcutClear%1").arg(i + 1));
         boxes_.append(box);
@@ -281,6 +294,8 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     search_row->addWidget(show_all_);
 
     auto* layout = new QVBoxLayout(this);
+    // The dialog's page around it, as the other pages' (SettingsDialog; M31.5).
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->addLayout(search_row);
     layout->addWidget(tree_, 1);
     layout->addWidget(selected_);
@@ -309,6 +324,7 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
 void ShortcutsPage::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    UpdateListMinimum();
     // In the font the controls have once shown (the size of the interface
     // comes with the style sheet then); afterwards the user's width stays.
     if (!columns_sized_) {
@@ -332,6 +348,22 @@ void ShortcutsPage::showEvent(QShowEvent* event)
     }
 }
 
+void ShortcutsPage::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+        UpdateListMinimum();
+    }
+}
+
+void ShortcutsPage::UpdateListMinimum()
+{
+    constexpr int kMinListRows = 6;
+    const int row = std::max(tree_->sizeHintForRow(0), tree_->fontMetrics().height());
+    const int header = tree_->header()->isHidden() ? 0 : tree_->header()->sizeHint().height();
+    tree_->setMinimumHeight(kMinListRows * row + header + 2 * tree_->frameWidth());
+}
+
 bool ShortcutsPage::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == search_ && event->type() == QEvent::KeyPress &&
@@ -340,11 +372,24 @@ bool ShortcutsPage::eventFilter(QObject* watched, QEvent* event)
         return true;
     }
     if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
         for (KeyBox& box : boxes_) {
             if (watched != box.edit) {
                 continue;
             }
-            switch (static_cast<QKeyEvent*>(event)->key()) {
+            // Esc leaves the box, the keys as they were, as in the fields
+            // (M23-02): recorded, it was the action's key (R2-U141, M31.5).
+            // The list has the focus back; the settings stay open.
+            if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
+                tree_->setFocus(Qt::OtherFocusReason);
+                return true;
+            }
+            // Tab and Shift+Tab end the recording: not a key pressed (ST-02,
+            // M31.5: the first key of a chord imported was bound).
+            if (box.edit->finishingKeyCombinations().contains(key->keyCombination())) {
+                break;
+            }
+            switch (key->key()) {
                 case Qt::Key_Control:
                 case Qt::Key_Shift:
                 case Qt::Key_Meta:
@@ -756,7 +801,16 @@ QString ShortcutsPage::IssueText(const ShortcutLoadIssue& issue)
             return tr("Not a key, left out: %1 (%2)").arg(issue.name, issue.value);
         case ShortcutLoadIssue::Kind::Repeated:
             return tr("Listed twice, left out: %1 (%2)").arg(issue.name, key);
+        case ShortcutLoadIssue::Kind::MoreIssues:
+            return tr("And %1 more (see the log)").arg(issue.more);
         case ShortcutLoadIssue::Kind::TooManyKeys:
+            if (issue.more > 0) {  // more than kMaxKeysRead: the number of them
+                return tr("More than %1 keys, left out: %2 (%3 keys)")
+                    .arg(QString::number(KeyboardShortcutManager::kMaxShortcuts), issue.name)
+                    .arg(QKeySequence::listFromString(issue.value, QKeySequence::PortableText)
+                             .size() +
+                         issue.more);
+            }
             return tr("More than %1 keys, left out: %2 (%3)")
                 .arg(QString::number(KeyboardShortcutManager::kMaxShortcuts), issue.name,
                      NativeList(issue.value, tr(", ")));
@@ -795,15 +849,21 @@ void ShortcutsPage::OnExport()
         QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation))
             .filePath(QStringLiteral("tsuzuku-shortcuts.json")),
         tr("Shortcut files (*.json)"));
-    if (path.isEmpty()) {
-        return;
+    if (!path.isEmpty()) {
+        ExportAs(path);
     }
+}
+
+void ShortcutsPage::ExportAs(const QString& path)
+{
     QString error;
     if (!ExportTo(path, &error)) {
         qCWarning(lcUi).noquote() << "Cannot export the shortcuts to"
                                   << QDir::toNativeSeparators(path) << ":" << error;
-        QMessageBox::warning(this, tr("Export Shortcuts"),
-                             tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error));
+        QMessageBox box(QMessageBox::Warning, tr("Export Shortcuts"),
+                        tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error),
+                        QMessageBox::Ok, this);
+        ShowBox(box);
         return;
     }
     qCInfo(lcUi).noquote() << "Shortcuts exported to" << QDir::toNativeSeparators(path);
@@ -815,9 +875,13 @@ void ShortcutsPage::OnImport()
         this, tr("Import Shortcuts"),
         QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
         tr("Shortcut files (*.json);;All files (*)"));
-    if (path.isEmpty()) {
-        return;
+    if (!path.isEmpty()) {
+        ImportFrom(path);
     }
+}
+
+void ShortcutsPage::ImportFrom(const QString& path)
+{
     const QString native = QDir::toNativeSeparators(path);
     const QString name = QFileInfo(path).fileName();
     ShortcutFileError error = ShortcutFileError::CannotRead;
@@ -843,16 +907,18 @@ void ShortcutsPage::OnImport()
                 text = tr("%1 has no keyboard shortcuts.").arg(name);
                 break;
         }
-        QMessageBox::warning(this, tr("Import Shortcuts"), text);
+        QMessageBox box(QMessageBox::Warning, tr("Import Shortcuts"), text, QMessageBox::Ok, this);
+        ShowBox(box);
         return;
     }
     // Replacing them is undone only by importing what was before: asked.
-    if (QMessageBox::question(this, tr("Import Shortcuts"),
-                              tr("Replace the shortcuts with those of %1? The actions it does "
-                                 "not have go back to their defaults.")
-                                  .arg(name),
-                              QMessageBox::Yes | QMessageBox::No,
-                              QMessageBox::No) != QMessageBox::Yes) {
+    QMessageBox question(QMessageBox::Question, tr("Import Shortcuts"),
+                         tr("Replace the shortcuts with those of %1? The actions it does "
+                            "not have go back to their defaults.")
+                             .arg(name),
+                         QMessageBox::Yes | QMessageBox::No, this);
+    question.setDefaultButton(QMessageBox::No);
+    if (ShowBox(question) != QMessageBox::Yes) {
         return;
     }
     qCInfo(lcUi).noquote() << "Importing the shortcuts of" << native;
@@ -860,12 +926,36 @@ void ShortcutsPage::OnImport()
     for (const ShortcutLoadIssue& issue : issues) {
         qCInfo(lcUi).noquote() << KeyboardShortcutManager::Describe(issue);
     }
-    const QStringList lines = IssueLines(issues);
-    if (!lines.isEmpty()) {
-        QMessageBox::information(
-            this, tr("Import Shortcuts"),
-            tr("Imported, but for these:") + QStringLiteral("\n\n") + lines.join(u'\n'));
+    // The first kMaxImportLines, the others counted, all in the log: a file
+    // of thousands made the box taller than the screen (ST-10, M31.5).
+    constexpr qsizetype kMaxImportLines = 20;
+    QStringList lines = IssueLines(issues);
+    qsizetype more = 0;
+    if (!issues.isEmpty() && issues.last().kind == ShortcutLoadIssue::Kind::MoreIssues) {
+        more = issues.last().more;
+        lines.removeLast();  // said below, with the others not listed
     }
+    if (lines.size() > kMaxImportLines) {
+        more += lines.size() - kMaxImportLines;
+        lines.resize(kMaxImportLines);
+    }
+    if (more > 0) {
+        lines << tr("And %1 more (see the log)").arg(more);
+    }
+    if (!lines.isEmpty()) {
+        QMessageBox box(QMessageBox::Information, tr("Import Shortcuts"),
+                        tr("Imported, but for these:") + QStringLiteral("\n\n") + lines.join(u'\n'),
+                        QMessageBox::Ok, this);
+        ShowBox(box);
+    }
+}
+
+int ShortcutsPage::ShowBox(QMessageBox& box)
+{
+    // The files' names and paths as written, which can look like HTML (M31.5;
+    // the others of M31, R2-B01).
+    box.setTextFormat(Qt::PlainText);
+    return show_box_ ? show_box_(box) : box.exec();
 }
 
 bool ShortcutsPage::HasSelection() const
@@ -955,7 +1045,14 @@ void ShortcutsPage::OnClear(qsizetype box)
     if (!HasSelection()) {
         return;
     }
-    // A key waiting for Replace is given up as well (as before M26).
+    // A key waiting for Replace, which the box shows, is all it gives up:
+    // the key the action has there, not shown, stays (R2-U140, M31.5; M26
+    // removed both).
+    if (!replace_->isHidden()) {
+        HideConflict();
+        ShowKeys(shortcuts_.GetShortcuts(SelectedContext(), SelectedAction()));
+        return;
+    }
     HideConflict();
     const KeyContext context = SelectedContext();
     const KeyAction action = SelectedAction();
@@ -978,6 +1075,24 @@ void ShortcutsPage::OnReset()
 }
 
 void ShortcutsPage::OnResetAll()
+{
+    // Asked first, as Import is (R2-U137, M31.5: Alt+A gave every action its
+    // default keys back at once): undone only by setting them again. None
+    // changed, nothing is lost.
+    if (!shortcuts_.SaveToSettings().isEmpty()) {
+        QMessageBox question(QMessageBox::Question, tr("Reset All"),
+                             tr("Give every action its default keys back? The keys you set are "
+                                "lost."),
+                             QMessageBox::Yes | QMessageBox::No, this);
+        question.setDefaultButton(QMessageBox::No);
+        if (ShowBox(question) != QMessageBox::Yes) {
+            return;
+        }
+    }
+    ResetAll();
+}
+
+void ShortcutsPage::ResetAll()
 {
     HideConflict();
     shortcuts_.ResetToDefaults();

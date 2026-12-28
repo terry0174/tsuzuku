@@ -19,6 +19,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScreen>
@@ -199,6 +200,14 @@ private slots:
     // (sliders_eachPage_lineUpAlsoAfterTheFontChanges() is without it).
     void page_roomForTheScrollBar_besideTheSettingsOnBothSides();
     void notes_eachTab_rightUnderTheirSettingWithoutRoomLeft();
+    void notes_bothThemes_readableOnThePage();
+    void restoreDefaults_general_keepsTheLanguage();
+    void general_background_customChosenAgain_picksAColour();
+    void general_background_keysOntoCustom_pickOnce();
+    void memoryUsage_largerFont_itsPartsLarger();
+    void advanced_sliders_valuesLinedUp();
+    void thumbnails_namesHidden_theirFontSizeGreyed();
+    void advanced_archiveNames_toldTheArchiveReopens();
     void labels_ofEachRow_levelWithTheirControl();
     void numberBoxes_besideASpinBox_theirTextsLevel();
     void numberBoxes_besideASpinBox_theirFramesLineUp();
@@ -232,6 +241,17 @@ private slots:
     void shortcuts_focusLeftAfterAModifier_keepsTheShortcut();
     void shortcuts_chordImported_keptWhenItsFieldIsLeft();
     void shortcuts_resetAll_restoresTheDefaults();
+    void shortcuts_resetAllWithChanges_asksFirst();
+    void shortcuts_resetAllWithoutChanges_asksNothing();
+    void shortcuts_restoreAll_asksOnce();
+    void shortcuts_clearWhileReplaceWaits_keepsTheKey();
+    void shortcuts_escapeInAKeyBox_keepsTheKeysAndLeaves();
+    void shortcuts_shiftTabInAKeyBox_leavesWithoutRecording();
+    void shortcuts_chordImported_keptWhenItsFieldIsLeftByTab();
+    void shortcuts_keyBoxes_tellHowToLeave();
+    void shortcuts_importOfManyIssues_toldInAFewLines();
+    void shortcuts_namesLikeHtml_shownAsWritten();
+    void shortcuts_shortDialog_scrollsAsAWhole();
     void shortcuts_keyBoxes_showTheKeysInOrder();
     void shortcuts_recordedInAnEmptyBox_addedAfterTheOthers();
     void shortcuts_recordedOverAKey_replacesOnlyIt();
@@ -574,6 +594,31 @@ private:
         }
         return nullptr;
     }
+    // The shortcuts tab's page; its message boxes answered Yes.
+    static ShortcutsPage* ShortcutsPageOf(const SettingsDialog& dialog)
+    {
+        return dialog.findChild<ShortcutsPage*>();
+    }
+    static int AnswerYes(QMessageBox& /*box*/) { return QMessageBox::Yes; }
+
+    // A note under a setting, or a caption of the memory page: marked since
+    // M31.5 (R3-U04); before, only told by being shown disabled.
+    static bool IsNote(const QLabel* label)
+    {
+        if (label->property("settingNote").toBool()) {
+            return true;
+        }
+        if (label->isEnabled()) {
+            return false;
+        }
+        for (const QWidget* parent = label; parent != nullptr; parent = parent->parentWidget()) {
+            if (parent->objectName() == QLatin1String("memoryUsage")) {
+                return true;  // its captions
+            }
+        }
+        return label->wordWrap();
+    }
+
     // The dialog shown on a tab: its page laid out.
     static void ShowOnTab(SettingsDialog& dialog, const QString& text)
     {
@@ -881,8 +926,8 @@ void TestSettingsDialog::pages_tab_goesThroughEachSettingOnce()
         tabs->setCurrentIndex(i);
         QWidget* page = tabs->widget(i);
         const auto* scroll = page->findChild<QScrollArea*>();
-        if (scroll == nullptr) {
-            continue;  // the shortcuts
+        if (scroll == nullptr || page == TabPage(dialog, QStringLiteral("&Keyboard Shortcuts"))) {
+            continue;  // the shortcuts: in their own order, with no Restore Defaults
         }
         tabs->tabBar()->setFocus();
         QList<QWidget*> passed;
@@ -1186,13 +1231,166 @@ void TestSettingsDialog::notes_eachTab_rightUnderTheirSettingWithoutRoomLeft()
     for (int i = 0; i < tabs->count(); ++i) {
         ShowOnTab(dialog, tabs->tabText(i));
         for (QLabel* note : tabs->widget(i)->findChildren<QLabel*>()) {
-            if (!note->wordWrap() || note->isEnabled() || !note->isVisible()) {
+            if (!note->wordWrap() || !IsNote(note) || !note->isVisible()) {
                 continue;  // not a note, or not shown (the language's)
             }
             QVERIFY2(note->alignment() & Qt::AlignTop, qPrintable(note->text()));
             QTRY_COMPARE(note->height(), note->heightForWidth(note->width()));
         }
     }
+}
+
+void TestSettingsDialog::notes_bothThemes_readableOnThePage()
+{
+    // R3-U04 (M31.5): the notes and the memory page's captions were drawn
+    // in the disabled colour, about 2.2:1 on the light theme's page. In the
+    // theme's secondary text colour now, as the welcome screen's: at least
+    // 4.5:1 (WCAG AA) in both themes. A note greyed with its setting's row
+    // is still drawn so.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    for (const ThemePreference theme : {ThemePreference::Light, ThemePreference::Dark}) {
+        ApplyTheme(theme);
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+        int checked = 0;
+        for (int i = 0; i < tabs->count(); ++i) {
+            ShowOnTab(dialog, tabs->tabText(i));
+            const QColor page = dialog.palette().color(QPalette::Window);
+            for (QLabel* label : tabs->widget(i)->findChildren<QLabel*>()) {
+                if (!label->isVisible() || !IsNote(label) || label->text().isEmpty()) {
+                    continue;
+                }
+                if (!label->isEnabled() && label->property("settingNote").toBool() &&
+                    !label->parentWidget()->isEnabled()) {
+                    continue;  // greyed with its row
+                }
+                QVERIFY2(
+                    label->isEnabled(),
+                    qPrintable(QStringLiteral("drawn disabled: %1").arg(label->text().left(40))));
+                label->ensurePolished();
+                const QColor text = label->palette().color(label->foregroundRole());
+                const double contrast = ContrastRatio(text, page);
+                QVERIFY2(contrast >= 4.5, qPrintable(QStringLiteral("%1 on %2: %3 (%4)")
+                                                         .arg(text.name(), page.name())
+                                                         .arg(contrast, 0, 'f', 2)
+                                                         .arg(label->text().left(40))));
+                ++checked;
+            }
+        }
+        QVERIFY2(checked > 10, qPrintable(QString::number(checked)));
+    }
+}
+
+void TestSettingsDialog::restoreDefaults_general_keepsTheLanguage()
+{
+    // R2-U138 (M31.5): Restore Defaults (and Restore All) gave the language
+    // its default back, Traditional Chinese, and closing the settings asked
+    // to restart in it: whoever had chosen English got a language they may
+    // not read. The language stays.
+    settings_->SetLanguage(QStringLiteral("en"));
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    Find<QPushButton>(dialog, "appearanceDefaults")->click();
+    QCOMPARE(settings_->GetLanguage(), QStringLiteral("en"));
+}
+
+void TestSettingsDialog::general_background_customChosenAgain_picksAColour()
+{
+    // ST-07 (M31.5): with the pages' background already the user's colour
+    // ("Custom…"), choosing Custom… in the list again did nothing, the list
+    // unchanged: only the swatch beside it picked another.
+    settings_->SetPageBackground(
+        PageBackground{.kind = PageBackground::Kind::Custom, .custom = QColor(0x80, 0x80, 0x80)});
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    int asked = 0;
+    dialog.SetColorPicker([&asked](const QColor& /*now*/) -> std::optional<QColor> {
+        ++asked;
+        return QColor(0x40, 0x40, 0x40);
+    });
+    QComboBox* combo = Find<QComboBox>(dialog, "backgroundCombo");
+    const int custom = combo->findData(static_cast<int>(PageBackground::Kind::Custom));
+    QCOMPARE(combo->currentIndex(), custom);
+    emit combo->activated(custom);  // chosen again from the list
+    QCOMPARE(asked, 1);
+    QCOMPARE(settings_->GetPageBackground().custom, QColor(0x40, 0x40, 0x40));
+}
+
+void TestSettingsDialog::general_background_keysOntoCustom_pickOnce()
+{
+    // ST-07 (M31.5): onto Custom… with the keys picks a colour, as M27 has
+    // it; once, though both the list's change and its activation come.
+    settings_->SetPageBackground(PageBackground{.kind = PageBackground::Kind::Gray});
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("&General"));
+    int asked = 0;
+    dialog.SetColorPicker([&asked](const QColor& /*now*/) -> std::optional<QColor> {
+        ++asked;
+        return QColor(0x40, 0x40, 0x40);
+    });
+    QComboBox* combo = Find<QComboBox>(dialog, "backgroundCombo");
+    QCOMPARE(combo->currentIndex() + 1,
+             combo->findData(static_cast<int>(PageBackground::Kind::Custom)));
+    combo->setFocus();
+    QTest::keyClick(combo, Qt::Key_Down);
+    QCOMPARE(asked, 1);
+    QCOMPARE(settings_->GetPageBackground().kind, PageBackground::Kind::Custom);
+}
+
+void TestSettingsDialog::memoryUsage_largerFont_itsPartsLarger()
+{
+    // R2-U145 (M31.5): the memory page's margins, its legend's spacing and
+    // its warning's icon were worked out from the font once, when made: the
+    // size of the interface comes after (shown), or changes with the dialog
+    // open, and they stayed as small.
+    MemoryUsageView view;
+    const int before = view.layout()->contentsMargins().left();
+    QFont font = view.font();
+    font.setPointSizeF(font.pointSizeF() * 2);
+    view.setFont(font);
+    QTRY_VERIFY2(view.layout()->contentsMargins().left() > before,
+                 qPrintable(QString::number(view.layout()->contentsMargins().left())));
+}
+
+void TestSettingsDialog::advanced_sliders_valuesLinedUp()
+{
+    // R2-U145 (M31.5): the values of the advanced page's sliders are as wide
+    // as the widest, so that the sliders line up (M15); the subfolders'
+    // levels (M29) were left out.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    const int width = Find<QLabel>(dialog, "readThreadsValue")->width();
+    for (const char* name : {"decodeThreadsValue", "searchLevelsValue", "maxLogFilesValue"}) {
+        QVERIFY2(Find<QLabel>(dialog, name)->width() == width,
+                 qPrintable(QStringLiteral("%1: %2, not %3")
+                                .arg(QLatin1String(name))
+                                .arg(Find<QLabel>(dialog, name)->width())
+                                .arg(width)));
+    }
+}
+
+void TestSettingsDialog::thumbnails_namesHidden_theirFontSizeGreyed()
+{
+    // R2-U145 (M31.5): the names' font size stayed enabled with the names
+    // not shown under the thumbnails, where it does nothing.
+    settings_->SetShowFilenames(false);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QWidget* row = Find<QWidget>(dialog, "filenameFontSizeRow");
+    QVERIFY(!row->isEnabled());
+    Find<QCheckBox>(dialog, "showFilenamesCheck")->setChecked(true);
+    QVERIFY(row->isEnabled());
+    Find<QCheckBox>(dialog, "showFilenamesCheck")->setChecked(false);
+    QVERIFY(!row->isEnabled());
+}
+
+void TestSettingsDialog::advanced_archiveNames_toldTheArchiveReopens()
+{
+    // R2-U142 (M31.5): changing how the names in archives are read closes
+    // the archive being read and goes back to the thumbnails, without a word
+    // on the page. A note says so.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    const QLabel* note = Find<QLabel>(dialog, "archiveNamesNote");
+    QVERIFY(note != nullptr);
+    QVERIFY2(note->text().contains(QLatin1String("thumbnail"), Qt::CaseInsensitive),
+             qPrintable(note->text()));
 }
 
 void TestSettingsDialog::labels_ofEachRow_levelWithTheirControl()
@@ -1887,6 +2085,7 @@ void TestSettingsDialog::shortcuts_searchThenKeysChange_listedByTheKeysNow()
                               QJsonObject{{QStringLiteral("refresh"), QStringLiteral("F6")}}}});
     QVERIFY(!refresh->isHidden());
     QVERIFY(!refresh->parent()->isHidden());
+    ShortcutsPageOf(dialog)->SetMessageBoxShown(AnswerYes);  // Reset All asks (R2-U137)
     Find<QPushButton>(dialog, "shortcutResetAll")->click();
     QVERIFY(refresh->isHidden());
 
@@ -1979,6 +2178,7 @@ void TestSettingsDialog::shortcuts_exportThenImport_theSameShortcuts()
     QString error;
     QVERIFY2(page->ExportTo(path, &error), qPrintable(error));
 
+    ShortcutsPageOf(dialog)->SetMessageBoxShown(AnswerYes);  // Reset All asks (R2-U137)
     Find<QPushButton>(dialog, "shortcutResetAll")->click();
     QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
     QFile file(path);
@@ -2270,12 +2470,225 @@ void TestSettingsDialog::shortcuts_resetAll_restoresTheDefaults()
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
                                      {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShortcutsPageOf(dialog)->SetMessageBoxShown(AnswerYes);  // Reset All asks (R2-U137)
     Find<QPushButton>(dialog, "shortcutResetAll")->click();
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
              QKeySequence(Qt::CTRL | Qt::Key_A));
     QVERIFY(settings_->GetKeyboardShortcuts().isEmpty());
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Select All"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::Key_A)));
+}
+
+void TestSettingsDialog::shortcuts_resetAllWithChanges_asksFirst()
+{
+    // R2-U137 (M31.5): Reset All gave every shortcut its default back and
+    // saved at once (Alt+A did it); Import asks first. Asked now, No keeping
+    // them.
+    const QKeySequence changed(Qt::CTRL | Qt::SHIFT | Qt::Key_A);
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll, {changed}));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    int asked = 0;
+    int answer = QMessageBox::No;
+    ShortcutsPageOf(dialog)->SetMessageBoxShown([&asked, &answer](QMessageBox& box) {
+        ++asked;
+        return box.icon() == QMessageBox::Question ? answer : int(QMessageBox::Ok);
+    });
+    Find<QPushButton>(dialog, "shortcutResetAll")->click();
+    QCOMPARE(asked, 1);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll), changed);
+    answer = QMessageBox::Yes;
+    Find<QPushButton>(dialog, "shortcutResetAll")->click();
+    QCOMPARE(asked, 2);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
+             QKeySequence(Qt::CTRL | Qt::Key_A));
+}
+
+void TestSettingsDialog::shortcuts_resetAllWithoutChanges_asksNothing()
+{
+    // R2-U137 (M31.5): nothing to lose, nothing asked.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    int asked = 0;
+    ShortcutsPageOf(dialog)->SetMessageBoxShown([&asked](QMessageBox& /*box*/) {
+        ++asked;
+        return int(QMessageBox::Yes);
+    });
+    Find<QPushButton>(dialog, "shortcutResetAll")->click();
+    QCOMPARE(asked, 0);
+}
+
+void TestSettingsDialog::shortcuts_restoreAll_asksOnce()
+{
+    // R2-U137 (M31.5): Restore All asks for every page; the shortcuts' Reset
+    // All, which asks now too, is not asked again.
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
+                                     {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    dialog.SetRestoreAllQuestion([] { return true; });
+    int asked = 0;
+    ShortcutsPageOf(dialog)->SetMessageBoxShown([&asked](QMessageBox& /*box*/) {
+        ++asked;
+        return int(QMessageBox::Yes);
+    });
+    Find<QPushButton>(dialog, "restoreAllDefaults")->click();
+    QCOMPARE(asked, 0);
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::ThumbnailMode, KeyAction::SelectAll),
+             QKeySequence(Qt::CTRL | Qt::Key_A));
+}
+
+void TestSettingsDialog::shortcuts_clearWhileReplaceWaits_keepsTheKey()
+{
+    // R2-U140 (M31.5): with a key waiting for Replace (another action has
+    // it), Clear of its box removed the key the action had there too, which
+    // the box no longer showed. Only the key waiting is given up.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    Record(dialog, QKeySequence(Qt::Key_Delete));  // File Operations: Delete has it
+    QPushButton* replace = Find<QPushButton>(dialog, "shortcutReplace");
+    QVERIFY(!replace->isHidden());
+    ClearButton(dialog, 1)->click();
+    QVERIFY(replace->isHidden());
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh),
+             QKeySequence(Qt::Key_F5));
+    QCOMPARE(KeyBox(dialog, 1)->keySequence(), QKeySequence(Qt::Key_F5));
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::MoveToTrash),
+             QKeySequence(Qt::Key_Delete));
+}
+
+void TestSettingsDialog::shortcuts_escapeInAKeyBox_keepsTheKeysAndLeaves()
+{
+    // R2-U141 (M31.5): Esc in a key box was recorded as the action's key and
+    // saved: pressing it to give up changed the key. It leaves the box now,
+    // the keys as they were, as Esc in the fields (M23-02); the settings
+    // stay open.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* edit = KeyBox(dialog, 1);
+    edit->setFocus();
+    QTRY_VERIFY(edit->hasFocus());
+    QTest::keyClick(edit, Qt::Key_Escape);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             QList<QKeySequence>({QKeySequence(Qt::Key_F5)}));
+    QCOMPARE(edit->keySequence(), QKeySequence(Qt::Key_F5));
+    QVERIFY(!edit->hasFocus());
+    QVERIFY(dialog.isVisible());
+}
+
+void TestSettingsDialog::shortcuts_shiftTabInAKeyBox_leavesWithoutRecording()
+{
+    // M31.5: Qt ends the recording with Tab and Backtab, but Shift+Tab comes
+    // as Backtab with Shift, which it recorded as a key. It leaves the box
+    // backwards now, as Shift+Tab does elsewhere.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* edit = KeyBox(dialog, 1);
+    edit->setFocus();
+    QTRY_VERIFY(edit->hasFocus());
+    QTest::keyClick(edit, Qt::Key_Backtab, Qt::ShiftModifier);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             QList<QKeySequence>({QKeySequence(Qt::Key_F5)}));
+    QVERIFY(!edit->hasFocus());
+}
+
+void TestSettingsDialog::shortcuts_chordImported_keptWhenItsFieldIsLeftByTab()
+{
+    // ST-02 (M31.5): leaving a box with Tab counted as a key pressed, so the
+    // first key of a chord imported (all the box can show) was bound, as
+    // M23 had stopped for leaving it otherwise.
+    const QKeySequence chord(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_B);
+    QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::Refresh, {chord}));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* edit = KeyBox(dialog, 1);
+    edit->setFocus();
+    QTRY_VERIFY(edit->hasFocus());
+    QTest::keyClick(edit, Qt::Key_Tab);
+    QVERIFY(!edit->hasFocus());
+    QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::Refresh), chord);
+}
+
+void TestSettingsDialog::shortcuts_keyBoxes_tellHowToLeave()
+{
+    // ST-06, R2-U141 (M31.5): Tab and Esc leave a box and cannot be recorded
+    // there; its tip says so, and how to get Tab back for the action that
+    // has it by default.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    for (int box = 1; box <= 3; ++box) {
+        const QString tip = KeyBox(dialog, box)->toolTip();
+        QVERIFY2(tip.contains(QLatin1String("Tab")) && tip.contains(QLatin1String("Esc")) &&
+                     tip.contains(QLatin1String("Reset")),
+                 qPrintable(tip));
+    }
+}
+
+void TestSettingsDialog::shortcuts_importOfManyIssues_toldInAFewLines()
+{
+    // ST-10 (M31.5): what an import left out was said a line each, without
+    // a limit: a file of thousands made a message box taller than the
+    // screen. The first ones now, and how many more (all in the log).
+    QJsonObject actions;
+    for (int i = 0; i < 200; ++i) {
+        actions[QStringLiteral("no_such_action_%1").arg(i)] = QStringLiteral("F1");
+    }
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("many.json"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(WriteShortcutFile(
+        QJsonObject{{QStringLiteral("version"), KeyboardShortcutManager::kVersion},
+                    {QStringLiteral("global"), actions}}));
+    file.close();
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QString told;
+    ShortcutsPageOf(dialog)->SetMessageBoxShown([&told](QMessageBox& box) {
+        if (box.icon() == QMessageBox::Question) {
+            return int(QMessageBox::Yes);
+        }
+        told = box.text();
+        return int(QMessageBox::Ok);
+    });
+    ShortcutsPageOf(dialog)->ImportFrom(path);
+    QVERIFY(!told.isEmpty());
+    QVERIFY2(told.count(u'\n') <= 25, qPrintable(QString::number(told.count(u'\n'))));
+    QVERIFY2(told.contains(QLatin1String("180")), qPrintable(told.right(200)));
+}
+
+void TestSettingsDialog::shortcuts_namesLikeHtml_shownAsWritten()
+{
+    // M31.5 (R2-B01 of M31, not done here): the import's and export's
+    // messages have the file's name or path, which can look like HTML: shown
+    // as written, not as rich text.
+    QTemporaryDir dir;
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    QList<Qt::TextFormat> formats;
+    ShortcutsPageOf(dialog)->SetMessageBoxShown([&formats](QMessageBox& box) {
+        formats << box.textFormat();
+        return int(QMessageBox::Ok);
+    });
+    ShortcutsPageOf(dialog)->ImportFrom(dir.filePath(QStringLiteral("<b>x</b>.json")));
+    ShortcutsPageOf(dialog)->ExportAs(dir.filePath(QStringLiteral("<b>x</b>/a.json")));
+    QCOMPARE(formats, QList<Qt::TextFormat>({Qt::PlainText, Qt::PlainText}));
+}
+
+void TestSettingsDialog::shortcuts_shortDialog_scrollsAsAWhole()
+{
+    // R2-U139 (M31.5): the shortcuts tab was the one page without a scroll
+    // area: at the largest fonts on a short screen its list was squeezed to
+    // a few lines. It scrolls as a whole now, its list at least six lines
+    // tall.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    const QScrollArea* scroll = nullptr;
+    for (QWidget* each = ShortcutsPageOf(dialog); each != nullptr && scroll == nullptr;
+         each = each->parentWidget()) {
+        scroll = qobject_cast<QScrollArea*>(each);
+    }
+    QVERIFY(scroll != nullptr);
+    const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
+    QVERIFY2(tree->minimumHeight() >= 6 * tree->fontMetrics().height(),
+             qPrintable(QString::number(tree->minimumHeight())));
 }
 
 void TestSettingsDialog::shortcuts_keyBoxes_showTheKeysInOrder()
@@ -2504,6 +2917,7 @@ void TestSettingsDialog::shortcuts_exportThenImport_severalKeys_theSame()
     QVERIFY2(page->ExportTo(path, &error), qPrintable(error));
 
     SelectShortcut(dialog, QStringLiteral("Refresh"));
+    ShortcutsPageOf(dialog)->SetMessageBoxShown(AnswerYes);  // Reset All asks (R2-U137)
     Find<QPushButton>(dialog, "shortcutResetAll")->click();
     QCOMPARE(BoxKeys(dialog), (QStringList{QStringLiteral("F5"), QString(), QString()}));
     QFile file(path);
@@ -4462,8 +4876,9 @@ void TestSettingsDialog::page_roomForTheScrollBar_besideTheSettingsOnBothSides()
             tabs->setCurrentIndex(i);
             QWidget* page = tabs->widget(i);
             auto* scroll = page->findChild<QScrollArea*>(QString(), Qt::FindDirectChildrenOnly);
-            if (scroll == nullptr) {
-                continue;  // the shortcuts', below
+            if (scroll == nullptr ||
+                page == TabPage(dialog, QStringLiteral("&Keyboard Shortcuts"))) {
+                continue;  // the shortcuts', below (in a scroll area since M31.5)
             }
             const QWidget* content = scroll->widget();
             const QWidget* viewport = scroll->viewport();
@@ -5141,7 +5556,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     const Settings defaults{QString()};  // never loaded: every value is the default
 
     Find<QPushButton>(dialog, "appearanceDefaults")->click();
-    QCOMPARE(settings_->GetLanguage(), defaults.GetLanguage());
+    QCOMPARE(settings_->GetLanguage(), QStringLiteral("en"));  // kept (R2-U138, M31.5)
     QCOMPARE(settings_->GetTheme(), defaults.GetTheme());
     QCOMPARE(settings_->GetFontSize(), defaults.GetFontSize());
     QCOMPARE(Find<QComboBox>(dialog, "fontSizeCombo")->currentText(), QStringLiteral("System"));

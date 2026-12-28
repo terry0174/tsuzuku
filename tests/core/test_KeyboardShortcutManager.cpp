@@ -1,4 +1,5 @@
 #include <QAction>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -55,6 +56,8 @@ private slots:
     void loadFromSettings_invalidSequence_keepsDefault();
     void loadFromSettings_unknownNames_areReported();
     void loadFromSettings_wrongTypes_areReported();
+    void load_arrayOfAThousandKeys_readsTheFirstOnes();
+    void load_thousandsOfUnknownActions_listsAThousand();
     void loadFromSettings_conflictWithADefault_keepsTheUsersAndTheDefaultGoes();
     void loadFromSettings_conflictBetweenChanges_oneKeepsItsDefault();
     void load_changeBackToItsDefaultThenWanted_bothChangesSoOneKeepsItsDefault();
@@ -1063,6 +1066,51 @@ void TestKeyboardShortcutManager::loadFromSettings_unknownNames_areReported()
     QVERIFY2(text.contains(QStringLiteral("keyboard_shortcuts.thumbnail_mode.fly")),
              qPrintable(text));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::GoUp), Keys("Backspace"));
+}
+
+void TestKeyboardShortcutManager::load_arrayOfAThousandKeys_readsTheFirstOnes()
+{
+    // CS-05 (M31.5): each key of an action's array was compared with all
+    // those before it, the ones left out too, and each gave an issue: a file
+    // with a long array (16 MiB allowed) froze the window. Only the first
+    // kMaxKeysRead are read, the others counted as left out with them.
+    QJsonArray keys;
+    for (int i = 0; i < 1000; ++i) {
+        keys.append(i % 2 == 0 ? QStringLiteral("not a key %1").arg(i)
+                               : QStringLiteral("Ctrl+Alt+F%1").arg(1 + i % 12));
+    }
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues = manager.Load(
+        QJsonObject{{QStringLiteral("version"), KeyboardShortcutManager::kVersion},
+                    {QStringLiteral("global"), QJsonObject{{QStringLiteral("refresh"), keys}}}});
+    QVERIFY2(issues.size() <= KeyboardShortcutManager::kMaxKeysRead + 1,
+             qPrintable(QString::number(issues.size())));
+    QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             QList<QKeySequence>({Keys("Ctrl+Alt+F2"), Keys("Ctrl+Alt+F4"), Keys("Ctrl+Alt+F6")}));
+    const auto too_many =
+        std::find_if(issues.begin(), issues.end(), [](const ShortcutLoadIssue& issue) {
+            return issue.kind == ShortcutLoadIssue::Kind::TooManyKeys;
+        });
+    QVERIFY(too_many != issues.end());
+    QCOMPARE(too_many->more, 1000 - KeyboardShortcutManager::kMaxKeysRead);
+}
+
+void TestKeyboardShortcutManager::load_thousandsOfUnknownActions_listsAThousand()
+{
+    // CS-05 (M31.5): a file of thousands of names (16 MiB allowed: millions)
+    // gave as many issues, each a line of the log and of what an import says.
+    // The first kMaxIssues are listed, the others counted in the last one.
+    QJsonObject actions;
+    for (int i = 0; i < 5000; ++i) {
+        actions[QStringLiteral("no_such_action_%1").arg(i)] = QStringLiteral("F1");
+    }
+    KeyboardShortcutManager manager;
+    const QList<ShortcutLoadIssue> issues =
+        manager.Load(QJsonObject{{QStringLiteral("version"), KeyboardShortcutManager::kVersion},
+                                 {QStringLiteral("global"), actions}});
+    QCOMPARE(issues.size(), KeyboardShortcutManager::kMaxIssues + 1);
+    QCOMPARE(issues.last().kind, ShortcutLoadIssue::Kind::MoreIssues);
+    QCOMPARE(issues.last().more, 5000 - KeyboardShortcutManager::kMaxIssues);
 }
 
 void TestKeyboardShortcutManager::loadFromSettings_wrongTypes_areReported()

@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <functional>
 #include <utility>
 
 #include "core/KeyAction.h"
@@ -14,6 +15,7 @@
 class QKeySequenceEdit;
 class QLabel;
 class QLineEdit;
+class QMessageBox;
 class QPushButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -77,6 +79,17 @@ public:
     static QString IssueText(const ShortcutLoadIssue& issue);
     // What an import says after it: IssueText() of each issue but the notes.
     static QStringList IssueLines(const QList<ShortcutLoadIssue>& issues);
+    // What Export and Import do after their file dialogs (M15): writes the
+    // shortcuts changed to path, saying when it cannot; replaces them with
+    // those of path, asked about first, then says what it left out.
+    void ExportAs(const QString& path);
+    void ImportFrom(const QString& path);
+    // Every shortcut back to its default, without asking (the dialog's
+    // Restore All asked already).
+    void ResetAll();
+    // For tests: a message box of the page shown by show in place of its
+    // exec(), which gives its answer (a QMessageBox::StandardButton).
+    void SetMessageBoxShown(std::function<int(QMessageBox&)> show) { show_box_ = std::move(show); }
 
 signals:
     // A shortcut changed (in the manager).
@@ -84,6 +97,7 @@ signals:
 
 protected:
     void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
     // Esc in the search: clears it first, then closes the settings. In a key
     // box, whether a key was pressed.
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -123,6 +137,12 @@ private:
     // All the action's keys back to its defaults (M26).
     void OnReset();
     void OnResetAll();
+    // The list at least kMinListRows tall (R2-U139, M31.5): the page scrolls
+    // as a whole when the dialog is shorter, as the others.
+    void UpdateListMinimum();
+    // A message box of the page shown (exec(), or SetMessageBoxShown()'s):
+    // its answer.
+    int ShowBox(QMessageBox& box);
     // The boxes show keys, in order; a box with one can be cleared.
     void ShowKeys(const QList<QKeySequence>& keys);
     void ShowConflict(const TakenKeys& taken, const QList<QKeySequence>& keys);
@@ -137,6 +157,7 @@ private:
     KeyAction SelectedAction() const;
 
     KeyboardShortcutManager& shortcuts_;
+    std::function<int(QMessageBox&)> show_box_;  // SetMessageBoxShown()
     QLineEdit* search_ = nullptr;
     QPushButton* show_all_ = nullptr;
     QTreeWidget* tree_ = nullptr;

@@ -57,6 +57,10 @@ private:
     class Swatch;
 
     void Update();
+    // The margins, the legend's spacing and the warning's icon in the font
+    // (R2-U145, M31.5): when made, and again when the font changes (the
+    // size of the interface comes with the showing).
+    void ApplyFontSizes();
 
     MemoryEstimate estimate_;
     qint64 computer_ = 0;
@@ -67,6 +71,8 @@ private:
     QList<QLabel*> legend_;
     QWidget* warning_ = nullptr;
     QLabel* warning_text_ = nullptr;
+    QLayout* legend_layout_ = nullptr;  // a FlowLayout
+    QLabel* warning_icon_ = nullptr;
 };
 
 }  // namespace tsuzuku

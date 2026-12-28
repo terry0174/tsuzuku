@@ -61,6 +61,9 @@ struct ShortcutLoadIssue {
         // version was changed without it; the key does what it did (M26.5,
         // 設計重點 4.3)
         NotTakenOver,
+        // more: the issues after the first kMaxIssues, not listed (CS-05,
+        // M31.5); the last one
+        MoreIssues,
     };
     Kind kind = Kind::UnknownContext;
     QString name;   // in keyboard_shortcuts: "global", or "global.refresh"
@@ -69,6 +72,9 @@ struct ShortcutLoadIssue {
     KeyAction action = KeyAction::Quit;
     KeyContext other_context = KeyContext::Global;
     KeyAction other_action = KeyAction::Quit;
+    // TooManyKeys: the entries of the array after the first kMaxKeysRead,
+    // not read; MoreIssues: the issues not listed (CS-05, M31.5)
+    qsizetype more = 0;
 
     // What was converted: for the log, not a warning; nothing left out.
     bool IsNote() const { return kind == Kind::Converted || kind == Kind::NotTakenOver; }
@@ -92,6 +98,11 @@ class KeyboardShortcutManager : public QObject {
 public:
     // The keys an action may have (M26, 待確認問題 4).
     static constexpr int kMaxShortcuts = 3;
+    // The entries of an action's array read, the issues a load lists (CS-05,
+    // M31.5): a file of 16 MiB could have millions, each compared with those
+    // before it, each a line of the log and of what an import says.
+    static constexpr qsizetype kMaxKeysRead = 32;
+    static constexpr qsizetype kMaxIssues = 1000;
     // The version of keyboard_shortcuts this one writes (M26.5): its
     // "version", none before 1.2.0.
     static constexpr int kVersion = 3;

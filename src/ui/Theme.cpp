@@ -493,6 +493,15 @@ QPushButton:disabled {
 QLabel[welcomeNote="true"] {
     color: {text_secondary};
 }
+/* The notes of the settings and the memory page's captions (R3-U04,
+   M31.5): the secondary colour, readable on the page; greyed with their
+   row when it is disabled. */
+QLabel[settingNote="true"] {
+    color: {text_secondary};
+}
+QLabel[settingNote="true"]:disabled {
+    color: {disabled};
+}
 QPushButton[welcomeLink="true"] {
     background: transparent;
     color: {link};
