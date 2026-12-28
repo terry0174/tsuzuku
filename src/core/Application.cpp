@@ -145,7 +145,6 @@ void Application::InstallTranslators()
         qCWarning(lcApp).noquote() << "No translation for" << language;
         app_translator_.reset();
     }
-    qt_translator_.reset();
 }
 
 }  // namespace tsuzuku

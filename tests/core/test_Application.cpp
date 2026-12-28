@@ -31,6 +31,7 @@ private slots:
     void installTranslationsOnly_translatesWithoutWritingAnything();
     void installTranslationsOnly_invalidSettings_leavesThem();
     void installTranslations_arrowKeys_shownAsArrows();
+    void installTranslations_qtsOwnTexts_translated();
     void destructor_stopsLogging();
 
 private:
@@ -189,6 +190,16 @@ void TestApplication::installTranslations_arrowKeys_shownAsArrows()
     QCOMPARE(QKeySequence(Qt::Key_Right).toString(QKeySequence::NativeText), QStringLiteral("→"));
     QCOMPARE(QKeySequence(Qt::Key_Left).toString(QKeySequence::NativeText), QStringLiteral("←"));
     QCOMPARE(QKeySequence(Qt::Key_Up).toString(QKeySequence::NativeText), QStringLiteral("↑"));
+}
+
+void TestApplication::installTranslations_qtsOwnTexts_translated()
+{
+    // Qt's own texts (the buttons of the message boxes, the file dialogs, the
+    // fields' menu) in the language too: Qt's translation was removed again
+    // at once (code review, M31.5).
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.InstallTranslationsOnly();
+    QCOMPARE(QCoreApplication::translate("QPlatformTheme", "OK"), QStringLiteral("確定"));
 }
 
 void TestApplication::installTranslationsOnly_invalidSettings_leavesThem()
