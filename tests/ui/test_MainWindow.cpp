@@ -477,6 +477,7 @@ private slots:
     void folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt();
     void immersiveMode_entered_fullScreenEveryBarAutoHidden();
     void immersiveMode_left_eachWayBackToTheWindowBefore();
+    void immersiveMode_leftByF11FromFullScreen_fullScreenChecked();
     void immersiveMode_thumbnailMode_fullScreenItsBarsShownKeptAcrossTheModes();
     void immersiveMode_mouseActionSetToIt_entersIt();
     void folderTree_followsTheLocation_expandedSelectedAndSeen();
@@ -7635,6 +7636,33 @@ void TestMainWindow::immersiveMode_left_eachWayBackToTheWindowBefore()
     QTRY_VERIFY(window.IsReadingMode());
     QVERIFY(immersive->isChecked());
     QVERIFY(!ToolBar(window)->isVisible());
+}
+
+void TestMainWindow::immersiveMode_leftByF11FromFullScreen_fullScreenChecked()
+{
+    // F11, Shift+F11, F11: full screen still, as it was before (設計重點
+    // 11.2), but the action of F11 unchecked itself, the window state not
+    // changing to check it again (R2-B15). Its check is the window's.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    QAction* full_screen = Action(window, "action_global_toggle_fullscreen");
+    QAction* immersive = Action(window, "action_global_toggle_immersive_mode");
+    QTest::keyClick(Preview(window), Qt::Key_F11);
+    QTRY_VERIFY(window.isFullScreen());
+    QVERIFY(full_screen->isChecked());
+    QTest::keyClick(Preview(window), Qt::Key_F11, Qt::ShiftModifier);
+    QVERIFY(immersive->isChecked());
+    QTest::keyClick(Preview(window), Qt::Key_F11);
+    QVERIFY(!immersive->isChecked());
+    QCoreApplication::processEvents();  // a change of the window state comes queued
+    QVERIFY(window.isFullScreen());
+    QVERIFY(full_screen->isChecked());
+    QTest::keyClick(Preview(window), Qt::Key_F11);  // out of full screen, as checked
+    QTRY_VERIFY(!window.isFullScreen());
+    QVERIFY(!full_screen->isChecked());
 }
 
 void TestMainWindow::immersiveMode_thumbnailMode_fullScreenItsBarsShownKeptAcrossTheModes()

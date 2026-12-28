@@ -4223,6 +4223,9 @@ void MainWindow::SetImmersive(bool immersive)
     if (isFullScreen() != (immersive || full_screen_before_immersive_)) {
         setWindowState(windowState() ^ Qt::WindowFullScreen);  // the bars: changeEvent()
     } else {
+        // F11 unchecked its action, which no change of the window state checks
+        // again (R2-B15).
+        full_screen_->setChecked(isFullScreen());
         UnfloatControlBars();
         UpdateControlBars();
     }
