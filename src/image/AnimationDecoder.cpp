@@ -15,6 +15,8 @@ AnimationDecoder::AnimationDecoder(QByteArray data) : data_(std::move(data)) {}
 
 AnimationDecoder::~AnimationDecoder() = default;
 
+std::atomic<AnimationDecoder::ReaderWrapper> AnimationDecoder::reader_wrapper_{nullptr};
+
 std::unique_ptr<AnimationDecoder> AnimationDecoder::Open(QByteArray data, qint64 max_pixels,
                                                          int threads, DecodeError* error)
 {
@@ -28,7 +30,15 @@ std::unique_ptr<AnimationDecoder> AnimationDecoder::Open(QByteArray data, qint64
     if (!animation->reader_) {
         return nullptr;
     }
+    if (const ReaderWrapper wrapper = reader_wrapper_.load()) {
+        animation->reader_ = wrapper(std::move(animation->reader_));
+    }
     return animation;
+}
+
+void AnimationDecoder::SetReaderWrapper(ReaderWrapper wrapper)
+{
+    reader_wrapper_ = wrapper;
 }
 
 int AnimationDecoder::GetFrameCount() const

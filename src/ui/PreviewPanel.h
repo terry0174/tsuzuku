@@ -751,6 +751,10 @@ private:
     // other's turn once its round ended (docs/milestones/M13-double-page.md,
     // 雙頁時的動畫).
     void OnAnimationStateChanged(int slot);
+    // The animation in slot found damaged, or not opened: taking turns and
+    // its turn, found while it did not play (stepped), the turns end as when
+    // found playing (M31.5, IMP-02).
+    void OnAnimationDamaged(int slot);
     // Closed and opened again: they play as set now, their frames kept.
     void RestartAnimations();
     // The animation in slot does not play by itself: a notice says so, once

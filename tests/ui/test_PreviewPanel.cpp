@@ -566,6 +566,7 @@ private slots:
     void doublePageAnimations_inOrderChosenOnceOneCannotPlay_theOtherPlays();
     void doublePageAnimations_inOrderWithoutLooping_eachPlaysOnce();
     void doublePageAnimations_inOrder_playedAndSteppedInTurn();
+    void doublePageAnimations_inOrderSteppedOneCannotPlay_theOtherStepped();
     void doublePageAnimations_inOrder_secondJudgedAtItsFirstTurn();
     void doublePageAnimations_modeChanged_theTwoShownPlayAsItSays();
     void debugOverlay_doublePage_showsBothPagesAndTheSizesRead();
@@ -6767,6 +6768,32 @@ void TestPreviewPanel::doublePageAnimations_inOrder_playedAndSteppedInTurn()
     panel->ToggleAnimation();
     QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
     QCOMPARE(first.GetState(), AnimationPlayer::State::Ended);
+    panel->ToggleAnimation();
+    QVERIFY(second.IsPlaying());
+}
+
+void TestPreviewPanel::doublePageAnimations_inOrderSteppedOneCannotPlay_theOtherStepped()
+{
+    // "In reading order", autoplay off: the lower page's found not to play as
+    // it is stepped (its second frame damaged): no more turns, P and the
+    // steps work on the other (M31.5, IMP-02; M24-02 when found playing).
+    QVERIFY(NavigateToDoubleAnimations());
+    backend_->AddFile(JoinPath(kDoubleAnimations, QStringLiteral("002.gif")),
+                      test::WholeFrames(6, 1));
+    const auto panel = MakeDoubleAnimationPanel(QSize(128, 48));
+    QVERIFY(panel);
+    panel->SetAnimationDoublePage(DoublePageAnimation::InOrder);
+    panel->SetAnimationAutoplay(false);
+    QVERIFY(ShowAndWait(*panel, PathIn(kDoubleAnimations, QStringLiteral("002.gif"))));
+    AnimationPlayer& first = panel->GetAnimation(0);
+    AnimationPlayer& second = panel->GetAnimation(1);
+    QVERIFY(first.CanPlay());  // not known yet
+    panel->NextAnimationFrame();
+    QTRY_VERIFY_WITH_TIMEOUT(!first.CanPlay(), kTimeoutMs);
+    QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);  // autoplay is off
+    QCOMPARE(second.GetFrameIndex(), 0);
+    panel->NextAnimationFrame();
+    QTRY_COMPARE_WITH_TIMEOUT(second.GetFrameIndex(), 1, kTimeoutMs);
     panel->ToggleAnimation();
     QVERIFY(second.IsPlaying());
 }

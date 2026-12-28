@@ -163,8 +163,10 @@ void AnimationPlayer::PlayJudged()
 {
     Play();
     // Whether its frames keep up, judged once the first are ready
-    // (docs/milestones/M12-animation.md, 解碼跟不上時).
-    judging_ = stop_when_too_slow_ && state_ == State::Buffering;
+    // (docs/milestones/M12-animation.md, 解碼跟不上時): once while it is
+    // open, judged from when its file was read (M31.5, IMP-03: played judged
+    // again, it was timed from then).
+    judging_ = stop_when_too_slow_ && state_ == State::Buffering && judged_from_ms_ < 0;
 }
 
 qint64 AnimationPlayer::GetPlannedBytes() const
@@ -467,7 +469,10 @@ void AnimationPlayer::OnOpened(int session, std::shared_ptr<AnimationDecoder> de
                    .arg(GetFramesDecodedAtOnce())
                    .arg(path_.ToDisplayString());
     }
-    frame_count_ = std::max(decoder_->GetFrameCount(), 1);
+    // Found damaged before (its frames from the cache): they end before that
+    // frame still, not at its file's count again (M31.5, IMP-04).
+    const int file_frames = std::max(decoder_->GetFrameCount(), 1);
+    frame_count_ = frame_damage_ ? std::min(frame_count_, file_frames) : file_frames;
     delays_.resize(frame_count_, -1);
     plays_ = decoder_->GetPlays();
     for (auto it = frames_.begin(); it != frames_.end();) {
@@ -575,11 +580,14 @@ void AnimationPlayer::SubmitDecode(int index, bool rewind, bool prepare, bool al
                 std::optional<AnimationFrame> frame;
                 if (alone) {
                     frame = decoder->DecodeAt(index, &error);
-                    // Not the end: it may do once memory is free again.
-                    decoded.stop = !frame && error.reason == LoadError::Reason::OutOfMemory;
                 } else if (!rewind || decoder->Rewind(&error)) {
                     frame = decoder->Next(&error);
                 } else {
+                    decoded.stop = true;
+                }
+                // Not the end: it may do once memory is free again (also in
+                // order, M31.5: IMP-01, not damage).
+                if (!frame && error.reason == LoadError::Reason::OutOfMemory) {
                     decoded.stop = true;
                 }
                 decoded.decode_ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;

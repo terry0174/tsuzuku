@@ -258,9 +258,10 @@ PreviewPanel::PreviewPanel(ContentNavigator& navigator, const ImageLoader& loade
         // Damaged (docs/milestones/M24-core-fixes.md, M24-01): told each time
         // it is found, and listed with the errors once.
         connect(player.get(), &AnimationPlayer::Damaged, this,
-                [this](const LoadError& error, int frames_played) {
+                [this, slot](const LoadError& error, int frames_played) {
                     ShowNotice(AnimationDamageText(error, frames_played));
                     emit PageFailed(error);
+                    OnAnimationDamaged(slot);
                 });
         // The frames playing count with the pages (docs/milestones/
         // M12-animation.md, 記憶體與快取).
@@ -646,6 +647,19 @@ void PreviewPanel::OnAnimationStateChanged(int slot)
         }
     }
     next.Play();
+}
+
+void PreviewPanel::OnAnimationDamaged(int slot)
+{
+    // Found playing, it pauses: the turns end with its state then
+    // (OnAnimationStateChanged()), the other playing on.
+    if (slot != turn_slot_ || players_[slot]->CanPlay() || players_[slot]->IsPlaying()) {
+        return;
+    }
+    // No more turns: the other as it is, P and the steps for it as for one
+    // alone (docs/milestones/M24-core-fixes.md).
+    turn_slot_ = -1;
+    players_[1 - slot]->SetLoop(animation_loop_);
 }
 
 int PreviewPanel::GetAnimationFrameOf(const VfsPath& path) const

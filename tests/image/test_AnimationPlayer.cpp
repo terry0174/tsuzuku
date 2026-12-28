@@ -8,6 +8,7 @@
 #include <QtEndian>
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <memory>
 #include <new>
@@ -16,6 +17,7 @@
 #include "../vfs/FakeBackend.h"
 #include "TestImages.h"
 #include "WholeFrames.h"
+#include "image/AnimationDecoder.h"
 #include "image/AnimationPlayer.h"
 #include "image/ImageLoader.h"
 #include "image/PageLoader.h"
@@ -42,6 +44,50 @@ VfsPath PathOf(const QString& name)
 QImage OutOfMemory(const QImage&, int, QSize, const QRect&, Interpolation, int)
 {
     throw std::bad_alloc();
+}
+
+// The third frame of the animations opened runs out of memory, the first
+// out_of_memory_left times it is read in order (AnimationDecoder::
+// SetReaderWrapper()).
+std::atomic<int> out_of_memory_left{0};
+
+class OutOfMemoryAtTheThird : public FrameReader {
+public:
+    explicit OutOfMemoryAtTheThird(std::unique_ptr<FrameReader> reader) : reader_(std::move(reader))
+    {
+    }
+
+    int GetFrameCount() const override { return reader_->GetFrameCount(); }
+    int GetPlays() const override { return reader_->GetPlays(); }
+
+    std::optional<DecodedFrame> Next(DecodeError* error) override
+    {
+        if (index_ == 2 && out_of_memory_left.fetch_sub(1) > 0) {
+            SetDecodeError(error, LoadError::Reason::OutOfMemory,
+                           QStringLiteral("frame 3: out of memory"));
+            return std::nullopt;
+        }
+        std::optional<DecodedFrame> frame = reader_->Next(error);
+        if (frame) {
+            ++index_;
+        }
+        return frame;
+    }
+
+    bool Rewind(DecodeError* error) override
+    {
+        index_ = 0;
+        return reader_->Rewind(error);
+    }
+
+private:
+    std::unique_ptr<FrameReader> reader_;
+    int index_ = 0;
+};
+
+std::unique_ptr<FrameReader> RunOutOfMemoryAtTheThird(std::unique_ptr<FrameReader> reader)
+{
+    return std::make_unique<OutOfMemoryAtTheThird>(std::move(reader));
 }
 
 FrameTarget AsDecoded()
@@ -133,6 +179,7 @@ private slots:
     void setTarget_paused_preparesTheFrameShownAgain();
     void setTarget_pausedWhileDecodingAsItPlays_preparesTheFrameShownAgain();
     void scaling_outOfMemory_stopsWithoutShorteningTheAnimation();
+    void decodingInOrder_outOfMemory_stopsWithoutShorteningTheAnimation();
     void play_afterTheEndWhileDecoding_saysTheFrameShown();
     void displayMs_hugeDelayAtLowSpeed_isAsLongAsCanBe();
     void open_keptFramesThatNoLongerFit_keepsOnlyTheNextOnes();
@@ -147,6 +194,7 @@ private slots:
     void open_cannotBeOpened_toldWhy_data();
     void open_cannotBeOpened_toldWhy();
     void open_framesFromTheCacheOfADamagedOne_toldAgain();
+    void open_framesFromTheCacheOfADamagedOne_decodedAgainEndWhereTheyDid();
     void framesAtOnceFor_setting_isAutomaticOrAsSetWithinTheThreads();
     void open_independentFrames_decodesSeveralAtOnce();
     void open_framesDecodedInOrderOnly_decodesOneAtATime();
@@ -164,6 +212,7 @@ private slots:
     void open_tooSlowButAskedToPlay_playsAsBefore();
     void open_decodedALittleSlowerThanItPlays_playsAsBefore();
     void playJudged_decodedSlowerThanItPlays_staysOnTheFirstFrameAndSaysSo();
+    void playJudged_againWhileOpen_notJudgedAgain();
     void getPlannedBytes_allKeptOrDecodedWhilePlaying_isWhatTheyWillTake();
 
 private:
@@ -748,6 +797,29 @@ void TestAnimationPlayer::scaling_outOfMemory_stopsWithoutShorteningTheAnimation
     QCOMPARE(player->GetFrameCount(), 5);
 }
 
+void TestAnimationPlayer::decodingInOrder_outOfMemory_stopsWithoutShorteningTheAnimation()
+{
+    // A frame decoded in order that runs out of memory (M31.5, IMP-01) is not
+    // damage, as one that cannot be prepared is not: it pauses, its frames as
+    // they are, nothing told, and plays again once asked.
+    out_of_memory_left = 1;
+    AnimationDecoder::SetReaderWrapper(&RunOutOfMemoryAtTheThird);
+    const auto restore = qScopeGuard([] { AnimationDecoder::SetReaderWrapper(nullptr); });
+    const auto player = MakePlayer();
+    QSignalSpy damaged(player.get(), &AnimationPlayer::Damaged);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("cannot be prepared")));
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(WaitIdle());
+    QTRY_COMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(player->GetFrameCount(), 5);
+    QVERIFY(damaged.isEmpty());
+    player->Play();
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetFrameCount(), 5);
+    QVERIFY(damaged.isEmpty());
+}
+
 void TestAnimationPlayer::play_afterTheEndWhileDecoding_saysTheFrameShown()
 {
     // Played again after the end, its first frame not kept: until it is
@@ -973,6 +1045,31 @@ void TestAnimationPlayer::open_framesFromTheCacheOfADamagedOne_toldAgain()
     QCOMPARE(damaged.at(1).at(1).toInt(), 3);
     QCOMPARE(damaged.at(1).at(0).value<LoadError>().path, PathOf(name));
     QVERIFY(WaitIdle());
+    QCOMPARE(damaged.count(), 2);
+}
+
+void TestAnimationPlayer::open_framesFromTheCacheOfADamagedOne_decodedAgainEndWhereTheyDid()
+{
+    // Its frames from the cache, then decoded again (another size): they
+    // end before the damaged one still, and it is not told again while shown
+    // (M31.5, IMP-04: its file's count again, and told twice).
+    const QString name = QStringLiteral("damaged.webp");
+    backend_->AddFile(JoinPath(kFolder, name), WholeFrames(6, 3));
+    const auto player = MakePlayer();
+    QSignalSpy damaged(player.get(), &AnimationPlayer::Damaged);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("cannot be decoded")));
+    player->Open(PathOf(name), 6, kCanvas, AsDecoded());
+    QTRY_COMPARE_WITH_TIMEOUT(damaged.count(), 1, kTimeoutMs);
+    QVERIFY(WaitIdle());
+    std::optional<KeptFrames> kept = player->Close();
+    QVERIFY(kept.has_value());
+
+    player->Open(PathOf(name), 6, kCanvas, AsDecoded(), std::move(kept));
+    QCOMPARE(damaged.count(), 2);  // shown again: told again (M24-01)
+    player->SetTarget(ScaledTo(QSize(32, 24)));
+    QVERIFY(WaitPlaying(*player));
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetFrameCount(), 3);
     QCOMPARE(damaged.count(), 2);
 }
 
@@ -1281,6 +1378,32 @@ void TestAnimationPlayer::playJudged_decodedSlowerThanItPlays_staysOnTheFirstFra
     QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
     QCOMPARE(said.count(), 1);
     QCOMPARE(said.at(0).at(1).toDouble(), 4.0);  // 2 frames in 500 ms
+}
+
+void TestAnimationPlayer::playJudged_againWhileOpen_notJudgedAgain()
+{
+    // Judged once, as its page is shown (docs/milestones/M12-animation.md,
+    // 解碼跟不上時): played judged again while it stays open (the double
+    // page's other one cannot play, M24-02), it plays, not timed from its
+    // first start (M31.5, IMP-03).
+    const auto player = MakePlayer(false);
+    player->SetStopWhenTooSlow(true);
+    player->SetLoop(false);
+    player->SetMemoryLimit(2 * kFrameBytes);  // decoded while playing
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QVERIFY(player->IsStreaming());
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    player->PlayJudged();
+    QVERIFY(WaitPlaying(*player));
+    while (player->GetState() != AnimationPlayer::State::Ended) {
+        QVERIFY(WaitIdle());
+        now_ = std::max(now_, player->GetDueMs());
+        player->Advance();
+    }
+    now_ += 5000;  // the other played meanwhile
+    player->PlayJudged();
+    QVERIFY(WaitPlaying(*player));
+    QCOMPARE(said.count(), 0);
 }
 
 void TestAnimationPlayer::getPlannedBytes_allKeptOrDecodedWhilePlaying_isWhatTheyWillTake()

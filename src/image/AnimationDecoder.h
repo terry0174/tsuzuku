@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QImage>
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -35,6 +36,13 @@ public:
     // threads threads.
     static std::unique_ptr<AnimationDecoder> Open(QByteArray data, qint64 max_pixels, int threads,
                                                   DecodeError* error);
+
+    // How the frames are read: as the decoder reads them, unless replaced.
+    // Tests replace it with one that wraps the decoder's reader, to fail a
+    // frame as running out of memory does (M31.5, IMP-01); set it before
+    // animations open, nullptr to read as the decoders do again.
+    using ReaderWrapper = std::unique_ptr<FrameReader> (*)(std::unique_ptr<FrameReader> reader);
+    static void SetReaderWrapper(ReaderWrapper wrapper);
 
     ~AnimationDecoder();
     AnimationDecoder(const AnimationDecoder&) = delete;
@@ -74,6 +82,8 @@ private:
     // The colour space of image: resolved for the first frame, and kept
     // while the frames have the same profile and declared colour space.
     SourceColorSpace ColorSpaceOf(const DecodedImage& image) const;
+
+    static std::atomic<ReaderWrapper> reader_wrapper_;
 
     QByteArray data_;                      // the file, which reader_ reads
     std::unique_ptr<FrameReader> reader_;  // declared after data_: goes first
