@@ -3,6 +3,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
+
 namespace tsuzuku {
 
 // Options given on the command line.
@@ -27,6 +29,18 @@ CommandLineResult ParseCommandLine(const QStringList& arguments);
 
 // Help text with the visible options, in the current UI language.
 QString CommandLineHelpText();
+
+// What a start with --help, --version or a wrong command line says, and its
+// exit code: it ends there, before anything else starts (docs/milestones/
+// M31.5-ui-platform-fixes.md, 設計重點 8).
+struct CommandLineReply {
+    QString text;
+    bool error = false;  // a wrong command line: standard error, or a warning
+    int exit_code = 0;
+};
+// The reply to result, in the current UI language; nothing for a start that
+// opens the window.
+std::optional<CommandLineReply> ReplyTo(const CommandLineResult& result);
 
 // The arguments to start the program again (a restart for the settings):
 // the options of this session, but not the paths, so that the new start

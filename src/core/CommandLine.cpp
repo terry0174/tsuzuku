@@ -67,6 +67,21 @@ CommandLineResult ParseCommandLine(const QStringList& arguments)
     return result;
 }
 
+std::optional<CommandLineReply> ReplyTo(const CommandLineResult& result)
+{
+    if (!result.error.isEmpty()) {
+        return CommandLineReply{result.error + QStringLiteral("\n\n") + CommandLineHelpText(), true,
+                                2};
+    }
+    if (result.options.show_help) {
+        return CommandLineReply{CommandLineHelpText(), false, 0};
+    }
+    if (result.options.show_version) {
+        return CommandLineReply{QStringLiteral("Tsuzuku " TSUZUKU_VERSION), false, 0};
+    }
+    return std::nullopt;
+}
+
 QStringList RestartArguments(const CommandLineOptions& options)
 {
     QStringList arguments;

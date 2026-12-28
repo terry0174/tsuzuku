@@ -3,8 +3,10 @@
 #include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QUuid>
 
@@ -113,7 +115,7 @@ class HeldName {
 public:
     explicit HeldName(const QString& name)
 #ifndef Q_OS_WIN
-        : lock_(QDir::temp().filePath(name + QStringLiteral(".lock")))
+        : lock_(SingleInstance::LockFilePathFor(name))
 #endif
     {
 #ifdef Q_OS_WIN
@@ -180,6 +182,10 @@ private slots:
     void busyText_saysWhatToDo();
     void listen_whileAnotherListens_fails();
     void nameFor_dataFolders_sameFolderSameName();
+    void nameFor_portableFolderByAnotherPath_sameName();
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    void listen_nameInTheRuntimeFolder_notTheTemporaryOne();
+#endif
 };
 
 void TestSingleInstance::forward_toTheRunningOne_handsOverAbsolutePathsAndIsAnswered()
@@ -257,7 +263,7 @@ void TestSingleInstance::forward_noAnswer_isNoAnswerAfterTheTimeout()
     // A program that takes the connection but never answers (stuck).
     const QString name = TestName();
     QLocalServer silent;
-    QVERIFY(silent.listen(name));
+    QVERIFY(silent.listen(SingleInstance::ServerNameFor(name)));
     std::future<ForwardResult> forwarded = ForwardLater(name, {QStringLiteral("D:/a.jpg")}, 200);
     QVERIFY(WaitFor(forwarded));
     QCOMPARE(forwarded.get(), ForwardResult::NoAnswer);
@@ -268,7 +274,7 @@ void TestSingleInstance::forward_closedWithoutAnswer_isNotListening()
     // A program that is closing: it drops the connection without answering.
     const QString name = TestName();
     QLocalServer closing;
-    QVERIFY(closing.listen(name));
+    QVERIFY(closing.listen(SingleInstance::ServerNameFor(name)));
     connect(&closing, &QLocalServer::newConnection, &closing, [&closing] {
         while (QLocalSocket* socket = closing.nextPendingConnection()) {
             socket->abort();
@@ -360,7 +366,7 @@ void TestSingleInstance::start_closingProgram_triesAgainAndIsPrimary()
     auto held = std::make_unique<HeldName>(name);
     QVERIFY(held->IsHeld());
     QLocalServer closing;
-    QVERIFY(closing.listen(name));
+    QVERIFY(closing.listen(SingleInstance::ServerNameFor(name)));
     connect(&closing, &QLocalServer::newConnection, &closing, [&closing, &held] {
         while (QLocalSocket* socket = closing.nextPendingConnection()) {
             socket->abort();
@@ -418,7 +424,7 @@ void TestSingleInstance::start_nameUnavailable_isAloneAtOnce()
 #else
     // The lock file of a program that has ended, which cannot be removed (as
     // another account's): here the test holds its removal up.
-    const QString lock_path = QDir::temp().filePath(name + QStringLiteral(".lock"));
+    const QString lock_path = SingleInstance::LockFilePathFor(name);
     {
         QFile stale(lock_path);
         QVERIFY(stale.open(QIODevice::WriteOnly));
@@ -469,6 +475,66 @@ void TestSingleInstance::nameFor_dataFolders_sameFolderSameName()
              name);
 #endif
 }
+
+void TestSingleInstance::nameFor_portableFolderByAnotherPath_sameName()
+{
+    // A portable copy started by another path to its folder (a link, a
+    // drive of subst, a share): one program, by the folder's identity
+    // (M31.5, 現況 2.21: two wrote the same data).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString data = dir.filePath(QStringLiteral("Tsuzuku/data"));
+    QVERIFY(QDir().mkpath(data));
+    const QString link = dir.filePath(QStringLiteral("link"));
+#ifdef Q_OS_WIN
+    QCOMPARE(QProcess::execute(QStringLiteral("cmd.exe"),
+                               {QStringLiteral("/c"), QStringLiteral("mklink"),
+                                QStringLiteral("/J"), QDir::toNativeSeparators(link),
+                                QDir::toNativeSeparators(dir.filePath(QStringLiteral("Tsuzuku")))}),
+             0);
+    const auto remove = qScopeGuard([&link] { QDir().rmdir(link); });
+#else
+    QVERIFY(QFile::link(dir.filePath(QStringLiteral("Tsuzuku")), link));
+#endif
+    const QString name = SingleInstance::NameFor(data, true);
+    QCOMPARE(SingleInstance::NameFor(link + QStringLiteral("/data"), true), name);
+    QVERIFY(name.startsWith(QLatin1String("tsuzuku-")));
+    // Another folder, another name.
+    const QString other = dir.filePath(QStringLiteral("other"));
+    QVERIFY(QDir().mkpath(other));
+    QVERIFY(SingleInstance::NameFor(other, true) != name);
+}
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+void TestSingleInstance::listen_nameInTheRuntimeFolder_notTheTemporaryOne()
+{
+    // Linux: the lock file and the socket in the user's own runtime folder
+    // (XDG_RUNTIME_DIR), not in the temporary one, which starts with another
+    // TMPDIR do not share and other accounts can write in (M31.5, 現況 2.18).
+    QTemporaryDir runtime;
+    QTemporaryDir temp;
+    QVERIFY(runtime.isValid() && temp.isValid());
+    const QByteArray runtime_before = qgetenv("XDG_RUNTIME_DIR");
+    const QByteArray temp_before = qgetenv("TMPDIR");
+    const auto restore = qScopeGuard([&runtime_before, &temp_before] {
+        qputenv("XDG_RUNTIME_DIR", runtime_before);
+        qputenv("TMPDIR", temp_before);
+    });
+    qputenv("XDG_RUNTIME_DIR", QFile::encodeName(runtime.path()));
+    qputenv("TMPDIR", QFile::encodeName(temp.path()));
+    const QString name = TestName();
+    SingleInstance instance(name);
+    QVERIFY(instance.Listen());
+    const QStringList in_runtime =
+        QDir(runtime.path()).entryList({name + QStringLiteral("*")}, QDir::Files | QDir::System);
+    QVERIFY2(in_runtime.size() == 2, qPrintable(in_runtime.join(u' ')));  // the lock and the socket
+    QVERIFY(QDir(temp.path())
+                .entryList({name + QStringLiteral("*")}, QDir::Files | QDir::System)
+                .isEmpty());
+    QCOMPARE(SingleInstance::LockFilePathFor(name),
+             QDir(runtime.path()).filePath(name + QStringLiteral(".lock")));
+}
+#endif
 
 }  // namespace tsuzuku
 

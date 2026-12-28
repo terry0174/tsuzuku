@@ -74,6 +74,8 @@ qt_add_library(tsuzuku_core STATIC
     core/Startup.h
     core/SystemMemory.cpp
     core/SystemMemory.h
+    core/TerminationWatch.cpp
+    core/TerminationWatch.h
     core/ThemePreference.h
     core/UndoHistory.cpp
     core/UndoHistory.h

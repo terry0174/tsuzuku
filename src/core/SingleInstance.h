@@ -58,7 +58,15 @@ public:
 
     // The name for the folder of the settings: the same folder, written in
     // any way, gives the same name.
-    static QString NameFor(const QString& config_dir);
+    // by_identity: the folder known by what the system numbers it (a
+    // portable copy started from paths written otherwise: a link, subst, a
+    // share; M31.5, 現況 2.21), its path when it cannot be.
+    static QString NameFor(const QString& config_dir, bool by_identity = false);
+    // What the server of name listens on (Linux: a socket in the user's
+    // runtime folder), and where the lock file of name is (Linux, macOS):
+    // for tests, whose stand-ins take the name as a program would.
+    static QString ServerNameFor(const QString& name);
+    static QString LockFilePathFor(const QString& name);
 
     // Hands paths to the running program, or else takes the name, within
     // timeout_ms in all. Paths that got no answer are not sent again, and

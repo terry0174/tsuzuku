@@ -19,6 +19,8 @@ private slots:
     void parse_helpAndVersion_areReported();
     void parse_unknownOption_fails();
     void helpText_listsVisibleOptionsOnly();
+    void replyTo_helpVersionOrAWrongLine_whatItSaysAndItsExitCode();
+    void replyTo_otherStarts_nothing();
 };
 
 namespace {
@@ -122,6 +124,43 @@ void TestCommandLine::helpText_listsVisibleOptionsOnly()
     QVERIFY2(help.contains(QStringLiteral("--verbose")), qPrintable(help));
     QVERIFY2(help.contains(QStringLiteral("--help")), qPrintable(help));
     QVERIFY2(!help.contains(QStringLiteral("--screenshot")), qPrintable(help));
+}
+
+void TestCommandLine::replyTo_helpVersionOrAWrongLine_whatItSaysAndItsExitCode()
+{
+    // Said before anything starts (M31.5, 設計重點 8): in the terminal on
+    // Linux and macOS, in a message box on Windows.
+    const auto reply = [](const QStringList& arguments) {
+        QStringList all{QStringLiteral("tsuzuku")};
+        all << arguments;
+        return ReplyTo(ParseCommandLine(all));
+    };
+    const std::optional<CommandLineReply> help = reply({QStringLiteral("--help")});
+    QVERIFY(help.has_value());
+    QCOMPARE(help->text, CommandLineHelpText());
+    QVERIFY(!help->error);
+    QCOMPARE(help->exit_code, 0);
+    const std::optional<CommandLineReply> version = reply({QStringLiteral("-v")});
+    QVERIFY(version.has_value());
+    QCOMPARE(version->text, QStringLiteral("Tsuzuku " TSUZUKU_VERSION));
+    QVERIFY(!version->error);
+    QCOMPARE(version->exit_code, 0);
+    const CommandLineResult wrong =
+        ParseCommandLine({QStringLiteral("tsuzuku"), QStringLiteral("--bogus")});
+    const std::optional<CommandLineReply> error = ReplyTo(wrong);
+    QVERIFY(error.has_value());
+    QVERIFY(error->text.startsWith(wrong.error));
+    QVERIFY(error->text.endsWith(CommandLineHelpText()));
+    QVERIFY(error->error);
+    QCOMPARE(error->exit_code, 2);
+}
+
+void TestCommandLine::replyTo_otherStarts_nothing()
+{
+    QVERIFY(!ReplyTo(ParseCommandLine({QStringLiteral("tsuzuku")})));
+    QVERIFY(!ReplyTo(ParseCommandLine({QStringLiteral("tsuzuku"), QStringLiteral("D:/漫畫")})));
+    QVERIFY(!ReplyTo(ParseCommandLine(
+        {QStringLiteral("tsuzuku"), QStringLiteral("--screenshot"), QStringLiteral("a.png")})));
 }
 
 void TestCommandLine::restartArguments_keepTheOptionsButNotThePaths()

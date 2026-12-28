@@ -11,11 +11,13 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
+#include <QStandardPaths>
 #include <QThread>
 
 #include <algorithm>
 #include <utility>
 
+#include "core/FileTransfer.h"
 #include "diagnostics/LogCategories.h"
 
 #ifdef Q_OS_WIN
@@ -45,11 +47,31 @@ constexpr char kAnswer[] = "ok\n";
 constexpr int kAnswerWriteMs = 1000;
 
 #ifndef Q_OS_WIN
+// What the server listens on for name: Linux, the socket file in the user's
+// runtime folder (XDG_RUNTIME_DIR), only theirs, which every start of theirs
+// finds whatever its TMPDIR (M31.5, 現況 2.18); macOS, name in the temporary
+// folder Qt picks, the user's own there. A socket's path holds 107 bytes.
+QString ServerName(const QString& name)
+{
+#ifndef Q_OS_MACOS
+    const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (!runtime.isEmpty()) {
+        const QString path = QDir(runtime).filePath(name);
+        if (QFile::encodeName(path).size() < 100) {
+            return path;
+        }
+    }
+#endif
+    return name;
+}
+
 // The lock file that holds the name, next to the socket file (Qt puts the
 // socket of a plain name in the temporary folder).
-QString LockFilePath(const QString& name)
+QString LockFilePath(const QString& server_name)
 {
-    return QDir::temp().filePath(name + QStringLiteral(".lock"));
+    return server_name.contains(u'/')
+               ? server_name + QStringLiteral(".lock")
+               : QDir::temp().filePath(server_name + QStringLiteral(".lock"));
 }
 
 // Whether the lock file that tryLock() did not take is held by a program
@@ -93,7 +115,11 @@ Request RequestOf(const QByteArray& line)
 }  // namespace
 
 SingleInstance::SingleInstance(QString name, QObject* parent)
+#ifdef Q_OS_WIN
     : QObject(parent), name_(std::move(name))
+#else
+    : QObject(parent), name_(ServerName(name))
+#endif
 {
 }
 
@@ -111,14 +137,38 @@ SingleInstance::~SingleInstance()
     // lock_ (Unix) is released after this.
 }
 
-QString SingleInstance::NameFor(const QString& config_dir)
+QString SingleInstance::ServerNameFor(const QString& name)
 {
-    QString folder = QDir::cleanPath(QDir::fromNativeSeparators(config_dir));
 #ifdef Q_OS_WIN
-    folder = folder.toLower();  // the same folder, whatever the case
+    return name;
+#else
+    return ServerName(name);
 #endif
-    const QByteArray hash =
-        QCryptographicHash::hash(folder.toUtf8(), QCryptographicHash::Sha256).toHex();
+}
+
+QString SingleInstance::LockFilePathFor(const QString& name)
+{
+#ifdef Q_OS_WIN
+    Q_UNUSED(name);
+    return {};  // a mutex holds the name
+#else
+    return LockFilePath(ServerName(name));
+#endif
+}
+
+QString SingleInstance::NameFor(const QString& config_dir, bool by_identity)
+{
+    // The folder by its identity, which a link or another drive letter does
+    // not change; by its path when it cannot be had.
+    QByteArray key = by_identity ? FileTransfer::ItemIdentity(config_dir) : QByteArray();
+    if (key.isEmpty()) {
+        QString folder = QDir::cleanPath(QDir::fromNativeSeparators(config_dir));
+#ifdef Q_OS_WIN
+        folder = folder.toLower();  // the same folder, whatever the case
+#endif
+        key = folder.toUtf8();
+    }
+    const QByteArray hash = QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex();
     return QStringLiteral("tsuzuku-") + QString::fromLatin1(hash.left(16));
 }
 
@@ -196,6 +246,19 @@ SingleInstance::ForwardResult SingleInstance::Forward(const QStringList& paths, 
         return ForwardResult::NotListening;
     }
 #ifdef Q_OS_WIN
+    // A pipe of the name in another session (another account's, which took
+    // the name): not this user's program, not handed the paths (M31.5,
+    // 現況 2.18).
+    ULONG server_session = 0;
+    DWORD own_session = 0;
+    if (GetNamedPipeServerSessionId(reinterpret_cast<HANDLE>(socket.socketDescriptor()),
+                                    &server_session) &&
+        ProcessIdToSessionId(GetCurrentProcessId(), &own_session) &&
+        server_session != own_session) {
+        qCWarning(lcApp).noquote()
+            << "The name" << name_ << "is another session's: not handed over";
+        return ForwardResult::NotListening;
+    }
     // Windows lets only the program in front bring a window to the front:
     // this start, which the user just launched, lets the running one.
     AllowSetForegroundWindow(ASFW_ANY);
