@@ -31,6 +31,7 @@ private slots:
     void level_debug_writesDebugMessages();
     void level_warning_skipsInfoMessages();
     void threads_writeWholeLines();
+    void message_withLineBreaks_writtenOnOneLine();
 
 private:
     LoggerOptions Options(LogLevel level = LogLevel::Info) const;
@@ -100,6 +101,24 @@ void TestLogger::start_createsLogFileAndWritesMessages()
     QVERIFY2(warning.hasMatch(), qPrintable(lines[1]));
     QCOMPARE(warning.captured(1), QStringLiteral("warning"));
     QCOMPARE(warning.captured(2), QStringLiteral("tsuzuku.vfs"));
+}
+
+void TestLogger::message_withLineBreaks_writtenOnOneLine()
+{
+    // A name with a line break (made so, in an archive or on Linux) wrote
+    // what looked like another record (M31.5, CF-09): one line, the breaks
+    // written as \n and \r.
+    QVERIFY(Logger::Start(Options()));
+    qCWarning(lcVfs).noquote() << QStringLiteral(
+        "Decode failed: D:/x.zip/a\n2026-12-24 10:00:00.000 [critical] tsuzuku.app (thread 1): "
+        "Crashed\r");
+    const QStringList lines = ReadCurrentFile().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QCOMPARE(lines.size(), 1);
+    const QRegularExpressionMatch match = kLinePattern.match(lines[0]);
+    QVERIFY2(match.hasMatch(), qPrintable(lines[0]));
+    QCOMPARE(match.captured(3),
+             QStringLiteral("Decode failed: D:/x.zip/a\\n2026-12-24 10:00:00.000 [critical] "
+                            "tsuzuku.app (thread 1): Crashed\\r"));
 }
 
 namespace {

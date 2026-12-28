@@ -1,6 +1,7 @@
 #include "diagnostics/Logger.h"
 
 #include <atomic>
+#include <cstdlib>
 
 #include <QDateTime>
 #include <QDir>
@@ -10,6 +11,8 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QThread>
+
+#include "diagnostics/CrashHandler.h"
 
 namespace tsuzuku {
 
@@ -47,6 +50,27 @@ const char* LevelName(QtMsgType type)
     return "unknown";
 }
 
+// message on one line: a line break in it (a name with one, made so) would
+// begin what looks like another record of the log (M31.5, CF-09). The breaks
+// as \n and \r, other control characters as \xHH; tabs stay.
+QString OneLine(const QString& message)
+{
+    QString line;
+    line.reserve(message.size());
+    for (const QChar c : message) {
+        if (c == u'\n') {
+            line += QStringLiteral("\\n");
+        } else if (c == u'\r') {
+            line += QStringLiteral("\\r");
+        } else if (c.unicode() < 0x20 && c != u'\t') {
+            line += QStringLiteral("\\x%1").arg(uint(c.unicode()), 2, 16, QLatin1Char('0'));
+        } else {
+            line += c;
+        }
+    }
+    return line;
+}
+
 void HandleMessage(QtMsgType type, const QMessageLogContext& context, const QString& message)
 {
     // A message raised while writing a message (on this thread) is not logged again.
@@ -62,7 +86,7 @@ void HandleMessage(QtMsgType type, const QMessageLogContext& context, const QStr
                     QString::fromLatin1(LevelName(type)),
                     QString::fromLatin1(context.category != nullptr ? context.category : "default"),
                     QString::number(reinterpret_cast<quintptr>(QThread::currentThreadId())),
-                    message);
+                    OneLine(message));
         {
             QMutexLocker lock(&state.mutex);
             if (state.file.isOpen()) {
@@ -77,6 +101,14 @@ void HandleMessage(QtMsgType type, const QMessageLogContext& context, const QStr
     if (state.echo.load() && previous != nullptr) {
         previous(type, context, message);
     }
+#ifdef Q_OS_WIN
+    // Qt ends a fatal message with a fast fail on Windows, which no handler
+    // sees: no dump, nothing told at the next start. Logged, it ends as
+    // abort() does, which the crash handler takes (M31.5, CF-08).
+    if (type == QtFatalMsg && CrashHandler::IsInstalled()) {
+        std::abort();
+    }
+#endif
 }
 
 // Creates a new log file in log_dir, tsuzuku-<date>-<time>.log, with a number

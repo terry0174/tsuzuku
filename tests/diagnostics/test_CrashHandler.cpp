@@ -20,11 +20,15 @@
 #include <psapi.h>
 
 #include <crtdbg.h>
-// After windows.h, which it needs.
+// After windows.h, which they need.
 #include <dbghelp.h>
+#include <werapi.h>
+
+#pragma comment(lib, "wer.lib")
 #endif
 
 #include "diagnostics/CrashHandler.h"
+#include "diagnostics/Logger.h"
 
 #ifdef Q_OS_WIN
 
@@ -108,6 +112,26 @@ int CrashChild(const QString& kind, const QString& dir)
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 #endif
 #ifdef Q_OS_WIN
+    if (kind == QLatin1String("qfatal")) {
+        // Qt's fatal message (M31.5, CF-08) through the program's logger,
+        // as in the program. No window should anything go wrong: the debug
+        // runtime's report to the debugger only, none of Windows' error
+        // reporting for a fast fail (build/scratch/m315-harness/
+        // fastfail_check.cpp checked it first).
+        WerSetFlags(WER_FAULT_REPORTING_NO_UI);
+        _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_DEBUG);
+        _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_DEBUG);
+        LoggerOptions options;
+        options.log_dir = dir;
+        options.echo = false;
+        if (!Logger::Start(options)) {
+            return 3;
+        }
+        if (!CrashHandler::Install(dir, Logger::GetCurrentFile())) {
+            return 4;
+        }
+        qFatal("the test's fatal message");
+    }
     const bool at_exit = kind == QLatin1String("at-exit");
     const bool replaced = kind == QLatin1String("replaced");
     const bool out_of_memory = kind == QLatin1String("out-of-memory");
@@ -216,6 +240,7 @@ private slots:
     void crash_whileTheProcessEnds_endsAtOnce();
     void crash_afterAnotherModuleSetItsFilter_stillWritesTheDump();
     void crash_memoryRanOut_stillWritesTheDump();
+    void crash_qtFatalMessage_leavesADumpAndTheMessage();
     void crash_folderPastMaxPath_stillWritesTheDump();
     void crash_stackOverflowOnAnotherThread_stillWritesTheDump_data();
     void crash_stackOverflowOnAnotherThread_stillWritesTheDump();
@@ -314,6 +339,39 @@ void TestCrashHandler::crash_eachKind_leavesADumpAndALastLogLine()
     // The next start is told, once.
     QCOMPARE(CrashHandler::TakeLastCrash(dir.path()), dumps.first());
     QVERIFY(CrashHandler::TakeLastCrash(dir.path()).isEmpty());
+}
+
+void TestCrashHandler::crash_qtFatalMessage_leavesADumpAndTheMessage()
+{
+    // Qt's fatal messages (qFatal(); Qt's own, as "QThread: Destroyed while
+    // thread is still running") end in a fast fail on Windows, which no
+    // handler sees: no dump, nothing told at the next start (M31.5, CF-08).
+    // Logged, then ended as abort() is.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QProcess child;
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--crash-child"), QStringLiteral("qfatal"), dir.path()});
+    QVERIFY(child.waitForFinished(60'000));
+    QCOMPARE(quint32(child.exitCode()), quint32(0xE0000001));  // as abort()
+    const QStringList dumps =
+        QDir(dir.path()).entryList({QStringLiteral("tsuzuku-*.dmp")}, QDir::Files);
+    QCOMPARE(dumps.size(), 1);
+    const QStringList logs =
+        QDir(dir.path()).entryList({QStringLiteral("tsuzuku-*.log")}, QDir::Files);
+    QCOMPARE(logs.size(), 1);
+    QFile log(dir.filePath(logs.first()));
+    QVERIFY(log.open(QIODevice::ReadOnly));
+    const QStringList lines = QString::fromUtf8(log.readAll()).trimmed().split(u'\n');
+    QVERIFY(lines.size() >= 2);
+    const QString fatal = lines[lines.size() - 2];
+    QVERIFY2(fatal.contains(QStringLiteral("[fatal]")) &&
+                 fatal.contains(QStringLiteral("the test's fatal message")),
+             qPrintable(fatal));
+    QVERIFY2(lines.last().contains(QStringLiteral("Crashed: ")) &&
+                 lines.last().contains(QStringLiteral("abort()")),
+             qPrintable(lines.last()));
+    QCOMPARE(CrashHandler::TakeLastCrash(dir.path()), dumps.first());
 }
 
 void TestCrashHandler::crash_whileTheProcessEnds_endsAtOnce()
