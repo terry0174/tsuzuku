@@ -106,9 +106,11 @@ void TestErrorListDialog::size_largerFont_larger()
 {
     // R3-U05 (M31.5): a fixed size in pixels, 760 × 460: at 32 points a
     // line or two showed. As many lines of its font as at the usual size
-    // (within the screen), its columns too.
+    // (within the screen), its columns too. The smaller within the 800 × 600
+    // screen of the tests on every system: Linux's lines at 8 points made it
+    // as wide as the larger, both at the most.
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
-    ApplyFontSize(8);
+    ApplyFontSize(6);
     ErrorListDialog small(*errors_);
     const auto* small_tree = small.findChild<QTreeWidget*>(QStringLiteral("errors"));
     const QSize small_size = small.size();
