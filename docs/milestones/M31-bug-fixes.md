@@ -453,8 +453,10 @@ development_process「發布之後」，2026-12-27：
 - 交付前的檢查：clang-check 沒有問題（285 個檔案）；WSL 的 Debug、Release 建置沒有警告，各 124 個測試全部通過（`9045f61`）。程式碼審查（high）找到 9 項，都確認成立（第 9 項讀了 Qt 6.12.1 的 `moveFileToTrash()`，第 7 項比對了 Windows 的字碼頁 936 與 glibc 的 GBK、GB18030）：新的測試先寫，確認在修改前失敗（Windows：`test_ThumbnailPanel`、`test_MainWindow`、`test_BookmarkStore` 各 1 個，`test_ReadingHistory` 2 個，`test_FileTransfer` 3 個，`test_FilenameDecoder` 1 個 6 列；Linux 才有的連結、資源回收筒與 GBK 在 WSL 以修改前的程式確認），修正見實作時的決定 34。一次全部的測試中又連結出損毀的 `tsuzuku_core.lib`（LNK1235），照記錄的做法刪掉重新建置。Windows 建置沒有警告，125 個測試全部通過；WSL 中這 7 個測試程式建置沒有警告，全部通過
 - 第一次交付：`build\dev-release\tsuzuku.exe`（`d9c2846`），測試資料 `build\scratch\m31-acceptance`（驗收說明）；交付前再跑一次 clang-check 與 WSL 的 Debug、Release（`d9c2846`）
 - 第一次交付的驗收（負責人）：通過（驗收清單第 2～9 項）；「請負責人確認」兩點都照建議（實作時的決定 32 的提示與資料夾樹、決定 34 的 GBK 標準字）。介面定稿，接著跑 GitHub 的 CI 與發布流程的試跑
+- CI（52232229548）：Sanitizers（Linux、Clang）報工作項目 11 的一個未定義行為（M31-01），其他 6 個工作（包括 macOS）通過；發布流程的試跑（52232239539，tag `test-release-m31-1`，之後刪除）4 個工作都通過。M31-01 先檢查事件的種類再轉型：WSL 的 Sanitizers 建置（`dev-asan`，`scripts/asan.sh` 的設定）中 `test_MainWindow`、`test_FileActions`、`test_ThumbnailPanel` 修改前失敗、修改後通過；Windows 建置沒有警告，125 個測試全部通過；clang-check 沒有問題（285 個檔案）。修正改了程式，發布流程重新試跑
 
 ## 驗收紀錄
 
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
+| M31-01 | 錯誤 | 輕微 | CI（2026-12-28，52232229548）：Sanitizers（Linux、Clang）報未定義行為。工作項目 11 在縮圖清單的事件篩選中，先把每個事件轉型成滑鼠事件再檢查種類（只在按下、放開時讀取，實際的行為正確），`test_MainWindow`、`test_FileActions`、`test_ThumbnailPanel` 因此失敗；其他 6 個工作與發布流程的試跑都通過 | 先檢查種類再轉型；以 WSL 的 Sanitizers 建置（`dev-asan`，同 `scripts/asan.sh` 的設定）確認修改前三個測試失敗（同 CI 的那一行）、修改後通過，再重跑 CI | 完成 |

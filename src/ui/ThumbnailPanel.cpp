@@ -1326,17 +1326,16 @@ QPixmap ThumbnailPanel::DragImageOf(const QModelIndex& pressed, qsizetype count)
 bool ThumbnailPanel::eventFilter(QObject* watched, QEvent* event)
 {
     // The left button over the view, and when it was pressed: results found
-    // meanwhile wait (IsViewBusy()).
-    if (watched == list_->viewport()) {
-        const auto* mouse = static_cast<QMouseEvent*>(event);
-        if ((event->type() == QEvent::MouseButtonPress ||
-             event->type() == QEvent::MouseButtonDblClick) &&
-            mouse->button() == Qt::LeftButton) {
-            left_held_ = true;
+    // meanwhile wait (IsViewBusy()). The event is a mouse event only for these
+    // types: cast after checking it (M31-01, the sanitizers' vptr check).
+    if (watched == list_->viewport() &&
+        (event->type() == QEvent::MouseButtonPress ||
+         event->type() == QEvent::MouseButtonDblClick ||
+         event->type() == QEvent::MouseButtonRelease) &&
+        static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+        left_held_ = event->type() != QEvent::MouseButtonRelease;
+        if (left_held_) {
             last_press_.start();
-        } else if (event->type() == QEvent::MouseButtonRelease &&
-                   mouse->button() == Qt::LeftButton) {
-            left_held_ = false;
         }
     }
     // A group's header (docs/milestones/M29-search-covers-sort.md, 設計重點
