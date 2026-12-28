@@ -13,7 +13,7 @@
 ## 範圍
 
 - 包含（見現況 1～8）：
-  - 特製的檔案 9 項：特製的壓縮檔與圖片讓程式耗用大量的記憶體或時間、介面顯示名稱的方式（細節在 1.6.1 發布後補上）。其中兩項修改 libarchive、libavif 的修補；dav1d 更新到 1.6.0（待確認問題 1）
+  - 特製的檔案 9 項：特製的壓縮檔與圖片讓程式耗用大量的記憶體或時間、介面顯示名稱的方式（細節在 1.6.1 發布後補上，見實作時的決定 2、4～6）。其中兩項修改 libarchive、libavif 的修補；dav1d 更新到 1.6.0（待確認問題 1）
   - 發布檔：拿掉程式用不到的 7 個 Qt 圖片外掛，升級安裝時也刪除舊版留下的
   - 資料的保護 5 項：Windows 上名稱結尾是句點的項目；設定、書籤、閱讀歷史寫不進去或讀不到；較新版本的資料檔；壓縮檔列出的途中讀檔失敗
   - 重做與復原 6 項：之後的選取、同時刪除資料夾與它裡面的項目、不比對是不是當初那一個、Linux 的資源回收筒、一筆永遠復原不了的記錄擋住更早的
@@ -28,7 +28,7 @@
   - M31.5（1.6.2）：介面上的錯誤、平台與安裝檔（拿掉外掛的部分除外）、其他低嚴重度的項目
   - 浮在內容上的捲軸占內容邊緣的 14 像素：M29.5 決定的做法，不再提出
   - 發布檔的緩解措施（Windows 的控制流程防護等）：M32（待確認問題 2）
-  - 壓縮檔的列出的其他改善（細節在 1.6.1 發布後補上）：記進待處理清單，日常試用後評估
+  - 壓縮檔的列出的其他改善（細節在 1.6.1 發布後補上，見實作時的決定 5 與 roadmap 的待處理清單 M31-R1）：記進待處理清單，日常試用後評估
   - libjpeg-turbo 3.2.2：照 M30 的決定，之後更新版本基準時一起；Little CMS 2.20：Tsuzuku 走不到修正的程式（規劃前的檢查）
   - 完整支援 Windows 上名稱結尾是句點的項目（待確認問題 3）、Linux 上不是 UTF-8 的檔名（待確認問題 5）
 
@@ -50,7 +50,7 @@ development_process「發布之後」，2026-12-27：
 
 ### 1. 特製的檔案（安全性）與發布檔
 
-1. 9 項，細節在 1.6.1 發布後補上（同 M22、M24：照常推送，文件與 commit 不寫重現的細節，`CHANGELOG.md` 只寫概要）。其中 4 項以重現測試在目前的程式上確認
+1. 9 項，細節在 1.6.1 發布後補上（見實作時的決定 2、4～6；同 M22、M24：照常推送，文件與 commit 不寫重現的細節，`CHANGELOG.md` 只寫概要）。其中 4 項以重現測試在目前的程式上確認
 2. **發布檔的 Qt 圖片外掛**：Windows 以 windeployqt 帶上全部的圖片外掛（`cmake/Install.cmake`），AppImage 也是（`scripts/package-linux.sh`）。程式只用 GIF、TIFF 的外掛（`QtDecoder`）與 Qt 內建的 BMP、PNG；ICNS、ICO、JPEG、SVG、TGA、WBMP、WebP 7 個用不到。安裝檔升級時不刪除舊版留下的檔案，拿掉之後舊的外掛還會留在安裝的資料夾
 
 ### 2. 資料的保護
@@ -283,11 +283,28 @@ development_process「發布之後」，2026-12-27：
 ## 實作時的決定
 
 1. **dav1d 1.6.0**（工作項目 2）：overlay 是版本基準的 port，只換版本與 SHA512（1.5.5 以同樣的方法算出的 SHA512 與 vcpkg 的相同，確認算法）；meson 的選項與需要的 meson 版本沒有變。版本基準有 1.6.0 之後拿掉
-2. **libarchive、libavif 的修補**（工作項目 2，安全性）：`limit-7z-bcj2.patch`、`limit-items.patch`、`limit-tile-size.patch`，細節在 1.6.1 發布後補上。libavif 的 `port-version` 改為 2
+2. **libarchive、libavif 的修補**（工作項目 2，安全性；細節在 1.6.1 發布後補上）：libavif 的 `port-version` 改為 2
+   - 7z 的 BCJ2（`limit-7z-bcj2.patch`，R2-B20）：libarchive 把 BCJ2 的三段資料整段解到記憶體中，照檔頭宣稱的大小配置緩衝區，很小的特製 7z 就能在 Windows 上要求數 GB 的記憶體。修補：每一段超過 256 MiB（同字典的上限，`limit-dictionary.patch`）時當成「太大」，不配置
+   - AVIF 的項目表（`limit-items.patch`，R2-B30）：libavif 每找一個項目（找不到就加入）都走過之前的全部項目，讀檔頭的時間與項目數的平方成正比，400 KB 的特製檔案讀檔頭要 13～19 秒。修補：超過 8,192 個項目時當成「不支援」（一般的檔案只有幾個到幾百個）
+   - AVIF 的 grid（`limit-tile-size.patch`，R2-B29 的一部分）：每一格的解碼上限與整張圖相同（修改前是 libavif 預設的約 2.68 億像素，見決定 4），比格子宣告的尺寸大很多也照解。修補：超過一格時，每一格以宣告的尺寸為上限（沒有宣告的照舊），比宣告大的當成錯誤；宣告不正確的少數檔案可能因此打不開
+   - 確認：新的測試在修補前失敗（`test_LibarchiveReader` 的 `read_bcj2StreamOverTheLimit_isTooLarge`，`test_AvifDecoder` 的 `readInfo_moreItemsThanTheLimit_isUnsupported`、`decode_gridTileLargerThanDeclared_isRefused`）
 3. **grid 的測試資料**（工作項目 2）：grid 的每一格至少要 64×64（MIAF），測試圖片集的圖片是 64×48，不能當作一格；解碼檢查工具的測試也核對測試圖片集的圖片數量。所以另外以 libavif 1.4.2 官方發行的 `avifenc`（同 M4，只在產生時使用）做一張 128×96 的圖片，放在 `tests/avif`（README 寫了產生的方法），測試中以它的影像資料組成 grid
-4. **特製的圖片的限制**（工作項目 3，安全性）：PNG、WebP、JPEG XL、AVIF 的解碼器，細節在 1.6.1 發布後補上
-5. **壓縮檔的列出**（工作項目 4，安全性）：`LibarchiveReader`，細節在 1.6.1 發布後補上；測試用的掛勾 `LibarchiveReader::SetListingBudgetForTesting()`
-6. **介面顯示名稱的方式**（工作項目 5，安全性）：新的 `PlainToolTip()`（`src/ui/PlainText.h`），細節在 1.6.1 發布後補上
+4. **特製的圖片的限制**（工作項目 3，安全性；細節在 1.6.1 發布後補上）：像素的上限（「設定 → 記憶體」，預設 1 億像素）原本只比對檔案宣稱的尺寸，以下幾種可以在它之外耗用大量的記憶體或時間：
+   - AVIF（R2-B29）：位元流中的影格可以比容器宣稱的大，dav1d 照 libavif 預設的上限（約 2.68 億像素）解碼。改為讀完檔頭之後，把 libavif 的 `imageSizeLimit` 設成像素的上限（不超過預設）；grid 的每一格見決定 2
+   - 動畫 WebP（R2-B25）：libwebp 的動畫解碼器以 `int` 計算畫布中的位置，畫布超過 2^29（約 5.4 億）像素時會寫到畫布之外。像素的上限可以設到 10 億，調高時就會遇到（預設的 1 億不會）。改為動畫的畫布超過 2^29 像素時一律當成「太大」，不論設定
+   - PNG 的文字區塊（R2-B26）：每讀一次檔頭，libpng 就解壓縮並保留全部的文字區塊（133 KB 的特製檔案多用 140 MB）。程式用不到它們：以 `png_set_keep_unknown_chunks()` 不讀 tEXt、zTXt、iTXt、sPLT
+   - PNG 的警告（R2-B27）：每個損毀的區塊一則警告，沒有上限（5,000 則全部保留）。改為保留最先的 10 則不同的，其餘只計數（「N more warnings」）
+   - JPEG XL（R2-B28）：只比對畫布的大小；圖層可以比畫布大、整個配置，額外通道每一個都是整張圖的大小，都不受限。改為每一個圖層（從影格的檔頭讀）也比對像素的上限，額外通道超過 4 個時當成「不支援」（程式只用透明度）
+   - 確認：新的測試在修改前失敗（`test_WebpDecoder` 1 個、`test_PngDecoder` 2 個、`test_JpegXlDecoder` 2 個、`test_AvifDecoder` 1 個）；解碼檢查（含警告）與修改前相同
+5. **壓縮檔的列出**（工作項目 4，安全性；細節在 1.6.1 發布後補上）：`LibarchiveReader`
+   - 問題（R2-B18）：壓縮過的 TAR、solid 的 RAR 5 要解開才列得出。為了讀到下一個檔頭，目前的項目由 libarchive 一次解開丟掉，這段期間不能停（例如縮圖模式中已經離開那個資料夾，不再需要它的封面）；解開的總量也沒有上限，很小的特製檔案可以解開到極大（6 KB 的檔案要求停止之後 23 秒才返回，更大的可以到幾十分鐘）。項目數的上限只算留下的項目，連結、裝置等不算
+   - 做法：目前的項目改為每次解開 64 KiB，每次之後檢查是否要求停止；列出時解開的總量上限為 1 GiB 與檔案大小的 100 倍中較大的，超過時當成「太大」；項目數的上限算每一個檔頭。測試用的掛勾 `LibarchiveReader::SetListingBudgetForTesting()`
+   - 確認：新的測試在修改前失敗（`test_LibarchiveReader` 的 `open_stopRequestedWhileSkippingALargeEntry_notOpened`、`open_compressedTarDecompressingFarMoreThanItsSize_isTooLarge`、`open_moreHeadersThanTheLimit_isTooLarge`）
+   - 還沒做的改善：roadmap 的待處理清單 M31-R1
+6. **介面顯示名稱的方式**（工作項目 5，安全性；細節在 1.6.1 發布後補上）：
+   - 問題（R2-B01）：Qt 的提示、標籤與訊息框遇到看起來像 HTML 的文字（`Qt::mightBeRichText()`）就當成 HTML 顯示。壓縮檔中的檔名誰都可以做，含 HTML 的名稱在 16 處（M30 新加的畫面 3 處）被當成 HTML：顯示的不是名稱，其中的圖片（`<img>`）也會被載入、交給 Qt 的圖片外掛解碼（工作項目 6 也拿掉了用不到的外掛）
+   - 做法：新的 `PlainToolTip()`（`src/ui/PlainText.h`）：提示的文字 Qt 會當成 HTML 時先跳脫（保留換行與空白），一般的名稱不變；標籤與檔案操作的訊息框指定純文字（`Qt::PlainText`）
+   - 確認：新的測試在修改前失敗（新的 `test_PlainText`，`test_ThumbnailModel`、`test_ElidedLabel`、`test_WelcomeView`、`test_ReadingHistoryDialog`、`test_BookmarkBar`、`test_PageErrorView`、`test_FileActions` 各 1 個；共用的檢查 `tests/ui/PlainTextCheck.h`）
 7. **Qt 圖片外掛**（工作項目 6）：windeployqt 的 `--exclude-plugins qicns,qico,qjpeg,qsvg,qtga,qwbmp,qwebp`；Windows 與 AppImage 的打包檢查這 7 個不能出現；安裝檔的 `[InstallDelete]` 刪除舊版留下的。圖示由 `QSvgRenderer` 直接繪製，不需要 `qsvg`（Linux 的 `libqsvgicon` 照舊）。`test_WindowsInstaller` 檢查 `cmake/Install.cmake` 不部署的每一個，安裝檔都會刪除
 8. **名稱結尾是句點的項目**（工作項目 7，待確認問題 3 的 A）：兩種檢查（`src/utils/Paths.cpp`）：
    - `WindowsChangesPath()`：Windows 本身的轉換（`GetFullPathName`），殼層也是，用於移到資源回收筒（刪除、複製時取代的項目）。實測殼層把結尾是一個空白的名稱也解析成沒有空白的那一個（`ParseName("abc ")` 是 `abc`），所以資源回收筒連一個空白也拒絕
@@ -405,7 +422,7 @@ development_process「發布之後」，2026-12-27：
 - 驗收清單：第 1～10 項通過；第 1 項以發布流程試跑做出的安裝檔驗收（從 1.6.0 升級，安裝的資料夾的 `imageformats` 只剩 `qgif.dll`、`qtiff.dll`），第 2～9 項以本機的 Release 建置，第 10 項由自動測試確認
 - 實作時的決定：照最後的程式（第一次交付與 M31-01 的修正）；決定 32、34 負責人確認照這樣
 - CI：介面定稿之後的第一次（52232229548）找到 M31-01（Sanitizers），其他 6 個工作（包括 macOS）通過；修正後 `b4c3fca` 的 CI（52240373023）中 macOS 以外的 6 個工作通過，macOS 兩次都沒有分到執行機器（待處理清單 M31-R2，下一個節點的 CI 補跑）；發布流程的試跑（52240383677，tag `test-release-m31-2` 已刪除）4 個工作通過；1.6.1 以 tag `v1.6.1` 發布（發布流程建立草稿，負責人確認後發布）
-- 安全性的細節在 1.6.1 發布後補上
+- 1.6.1 已發布（2026-12-28，[GitHub Release](https://github.com/terry0174/tsuzuku/releases/tag/v1.6.1)）；安全性的細節在發布後補上：實作時的決定 2、4～6
 
 ## 工作紀錄
 
@@ -421,10 +438,10 @@ development_process「發布之後」，2026-12-27：
 - 負責人回覆待確認問題 7：A
 - 工作項目 1（`14e0ba0`）：版本號 1.6.1，124 個測試全部通過
 - 工作項目 2 的第一部分：dav1d 1.6.0 的 overlay（`vcpkg-ports/dav1d`，vcpkg 的 port 只換版本與 SHA512；1.5.5 以同樣的方法算出的 SHA512 與 vcpkg 的相同）。Windows 建置沒有警告，124 個測試全部通過；更新前後以解碼檢查工具比對測試圖片集與壓縮檔（`build/scratch/m31-deps`）：118 列、131 張 PNG（含 AVIF 動畫的每一格）與 14 列完全相同
-- 工作項目 2 的第二部分：libarchive、libavif 的修補（安全性，細節在 1.6.1 發布後補上）。新的測試先寫，確認在修補前失敗（`test_LibarchiveReader` 1 個、`test_AvifDecoder` 2 個；grid 的對照組修補前後都通過）。grid 的測試資料見實作時的決定 3。Windows 建置沒有警告，124 個測試全部通過；解碼檢查與更新前相同
-- 工作項目 3（安全性，細節在 1.6.1 發布後補上）：新的測試先寫，確認在修改前失敗（`test_WebpDecoder` 1 個、`test_PngDecoder` 2 個、`test_JpegXlDecoder` 2 個、`test_AvifDecoder` 1 個；對照的列修改前後都通過）。Windows 建置沒有警告，124 個測試全部通過；解碼檢查（含警告）與更新前相同
-- 工作項目 4（安全性，細節在 1.6.1 發布後補上）：新的測試先寫（先加測試用的掛勾，行為不變），確認在修改前失敗（`test_LibarchiveReader` 3 個）。Windows 建置沒有警告，124 個測試全部通過
-- 工作項目 5（安全性，細節在 1.6.1 發布後補上）：新的測試先寫（`PlainToolTip()` 先是照舊原樣傳回），確認在修改前失敗（新的 `test_PlainText`，`test_ThumbnailModel`、`test_ElidedLabel`、`test_WelcomeView`、`test_ReadingHistoryDialog`、`test_BookmarkBar`、`test_PageErrorView`、`test_FileActions` 各 1 個；共用的檢查 `tests/ui/PlainTextCheck.h`）。Windows 建置沒有警告，125 個測試全部通過
+- 工作項目 2 的第二部分：libarchive、libavif 的修補（安全性，細節在 1.6.1 發布後補上，見實作時的決定 2）。新的測試先寫，確認在修補前失敗（`test_LibarchiveReader` 1 個、`test_AvifDecoder` 2 個；grid 的對照組修補前後都通過）。grid 的測試資料見實作時的決定 3。Windows 建置沒有警告，124 個測試全部通過；解碼檢查與更新前相同
+- 工作項目 3（安全性，細節在 1.6.1 發布後補上，見實作時的決定 4）：新的測試先寫，確認在修改前失敗（`test_WebpDecoder` 1 個、`test_PngDecoder` 2 個、`test_JpegXlDecoder` 2 個、`test_AvifDecoder` 1 個；對照的列修改前後都通過）。Windows 建置沒有警告，124 個測試全部通過；解碼檢查（含警告）與更新前相同
+- 工作項目 4（安全性，細節在 1.6.1 發布後補上，見實作時的決定 5）：新的測試先寫（先加測試用的掛勾，行為不變），確認在修改前失敗（`test_LibarchiveReader` 3 個）。Windows 建置沒有警告，124 個測試全部通過
+- 工作項目 5（安全性，細節在 1.6.1 發布後補上，見實作時的決定 6）：新的測試先寫（`PlainToolTip()` 先是照舊原樣傳回），確認在修改前失敗（新的 `test_PlainText`，`test_ThumbnailModel`、`test_ElidedLabel`、`test_WelcomeView`、`test_ReadingHistoryDialog`、`test_BookmarkBar`、`test_PageErrorView`、`test_FileActions` 各 1 個；共用的檢查 `tests/ui/PlainTextCheck.h`）。Windows 建置沒有警告，125 個測試全部通過
 - 工作項目 6：新的測試先寫（`test_WindowsInstaller` 1 個），確認在修改前失敗。Windows 建置沒有警告，125 個測試全部通過；模糊測試的建置（改了安裝規則）沒有警告；本機的 Release 打包（`scripts\build.cmd package dev-release`）通過打包的檢查，`imageformats` 只有 `qgif.dll`、`qtiff.dll`
 - 工作項目 7：新的測試先寫（`WindowsChangesPath()` 先是一律傳回 false），確認在修改前失敗（`test_FileOperations` 3 個、`test_FileTransfer` 2 個、`test_FileSystemBackend` 1 個、`test_ErrorText` 1 個；永久刪除那一列在修改前刪到了東西）。修改後 M22 的「結尾是一個空白的資料夾可以列出」失敗，改為分成 Windows 與 Qt 兩種檢查（實作時的決定 8）。測試中 `FileTransfer::Plan()` 當掉：`for (… : QStringList(paths) << folder)` 的暫時清單在 C++20 的範圍 for 中先被銷毀，改為先建立清單。翻譯補上 2 個字串。
 - 工作項目 8 的第一部分（資料檔）：新的測試先寫（介面先加，行為不變），確認在修改前失敗（`test_ReadingHistory` 3 個、`test_BookmarkStore` 2 個、`test_SearchHistory` 1 個）。照新的規則（待確認問題 4）改了 2 個既有的測試：`setMaxEntries_beforeLoad_keepsThatManyOfTheFile` 的後半（上限 20 時讀進的 300 筆照舊保留）、`load_tooManyEntries_keepsTheNewest`（讀檔的上限由預設的 200 改為 1,000）。Windows 建置沒有警告，125 個測試全部通過
@@ -460,6 +477,7 @@ development_process「發布之後」，2026-12-27：
 - CI（52232229548）：Sanitizers（Linux、Clang）報工作項目 11 的一個未定義行為（M31-01），其他 6 個工作（包括 macOS）通過；發布流程的試跑（52232239539，tag `test-release-m31-1`，之後刪除）4 個工作都通過。M31-01 先檢查事件的種類再轉型：WSL 的 Sanitizers 建置（`dev-asan`，`scripts/asan.sh` 的設定）中 `test_MainWindow`、`test_FileActions`、`test_ThumbnailPanel` 修改前失敗、修改後通過；Windows 建置沒有警告，125 個測試全部通過；clang-check 沒有問題（285 個檔案）。修正改了程式，發布流程重新試跑
 - 重跑的 CI（52240373023）：Sanitizers 通過（M31-01 修好），Windows、Linux、格式、覆蓋率、模糊測試都通過；macOS 第一次與重跑都沒有分到 GitHub 的執行機器（macOS arm64 的容量不足，約 15 分鐘後取消）。第一次的 CI（52232229548，`03e55d0`）中 macOS 通過，之後只改了 M31-01（與平台無關，WSL 的 Clang 與 clang-check 都編譯過），照「CI 無法執行時」的規則記入待處理清單（M31-R2，結案時），下一個節點的 CI 補跑。發布流程的試跑（52240383677，tag `test-release-m31-2`，之後刪除）4 個工作都通過。試跑做出的安裝檔與可攜版下載到 `build\scratch\m31-dryrun\windows`，和試跑的 `SHA256SUMS.txt` 比對過雜湊值，可攜版的 `imageformats` 只有 `qgif.dll`、`qtiff.dll`；請負責人驗收第 1 項
 - 第 1 項的驗收（負責人）：通過（試跑的安裝檔從 1.6.0 升級，安裝的資料夾的 `imageformats` 只剩 `qgif.dll`、`qtiff.dll`）。M31 通過
+- 負責人發布 1.6.1（2026-12-28，發布流程 52248274915 建立的草稿）。補上安全性的細節：實作時的決定 2、4～6，現況與工作紀錄指向它們；`CHANGELOG.md` 的 1.6.1 改為寫出修正的項目（已發布的 Release 說明照舊）
 
 ## 驗收紀錄
 
