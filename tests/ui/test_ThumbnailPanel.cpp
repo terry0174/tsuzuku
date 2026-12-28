@@ -169,6 +169,7 @@ private slots:
     void grouped_headerPressedAndMoved_selectionKept();
     void subfolderSearch_changedWhileANameIsEdited_editorKeptShownAfter();
     void subfolderSearch_changedBetweenTheClicksOfADoubleClick_opened();
+    void subfolderSearch_releaseTakenBeforeTheList_shownAfter();
     void subfolderSearch_relistedSame_notShownAgain();
     void subfolderSearch_manyResultsShownAfterThePause_filterChangedTold();
     void searchAccepted_manyResultsWaitingToBeShown_shownTheFirstSelected();
@@ -4163,6 +4164,40 @@ void TestThumbnailPanel::subfolderSearch_changedBetweenTheClicksOfADoubleClick_o
     QTest::mouseDClick(List()->viewport(), Qt::LeftButton, {}, item);
     QTest::mouseRelease(List()->viewport(), Qt::LeftButton, {}, item);
     QCOMPARE(activated.count(), 1);
+    QTRY_COMPARE(Model()->rowCount(), count + 1);
+}
+
+void TestThumbnailPanel::subfolderSearch_releaseTakenBeforeTheList_shownAfter()
+{
+    // A drag of the thumbnails is the bookmark bar's: its filter on the
+    // application takes the release, which the list never sees; what was
+    // found waited for it for good (code review). The button let go, shown.
+    class ReleaseTaker : public QObject {
+    protected:
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            return watched->isWidgetType() && event->type() == QEvent::MouseButtonRelease;
+        }
+    };
+    AddSeries();
+    UseSubfolderSearch();
+    NavigateAndWait(series_);
+    SearchSubfolders(QStringLiteral("extra"));
+    const int count = Model()->rowCount();
+    const QPoint item = List()->visualRect(Model()->index(1)).center();
+    QTest::mousePress(List()->viewport(), Qt::LeftButton, {}, item);
+    {
+        ReleaseTaker taker;
+        qApp->installEventFilter(&taker);
+        QTest::mouseRelease(List()->viewport(), Qt::LeftButton, {}, item);
+        qApp->removeEventFilter(&taker);
+    }
+    backend_->AddFolder(series_ + QStringLiteral("/Vol 2"), {{QStringLiteral("extra 03.jpg")},
+                                                             {QStringLiteral("extra 04.jpg")},
+                                                             {QStringLiteral("001.jpg")}});
+    QSignalSpy changed(search_.get(), &SubfolderSearch::Changed);
+    search_->Relist({series_ + QStringLiteral("/Vol 2")});
+    QVERIFY(changed.wait());
     QTRY_COMPARE(Model()->rowCount(), count + 1);
 }
 

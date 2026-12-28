@@ -1957,6 +1957,12 @@ std::pair<int, int> ThumbnailPanel::FirstStillShown(
 
 bool ThumbnailPanel::IsViewBusy() const
 {
+    // Held, as the system has it: the release may never reach the list (a
+    // drag of the thumbnails is the bookmark bar's, whose filter on the
+    // application takes it; code review).
+    if (left_held_ && !(QGuiApplication::mouseButtons() & Qt::LeftButton)) {
+        left_held_ = false;
+    }
     return list_->IsEditing() || left_held_ ||
            (last_press_.isValid() && last_press_.elapsed() < QApplication::doubleClickInterval());
 }

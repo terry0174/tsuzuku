@@ -691,6 +691,7 @@ private slots:
     void errorList_ctrlE_showsTheErrorsHereAndFollowsTheLocation();
     void errorList_brokenFileRenamed_countedOnce();
     void errorList_brokenImageInASubfolderResult_countedWhileShown();
+    void errorList_searchResultsShown_checkNotStartedAgain();
     void errorList_countInTheStatusBar_opensTheList();
     void errorList_doubleClick_goesToTheItemOrThePage();
     void errorList_shown_checksTheItemsNotInView();
@@ -15460,6 +15461,35 @@ void TestMainWindow::errorList_brokenImageInASubfolderResult_countedWhileShown()
     QTRY_COMPARE(list->GetCount(), 1);
     panel->CloseSearch();
     QTRY_COMPARE(list->GetCount(), 0);
+}
+
+void TestMainWindow::errorList_searchResultsShown_checkNotStartedAgain()
+{
+    // The rows follow the results shown, a batch every 0.2 s while a search
+    // walks and a key typed: the background check of the location's items
+    // started again each time, those being read thrown away (code review).
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    QVERIFY(QFile::copy(TestImagePath(QStringLiteral("broken/jpeg-corrupt.jpg")),
+                        album + QStringLiteral("/003.jpg")));
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    auto* list = window.findChild<ErrorListDialog*>();
+    NavigateAndWait(window, album);
+    ShowWithFocusInList(window);
+    QTRY_VERIFY(!window.IsLoading());
+    Action(window, "action_global_show_error_list")->trigger();
+    QTRY_COMPARE(list->GetCount(), 1);
+    QTRY_VERIFY(!window.GetThumbnailService().IsChecking());
+    QSignalSpy progress(&window.GetThumbnailService(), &ThumbnailService::CheckProgress);
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("00"));
+    QTRY_COMPARE(panel->GetShownNodes().size(), 3);
+    panel->SetFilterText(QStringLiteral("003"));
+    QTRY_COMPARE(panel->GetShownNodes().size(), 1);
+    QCOMPARE(progress.count(), 0);
+    QCOMPARE(list->GetCount(), 1);
 }
 
 }  // namespace tsuzuku

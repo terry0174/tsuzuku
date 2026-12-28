@@ -635,8 +635,10 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
     connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateItemCounts);
     // The results shown, or the search closed: the error list with them
     // (docs/milestones/M31-bug-fixes.md).
-    connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateErrorList);
-    connect(thumbnails_, &ThumbnailPanel::ResultsShown, this, &MainWindow::UpdateErrorList);
+    // Only the rows: the check is of the location's items, which stay (code
+    // review: started again with each batch of results, every 0.2 s).
+    connect(thumbnails_, &ThumbnailPanel::FilterChanged, this, &MainWindow::UpdateErrorListRows);
+    connect(thumbnails_, &ThumbnailPanel::ResultsShown, this, &MainWindow::UpdateErrorListRows);
     connect(thumbnails_, &ThumbnailPanel::SearchOptionsChanged, this, [this] {
         settings_.SetSearchOptions(thumbnails_->GetSearchOptions());
         ScheduleSave();
@@ -4462,6 +4464,12 @@ void MainWindow::ShowErrorList()
 
 void MainWindow::UpdateErrorList()
 {
+    UpdateErrorListRows();
+    UpdateErrorCheck();
+}
+
+void MainWindow::UpdateErrorListRows()
+{
     // The results of a search of the subfolders shown: theirs too (docs/
     // milestones/M31-bug-fixes.md).
     const QList<VfsNode> results =
@@ -4472,7 +4480,6 @@ void MainWindow::UpdateErrorList()
         error_list_->SetLocation(navigator_.GetLocation(), navigator_.GetItems(),
                                  navigator_.GetError(), results);
     }
-    UpdateErrorCheck();
 }
 
 void MainWindow::UpdateErrorCheck()

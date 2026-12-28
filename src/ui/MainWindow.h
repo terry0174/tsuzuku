@@ -376,8 +376,10 @@ private:
     // Ctrl+E, or the count in the status bar: the error list (docs/milestones/
     // M10-progress-diagnostics.md, 錯誤清單) in its window.
     void ShowErrorList();
-    // The error list follows the location: listed (or not yet).
+    // The error list follows the location: listed (or not yet). Its rows
+    // only: the items of the location stay (the results of a search shown).
     void UpdateErrorList();
+    void UpdateErrorListRows();
     // The items the listing left out, their names not UTF-8 (Linux; docs/
     // milestones/M31-bug-fixes.md): told at the bottom right once a visit,
     // again when there are more.

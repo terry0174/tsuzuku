@@ -647,7 +647,7 @@ private:
     qint64 results_cost_ms_ = 0;      // how long that took
     // The left button held over the view, and when it was last pressed
     // (IsViewBusy()).
-    bool left_held_ = false;
+    mutable bool left_held_ = false;  // IsViewBusy() drops it once let go
     QElapsedTimer last_press_;
     // The searches left, by the tags of their places in the history; the
     // latest kMaxParked.
