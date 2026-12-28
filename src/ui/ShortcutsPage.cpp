@@ -382,6 +382,10 @@ bool ShortcutsPage::eventFilter(QObject* watched, QEvent* event)
             // (M23-02): recorded, it was the action's key (R2-U141, M31.5).
             // The list has the focus back; the settings stay open.
             if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
+                // A key still held down, the box recording it (it ends at
+                // the release): not it either, as leaving ends the recording
+                // (code review, M31.5).
+                box.key_pressed = false;
                 tree_->setFocus(Qt::OtherFocusReason);
                 return true;
             }

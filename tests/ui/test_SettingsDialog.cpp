@@ -246,6 +246,7 @@ private slots:
     void shortcuts_restoreAll_asksOnce();
     void shortcuts_clearWhileReplaceWaits_keepsTheKey();
     void shortcuts_escapeInAKeyBox_keepsTheKeysAndLeaves();
+    void shortcuts_escapeWhileAKeyIsHeld_keepsTheKeys();
     void shortcuts_shiftTabInAKeyBox_leavesWithoutRecording();
     void shortcuts_chordImported_keptWhenItsFieldIsLeftByTab();
     void shortcuts_keyBoxes_tellHowToLeave();
@@ -2573,6 +2574,27 @@ void TestSettingsDialog::shortcuts_escapeInAKeyBox_keepsTheKeysAndLeaves()
     QCOMPARE(edit->keySequence(), QKeySequence(Qt::Key_F5));
     QVERIFY(!edit->hasFocus());
     QVERIFY(dialog.isVisible());
+}
+
+void TestSettingsDialog::shortcuts_escapeWhileAKeyIsHeld_keepsTheKeys()
+{
+    // Esc while a key is still held down: the box records it at its press
+    // and ends at its release, and leaving it ends the recording too: the
+    // keys as they were, not that key (code review, M31.5).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* edit = KeyBox(dialog, 1);
+    edit->setFocus();
+    QTRY_VERIFY(edit->hasFocus());
+    const Qt::KeyboardModifiers held = Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier;
+    QTest::keyPress(edit, Qt::Key_J, held);
+    QTest::keyClick(edit, Qt::Key_Escape);
+    QTest::keyRelease(edit, Qt::Key_J, held);
+    QCOMPARE(shortcuts_->GetShortcuts(KeyContext::Global, KeyAction::Refresh),
+             QList<QKeySequence>({QKeySequence(Qt::Key_F5)}));
+    QCOMPARE(edit->keySequence(), QKeySequence(Qt::Key_F5));
+    QVERIFY(!edit->hasFocus());
 }
 
 void TestSettingsDialog::shortcuts_shiftTabInAKeyBox_leavesWithoutRecording()
