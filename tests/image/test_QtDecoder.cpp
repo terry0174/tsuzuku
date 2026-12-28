@@ -27,6 +27,39 @@ std::optional<DecodedImage> Decode(const QString& file, DecodeError* error)
     return DecoderFor(file).Decode(ReadTestImage(file), Options(), error);
 }
 
+// A 2 x 2 BMP of 24 bits stored top-down, its height negative in the header:
+// the first row red, the second blue.
+QByteArray TopDownBmp()
+{
+    const auto put16 = [](QByteArray& bytes, quint16 value) {
+        bytes.append(char(value & 0xFF)).append(char(value >> 8));
+    };
+    const auto put32 = [](QByteArray& bytes, quint32 value) {
+        for (int shift = 0; shift < 32; shift += 8) {
+            bytes.append(char((value >> shift) & 0xFF));
+        }
+    };
+    QByteArray bmp("BM");
+    put32(bmp, 14 + 40 + 16);  // the file
+    put32(bmp, 0);
+    put32(bmp, 14 + 40);  // where the pixels start
+    put32(bmp, 40);       // BITMAPINFOHEADER
+    put32(bmp, 2);
+    put32(bmp, quint32(-2));  // top-down
+    put16(bmp, 1);
+    put16(bmp, 24);
+    put32(bmp, 0);  // not compressed
+    put32(bmp, 16);
+    put32(bmp, 2835);
+    put32(bmp, 2835);
+    put32(bmp, 0);
+    put32(bmp, 0);
+    // Rows of 4 bytes each: blue, green, red for a pixel.
+    bmp.append(QByteArray::fromHex("0000ff0000ff0000"));
+    bmp.append(QByteArray::fromHex("ff0000ff00000000"));
+    return bmp;
+}
+
 }  // namespace
 
 class TestQtDecoder : public QObject {
@@ -43,6 +76,7 @@ private slots:
     void decode_twoPageTiff_isOneFrame();
     void decode_tiffWithProfile_declaresItsColorSpace();
     void readInfo_otherFormat_failsAsCorrupt();
+    void readInfoAndDecode_topDownBmp_theRightWayUp();
     void decode_moreThanThePixelLimit_isRefused();
     void decodeMemory_deepTiff_countsItsFormat_data();
     void decodeMemory_deepTiff_countsItsFormat();
@@ -139,6 +173,23 @@ void TestQtDecoder::readInfo_otherFormat_failsAsCorrupt()
                  .ReadInfo(ReadTestImage(QStringLiteral("qt/24bit.bmp")), &error)
                  .has_value());
     QCOMPARE(error.reason, LoadError::Reason::Corrupt);
+}
+
+void TestQtDecoder::readInfoAndDecode_topDownBmp_theRightWayUp()
+{
+    // Qt gives the size of a BMP stored top-down as stored, 2 x -2, though it
+    // reads it the right way up: it was taken as corrupt (R2-B31).
+    const QByteArray bmp = TopDownBmp();
+    DecodeError error;
+    const std::optional<ImageInfo> info = QtDecoder("bmp").ReadInfo(bmp, &error);
+    QVERIFY2(info.has_value(), qPrintable(error.message));
+    QCOMPARE(info->size, QSize(2, 2));
+    const std::optional<DecodedImage> decoded = QtDecoder("bmp").Decode(bmp, Options(), &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(2, 2));
+    QCOMPARE(decoded->image.pixelColor(0, 0), QColor(Qt::red));  // the first row on top
+    QCOMPARE(decoded->image.pixelColor(1, 1), QColor(Qt::blue));
+    QVERIFY2(decoded->warnings.isEmpty(), qPrintable(decoded->warnings.join(u'|')));
 }
 
 void TestQtDecoder::decode_moreThanThePixelLimit_isRefused()

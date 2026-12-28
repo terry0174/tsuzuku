@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -159,6 +160,18 @@ QString HeaderError(const QImageReader& reader)
                : reader.errorString();
 }
 
+// The size in the header. A BMP stored top-down has its height negative there,
+// which Qt gives as it is, though it reads the image the right way up
+// (docs/milestones/M31-bug-fixes.md).
+QSize HeaderSize(QImageReader& reader, const QByteArray& format)
+{
+    QSize size = reader.size();
+    if (format == "bmp" && size.height() < 0 && size.height() > std::numeric_limits<int>::min()) {
+        size.setHeight(-size.height());
+    }
+    return size;
+}
+
 }  // namespace
 
 QtDecoder::QtDecoder(QByteArray format) : format_(std::move(format)) {}
@@ -172,7 +185,7 @@ std::optional<ImageInfo> QtDecoder::ReadInfo(QByteArrayView data, DecodeError* e
 {
     MemoryReader memory(data, format_);
     QImageReader& reader = memory.Get();
-    const QSize size = reader.size();
+    const QSize size = HeaderSize(reader, format_);
     if (!size.isValid()) {
         SetDecodeError(error, LoadError::Reason::Corrupt, HeaderError(reader));
         return std::nullopt;
@@ -207,7 +220,7 @@ std::optional<DecodedImage> QtDecoder::Decode(QByteArrayView data, const DecodeO
 {
     MemoryReader memory(data, format_);
     QImageReader& reader = memory.Get();
-    const QSize size = reader.size();
+    const QSize size = HeaderSize(reader, format_);
     if (!size.isValid()) {
         SetDecodeError(error, LoadError::Reason::Corrupt, HeaderError(reader));
         return std::nullopt;
