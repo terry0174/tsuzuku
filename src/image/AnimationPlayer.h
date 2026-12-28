@@ -312,6 +312,10 @@ private:
     // frames are ready, from when its decoder opened (-1 before).
     bool judging_ = false;
     qint64 judged_from_ms_ = -1;
+    // Judged to the end (StopIfTooSlow()): not again while it is open
+    // (M31.5, IMP-03); one cut short (paused) goes on when played judged
+    // again (code review).
+    bool judged_ = false;
 
     // The animation, and how far it is decoded. session_ changes with every
     // animation, generation_ with every target: results of others are stale.

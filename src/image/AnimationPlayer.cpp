@@ -163,10 +163,14 @@ void AnimationPlayer::PlayJudged()
 {
     Play();
     // Whether its frames keep up, judged once the first are ready
-    // (docs/milestones/M12-animation.md, 解碼跟不上時): once while it is
-    // open, judged from when its file was read (M31.5, IMP-03: played judged
-    // again, it was timed from then).
-    judging_ = stop_when_too_slow_ && state_ == State::Buffering && judged_from_ms_ < 0;
+    // (docs/milestones/M12-animation.md, 解碼跟不上時): once to the end while
+    // it is open (M31.5, IMP-03: played judged again, it was timed from its
+    // first start). One cut short by a pause goes on, timed from now (code
+    // review); not opened yet, from when its file is read (OnOpened()).
+    judging_ = stop_when_too_slow_ && state_ == State::Buffering && !judged_;
+    if (judging_ && decoder_) {
+        judged_from_ms_ = Now();
+    }
 }
 
 qint64 AnimationPlayer::GetPlannedBytes() const
@@ -929,6 +933,7 @@ bool AnimationPlayer::StopIfTooSlow(bool ready)
         // All kept: from the second round on it only draws (the owner: only
         // those decoded again and again are judged).
         judging_ = !ready;
+        judged_ = ready;
         return false;
     }
     // The frames ready to play from the first, and how long they play.
@@ -947,9 +952,11 @@ bool AnimationPlayer::StopIfTooSlow(bool ready)
     const bool too_slow = taken_at_pace > static_cast<double>(ready ? play_ms : kStartBufferMs);
     if (!too_slow) {
         judging_ = !ready;
+        judged_ = ready;
         return false;
     }
     judging_ = false;
+    judged_ = true;
     const double needed = play_ms > 0 ? count * 1000.0 / static_cast<double>(play_ms) : 0.0;
     const double decoded = taken_ms > 0 ? count * 1000.0 / static_cast<double>(taken_ms) : 0.0;
     qCInfo(lcImage).noquote()
@@ -1089,6 +1096,7 @@ void AnimationPlayer::Reset()
     step_one_way_ = true;
     judging_ = false;
     judged_from_ms_ = -1;
+    judged_ = false;
     due_ms_ = -1;
     decode_ms_ = 0.0;
     scale_ms_ = 0.0;

@@ -213,6 +213,7 @@ private slots:
     void open_decodedALittleSlowerThanItPlays_playsAsBefore();
     void playJudged_decodedSlowerThanItPlays_staysOnTheFirstFrameAndSaysSo();
     void playJudged_againWhileOpen_notJudgedAgain();
+    void playJudged_judgingCutShortByAPause_judgedWhenPlayedJudgedAgain();
     void getPlannedBytes_allKeptOrDecodedWhilePlaying_isWhatTheyWillTake();
 
 private:
@@ -1404,6 +1405,40 @@ void TestAnimationPlayer::playJudged_againWhileOpen_notJudgedAgain()
     player->PlayJudged();
     QVERIFY(WaitPlaying(*player));
     QCOMPARE(said.count(), 0);
+}
+
+void TestAnimationPlayer::playJudged_judgingCutShortByAPause_judgedWhenPlayedJudgedAgain()
+{
+    // Paused before it was judged (out of sight, P): not judged yet; played
+    // judged again, it is, timed from then (code review, M31.5: never judged
+    // after IMP-03's change).
+    const auto player = MakePlayer(false);
+    player->SetStopWhenTooSlow(true);
+    player->SetMemoryLimit(2 * kFrameBytes);
+    player->Open(PathOf(QStringLiteral("animation.gif")), 5, kCanvas, AsDecoded());
+    QSignalSpy said(player.get(), &AnimationPlayer::TooSlowToPlay);
+    {
+        const DecodeGate gate(*scheduler_);
+        player->PlayJudged();
+        QVERIFY(QTest::qWaitFor([&player] { return player->GetDecodingCount() > 0; }, kTimeoutMs));
+        player->Pause();
+    }
+    QVERIFY(WaitIdle());
+    QCOMPARE(said.count(), 0);
+    now_ += 5000;
+    {
+        const DecodeGate gate(*scheduler_);
+        // Its frames made again, as large (turned upside down), waiting:
+        // still decoded while playing.
+        player->SetTarget(ScaledTo(kCanvas, 2));
+        player->PlayJudged();
+        QVERIFY(QTest::qWaitFor([&player] { return player->GetDecodingCount() > 0; }, kTimeoutMs));
+        now_ += 500;
+    }
+    QVERIFY(WaitIdle());
+    QCOMPARE(player->GetState(), AnimationPlayer::State::Paused);
+    QCOMPARE(said.count(), 1);
+    QCOMPARE(said.at(0).at(1).toDouble(), 4.0);  // 2 frames in 500 ms: from the second start
 }
 
 void TestAnimationPlayer::getPlannedBytes_allKeptOrDecodedWhilePlaying_isWhatTheyWillTake()
