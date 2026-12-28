@@ -34,6 +34,7 @@ private slots:
     void history_none_upAndDownDoNothing();
     void historyStepped_upAndDown_toldOnlyWhenStepped();
     void history_entryAsTheTextShown_skipped();
+    void history_closedAndOpenedAgain_startsFromTheNewest();
     void escape_closeRequested_notTheWindowsShortcut();
     void closeButton_closeRequested();
     void closeButton_largerFont_iconAsLargeAsTheToolBars();
@@ -189,6 +190,30 @@ void TestSearchBar::history_upAndDown_goThroughItBackToTheTextTyped()
     QTest::keyClick(Field(), Qt::Key_Down);  // the text typed: stays
     QCOMPARE(Field()->text(), QStringLiteral("ex"));
     QCOMPARE(accepted.count(), 0);
+}
+
+void TestSearchBar::history_closedAndOpenedAgain_startsFromTheNewest()
+{
+    // Closed and opened again (an item opened from the results): ↑ went on
+    // from the entry shown last, past the newest; with one entry, did nothing
+    // (R2-B12). From the newest again, as the folder tree's find bar.
+    bar_->SetHistory({QStringLiteral("特典"), QStringLiteral("001")});
+    bar_->Open();
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("特典"));
+    bar_->Close();
+    bar_->Open();
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("特典"));
+    bar_->SetHistory({QStringLiteral("001")});
+    bar_->Close();
+    bar_->Open();
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("001"));
+    bar_->Close();
+    bar_->Open();
+    QTest::keyClick(Field(), Qt::Key_Up);
+    QCOMPARE(Field()->text(), QStringLiteral("001"));
 }
 
 void TestSearchBar::history_typing_startsFromTheNewestAgain()

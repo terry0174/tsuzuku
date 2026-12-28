@@ -284,6 +284,12 @@ void SearchBar::StepHistory(int steps)
 
 void SearchBar::Open()
 {
+    // A search begins: ↑ from the newest entry, as the folder tree's find bar
+    // (R2-B12); open already (Ctrl+F again), where it is.
+    if (isHidden()) {
+        history_index_ = -1;
+        typed_.clear();
+    }
     show();
     raise();  // over the thumbnails, or the message in their place
     field_->setFocus(Qt::ShortcutFocusReason);
@@ -293,6 +299,8 @@ void SearchBar::Open()
 void SearchBar::Close()
 {
     SetText(QString());
+    history_index_ = -1;
+    typed_.clear();
     hide();
 }
 
