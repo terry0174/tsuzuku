@@ -56,6 +56,9 @@ private slots:
     void goToSibling_whileFinding_doesNotSearchAgain();
     void resetPathsInArchives_whileFindingAFolder_toldTheSearchEnded();
     void goToSibling_locationChangesMeanwhile_dropsTheSearch();
+    void goToSibling_locationChangesWhileFinding_toldCanceled();
+    void goToSibling_locationChangesBeforeTheFolderFoundIsListed_toldCanceled();
+    void goToSibling_folderFoundListed_nothingCanceledAfter();
     void findSibling_next_toldWithoutGoingThere();
     void findSibling_atTheEnd_toldWhyNone();
     void findSibling_parentThrows_toldWhyNone();
@@ -610,6 +613,54 @@ void TestContentNavigator::goToSibling_locationChangesMeanwhile_dropsTheSearch()
     QCOMPARE(location_changed.count(), 0);
     QCOMPARE(not_found.count(), 0);
     QCOMPARE(navigator_->GetLocation(), Host(manga_));
+}
+
+void TestContentNavigator::goToSibling_locationChangesWhileFinding_toldCanceled()
+{
+    // RD-03, PV-01 (M31.5): another location gone to while the folder beside
+    // was looked for dropped the search without a word: the modes of pages,
+    // waiting for it, took the location gone to for it (its first or last
+    // page, the hint with its name). Told as CancelFolderSearch() tells it.
+    NavigateAndWait(Host(volume3_));
+    backend_->Block(work_);  // the parent: the search waits there
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(work_); });
+    QVERIFY(navigator_->GoToPreviousSibling());
+    QSignalSpy canceled(navigator_.get(), &ContentNavigator::FolderSearchCanceled);
+    NavigateAndWait(Host(manga_));
+    QCOMPARE(canceled.count(), 1);
+    backend_->Unblock(work_);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(canceled.count(), 1);
+}
+
+void TestContentNavigator::goToSibling_locationChangesBeforeTheFolderFoundIsListed_toldCanceled()
+{
+    // RD-03, PV-01 (M31.5): found and gone to, not listed yet (the modes
+    // of pages wait for its listing): another location gone to then was
+    // taken for it too.
+    NavigateAndWait(Host(volume1_));
+    QSignalSpy changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    QVERIFY(navigator_->GoToNextSibling());
+    QVERIFY(changed.wait());  // gone there; its listing comes later
+    QCOMPARE(navigator_->GetLocation(), Host(volume2_));
+    QVERIFY(!navigator_->IsFindingFolder());
+    QSignalSpy canceled(navigator_.get(), &ContentNavigator::FolderSearchCanceled);
+    NavigateAndWait(Host(manga_));
+    QCOMPARE(canceled.count(), 1);
+}
+
+void TestContentNavigator::goToSibling_folderFoundListed_nothingCanceledAfter()
+{
+    // Listed, it was reached: another location after it is only another.
+    NavigateAndWait(Host(volume1_));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QVERIFY(navigator_->GoToNextSibling());
+    QTRY_VERIFY(!ready.isEmpty() && navigator_->GetLocation() == Host(volume2_) &&
+                !navigator_->IsListing());
+    QSignalSpy canceled(navigator_.get(), &ContentNavigator::FolderSearchCanceled);
+    NavigateAndWait(Host(manga_));
+    QCOMPARE(canceled.count(), 0);
 }
 
 void TestContentNavigator::findSibling_next_toldWithoutGoingThere()

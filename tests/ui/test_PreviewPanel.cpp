@@ -314,6 +314,7 @@ private slots:
     void showPage_pageBeforeScaledMeanwhile_isNotDrawnForTheNextPage();
     void resize_smaller_scalesThePageAgain();
     void refresh_imageGone_showsThePageInItsPlace();
+    void refresh_imageReplacedByOneOfItsName_showsTheNewOne();
     void refresh_lastPageGone_showsTheNewLastPage();
     void refresh_fewerPages_thePagesGivenAreInTheList();
     void refresh_otherPageOfTheSpreadGone_showsThePageNowBesideIt();
@@ -335,6 +336,7 @@ private slots:
     void nextFolder_folderWithoutImages_hasNoPages();
     void previousPage_firstPage_opensThePreviousFolderAtItsFirstPage();
     void previousPage_firstPageLastPageSet_opensThePreviousFolderAtItsLastPage();
+    void previousPage_anotherLocationBeforeItIsListed_notTakenForIt();
     void previousPage_doublePageLastPageSet_opensThePreviousFolderAtItsLastSpread();
     void previousFolder_lastPageSet_stillAtItsFirstPage();
     void nextPage_nextFolderSlowToLoad_itsNameStaysItsTime();
@@ -386,6 +388,8 @@ private slots:
     void clickCursor_endsOfTheBook_folderFirstPageOrPage();
     void clickCursor_goingToAPage_thePointer();
     void clickCursor_listedAgain_foldersBesideLookedUpAgain();
+    void clickCursor_folderAfterGoneNotFound_theArrow();
+    void clickCursor_foldersChanged_lookedUpAgain();
     void clickCursor_screenOfAnotherScale_drawnForIt();
     void clickCursor_viewMovedUnderTheMouse_whereTheMouseIsNow();
     void clickCursor_lookUpTakenOverWhileHidden_askedAgainWhenShown();
@@ -455,6 +459,7 @@ private slots:
     void debugOverlay_thumbnailService_showsItsCache();
     void debugOverlay_shown_letsTheClicksThrough();
     void preload_pagesAround_areKeptAsTheyAreDrawn();
+    void preload_customScaleChanged_thePagesAroundAtTheNewScale();
     void preload_order_theNextPageFirstThenThoseBefore();
     void preload_goToAPageFarOn_preloadsAroundIt();
     void preload_noRoomInTheCache_preloadsAsManyAsFit();
@@ -520,6 +525,7 @@ private slots:
     void animationActions_stillPage_onlyPlayingAndSteppingAreDisabled();
     void keyP_playsAndPausesAndTheItemSaysWhich();
     void keyPeriodAndComma_stepAFrameAndSayWhich();
+    void keyPeriodPressedOnBeforeDecoded_saysTheFrameItStopsAt();
     void keyBrackets_changeTheSpeedAndSayIt();
     void keyBackslash_resetsTheSpeedAndSaysIt();
     void animationSpeedActions_followAndSetTheSpeed();
@@ -1106,6 +1112,30 @@ void TestPreviewPanel::refresh_imageGone_showsThePageInItsPlace()
     QCOMPARE(panel->GetPage().path, PathOf(QStringLiteral("003.png")));
 }
 
+void TestPreviewPanel::refresh_imageReplacedByOneOfItsName_showsTheNewOne()
+{
+    // IMP (M31.5): the image shown replaced by another of its name (saved
+    // over it elsewhere; M34 will watch the folder), listed again (F5): the
+    // view kept the old one. Its size and date changed: read again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const QPoint middle(160, 120);
+    QVERIFY(Pixels(*panel->viewport()).pixelColor(middle) != QColor(Qt::magenta));
+    backend_->AddFile(PathOf(QStringLiteral("002.png")).host, Png(QSize(64, 48), Qt::magenta));
+    backend_->AddFolder(kFolder, {{QStringLiteral("001.jpg")},
+                                  {QStringLiteral("002.png"), NodeKind::Image, 0, 2},
+                                  {QStringLiteral("003.png")},
+                                  {QStringLiteral("004.jpg")}});
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Refresh();
+    QVERIFY(ready.wait(kTimeoutMs));
+    QTRY_COMPARE_WITH_TIMEOUT(Pixels(*panel->viewport()).pixelColor(middle), QColor(Qt::magenta),
+                              kTimeoutMs);
+    QCOMPARE(panel->GetPagePath(), PathOf(QStringLiteral("002.png")));
+}
+
 void TestPreviewPanel::refresh_lastPageGone_showsTheNewLastPage()
 {
     // Deleted in the preview mode (docs/milestones/M7-preview-mode.md,
@@ -1590,6 +1620,31 @@ void TestPreviewPanel::previousPage_firstPageLastPageSet_opensThePreviousFolderA
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(navigator_->GetLocation().host, kFolder);
     QCOMPARE(panel->GetPageIndex(), 0);
+}
+
+void TestPreviewPanel::previousPage_anotherLocationBeforeItIsListed_notTakenForIt()
+{
+    // PV-01 (M31.5): the folder before found and gone to, another location
+    // gone to before it was listed (the folder tree): that one was taken for
+    // it, at its last page and its name shown. Gone to as any location now.
+    QVERIFY(NavigateToLongFolder());  // listed: gone to after
+    QVERIFY(NavigateAndWait(kVolume2));
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume2, QStringLiteral("001.png"))));
+    QSignalSpy changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    panel->PreviousPage();
+    QVERIFY(changed.wait(kTimeoutMs));  // Vol 1 gone to, not listed yet
+    QCOMPARE(navigator_->GetLocation().host, kFolder);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{kLong, QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(
+        navigator_->GetLocation().host == kLong && !navigator_->IsListing() && !ready.isEmpty(),
+        kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetPageCount() > 1, kTimeoutMs);
+    QCOMPARE(panel->GetPageIndex(), 0);
+    QVERIFY(panel->GetNotice().isEmpty());
 }
 
 void TestPreviewPanel::previousPage_doublePageLastPageSet_opensThePreviousFolderAtItsLastSpread()
@@ -2759,6 +2814,59 @@ void TestPreviewPanel::clickCursor_listedAgain_foldersBesideLookedUpAgain()
     QVERIFY(ready.wait(kTimeoutMs));
     QTRY_VERIFY(told_after(found));
     QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+}
+
+void TestPreviewPanel::clickCursor_folderAfterGoneNotFound_theArrow()
+{
+    // RD-04 (M31.5): the folder after gone meanwhile (deleted elsewhere):
+    // turning on found none and said so, but the cursor went on showing a
+    // folder there (M30-20). As found now: a page's arrow.
+    const QString volume5 = QStringLiteral("D:/manga/Vol 5");
+    backend_->AddFolder(kSeries, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 4"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 5"), NodeKind::Folder}});
+    backend_->AddFolder(volume5, {{QStringLiteral("001.png")}});
+    backend_->AddFile(JoinPath(volume5, QStringLiteral("001.png")),
+                      ReadTestImage(QStringLiteral("png/rgb.png")));
+    QVERIFY(NavigateAndWait(kVolume4));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    using Cursor = PreviewPanel::ClickCursor;
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume4, QStringLiteral("001.png"))));
+    QTest::mouseMove(panel->viewport(), QPoint(300, 150));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Folder);
+    backend_->AddFolder(kSeries, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 4"), NodeKind::Folder}});
+    QSignalSpy not_found(navigator_.get(), &ContentNavigator::FolderNotFound);
+    panel->NextPage();
+    QVERIFY(not_found.wait(kTimeoutMs));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Turn);
+}
+
+void TestPreviewPanel::clickCursor_foldersChanged_lookedUpAgain()
+{
+    // RD-04 (M31.5): the folders beside changed by the program itself (one
+    // made beside the location): looked up again once the main window tells
+    // the location's folder changed.
+    QVERIFY(NavigateAndWait(kVolume4));
+    const auto panel = MakePanel(QSize(400, 300));
+    QVERIFY(panel);
+    panel->SetReadingDirection(ReadingDirection::LeftToRight);
+    using Cursor = PreviewPanel::ClickCursor;
+    QVERIFY(ShowAndWait(*panel, PathIn(kVolume4, QStringLiteral("001.png"))));
+    QTest::mouseMove(panel->viewport(), QPoint(300, 150));
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Turn);  // nothing after Vol 4
+    const QString volume5 = QStringLiteral("D:/manga/Vol 5");
+    backend_->AddFolder(kSeries, {{QStringLiteral("Vol 1"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 2"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 4"), NodeKind::Folder},
+                                  {QStringLiteral("Vol 5"), NodeKind::Folder}});
+    backend_->AddFolder(volume5, {{QStringLiteral("001.png")}});
+    panel->FoldersChanged({kSeries});
+    QTRY_COMPARE(panel->GetClickCursor().kind, Cursor::Folder);
 }
 
 void TestPreviewPanel::clickCursor_screenOfAnotherScale_drawnForIt()
@@ -4340,6 +4448,30 @@ void TestPreviewPanel::preload_pagesAround_areKeptAsTheyAreDrawn()
     QVERIFY(cache.Peek(KeyOf(QStringLiteral("004.jpg")))->error.has_value());
 }
 
+void TestPreviewPanel::preload_customScaleChanged_thePagesAroundAtTheNewScale()
+{
+    // PV-05 (M31.5): the custom scale changed (Ctrl and the wheel, a scale
+    // typed) kept the pages around at the scale before, the next page read
+    // again from its file as it was turned to. Preloaded again at the new
+    // one, as for the other ways of showing them.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(320, 240));
+    QVERIFY(panel);
+    panel->SetPreloadPages(3);
+    panel->SetCustomScale(50);
+    panel->SetDisplayMode(DisplayMode::CustomScale);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Decode failed")));
+    QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
+    const ImageCache& cache = panel->GetCache();
+    const auto next_size = [this, &cache] {
+        const LoadedPage* page = cache.Peek(KeyOf(QStringLiteral("003.png")));
+        return page != nullptr ? page->scaled.size() : QSize();
+    };
+    QTRY_COMPARE(next_size(), QSize(32, 24));
+    panel->SetCustomScale(75);
+    QTRY_COMPARE_WITH_TIMEOUT(next_size(), QSize(48, 36), kTimeoutMs);
+}
+
 void TestPreviewPanel::preload_order_theNextPageFirstThenThoseBefore()
 {
     QVERIFY(NavigateToLongFolder());
@@ -5742,6 +5874,30 @@ void TestPreviewPanel::keyPeriodAndComma_stepAFrameAndSayWhich()
     QTRY_COMPARE_WITH_TIMEOUT(notices.count(), 3, kTimeoutMs);
     QCOMPARE(player.GetFrameIndex(), 4);
     QCOMPARE(notices.last().first().toString(), QStringLiteral("Frame: 5 / 5"));
+}
+
+void TestPreviewPanel::keyPeriodPressedOnBeforeDecoded_saysTheFrameItStopsAt()
+{
+    // PV-03 (M31.5): pressed on faster than the frames are decoded (a key
+    // held): those on the way are shown, and the toast said the first of
+    // them, short of the one it stops at. It says the last, once shown.
+    QVERIFY(NavigateAndWait(kAnimations));
+    const auto panel = MakePanel(QSize(64, 48));
+    QVERIFY(panel);
+    KeyboardShortcutManager shortcuts;
+    panel->SetShortcuts(shortcuts);
+    panel->SetAnimationAutoplay(false);
+    QVERIFY(ShowAndWait(*panel, PathIn(kAnimations, QStringLiteral("001.gif"))));
+    const AnimationPlayer& player = panel->GetAnimation();
+    QVERIFY(Focus(*panel));
+    QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
+    for (int i = 0; i < 3; ++i) {
+        QTest::keyClick(panel.get(), Qt::Key_Period);  // before any is decoded
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(player.GetFrameIndex(), 3, kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(!notices.isEmpty(), kTimeoutMs);
+    QCoreApplication::processEvents();
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Frame: 4 / 5"));
 }
 
 void TestPreviewPanel::keyBrackets_changeTheSpeedAndSayIt()

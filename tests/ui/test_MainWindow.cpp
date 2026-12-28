@@ -677,6 +677,7 @@ private slots:
     void readingHistory_pageShown_isRecordedWithItsFolder();
     void readingHistory_bookOpenedAgain_keepsItsPageUntilAnotherIsShown();
     void readingHistory_pageAsTheBookOpenedSeenAWhile_recorded();
+    void readingHistory_readingModeOpenedAtALaterPage_heldAsWell();
     void readingHistory_lastPageShown_recordedReadToTheEndUntilTurnedBack();
     void readingHistory_doublePageLastSpread_recordedReadToTheEnd();
     void readingHistory_readingModeAtTheEnd_recordedReadToTheEnd();
@@ -12968,6 +12969,28 @@ void TestMainWindow::readingHistory_pageAsTheBookOpenedSeenAWhile_recorded()
     QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("002.png"));
 }
 
+void TestMainWindow::readingHistory_readingModeOpenedAtALaterPage_heldAsWell()
+{
+    // M30-08 in the reading mode, a book opened at its second page: held as
+    // in the preview mode. The page at the top of the column, told as the
+    // mode was laid out before the page was shown (RD-05, M31.5), was taken
+    // for the page the book opened at, and the second page recorded at once.
+    const QString album = Data(QStringLiteral("條漫"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.SetFirstPageRecordDelay(kNotWithinTheTestMs);
+    window.resize(800, 600);
+    const ReadingHistory& history = window.GetReadingHistory();
+    EnterReadingIn(window, album, 1);
+    QCOMPARE(Reading(window)->GetCurrentPage(), 1);
+    QVERIFY(history.GetEntries().isEmpty());
+    window.SetFirstPageRecordDelay(50);  // seen long enough now
+    QTRY_COMPARE(history.GetEntries().size(), 1);
+    QCOMPARE(history.GetEntries()[0].page_index, 1);
+    QCOMPARE(history.GetEntries()[0].mode, ReadingHistory::Mode::Reading);
+}
+
 void TestMainWindow::readingHistory_lastPageShown_recordedReadToTheEndUntilTurnedBack()
 {
     // docs/milestones/M30-startup-history.md, M30-15: the last page shown,
@@ -14624,6 +14647,8 @@ void TestMainWindow::readingMode_history_recordsTheModeAndOpensInIt()
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     EnterReadingIn(window, album, 1);
+    // Recorded once seen a while (M30-08).
+    QTRY_COMPARE(window.GetReadingHistory().GetEntries().size(), 1);
     const ReadingHistory::Entry& entry = window.GetReadingHistory().GetEntries().first();
     QCOMPARE(entry.location.host, album);
     QCOMPARE(entry.page_name, QStringLiteral("002.png"));

@@ -660,7 +660,7 @@ int PreviewPanel::GetAnimationFrameOf(const VfsPath& path) const
 
 void PreviewPanel::ToggleAnimation()
 {
-    steps_awaited_ = 0;  // playing: no frame is said
+    say_frame_ = false;  // playing: no frame is said
     // Taking turns: the one whose turn it is, from where it is.
     if (turn_slot_ >= 0) {
         turns_by_itself_ = false;
@@ -701,8 +701,7 @@ void PreviewPanel::StepAnimations(bool forward)
     if (turn_slot_ >= 0) {
         turns_by_itself_ = false;
     }
-    // Said once all are shown (they may be decoded first).
-    steps_awaited_ = static_cast<int>(stepped.size());
+    say_frame_ = false;  // not before they are all stepped
     for (AnimationPlayer* player : std::as_const(stepped)) {
         if (forward) {
             player->NextFrame();
@@ -710,6 +709,9 @@ void PreviewPanel::StepAnimations(bool forward)
             player->PreviousFrame();
         }
     }
+    // Said once all are shown: now, or as the last is (decoded first).
+    say_frame_ = !stepped.isEmpty();
+    SayFrameOnceStepped();
 }
 
 void PreviewPanel::OnAnimationTooSlow(int slot, double needed_per_second, double decoded_per_second)
@@ -774,21 +776,31 @@ void PreviewPanel::OnAnimationFrameChanged()
 {
     viewport()->update();
     UpdateDebugOverlay();
-    if (steps_awaited_ > 0 && --steps_awaited_ == 0) {
-        const QList<const AnimationPlayer*> players = GetAnimations();
-        if (players.size() == 2) {
-            ShowNotice(tr("Frames: %1 / %2  %3 / %4")
-                           .arg(players.at(0)->GetFrameIndex() + 1)
-                           .arg(players.at(0)->GetFrameCount())
-                           .arg(players.at(1)->GetFrameIndex() + 1)
-                           .arg(players.at(1)->GetFrameCount()));
-        } else {
-            const AnimationPlayer& player = GetAnimation();
-            ShowNotice(
-                tr("Frame: %1 / %2").arg(player.GetFrameIndex() + 1).arg(player.GetFrameCount()));
-        }
+    if (say_frame_) {
+        SayFrameOnceStepped();
     }
     emit AnimationChanged();
+}
+
+void PreviewPanel::SayFrameOnceStepped()
+{
+    const QList<const AnimationPlayer*> players = GetAnimations();
+    if (std::any_of(players.cbegin(), players.cend(),
+                    [](const AnimationPlayer* player) { return player->IsStepping(); })) {
+        return;  // on the way
+    }
+    say_frame_ = false;
+    if (players.size() == 2) {
+        ShowNotice(tr("Frames: %1 / %2  %3 / %4")
+                       .arg(players.at(0)->GetFrameIndex() + 1)
+                       .arg(players.at(0)->GetFrameCount())
+                       .arg(players.at(1)->GetFrameIndex() + 1)
+                       .arg(players.at(1)->GetFrameCount()));
+    } else {
+        const AnimationPlayer& player = GetAnimation();
+        ShowNotice(
+            tr("Frame: %1 / %2").arg(player.GetFrameIndex() + 1).arg(player.GetFrameCount()));
+    }
 }
 
 void PreviewPanel::UpdateAnimationActions()
@@ -1312,10 +1324,14 @@ void PreviewPanel::CycleDisplayMode()
 
 void PreviewPanel::SetCustomScale(int percent)
 {
+    const double before = geometry_.GetCustomScale();
     geometry_.SetCustomScale(percent / 100.0, GetViewportCentre());
     UpdateDisplayModeActions();
     if (GetDisplayMode() == DisplayMode::CustomScale) {
         OnGeometryChanged();
+        if (geometry_.GetCustomScale() != before) {
+            preload_delay_.start();  // the pages around at it (PV-05, M31.5)
+        }
     }
 }
 
@@ -1396,6 +1412,7 @@ void PreviewPanel::ZoomStep(bool in, QPointF anchor)
         if (step != scale) {
             geometry_.SetCustomScale(step, anchor);
             OnGeometryChanged();
+            preload_delay_.start();  // the pages around at it (PV-05, M31.5)
             emit CustomScaleChanged();
         }
         return;
@@ -1884,6 +1901,7 @@ void PreviewPanel::OnLocationChanged()
 void PreviewPanel::OnItemsReady()
 {
     const int before = index_;
+    const QList<VfsNode> listed_before = pages_;
     pages_ = navigator_.GetImages();
     // The page shown, in the new list at once: the pairing below tells of it
     // and its signals are answered at once (M22: the index of a page gone was
@@ -1945,9 +1963,24 @@ void PreviewPanel::OnItemsReady()
         return;
     }
     path_ = pages_.at(index_).path;  // named as listed
+    // A page shown saved over by another of its name meanwhile (its size or
+    // its date changed; M34 watches for it): read again (IMP, M31.5).
+    const auto saved_over = [this, &listed_before](int page) {
+        if (page < 0 || page >= GetPageCount()) {
+            return false;
+        }
+        const VfsNode& now = pages_.at(page);
+        const auto was =
+            std::find_if(listed_before.cbegin(), listed_before.cend(),
+                         [&now](const VfsNode& node) { return node.path == now.path; });
+        return was != listed_before.cend() &&
+               (was->size != now.size || was->modified != now.modified);
+    };
+    const QList<int> shown = GetSpreadPages();
+    const bool replaced = std::any_of(shown.cbegin(), shown.cend(), saved_over);
     // Listed again, the pages may pair otherwise: the spread now holding the
     // page shown (M13), also when its other page is another (M23).
-    if (double_page_ && !pending_.active && !ShowsSpread(GetSpreadOf(index_))) {
+    if (replaced || (double_page_ && !pending_.active && !ShowsSpread(GetSpreadOf(index_)))) {
         Load();
     } else {
         Preload();
@@ -2177,12 +2210,31 @@ void PreviewPanel::GoToFolder(int step, bool at_last_page)
     opening_at_last_page_ = at_last_page;
 }
 
+void PreviewPanel::FoldersChanged(const QStringList& folders)
+{
+    const std::optional<VfsPath> folder = navigator_.GetLocation().GetParent();
+    if (!folder || !folder->inner.isEmpty()) {
+        return;  // inside an archive, which is not changed
+    }
+    for (const QString& changed : folders) {
+        if (IsSameLocation(VfsPath{changed, QString()}, *folder)) {
+            ForgetFoldersBeside();
+            LookUpFolderBeside();
+            UpdateCursor();
+            return;
+        }
+    }
+}
+
 void PreviewPanel::OnFolderNotFound(int step)
 {
     if (!opening_folder_) {
         return;
     }
     opening_folder_ = false;
+    // Gone meanwhile (RD-04, M31.5): the cursor as found now.
+    folder_beside_[step > 0 ? 1 : 0] = false;
+    UpdateCursor();
     turn_pending_ = false;  // no page comes
     ShowNotice(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
 }
@@ -3460,7 +3512,7 @@ void PreviewPanel::CloseAnimation()
     }
     paused_out_of_sight_ = {};
     too_slow_ = {};
-    steps_awaited_ = 0;
+    say_frame_ = false;
     UpdateAnimationActions();
     UpdateDebugOverlay();
     emit AnimationChanged();

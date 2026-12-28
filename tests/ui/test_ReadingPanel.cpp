@@ -418,6 +418,7 @@ private slots:
     void locationChanged_thePagesGo();
     void clear_stopsLoadingAndLetsThePagesGo();
     void clear_thenFewerPages_noCurrentPageOutsideTheList();
+    void clear_thenLaidOutAgain_noCurrentPageTold();
     void cache_pageTurnedByThePreview_loadedUprightInstead();
     void bands_pageEnlarged_scaledNearTheViewAndLetGoFurther();
     void bands_bilinear_noneEnlargedAsItIsDrawn();
@@ -523,6 +524,7 @@ private slots:
     void goingOnBeforeTheStart_noFolderBefore_theBlockSaysWhy();
     void goingOnBeforeTheStart_clicked_previousFolderAtItsFirstPage();
     void goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage();
+    void goingOnBeforeTheStart_anotherLocationBeforeItIsListed_notTakenForIt();
     void goingOnBeforeTheStart_lastPageSet_itsSizeReadLateStillAtItsBottom();
     void goingOnBeforeTheStart_lastPageSet_listedAgainStillAtItsBottom();
     void goingOnBeforeTheStart_lastPageSet_thePagesAbovePreloaded();
@@ -567,6 +569,8 @@ private slots:
     void pull_scrolledAwayWhileDragged_springsBack();
     void pull_draggedBack_followsTheMouse();
     void nextFolder_noneBeside_toldWhy();
+    void nextFolder_goneMeanwhileNotFound_theEndBlockSaysSo();
+    void foldersChanged_theLocationsFolder_foldersBesideLookedUpAgain();
     void nextFolder_altDown_atOnceWithoutAPull();
     void shortcuts_keysOfTheReadingMode_scrollAndTurn();
     void arrowKeys_nextAndPreviousPage_notTurnedRightOrLeft();
@@ -1294,6 +1298,26 @@ void TestReadingPanel::clear_thenFewerPages_noCurrentPageOutsideTheList()
     navigator_->Refresh();
     QVERIFY(ready.wait(kTimeoutMs));
     QCOMPARE(panel->GetPageCount(), 3);
+    QCOMPARE(panel->GetCurrentPage(), -1);
+}
+
+void TestReadingPanel::clear_thenLaidOutAgain_noCurrentPageTold()
+{
+    // RD-05 (M31.5): left (cleared), the panel laid out again (the preview
+    // mode's interpolation, the settings applied) worked out a current page
+    // and told it: the main window took it for the page shown (the image
+    // information's page, the history). None until a page is shown again.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 120));
+    QVERIFY(panel);
+    QVERIFY(ShowAndSettle(*panel, 2));
+    panel->Clear();
+    QSignalSpy current(panel.get(), &ReadingPanel::CurrentPageChanged);
+    panel->SetInterpolation(Interpolation::NearestNeighbor);
+    panel->SetWidthPercent(50);
+    panel->resize(120, 140);
+    QCoreApplication::processEvents();
+    QCOMPARE(current.count(), 0);
     QCOMPARE(panel->GetCurrentPage(), -1);
 }
 
@@ -3920,6 +3944,36 @@ void TestReadingPanel::goingOnBeforeTheStart_clicked_previousFolderAtItsFirstPag
     QCOMPARE(notices.last().at(0).toString(), QStringLiteral("animation"));
 }
 
+void TestReadingPanel::goingOnBeforeTheStart_anotherLocationBeforeItIsListed_notTakenForIt()
+{
+    // RD-03 (M31.5): the folder before found and gone to, another location
+    // gone to before it was listed (the folder tree): that one was taken for
+    // it, at its last page and its name shown. Gone to as any location now.
+    QVERIFY(NavigateAndWait(kStrip));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetPreviousFolderPage(PreviousFolderPage::LastPage);
+    panel->ShowPage(VfsPath{JoinPath(kStrip, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QSignalSpy changed(navigator_.get(), &ContentNavigator::LocationChanged);
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->SetScroll(panel->GetLayout().GetMinScroll());
+    QTest::mouseClick(panel->viewport(), Qt::LeftButton, {},
+                      QPoint(50, panel->GetLayout().GetOptions().start_height / 2));
+    QVERIFY(changed.wait(kTimeoutMs));  // the folder before gone to, not listed yet
+    QCOMPARE(navigator_->GetLocation().host, kOther);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(VfsPath{kBook, QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(
+        navigator_->GetLocation().host == kBook && !navigator_->IsListing() && !ready.isEmpty(),
+        kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->GetPageCount(), 6, kTimeoutMs);
+    QCoreApplication::processEvents();
+    QCOMPARE(panel->GetScroll(), 0);  // at its top, not its last page's bottom
+    QVERIFY(notices.isEmpty());
+}
+
 void TestReadingPanel::goingOnBeforeTheStart_lastPageSet_previousFolderAtItsLastPage()
 {
     // M27-01: set, the previous folder (the book, before "other") opens at
@@ -5933,6 +5987,56 @@ void TestReadingPanel::nextFolder_noneBeside_toldWhy()
     QTRY_VERIFY_WITH_TIMEOUT(!notices.isEmpty(), kTimeoutMs);
     QCOMPARE(notices.last().at(0).toString(), QStringLiteral("This is the last folder"));
     QCOMPARE(navigator_->GetLocation().host, kStrip);
+}
+
+void TestReadingPanel::nextFolder_goneMeanwhileNotFound_theEndBlockSaysSo()
+{
+    // RD-04 (M31.5): the folder after gone meanwhile (deleted elsewhere):
+    // Alt+↓ found none and said so, but the block at the end went on
+    // naming it, and a click and a pull there did nothing. As found now.
+    QVERIFY(NavigateAndWait(kOther));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY2(panel->GetEndText().contains(QStringLiteral("strip")),
+             qPrintable(panel->GetEndText()));
+    backend_->AddFolder(QStringLiteral("D:/"), {{QStringLiteral("animation"), NodeKind::Folder},
+                                                {QStringLiteral("book"), NodeKind::Folder},
+                                                {QStringLiteral("other"), NodeKind::Folder}});
+    QSignalSpy notices(panel.get(), &ReadingPanel::NoticeShown);
+    panel->NextFolder();
+    QTRY_VERIFY_WITH_TIMEOUT(!notices.isEmpty(), kTimeoutMs);
+    QCOMPARE(notices.last().at(0).toString(), QStringLiteral("This is the last folder"));
+    QVERIFY2(!panel->GetEndText().contains(QStringLiteral("strip")),
+             qPrintable(panel->GetEndText()));
+}
+
+void TestReadingPanel::foldersChanged_theLocationsFolder_foldersBesideLookedUpAgain()
+{
+    // RD-04 (M31.5): the folders beside changed by the program itself (one
+    // made, renamed or deleted beside the location): the blocks at the ends
+    // named those found before. The main window tells which folders changed:
+    // the location's own folder among them, looked up again.
+    QVERIFY(NavigateAndWait(kOther));
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->ShowPage(VfsPath{JoinPath(kOther, QStringLiteral("001.png")), QString()});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetLoadedPage(0) != nullptr, kTimeoutMs);
+    QVERIFY(WaitForTheFoldersBeside(*panel));
+    QVERIFY2(panel->GetEndText().contains(QStringLiteral("strip")),
+             qPrintable(panel->GetEndText()));
+    backend_->AddFolder(QStringLiteral("D:/"), {{QStringLiteral("animation"), NodeKind::Folder},
+                                                {QStringLiteral("book"), NodeKind::Folder},
+                                                {QStringLiteral("other"), NodeKind::Folder},
+                                                {QStringLiteral("rest"), NodeKind::Folder},
+                                                {QStringLiteral("strip"), NodeKind::Folder}});
+    backend_->AddFolder(QStringLiteral("D:/rest"), {{QStringLiteral("001.png")}});
+    panel->FoldersChanged({QStringLiteral("E:/elsewhere")});  // not the location's
+    QVERIFY(panel->GetEndText().contains(QStringLiteral("strip")));
+    panel->FoldersChanged({QStringLiteral("D:/")});
+    QTRY_VERIFY_WITH_TIMEOUT(panel->GetEndText().contains(QStringLiteral("rest")), kTimeoutMs);
 }
 
 void TestReadingPanel::nextFolder_altDown_atOnceWithoutAPull()

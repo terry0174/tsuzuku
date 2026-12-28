@@ -269,6 +269,10 @@ public:
     // case), and GetPagePath() is then as listed. The page shown stays until
     // it is ready.
     void ShowPage(const VfsPath& path);
+    // The folders whose items the program changed (FileActions::
+    // FoldersChanged()): the location's own folder among them, the folders
+    // beside looked up again (RD-04, M31.5; the click cursor's).
+    void FoldersChanged(const QStringList& folders);
     // Loads the page shown again (refreshing, which clears the error list):
     // the pages that fail are reported again.
     void Reload();
@@ -558,6 +562,8 @@ private:
     // The navigator dropped the search (the encoding of names changed): no
     // folder comes, and the next search can start (M24).
     void OnFolderSearchCanceled();
+    // The frames stepped to said, once each animation shows its own.
+    void SayFrameOnceStepped();
     // The page at path, shown once ready: ShowPage() without a turn of its
     // own (a folder gone to is timed from when it was asked for).
     void LoadPage(const VfsPath& path);
@@ -846,8 +852,10 @@ private:
     QActionGroup* animation_speeds_ = nullptr;
     QAction* autoplay_action_ = nullptr;
     QAction* loop_action_ = nullptr;
-    // Frames stepped to, not shown yet: their numbers are said once they are.
-    int steps_awaited_ = 0;
+    // Frames stepped to: their numbers are said once they are shown, the
+    // frames on the way not (PV-03, M31.5: counted by the frames told, a key
+    // held said one on the way).
+    bool say_frame_ = false;
     // The left button: where it was pressed (on the screen) and the scroll
     // then; whether it moved too far for a click, and drags the page.
     bool pressed_ = false;

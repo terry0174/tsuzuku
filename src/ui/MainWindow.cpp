@@ -524,6 +524,9 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
                 // whether the folders hold images (M29-01).
                 subfolder_search_.Relist(folders);
                 folder_images_check_.Recheck(folders);
+                // And the folders beside the location (RD-04, M31.5).
+                reading_->FoldersChanged(folders);
+                preview_->FoldersChanged(folders);
             });
     connect(file_actions_.get(), &FileActions::ImageRestored, this, [this](const VfsPath& path) {
         if (IsReadingMode()) {

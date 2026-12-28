@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <exception>
 #include <new>
+#include <utility>
 
 #include "diagnostics/LogCategories.h"
 
@@ -369,20 +370,21 @@ bool ContentNavigator::GoForward()
 
 void ContentNavigator::CancelFolderSearch()
 {
-    const bool finding = finding_;
-    DropFolderSearch();
+    const bool dropped = DropFolderSearch();
     UpdateBusy();
-    if (finding) {
+    if (dropped) {
         emit FolderSearchCanceled();
     }
 }
 
-void ContentNavigator::DropFolderSearch()
+bool ContentNavigator::DropFolderSearch()
 {
     if (finding_) {
         finding_ = false;
         ++search_;  // the search running is dropped
+        return true;
     }
+    return std::exchange(arriving_, false);
 }
 
 void ContentNavigator::UpdateBusy()
@@ -476,7 +478,9 @@ void ContentNavigator::ResetPathsInArchives(const QString& host)
 
 void ContentNavigator::Clear()
 {
-    DropFolderSearch();
+    if (DropFolderSearch()) {
+        emit FolderSearchCanceled();
+    }
     ++lookup_;
     history_.clear();
     history_index_ = -1;
@@ -498,7 +502,12 @@ void ContentNavigator::WaitForBackgroundListing()
 
 void ContentNavigator::EnterHistoryEntry(qsizetype index)
 {
-    DropFolderSearch();  // from where it started; busy listing meanwhile
+    // From where it started; busy listing meanwhile. Who waits for the
+    // folder beside told first: this location is not it (RD-03, PV-01,
+    // M31.5).
+    if (DropFolderSearch()) {
+        emit FolderSearchCanceled();
+    }
     ++lookup_;
     const VfsPath left = GetLocation();
     history_index_ = index;
@@ -559,6 +568,7 @@ void ContentNavigator::OnListed(quint64 request, const SortOptions& sort, VfsLis
         emit LocationChanged(*parent);
         return;
     }
+    arriving_ = false;  // reached
     items_ = std::move(listing.nodes);
     error_ = std::move(listing.error);
     names_not_utf8_ = listing.names_not_utf8;
@@ -608,7 +618,9 @@ void ContentNavigator::OnFolderFound(quint64 search, int step, const SiblingResu
     finding_ = false;
     if (result.folder) {
         // Busy listing it; reached browsing the results, when among them.
+        // Reached once listed: another location before is not it.
         NavigateTo(*result.folder, std::nullopt, result.in_results ? results_tag_ : 0);
+        arriving_ = true;
         return;
     }
     UpdateBusy();

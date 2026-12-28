@@ -1747,12 +1747,31 @@ void ReadingPanel::OnSiblingFound(int step, const SiblingResult& result)
     viewport()->update();
 }
 
+void ReadingPanel::FoldersChanged(const QStringList& folders)
+{
+    const std::optional<VfsPath> folder = navigator_.GetLocation().GetParent();
+    if (!folder || !folder->inner.isEmpty()) {
+        return;  // inside an archive, which is not changed
+    }
+    for (const QString& changed : folders) {
+        if (IsSameLocation(VfsPath{changed, QString()}, *folder)) {
+            LookUpNextFolder();
+            UpdateHover();
+            viewport()->update();
+            return;
+        }
+    }
+}
+
 void ReadingPanel::OnFolderNotFound(int step)
 {
     if (!opening_folder_) {
         return;  // the preview mode's search
     }
     opening_folder_ = false;
+    // Gone meanwhile (RD-04, M31.5): the block says so, as found now.
+    (step > 0 ? next_folder_ : previous_folder_) = navigator_.GetFolderNotFound();
+    viewport()->update();
     CheckLoading();
     UpdateHover();  // the blocks go on again
     emit NoticeShown(SiblingNotFoundText(step, navigator_.GetFolderNotFound()));
@@ -2849,20 +2868,25 @@ void ReadingPanel::UpdateView()
     UpdateErrorViews();
     UpdateHover();  // moved under the mouse
     viewport()->update();
-    int current = layout_.GetCurrentPage(scroll_);
-    if (IsAtJump()) {
-        current = jumped_;  // there, or on its way
-    } else {
-        jumped_ = -1;  // moved since
-        jumped_to_bottom_ = false;
-    }
-    // Also another page listed in its place (M23: one deleted).
-    const VfsPath current_path =
-        current >= 0 && current < GetPageCount() ? pages_.at(current).path : VfsPath();
-    if (current != current_ || current_path != current_path_) {
-        current_ = current;
-        current_path_ = current_path;
-        emit CurrentPageChanged();
+    // Left (Clear()): no current page until one is shown again, nor told,
+    // laid out again meanwhile (RD-05, M31.5: the preview mode's
+    // interpolation, the settings applied).
+    if (active_) {
+        int current = layout_.GetCurrentPage(scroll_);
+        if (IsAtJump()) {
+            current = jumped_;  // there, or on its way
+        } else {
+            jumped_ = -1;  // moved since
+            jumped_to_bottom_ = false;
+        }
+        // Also another page listed in its place (M23: one deleted).
+        const VfsPath current_path =
+            current >= 0 && current < GetPageCount() ? pages_.at(current).path : VfsPath();
+        if (current != current_ || current_path != current_path_) {
+            current_ = current;
+            current_path_ = current_path;
+            emit CurrentPageChanged();
+        }
     }
     emit ViewChanged();
     CheckLoading();

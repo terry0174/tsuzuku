@@ -184,7 +184,9 @@ signals:
     void FolderNotFound(int step);
     // CancelFolderSearch() dropped a search for a folder before it ended
     // (also through ResetPathsInArchives()): who waits for it waits no more
-    // (docs/milestones/M24-core-fixes.md).
+    // (docs/milestones/M24-core-fixes.md). Also told before another location
+    // gone to drops it, or drops the folder found before it was listed
+    // (RD-03, PV-01, M31.5): that location is not the one waited for.
     void FolderSearchCanceled();
 
     // What FindSibling(step) found beside the location.
@@ -226,8 +228,9 @@ private:
     void OnListed(quint64 request, const SortOptions& sort, VfsListing listing);
     bool GoToSibling(int step);
     void OnFolderFound(quint64 search, int step, const SiblingResult& result);
-    // CancelFolderSearch() without telling: a listing follows.
-    void DropFolderSearch();
+    // Drops the search for a folder beside, and the folder found gone to not
+    // listed yet, without telling: whether either was (the caller tells).
+    bool DropFolderSearch();
     // BusyChanged() when IsBusy() is not what was told last.
     void UpdateBusy();
 
@@ -242,6 +245,8 @@ private:
     bool listing_ = false;
     quint64 request_ = 0;  // the listing whose result is wanted
     bool finding_ = false;
+    // The folder found gone to, its listing not ready yet (RD-03, PV-01).
+    bool arriving_ = false;
     quint64 search_ = 0;  // the folder search whose result is wanted
     quint64 lookup_ = 0;  // FindSibling()'s search whose result is wanted
     bool busy_ = false;   // IsBusy() as told last

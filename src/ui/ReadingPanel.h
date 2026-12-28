@@ -305,6 +305,10 @@ public:
     // there is none.
     void NextFolder();
     void PreviousFolder();
+    // The folders whose items the program changed (FileActions::
+    // FoldersChanged()): the location's own folder among them, the folders
+    // beside looked up again (RD-04, M31.5).
+    void FoldersChanged(const QStringList& folders);
 
     const ReadingLayout& GetLayout() const { return layout_; }
     // The page as loaded for the view; null when it is not (yet). Valid

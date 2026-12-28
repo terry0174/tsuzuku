@@ -142,6 +142,9 @@ public:
     // kIndicatorDelayMs.
     bool IsIndicatorShown() const { return indicator_; }
     int GetFrameIndex() const { return has_shown_ ? drawn_index_ : 0; }
+    // A frame stepped to (NextFrame(), PreviousFrame()) not shown yet, the
+    // frames on the way shown meanwhile.
+    bool IsStepping() const { return step_to_ >= 0; }
     // The frames as far as known: fewer when the decoder finds fewer, or
     // fails on one.
     int GetFrameCount() const { return frame_count_; }
