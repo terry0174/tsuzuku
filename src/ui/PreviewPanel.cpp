@@ -396,11 +396,11 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::LastImage)->setText(tr("&Last Page"));
     GetAction(KeyAction::GoToPage)->setText(tr("&Go to Page"));
     GetAction(KeyAction::NextFolder)->setText(tr("Next F&older"));
-    GetAction(KeyAction::PreviousFolder)->setText(tr("Previous Fol&der"));
+    GetAction(KeyAction::PreviousFolder)->setText(tr("Pre&vious Folder"));
     GetAction(KeyAction::ZoomIn)->setText(tr("Zoom &In"));
-    GetAction(KeyAction::ZoomOut)->setText(tr("Zoom &Out"));
+    GetAction(KeyAction::ZoomOut)->setText(tr("&Zoom Out"));
     GetAction(KeyAction::RotateClockwise)->setText(tr("Rotate Ri&ght"));
-    GetAction(KeyAction::RotateCounterclockwise)->setText(tr("Rotate L&eft"));
+    GetAction(KeyAction::RotateCounterclockwise)->setText(tr("Rot&ate Left"));
     GetAction(KeyAction::FlipHorizontally)->setText(tr("Flip &Horizontally"));
     GetAction(KeyAction::FlipHorizontally)->setCheckable(true);
     GetAction(KeyAction::FlipVertically)->setText(tr("Flip &Vertically"));
@@ -483,7 +483,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         emit AnimationSettingsChanged();
     });
     autoplay_action_->setObjectName(QStringLiteral("actionAnimationAutoplay"));
-    autoplay_action_->setText(tr("&Autoplay"));
+    autoplay_action_->setText(tr("A&utoplay"));
     autoplay_action_->setIcon(ThemedIcon(QStringLiteral("autoplay")));
     loop_action_ = make(KeyAction::ToggleAnimationLoop, [this](bool checked) {
         SetAnimationLoop(checked);
@@ -804,7 +804,7 @@ void PreviewPanel::UpdateAnimationActions()
     if (QAction* toggle = GetAction(KeyAction::ToggleAnimation)) {
         // What it does now.
         const bool playing = IsAnimationPlaying();
-        toggle->setText(playing ? tr("&Pause") : tr("&Play"));
+        toggle->setText(playing ? tr("P&ause") : tr("Pl&ay"));
         toggle->setIcon(ThemedIcon(playing ? QStringLiteral("pause") : QStringLiteral("play")));
         set_tool_tip(toggle, playing ? tr("Pause") : tr("Play"));
         toggle->setEnabled(animated);

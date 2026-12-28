@@ -13,6 +13,21 @@
 
 namespace tsuzuku {
 
+namespace {
+
+// Qt's names of the arrow keys, in Tsuzuku's translation (R3-U02, M31.5):
+// Qt's Traditional Chinese has 右鍵 (the right mouse button's name too), 左鍵,
+// 上鍵 and 下鍵 in the menus, the shortcuts and the settings. As arrows, as
+// the hint of going to a page has them.
+[[maybe_unused]] constexpr const char* kArrowKeys[] = {
+    QT_TRANSLATE_NOOP("QShortcut", "Left"),
+    QT_TRANSLATE_NOOP("QShortcut", "Right"),
+    QT_TRANSLATE_NOOP("QShortcut", "Up"),
+    QT_TRANSLATE_NOOP("QShortcut", "Down"),
+};
+
+}  // namespace
+
 Application::Application(QStringList arguments, const QString& app_dir)
     : arguments_(std::move(arguments)),
       command_line_(ParseCommandLine(arguments_)),
@@ -99,6 +114,30 @@ void Application::InstallTranslators()
     }
     const QString locale = QString(language).replace(QLatin1Char('-'), QLatin1Char('_'));
 
+    // Qt's first, Tsuzuku's after: the one installed last is searched first,
+    // so that Tsuzuku's words for Qt's texts are used (R3-U02, M31.5: the
+    // arrow keys, kArrowKeys). windeployqt copies Qt's translations next to
+    // the executable; tests and development runs use the Qt installation.
+    qt_translator_ = std::make_unique<QTranslator>();
+    const QStringList folders{
+        QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
+        QLibraryInfo::path(QLibraryInfo::TranslationsPath),
+    };
+    bool qt_installed = false;
+    for (const QString& folder : folders) {
+        if (qt_translator_->load(QStringLiteral("qt_%1").arg(locale), folder)) {
+            QCoreApplication::installTranslator(qt_translator_.get());
+            qCDebug(lcApp).noquote() << "Qt translation:" << QDir::toNativeSeparators(folder);
+            qt_installed = true;
+            break;
+        }
+    }
+    if (!qt_installed) {
+        qCInfo(lcApp).noquote() << "Qt's own translation for" << language
+                                << "was not found; Qt's built-in texts stay in English";
+        qt_translator_.reset();
+    }
+
     app_translator_ = std::make_unique<QTranslator>();
     if (app_translator_->load(QStringLiteral(":/i18n/tsuzuku_%1.qm").arg(locale))) {
         QCoreApplication::installTranslator(app_translator_.get());
@@ -106,23 +145,6 @@ void Application::InstallTranslators()
         qCWarning(lcApp).noquote() << "No translation for" << language;
         app_translator_.reset();
     }
-
-    // windeployqt copies Qt's translations next to the executable; tests and
-    // development runs use the Qt installation.
-    qt_translator_ = std::make_unique<QTranslator>();
-    const QStringList folders{
-        QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
-        QLibraryInfo::path(QLibraryInfo::TranslationsPath),
-    };
-    for (const QString& folder : folders) {
-        if (qt_translator_->load(QStringLiteral("qt_%1").arg(locale), folder)) {
-            QCoreApplication::installTranslator(qt_translator_.get());
-            qCDebug(lcApp).noquote() << "Qt translation:" << QDir::toNativeSeparators(folder);
-            return;
-        }
-    }
-    qCInfo(lcApp).noquote() << "Qt's own translation for" << language
-                            << "was not found; Qt's built-in texts stay in English";
     qt_translator_.reset();
 }
 

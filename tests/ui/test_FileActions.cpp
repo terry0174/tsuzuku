@@ -606,7 +606,7 @@ void TestFileActions::copyImage_text_isCopyToClipboard()
 {
     // Not "Copy", which copies the files (M6-06, M6.5); its own access key,
     // as both are in the same menus.
-    QCOMPARE(Action("action_global_copy_image")->text(), QStringLiteral("Copy to Clip&board"));
+    QCOMPARE(Action("action_global_copy_image")->text(), QStringLiteral("Cop&y to Clipboard"));
 }
 
 void TestFileActions::cutCopyPaste_enabled_followTheSelectionAndTheClipboard()
@@ -1296,20 +1296,22 @@ void TestFileActions::undo_done_toldWhatWasUndone()
 }
 
 // docs/milestones/M29.5-tree-jump-redo.md, 設計重點 5: what was undone, done
-// again (Ctrl+Shift+Z, Ctrl+Y), then undone again.
+// again (Ctrl+Y, Ctrl+Shift+Z; Ctrl+Y first since M31.5, R3-U32), then
+// undone again.
 void TestFileActions::redo_undone_doneAgainNamedInTheMenuAndUndoneAgain()
 {
     NavigateAndWait();
     QAction* redo = Action("action_global_redo");
     QVERIFY(!redo->isEnabled());
-    QCOMPARE(redo->text(), QStringLiteral("&Redo"));
-    QCOMPARE(redo->shortcuts(), (QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+Shift+Z")),
-                                                     QKeySequence(QStringLiteral("Ctrl+Y"))}));
+    QCOMPARE(redo->text(), QStringLiteral("Re&do"));
+    QCOMPARE(redo->shortcuts(),
+             (QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+Y")),
+                                  QKeySequence(QStringLiteral("Ctrl+Shift+Z"))}));
     RenameAndWait(2, QStringLiteral("cover.png"));  // 02.png
     QVERIFY(!redo->isEnabled());
     UndoAndWait();
     QVERIFY(redo->isEnabled());
-    QCOMPARE(redo->text(), QStringLiteral("&Redo Rename"));
+    QCOMPARE(redo->text(), QStringLiteral("Re&do Rename"));
     QVERIFY(!Action("action_global_undo")->isEnabled());
     RedoAndWait();
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("cover.png"))));
@@ -1369,7 +1371,7 @@ void TestFileActions::redo_newOperation_nothingToRedo()
     QVERIFY(redo->isEnabled());
     RenameAndWait(3, QStringLiteral("back.png"));  // 03.png
     QVERIFY(!redo->isEnabled());
-    QCOMPARE(redo->text(), QStringLiteral("&Redo"));
+    QCOMPARE(redo->text(), QStringLiteral("Re&do"));
 }
 
 void TestFileActions::redo_itemGone_saysWhyAndDropsIt()
@@ -1407,7 +1409,7 @@ void TestFileActions::redo_changesTheLocation_notDoneAHintKeptForLater()
     QCOMPARE(told.first().first().toString(), why);
     QVERIFY(!actions_->IsBusy());
     QVERIFY(ui_.cannot_redo.isEmpty());  // no box: not dropped
-    QCOMPARE(redo->text(), QStringLiteral("&Redo Rename"));
+    QCOMPARE(redo->text(), QStringLiteral("Re&do Rename"));
     NavigateAndWait();
     RedoAndWait();
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("Volume 1/extras"))));

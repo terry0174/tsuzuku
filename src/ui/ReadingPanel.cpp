@@ -458,10 +458,10 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::PreviousImage, &ReadingPanel::PreviousPage)->setText(tr("&Previous Page"));
     make(KeyAction::GoToPage, &ReadingPanel::GoToPageRequested)->setText(tr("&Go to Page"));
     make(KeyAction::NextFolder, &ReadingPanel::NextFolder)->setText(tr("Next F&older"));
-    make(KeyAction::PreviousFolder, &ReadingPanel::PreviousFolder)->setText(tr("Previous Fol&der"));
+    make(KeyAction::PreviousFolder, &ReadingPanel::PreviousFolder)->setText(tr("Pre&vious Folder"));
     make(KeyAction::SwitchInterpolation, &ReadingPanel::InterpolationCycleRequested);
     make(KeyAction::ZoomIn, &ReadingPanel::ZoomIn)->setText(tr("Zoom &In"));
-    make(KeyAction::ZoomOut, &ReadingPanel::ZoomOut)->setText(tr("Zoom &Out"));
+    make(KeyAction::ZoomOut, &ReadingPanel::ZoomOut)->setText(tr("&Zoom Out"));
     make(KeyAction::InputZoom, &ReadingPanel::ZoomInputRequested)
         ->setText(tr("&Type In the Width…"));
     make(KeyAction::ToggleControlBars, &ReadingPanel::ControlBarsToggleRequested)
@@ -484,7 +484,7 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
         emit NoticeShown(checked ? tr("Autoplay: on") : tr("Autoplay: off"));
         emit AnimationSettingsChanged();
     });
-    autoplay->setText(tr("&Autoplay"));
+    autoplay->setText(tr("A&utoplay"));
     autoplay->setIcon(ThemedIcon(QStringLiteral("autoplay")));
     QAction* loop = make(KeyAction::ToggleAnimationLoop, [this](bool checked) {
         SetAnimationLoop(checked);
@@ -2342,7 +2342,7 @@ void ReadingPanel::UpdateAnimationActions()
                                          : tr("%1 (%2)", "a button and its key").arg(name, key));
     };
     const bool playing = player_->IsPlaying();
-    toggle->setText(playing ? tr("&Pause") : tr("&Play"));
+    toggle->setText(playing ? tr("P&ause") : tr("Pl&ay"));
     toggle->setIcon(ThemedIcon(playing ? QStringLiteral("pause") : QStringLiteral("play")));
     set_tool_tip(toggle, playing ? tr("Pause") : tr("Play"));
     toggle->setEnabled(animated);

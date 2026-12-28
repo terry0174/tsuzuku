@@ -1188,9 +1188,10 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         // Enter opens the path typed in the location field, Esc puts the
         // location back, whatever keys the shortcuts have (M14-10); with
         // Ctrl, Shift or Alt as well: the field takes them all (code review).
-        const bool ending_key =
-            watched == location_ && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
-                                     key->key() == Qt::Key_Escape);
+        // The status bar's field of the scale too (MW-08, M31.5).
+        const bool ending_key = (watched == location_ || watched == zoom_input_) &&
+                                (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
+                                 key->key() == Qt::Key_Escape);
         // The keypad's Enter as the keys have it (M26-01).
         const QKeySequence pressed =
             KeyboardShortcutManager::Normalized(QKeySequence(key->keyCombination()));
@@ -1594,7 +1595,7 @@ void MainWindow::CreateActions()
     // as in a browser.
     connect(make(KeyAction::FocusLocation, tr("Go to the Location Field")), &QAction::triggered,
             this, &MainWindow::FocusLocationField);
-    refresh_ = make(KeyAction::Refresh, tr("&Refresh"));
+    refresh_ = make(KeyAction::Refresh, tr("Re&fresh"));
     refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
     connect(refresh_, &QAction::triggered, this, [this] {
         // Everything again: the items, their thumbnails and their errors,
@@ -1647,7 +1648,7 @@ void MainWindow::CreateActions()
     thumbnail_mode_->setCheckable(true);
     modes_->addAction(thumbnail_mode_);
     connect(thumbnail_mode_, &QAction::triggered, this, &MainWindow::LeaveViewer);
-    full_screen_ = make(KeyAction::ToggleFullscreen, tr("&Full Screen"));
+    full_screen_ = make(KeyAction::ToggleFullscreen, tr("F&ull Screen"));
     full_screen_->setCheckable(true);  // checked while it is (changeEvent())
     connect(full_screen_, &QAction::triggered, this, &MainWindow::ToggleFullScreen);
     // M: I is zooming in's in the modes of pages.
@@ -1835,7 +1836,7 @@ void MainWindow::CreateMenus()
     // The scale typed in (docs/milestones/M14-reading-mode.md, 圖 5, 6).
     display_mode_menu_->addAction(preview_->GetAction(KeyAction::InputZoom));
     // The reading mode's (docs/milestones/M14-reading-mode.md, 圖 4).
-    page_width_menu_ = view_menu->addMenu(tr("&Page Width"));
+    page_width_menu_ = view_menu->addMenu(tr("Page &Width"));
     page_width_menu_->setObjectName(QStringLiteral("menuPageWidth"));
     page_width_menu_->addActions(reading_->GetWidthActions());
     // The preview mode's, one setting (M27, 圖 5).
@@ -1848,7 +1849,7 @@ void MainWindow::CreateMenus()
     // The animation playing (docs/milestones/M16.5-loading-and-reading-animation.md,
     // 閱讀模式的動畫): the reading mode's actions, the speeds shared with the
     // preview mode.
-    QMenu* reading_animation_menu = view_menu->addMenu(tr("&Animation"));
+    QMenu* reading_animation_menu = view_menu->addMenu(tr("A&nimation"));
     reading_animation_menu->setObjectName(QStringLiteral("menuReadingAnimation"));
     for (const KeyAction action :
          {KeyAction::ToggleAnimation, KeyAction::NextFrame, KeyAction::PreviousFrame}) {
@@ -1875,7 +1876,7 @@ void MainWindow::CreateMenus()
     interpolation_menu->addAction(preview_->GetAction(KeyAction::SwitchInterpolation));
     // docs/milestones/M12-animation.md, 圖 3: playing and the steps are grey
     // on other pages.
-    QMenu* animation_menu = view_menu->addMenu(tr("&Animation"));
+    QMenu* animation_menu = view_menu->addMenu(tr("A&nimation"));
     animation_menu->setObjectName(QStringLiteral("menuAnimation"));
     animation_menu->addAction(preview_->GetAction(KeyAction::ToggleAnimation));
     animation_menu->addAction(preview_->GetAction(KeyAction::NextFrame));
@@ -2812,6 +2813,31 @@ void MainWindow::UpdateModeWidgets()
     UpdateAnimationStatus();
     UpdateControlBars();    // the mode's layout, and the page slider
     UpdatePreviewStatus();  // and the page number
+    UpdateTreeKeys();
+}
+
+void MainWindow::UpdateTreeKeys()
+{
+    if (folder_panel_ == nullptr) {
+        return;
+    }
+    // The current mode's only: the same key on two actions of a widget
+    // triggers neither (Qt: ambiguous). The panel's find field takes them
+    // too, which only edits text.
+    for (QAction* action : std::as_const(tree_keys_)) {
+        folder_panel_->removeAction(action);
+    }
+    tree_keys_.clear();
+    for (const KeyAction kind : {KeyAction::ZoomIn, KeyAction::ZoomOut, KeyAction::NextFolder,
+                                 KeyAction::PreviousFolder}) {
+        QAction* action = IsPreviewMode()   ? preview_->GetAction(kind)
+                          : IsReadingMode() ? reading_->GetAction(kind)
+                                            : thumbnails_->GetAction(kind);
+        if (action != nullptr) {
+            folder_panel_->addAction(action);
+            tree_keys_ << action;
+        }
+    }
 }
 
 void MainWindow::SetLayoutBar(LayoutBar bar, BarMode mode)
@@ -3971,7 +3997,7 @@ void MainWindow::UpdateResultsBrowsing()
     for (QAction* previous : {thumbnails_->GetAction(KeyAction::PreviousFolder),
                               preview_->GetAction(KeyAction::PreviousFolder),
                               reading_->GetAction(KeyAction::PreviousFolder)}) {
-        previous->setText(browsing ? tr("Pre&vious Search Result") : tr("Previous Fol&der"));
+        previous->setText(browsing ? tr("Pre&vious Search Result") : tr("Pre&vious Folder"));
     }
 }
 
@@ -5057,6 +5083,8 @@ QMenu* MainWindow::CreateContextMenu(bool on_item)
     }
     menu->addAction(file_actions_->GetAction(KeyAction::Paste));
     menu->addAction(file_actions_->GetAction(KeyAction::Undo));
+    // Back since its letter is D (R3-U31, M31.5; R was Refresh's, M29.5).
+    menu->addAction(file_actions_->GetAction(KeyAction::Redo));
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::NewFolder));  // M10-03
     menu->addSeparator();
@@ -5137,7 +5165,7 @@ void MainWindow::AddNameEncodingMenu(QMenu* menu, const QString& host)
 {
     using Encoding = FilenameDecoder::Encoding;
     const ArchiveBackend::NameEncoding known = archives_.GetNameEncoding(host);
-    QMenu* encodings = menu->addMenu(tr("File Na&me Encoding"));
+    QMenu* encodings = menu->addMenu(tr("File Name Encodin&g"));
     encodings->setObjectName(QStringLiteral("menuNameEncoding"));
     // Names all in Unicode or UTF-8 need none. Until the archive is opened
     // (for its cover, or entered) that is not known: one can be chosen.
@@ -5206,7 +5234,7 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
     menu->addAction(preview_->GetAction(KeyAction::PreviousFolder));
     menu->addSeparator();
     menu->addMenu(display_mode_menu_);
-    QMenu* turning = menu->addMenu(tr("Rot&ate and Flip"));  // a letter of its own
+    QMenu* turning = menu->addMenu(tr("Rotate and F&lip"));  // a letter of its own
     turning->setObjectName(QStringLiteral("menuRotateAndFlip"));
     turning->addActions({preview_->GetAction(KeyAction::RotateClockwise),
                          preview_->GetAction(KeyAction::RotateCounterclockwise),

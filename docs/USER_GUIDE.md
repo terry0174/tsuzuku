@@ -108,7 +108,7 @@ Browse as in a file manager: folders and archives show their covers (a picture n
 - Going through the search results: once a folder or archive is opened from the results, Alt+↓ and Alt+↑ (and turning past the last page) go to the next and previous result, in their order; the tag at the left of the location field says which (for example "特典 2 / 15"). Click the tag, or press Backspace, to return to the results; its × goes back to the folders beside. A search of the folder alone works too
 - Hidden files and folders: listed, drawn faint with a mark, when Settings → General → Hidden items says so
 - Alt+↓ and Alt+↑ go to the next and previous folder or archive beside this one
-- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right), redo (Ctrl+Shift+Z or Ctrl+Y, Edit → Redo: does again what was undone, as undoing does, if the item is still as it was undone; a new file operation takes it away). When nothing of an operation can be undone (no Recycle Bin on some network and USB drives), the dialog can remove it from the undo list, so that the ones before it can be undone; what it made stays, to delete yourself. Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
+- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right), redo (Ctrl+Y or Ctrl+Shift+Z, Edit → Redo: does again what was undone, as undoing does, if the item is still as it was undone; a new file operation takes it away). When nothing of an operation can be undone (no Recycle Bin on some network and USB drives), the dialog can remove it from the undo list, so that the ones before it can be undone; what it made stays, to delete yourself. Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
 
 ### Preview mode
 
@@ -190,7 +190,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | I | Switch the interpolation |
 | P | Play, pause an animation |
 | Ctrl+F | Search (thumbnail mode); ↑ ↓ in the search bar, the texts searched for before. In the folder tree, find a folder |
-| Ctrl+Z; Ctrl+Shift+Z, Ctrl+Y | Undo; redo |
+| Ctrl+Z; Ctrl+Y, Ctrl+Shift+Z | Undo; redo |
 | Ctrl+D | Bookmark |
 | Ctrl+O, Ctrl+Shift+O | Open a file, a folder |
 | Ctrl+I, Ctrl+E | Image information, error list |

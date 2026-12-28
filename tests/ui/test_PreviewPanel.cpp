@@ -5665,20 +5665,20 @@ void TestPreviewPanel::keyP_playsAndPausesAndTheItemSaysWhich()
     const AnimationPlayer& player = panel->GetAnimation();
     QAction* toggle = panel->GetAction(KeyAction::ToggleAnimation);
     QVERIFY(player.IsPlaying());  // played as shown
-    QCOMPARE(toggle->text(), QStringLiteral("&Pause"));
+    QCOMPARE(toggle->text(), QStringLiteral("P&ause"));
     QCOMPARE(toggle->icon().name(), QStringLiteral("pause"));
     QCOMPARE(toggle->toolTip(), QStringLiteral("Pause (P)"));
     QVERIFY(Focus(*panel));
     QSignalSpy changed(panel.get(), &PreviewPanel::AnimationChanged);
     QTest::keyClick(panel.get(), Qt::Key_P);
     QCOMPARE(player.GetState(), AnimationPlayer::State::Paused);
-    QCOMPARE(toggle->text(), QStringLiteral("&Play"));
+    QCOMPARE(toggle->text(), QStringLiteral("Pl&ay"));
     QCOMPARE(toggle->icon().name(), QStringLiteral("play"));
     QCOMPARE(toggle->toolTip(), QStringLiteral("Play (P)"));
     QVERIFY(!changed.isEmpty());
     QTest::keyClick(panel.get(), Qt::Key_P);
     QVERIFY(player.IsPlaying());
-    QCOMPARE(toggle->text(), QStringLiteral("&Pause"));
+    QCOMPARE(toggle->text(), QStringLiteral("P&ause"));
 
     // Another key, or none: the tooltip follows. The animation's group of
     // the preview and the reading mode since M26.5 (設計重點 1.2).
@@ -6351,7 +6351,7 @@ void TestPreviewPanel::doublePageAnimations_playBoth_playedPausedAndSteppedToget
     QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);
     first.Play();
     QVERIFY(panel->IsAnimationPlaying());
-    QCOMPARE(panel->GetAction(KeyAction::ToggleAnimation)->text(), QStringLiteral("&Pause"));
+    QCOMPARE(panel->GetAction(KeyAction::ToggleAnimation)->text(), QStringLiteral("P&ause"));
     panel->ToggleAnimation();
     QCOMPARE(first.GetState(), AnimationPlayer::State::Paused);
     QCOMPARE(second.GetState(), AnimationPlayer::State::Paused);

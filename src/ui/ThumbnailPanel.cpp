@@ -966,7 +966,7 @@ void ThumbnailPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     })->setText(tr("Next F&older"));
     make(KeyAction::PreviousFolder, [this] {
         navigator_.GoToPreviousSibling();
-    })->setText(tr("Previous Fol&der"));
+    })->setText(tr("Pre&vious Folder"));
     make(KeyAction::SelectAll, [this] { SelectAll(); })->setText(tr("Select &All"));
     make(KeyAction::ZoomIn, [this] { StepThumbnailSize(1); })->setText(tr("&Larger"));
     make(KeyAction::ZoomOut, [this] { StepThumbnailSize(-1); })->setText(tr("&Smaller"));

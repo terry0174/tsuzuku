@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QGuiApplication>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -271,6 +272,7 @@ private slots:
     void locationField_cutCopyPaste_editTheText();
     void locationField_changedCutCopyPaste_doNotWorkOnFiles();
     void locationField_enterAndEscape_areNotShortcuts();
+    void zoomField_enterAndEscape_areNotShortcuts();
     void locationField_folderTypedAndEnter_opensItAsSet();
     void locationField_imageTypedAndEnter_opensItAsSet();
     void locationField_enterWithNothingTyped_onlyGivesTheKeysBack();
@@ -601,6 +603,8 @@ private slots:
     void bookmarksMenu_noBookmarks_hasItsActionsOnly();
     void bookmarksMenu_bookmark_opensIt();
     void bookmarksMenu_letters_eachOnce();
+    void menus_everyMode_lettersEachOnce();
+    void folderTree_focused_theModesZoomAndFolderKeysWork();
     void bookmarksBar_contextMenu_endsWithTheManagerAndTheBar();
     void bookmarksMenu_rightClickABookmark_itsContextMenu();
     void bookmarkManager_menu_opensItNotModal();
@@ -1136,6 +1140,30 @@ private:
     {
         return !window.IsPreviewMode() && !window.IsReadingMode();
     }
+    // The letters that menu (and its submenus) has twice among the items it
+    // shows, added to out as "where: item, item" (R3-U01, M31.5).
+    static void AddRepeatedLetters(QMenu* menu, const QString& where, QStringList* out)
+    {
+        emit menu->aboutToShow();  // the items made then (History, Bookmarks)
+        QHash<QChar, QString> letters;
+        for (QAction* action : menu->actions()) {
+            if (action->isSeparator() || !action->isVisible()) {
+                continue;
+            }
+            const QChar letter = MnemonicOf(action->text());
+            if (!letter.isNull()) {
+                if (letters.contains(letter)) {
+                    *out << QStringLiteral("%1: %2 / %3")
+                                .arg(where, letters.value(letter), action->text());
+                } else {
+                    letters.insert(letter, action->text());
+                }
+            }
+            if (action->menu() != nullptr) {
+                AddRepeatedLetters(action->menu(), where + u" > " + action->text(), out);
+            }
+        }
+    }
     // The letter after the "&" of a text, in upper case; none without one.
     static QChar MnemonicOf(const QString& text)
     {
@@ -1633,7 +1661,17 @@ void TestMainWindow::translation_showsChineseMenus()
     QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
     QCoreApplication::installTranslator(&translator);
     MainWindow window(*settings_, paths_);
+    // The keys as named with it: the arrows as arrows (R3-U02, M31.5); the
+    // others English, Qt's own translation not loaded.
+    const auto key = [](const char* keys) {
+        return QKeySequence::fromString(QLatin1String(keys), QKeySequence::PortableText)
+            .toString(QKeySequence::NativeText);
+    };
+    const QString back_key = key("Alt+Left");
+    const QString forward_key = key("Alt+Right");
+    const QString zoom_key = key("Ctrl+=");
     QCoreApplication::removeTranslator(&translator);
+    QVERIFY2(back_key.endsWith(u'←'), qPrintable(back_key));
 
     QCOMPARE(window.findChild<QMenu*>(QStringLiteral("menuFile"))->title(),
              QStringLiteral("檔案(&F)"));
@@ -1646,20 +1684,15 @@ void TestMainWindow::translation_showsChineseMenus()
     // The display mode's name on its button, without the menu's "(&N)"; so
     // the tooltips, with the keys in the full-width brackets (M26). Back and
     // forward are 返回 and 前進 (M7, 圖 7): the next and previous page are
-    // the pages'. Qt's own translation not loaded, the keys' names are
-    // English.
+    // the pages'.
     QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->text(),
              QStringLiteral("符合視窗"));
-    const auto key = [](const char* keys) {
-        return QKeySequence::fromString(QLatin1String(keys), QKeySequence::PortableText)
-            .toString(QKeySequence::NativeText);
-    };
     QCOMPARE(Action(window, "action_global_go_back")->toolTip(),
-             QStringLiteral("返回（%1）").arg(key("Alt+Left")));
+             QStringLiteral("返回（%1）").arg(back_key));
     QCOMPARE(Action(window, "action_global_go_forward")->toolTip(),
-             QStringLiteral("前進（%1）").arg(key("Alt+Right")));
+             QStringLiteral("前進（%1）").arg(forward_key));
     QCOMPARE(Action(window, "actionZoomIn")->toolTip(),
-             QStringLiteral("放大縮圖（%1）").arg(key("Ctrl+=")));
+             QStringLiteral("放大縮圖（%1）").arg(zoom_key));
     QCOMPARE(Action(window, "action_global_toggle_fullscreen")->toolTip(),
              QStringLiteral("全螢幕（%1）").arg(key("F11")));
     QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->toolTip(),
@@ -1845,12 +1878,12 @@ void TestMainWindow::contextMenu_forEmptySpace_hasTheViewActions()
     QVERIFY(actions.contains(Action(window, "action_global_refresh")));
     QVERIFY(actions.contains(Action(window, "action_global_show_in_explorer")));
     QVERIFY(!actions.contains(Action(window, "action_global_move_to_trash")));
-    // Pasting into the folder shown and undoing (M6.5, figure 3), first.
-    // Not redoing (M29.5: the Edit menu's, figure 3), whose R is Refresh's
-    // here.
+    // Pasting into the folder shown, undoing (M6.5, figure 3) and redoing,
+    // first: redoing left out in M29.5, its R Refresh's here, back with D
+    // (R3-U31, M31.5).
     QCOMPARE(actions.at(0), Action(window, "action_global_paste"));
     QCOMPARE(actions.at(1), Action(window, "action_global_undo"));
-    QVERIFY(!actions.contains(Action(window, "action_global_redo")));
+    QCOMPARE(actions.at(2), Action(window, "action_global_redo"));
     // The thumbnail sizes and the sort order, as submenus.
     QStringList submenus;
     for (const QAction* action : actions) {
@@ -2200,6 +2233,28 @@ void TestMainWindow::locationField_enterAndEscape_areNotShortcuts()
         QKeyEvent override(QEvent::ShortcutOverride, key, modifiers);
         override.ignore();
         QApplication::sendEvent(location, &override);
+        QVERIFY2(override.isAccepted(),
+                 qPrintable(QKeySequence(QKeyCombination(modifiers, key)).toString()));
+    }
+}
+
+void TestMainWindow::zoomField_enterAndEscape_areNotShortcuts()
+{
+    // MW-08 (M31.5): Enter applies the scale typed in the status bar's field
+    // and Esc gives it up, as in the location field (M14-10): a global action
+    // set to one of them took it there.
+    MainWindow window(*settings_, paths_);
+    QLineEdit* zoom = window.findChild<QLineEdit*>(QStringLiteral("zoomInput"));
+    QVERIFY(zoom != nullptr);
+    const QList<std::pair<Qt::Key, Qt::KeyboardModifiers>> keys{
+        {Qt::Key_Return, Qt::NoModifier},
+        {Qt::Key_Enter, Qt::KeypadModifier},
+        {Qt::Key_Escape, Qt::NoModifier},
+        {Qt::Key_Return, Qt::ControlModifier}};
+    for (const auto& [key, modifiers] : keys) {
+        QKeyEvent override(QEvent::ShortcutOverride, key, modifiers);
+        override.ignore();
+        QApplication::sendEvent(zoom, &override);
         QVERIFY2(override.isAccepted(),
                  qPrintable(QKeySequence(QKeyCombination(modifiers, key)).toString()));
     }
@@ -3589,7 +3644,7 @@ void TestMainWindow::goMenu_eachMode_hasItsFolderItems()
         return found;
     };
     for (const QString& text :
-         {QStringLiteral("Next F&older"), QStringLiteral("Previous Fol&der")}) {
+         {QStringLiteral("Next F&older"), QStringLiteral("Pre&vious Folder")}) {
         QCOMPARE(shown(text).size(), 1);
         QVERIFY(qobject_cast<ThumbnailPanel*>(shown(text).first()->parent()) != nullptr);
     }
@@ -3597,7 +3652,7 @@ void TestMainWindow::goMenu_eachMode_hasItsFolderItems()
              QKeySequence(Qt::ALT | Qt::Key_Down));
     EnterPreviewAt(window, 2);
     for (const QString& text :
-         {QStringLiteral("Next F&older"), QStringLiteral("Previous Fol&der")}) {
+         {QStringLiteral("Next F&older"), QStringLiteral("Pre&vious Folder")}) {
         QCOMPARE(shown(text).size(), 1);
         QVERIFY(qobject_cast<PreviewPanel*>(shown(text).first()->parent()) != nullptr);
     }
@@ -5145,7 +5200,7 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                           "actionAnimationSpeed6", "actionAnimationSpeed7", "actionAnimationSpeed8",
                           "actionAnimationSpeed9"}));
     QVERIFY(!Action(window, "action_preview_mode_toggle_animation")->isEnabled());
-    QCOMPARE(Menu(window, "menuAnimation")->title(), QStringLiteral("&Animation"));
+    QCOMPARE(Menu(window, "menuAnimation")->title(), QStringLiteral("A&nimation"));
     // docs/milestones/M11-interpolation.md, 圖 1.
     QCOMPARE(ShownItems(Menu(window, "menuInterpolation")),
              (QStringList{"actionInterpolation0", "actionInterpolation1", "actionInterpolation2",
@@ -8743,7 +8798,7 @@ void TestMainWindow::redo_bothKeys_theRenameDoneAgainWithAHint()
         QTest::keyClick(Preview(window), Qt::Key_Z, Qt::ControlModifier);
         QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/Vol 2")));
         QTRY_VERIFY(redo->isEnabled());
-        QCOMPARE(redo->text(), QStringLiteral("&Redo Rename"));
+        QCOMPARE(redo->text(), QStringLiteral("Re&do Rename"));
         const Qt::Key key = modifiers.testFlag(Qt::ShiftModifier) ? Qt::Key_Z : Qt::Key_Y;
         QTest::keyClick(Preview(window), key, modifiers);
         QTRY_VERIFY(QFileInfo::exists(series + QStringLiteral("/Volume 2")));
@@ -9469,7 +9524,7 @@ void TestMainWindow::browseResults_folderOpened_nextAndPreviousAreTheResults()
     QVERIFY(ready.wait());
     QVERIFY(!shown->isVisible());
     QCOMPARE(next->text(), QStringLiteral("Next F&older"));
-    QCOMPARE(previous->text(), QStringLiteral("Previous Fol&der"));
+    QCOMPARE(previous->text(), QStringLiteral("Pre&vious Folder"));
 }
 
 void TestMainWindow::browseResults_tagClicked_backToTheResultsTheOneLeftSelected()
@@ -11004,6 +11059,111 @@ void TestMainWindow::bookmarksMenu_bookmark_opensIt()
     QVERIFY(ready.wait());
     QCOMPARE(window.GetNavigator().GetLocation(),
              (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+}
+
+void TestMainWindow::menus_everyMode_lettersEachOnce()
+{
+    // R3-U01 (M31.5): a letter twice in a menu moves between the items that
+    // have it and runs neither: the File menu's "Open File" and Linux's "Show
+    // in File Manager", the View menu's "Reading Mode" and "Refresh", the
+    // preview's context menu's "Previous Folder" and "Display Mode", and
+    // more. Each letter once among what a menu shows, in every mode, in its
+    // submenus and in the context menus; on an animation's page and on an
+    // archive (the encodings of its names) too.
+    const QString folder = dir_->filePath(QStringLiteral("letters"));
+    QVERIFY(QDir().mkpath(folder + QStringLiteral("/卷")));
+    CreateAnimation(folder);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{dir_->path(), QString()}, QStringLiteral("資料")}});
+    QStringList repeated;
+    const auto menu_bar = [&window, &repeated](const QString& mode) {
+        QHash<QChar, QString> titles;
+        for (QAction* action : window.menuBar()->actions()) {
+            if (!action->isVisible() || action->menu() == nullptr) {
+                continue;
+            }
+            const QChar letter = MnemonicOf(action->text());
+            if (titles.contains(letter)) {
+                repeated << QStringLiteral("%1 menu bar: %2 / %3")
+                                .arg(mode, titles.value(letter), action->text());
+            }
+            titles.insert(letter, action->text());
+            AddRepeatedLetters(action->menu(), mode + u' ' + action->text(), &repeated);
+        }
+    };
+    NavigateAndWait(window, folder);
+    ShowWithFocusInList(window);
+    menu_bar(QStringLiteral("thumbnails"));
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));
+    const std::unique_ptr<QMenu> item_menu(window.CreateContextMenu(true));
+    AddRepeatedLetters(item_menu.get(), QStringLiteral("item"), &repeated);
+    const std::unique_ptr<QMenu> space_menu(window.CreateContextMenu(false));
+    AddRepeatedLetters(space_menu.get(), QStringLiteral("empty space"), &repeated);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    const VfsPath volume{folder + QStringLiteral("/卷"), QString()};
+    QTRY_VERIFY(window.GetFolderTreeModel().IndexOf(volume).isValid());
+    const std::unique_ptr<QMenu> tree_menu(
+        window.CreateFolderTreeMenu(window.GetFolderTreeModel().IndexOf(volume)));
+    AddRepeatedLetters(tree_menu.get(), QStringLiteral("folder tree"), &repeated);
+    ShowWithFocusInList(window);  // from the tree
+
+    EnterPreviewIn(window, folder, 1);  // 001.gif, after the folder
+    QVERIFY(window.IsPreviewMode());
+    menu_bar(QStringLiteral("preview"));
+    const std::unique_ptr<QMenu> preview_menu(window.CreatePreviewContextMenu());
+    AddRepeatedLetters(preview_menu.get(), QStringLiteral("preview"), &repeated);
+
+    QTest::keyClick(Preview(window), Qt::Key_1);  // back to the thumbnails
+    QTRY_VERIFY(!window.IsPreviewMode());
+    EnterReadingIn(window, folder, 1);
+    menu_bar(QStringLiteral("reading"));
+    const std::unique_ptr<QMenu> reading_menu(window.CreateReadingContextMenu());
+    AddRepeatedLetters(reading_menu.get(), QStringLiteral("reading"), &repeated);
+
+    const QString archives = dir_->filePath(QStringLiteral("letters-zip"));
+    const QString zip = archives + QStringLiteral("/卷.zip");
+    CreateZip(zip, {test::ZipEntry{.name = "001.jpg", .data = "1"}});
+    QTest::keyClick(Reading(window), Qt::Key_1);  // back to the thumbnails
+    QTRY_VERIFY(!window.IsReadingMode());
+    NavigateAndWait(window, archives);
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));
+    const std::unique_ptr<QMenu> archive_menu(window.CreateContextMenu(true));
+    AddRepeatedLetters(archive_menu.get(), QStringLiteral("archive"), &repeated);
+    NavigateAndWait(window, zip);
+    const std::unique_ptr<QMenu> inside_menu(window.CreateContextMenu(false));
+    AddRepeatedLetters(inside_menu.get(), QStringLiteral("in an archive"), &repeated);
+    QVERIFY2(repeated.isEmpty(), qPrintable(u'\n' + repeated.join(u'\n')));
+}
+
+void TestMainWindow::folderTree_focused_theModesZoomAndFolderKeysWork()
+{
+    // R2-U158 (M31.5): zooming and the folders beside are listed with the
+    // global keys, but were the panels' own: with the focus in the pinned
+    // folder tree (where opening a folder with Enter leaves it) they did
+    // nothing. The current mode's work there too.
+    const QString series = Data(QStringLiteral("系列"));
+    CreateImages(series + QStringLiteral("/Vol 1"), {QStringLiteral("001.png")});
+    CreateImages(series + QStringLiteral("/Vol 2"), {QStringLiteral("001.png")});
+    settings_->SetBarMode(LayoutBar::Left, BarMode::Shown);
+    settings_->SetLeftPanelPinned(true);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("資料")}});
+    NavigateAndWait(window, series + QStringLiteral("/Vol 1"));
+    ShowWithFocusInList(window);
+    QTest::mouseClick(FolderTreeButton(window), Qt::LeftButton);
+    QTRY_VERIFY(IsTreeDrawn(window));
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    QVERIFY(tree->isVisible());
+    tree->setFocus();
+    QTRY_VERIFY(tree->hasFocus());
+    const ThumbnailPanel* panel = window.findChild<ThumbnailPanel*>();
+    const int size = panel->GetThumbnailSize();
+    QTest::keyClick(tree, Qt::Key_Equal, Qt::ControlModifier);
+    QTRY_VERIFY(panel->GetThumbnailSize() > size);
+    QTest::keyClick(tree, Qt::Key_Down, Qt::AltModifier);
+    QTRY_COMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/Vol 2"));
 }
 
 void TestMainWindow::bookmarksMenu_letters_eachOnce()

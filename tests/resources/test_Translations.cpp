@@ -20,6 +20,21 @@ private slots:
 
 namespace {
 
+// The letter after the "&" of a menu's text, in upper case; none without one
+// ("&&" is an ampersand).
+QChar MenuLetter(const QString& text)
+{
+    for (qsizetype i = 0; i + 1 < text.size(); ++i) {
+        if (text[i] == u'&') {
+            if (text[i + 1] != u'&') {
+                return text[i + 1].toUpper();
+            }
+            ++i;
+        }
+    }
+    return {};
+}
+
 QSet<QString> Placeholders(const QString& text)
 {
     static const QRegularExpression pattern(QStringLiteral(R"(%\d)"));
@@ -63,6 +78,10 @@ void TestTranslations::zhTW_everyMessageIsTranslated()
             } else if (source.contains(QLatin1Char('&')) !=
                        translation.contains(QLatin1Char('&'))) {
                 problems << where + QStringLiteral(" lost or gained the shortcut (&)");
+            } else if (MenuLetter(source) != MenuLetter(translation)) {
+                // The same letter in either language (R3-U01, M31.5): the
+                // letters of a menu are chosen together, in English.
+                problems << where + QStringLiteral(" has another letter after the &");
             }
         }
     }

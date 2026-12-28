@@ -480,9 +480,10 @@ void TestKeyboardShortcutManager::defaults_fileManagement_followExplorer()
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Paste), Keys("Ctrl+V"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::Undo), Keys("Ctrl+Z"));
     // Redoing (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 5): both
-    // keys of the file managers and editors.
+    // keys of the file managers and editors; Ctrl+Y first, the one menus
+    // show, File Explorer's (R3-U32, M31.5).
     QCOMPARE(manager.GetShortcuts(KeyContext::Global, KeyAction::Redo),
-             KeyList("Ctrl+Shift+Z; Ctrl+Y"));
+             KeyList("Ctrl+Y; Ctrl+Shift+Z"));
     QCOMPARE(KeyActionName(KeyAction::Redo), QStringLiteral("redo"));
     QCOMPARE(manager.GetShortcut(KeyContext::Global, KeyAction::CopyImage), Keys("Ctrl+Shift+C"));
     QCOMPARE(KeyActionName(KeyAction::Cut), QStringLiteral("cut"));

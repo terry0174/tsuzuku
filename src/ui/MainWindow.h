@@ -700,6 +700,10 @@ private:
     void EndZoomInput(bool apply);
     // Shows the bars and labels of the mode shown, hides the other mode's.
     void UpdateModeWidgets();
+    // The current mode's zoom and folder keys with the focus in the folder
+    // tree too (R2-U158, M31.5): the shortcuts page lists them as global,
+    // but they are the panels' own.
+    void UpdateTreeKeys();
     // 「檢視 → 版面」 (docs/milestones/M28-layout.md, 設計重點 6): a bar of a
     // layout set as chosen, saved and applied at once; the choices checked
     // as set (also when the settings changed).
@@ -1020,6 +1024,7 @@ private:
     QList<QAction*> reading_only_;
     QList<QAction*> viewer_only_;
     QList<QAction*> thumbnail_only_;
+    QList<QAction*> tree_keys_;  // UpdateTreeKeys()
     QActionGroup* sort_keys_ = nullptr;
     QAction* sort_by_name_ = nullptr;
     QAction* sort_by_modified_ = nullptr;

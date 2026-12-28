@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QKeySequence>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -29,6 +30,7 @@ private slots:
     void start_englishLanguage_keepsEnglishTexts();
     void installTranslationsOnly_translatesWithoutWritingAnything();
     void installTranslationsOnly_invalidSettings_leavesThem();
+    void installTranslations_arrowKeys_shownAsArrows();
     void destructor_stopsLogging();
 
 private:
@@ -172,6 +174,21 @@ void TestApplication::installTranslationsOnly_translatesWithoutWritingAnything()
     QVERIFY(app.GetLogFile().isEmpty());
     QVERIFY(!QFileInfo::exists(DataFile(QStringLiteral("settings.json"))));
     QVERIFY(QDir(DataFile(QStringLiteral("logs"))).entryList(QDir::Files).isEmpty());
+}
+
+void TestApplication::installTranslations_arrowKeys_shownAsArrows()
+{
+    // R3-U02 (M31.5): Qt's Traditional Chinese names the arrow keys 右鍵,
+    // 左鍵, 上鍵, 下鍵 (右鍵 is the right mouse button too), in the menus,
+    // the shortcuts and the settings. Arrows in Tsuzuku's translation,
+    // installed after Qt's so that it is searched first.
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.InstallTranslationsOnly();
+    const QString down = QKeySequence(Qt::ALT | Qt::Key_Down).toString(QKeySequence::NativeText);
+    QVERIFY2(down.endsWith(u'↓'), qPrintable(down));
+    QCOMPARE(QKeySequence(Qt::Key_Right).toString(QKeySequence::NativeText), QStringLiteral("→"));
+    QCOMPARE(QKeySequence(Qt::Key_Left).toString(QKeySequence::NativeText), QStringLiteral("←"));
+    QCOMPARE(QKeySequence(Qt::Key_Up).toString(QKeySequence::NativeText), QStringLiteral("↑"));
 }
 
 void TestApplication::installTranslationsOnly_invalidSettings_leavesThem()

@@ -52,9 +52,9 @@ QString TrashName()
 QString MoveToTrashText()
 {
 #ifdef Q_OS_WIN
-    return FileActions::tr("Move to &Recycle Bin");
+    return FileActions::tr("&Move to Recycle Bin");
 #else
-    return FileActions::tr("Move to &Trash");
+    return FileActions::tr("&Move to Trash");
 #endif
 }
 
@@ -73,9 +73,9 @@ QString ShowInFileManagerText()
 #if defined(Q_OS_WIN)
     return FileActions::tr("Show in &Explorer");
 #elif defined(Q_OS_MACOS)
-    return FileActions::tr("Show in &Finder");
+    return FileActions::tr("Show in Find&er");
 #else
-    return FileActions::tr("Show in &File Manager");
+    return FileActions::tr("Show in File Manag&er");
 #endif
 }
 
@@ -106,21 +106,21 @@ QString UndoText(const UndoEntry* entry)
 QString RedoText(const RedoEntry* entry)
 {
     if (entry == nullptr) {
-        return FileActions::tr("&Redo");
+        return FileActions::tr("Re&do");
     }
     switch (entry->kind) {
         case UndoEntry::Kind::Rename:
-            return FileActions::tr("&Redo Rename");
+            return FileActions::tr("Re&do Rename");
         case UndoEntry::Kind::Trash:
-            return FileActions::tr("&Redo Delete");
+            return FileActions::tr("Re&do Delete");
         case UndoEntry::Kind::Copy:
-            return FileActions::tr("&Redo Copy");
+            return FileActions::tr("Re&do Copy");
         case UndoEntry::Kind::Move:
-            return FileActions::tr("&Redo Move");
+            return FileActions::tr("Re&do Move");
         case UndoEntry::Kind::NewFolder:
-            return FileActions::tr("&Redo New Folder");
+            return FileActions::tr("Re&do New Folder");
     }
-    return FileActions::tr("&Redo");
+    return FileActions::tr("Re&do");
 }
 
 // What redoing did, for the hint after it, as UndoneText(): the items done
@@ -706,7 +706,7 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
         return qaction;
     };
     make(KeyAction::OpenExternally, &FileActions::OpenExternally)
-        ->setText(tr("Open with E&xternal Program"));
+        ->setText(tr("Open with External &Program"));
     // Under it in the menus (docs/milestones/M30-startup-history.md, 設計重點
     // 4.2): the programs as they are when it opens.
     open_with_menu_ = new QMenu(tr("Open Wit&h"), window);
@@ -731,7 +731,7 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
     open_with_menu_->setToolTipsVisible(true);  // the program's path
     make(KeyAction::ShowInExplorer, &FileActions::ShowInFileManager)
         ->setText(ShowInFileManagerText());
-    make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("Copy to Clip&board"));
+    make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("Cop&y to Clipboard"));
     make(KeyAction::Cut, &FileActions::CutSelected)->setText(tr("Cu&t"));
     make(KeyAction::Copy, &FileActions::CopySelected)->setText(tr("&Copy"));
     make(KeyAction::Paste, &FileActions::Paste)->setText(tr("&Paste"));
