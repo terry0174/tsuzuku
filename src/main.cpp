@@ -272,13 +272,13 @@ int main(int argc, char* argv[])
     // terminal closed): as closing the window, which saves where it was
     // (M31.5, 現況 2.6). Windows' asking comes as closing already.
     tsuzuku::TerminationWatch termination;
-    QObject::connect(&termination, &tsuzuku::TerminationWatch::Requested, &window,
-                     [](int signal_number) {
-                         qCInfo(tsuzuku::lcApp).noquote()
-                             << "Asked to end by the system (signal" << signal_number << ")";
-                         QApplication::closeAllWindows();
-                         QCoreApplication::quit();
-                     });
+    QObject::connect(
+        &termination, &tsuzuku::TerminationWatch::Requested, &window, [](int signal_number) {
+            qCInfo(tsuzuku::lcApp).noquote()
+                << QStringLiteral("Asked to end by the system (signal %1)").arg(signal_number);
+            QApplication::closeAllWindows();
+            QCoreApplication::quit();
+        });
 #endif
     // Restarting for the settings (M6.5-01): the window closes as the user
     // would close it (saving where it was), and the new start comes once

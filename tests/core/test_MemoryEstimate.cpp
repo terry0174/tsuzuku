@@ -1,4 +1,10 @@
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <QTest>
+
+#include <optional>
 
 #include "core/MemoryEstimate.h"
 #include "core/Settings.h"
@@ -35,6 +41,8 @@ private slots:
     void of_largeImages_whatOneAtTheLimitTakesBeyondTheBudgetAndTheCache();
     void of_settings_followTheirValues();
     void getComputerMemory_isKnown();
+    void linuxComputerMemory_whatTheKernelKeeps_theSizeInstalled();
+    void onlineMemory_blocks_theirSize();
 };
 
 void TestMemoryEstimate::of_defaultSettings_isTheDesignsTable()
@@ -121,6 +129,41 @@ void TestMemoryEstimate::getComputerMemory_isKnown()
 {
     // At least 1 GB on any computer the tests run on.
     QVERIFY(MemoryEstimate::GetComputerMemory() >= 1024 * kMiB);
+}
+
+void TestMemoryEstimate::linuxComputerMemory_whatTheKernelKeeps_theSizeInstalled()
+{
+    // Linux showed what the system can use, 31 GB of 32 (M31.5, 現況 2.17):
+    // the size installed, rounded up to the gigabyte; in a container, its
+    // limit.
+    const qint64 kGiB = qint64(1) << 30;
+    const qint64 usable = 31 * kGiB + 300 * kMiB;
+    QCOMPARE(MemoryEstimate::LinuxComputerMemory(usable, std::nullopt, std::nullopt), 32 * kGiB);
+    QCOMPARE(MemoryEstimate::LinuxComputerMemory(usable, 32 * kGiB, std::nullopt), 32 * kGiB);
+    // A large computer, the kernel keeping more than a gigabyte: the blocks.
+    QCOMPARE(MemoryEstimate::LinuxComputerMemory(254 * kGiB + 500 * kMiB, 256 * kGiB, std::nullopt),
+             256 * kGiB);
+    QCOMPARE(MemoryEstimate::LinuxComputerMemory(usable, 32 * kGiB, 4 * kGiB), 4 * kGiB);
+    QCOMPARE(MemoryEstimate::LinuxComputerMemory(usable, std::nullopt, 64 * kGiB), 32 * kGiB);
+}
+
+void TestMemoryEstimate::onlineMemory_blocks_theirSize()
+{
+    // /sys/devices/system/memory: the size of a block (hexadecimal), and
+    // each block, online or not.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto write = [&dir](const QString& path, const QByteArray& content) {
+        QDir().mkpath(QFileInfo(dir.filePath(path)).absolutePath());
+        QFile file(dir.filePath(path));
+        return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+    };
+    QVERIFY(write(QStringLiteral("block_size_bytes"), "8000000\n"));  // 128 MiB
+    QVERIFY(write(QStringLiteral("memory0/online"), "1\n"));
+    QVERIFY(write(QStringLiteral("memory1/online"), "1\n"));
+    QVERIFY(write(QStringLiteral("memory2/online"), "0\n"));
+    QCOMPARE(MemoryEstimate::OnlineMemory(dir.path()), std::optional<qint64>(256 * kMiB));
+    QCOMPARE(MemoryEstimate::OnlineMemory(dir.filePath(QStringLiteral("none"))), std::nullopt);
 }
 
 }  // namespace tsuzuku

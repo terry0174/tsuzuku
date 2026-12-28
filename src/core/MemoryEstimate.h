@@ -1,7 +1,10 @@
 #pragma once
 
 #include <QList>
+#include <QString>
+
 #include <QtGlobal>
+#include <optional>
 
 namespace tsuzuku {
 
@@ -47,10 +50,19 @@ struct MemoryEstimate {
     static MemoryEstimate Of(int thumbnail_mb, int page_mb, int archive_mb, int decode_mb,
                              int megapixels);
 
-    // The computer's memory, in bytes: on Windows what is installed, as the
-    // system's settings show it; elsewhere what the system can use. 0 when
-    // it cannot be told.
+    // The computer's memory, in bytes: what is installed, as the system's
+    // settings show it (Linux: LinuxComputerMemory(); macOS: what it says).
+    // 0 when it cannot be told.
     static qint64 GetComputerMemory();
+    // Linux (M31.5, 現況 2.17): the memory installed from what the system can
+    // use (total, MemTotal: the kernel keeps some, 31 of 32 GB) and the
+    // memory blocks online (OnlineMemory()), rounded up to the gigabyte;
+    // within the cgroup's limit (a container: limit).
+    static qint64 LinuxComputerMemory(qint64 total, std::optional<qint64> online,
+                                      std::optional<qint64> limit);
+    // The memory blocks online under memory_dir (/sys/devices/system/memory),
+    // in bytes; none where the system does not list them.
+    static std::optional<qint64> OnlineMemory(const QString& memory_dir);
 };
 
 }  // namespace tsuzuku

@@ -45,6 +45,10 @@ using namespace Qt::StringLiterals;
 
 namespace QtWaylandClient {
 
+// Tsuzuku: the buttons where the settings service gives no layout
+// (loadConfiguration(), M31.5).
+static constexpr QLatin1StringView tsuzukuDefaultButtonLayout("appmenu:minimize,maximize,close");
+
 static constexpr int ceButtonSpacing = 12;
 static constexpr int ceButtonWidth = 24;
 static constexpr int ceCornerRadius = 12;
@@ -331,12 +335,17 @@ void QWaylandTsuzukuDecoration::loadConfiguration()
     QDBusPendingCallWatcher *watcher = new QDBusPendingCallWatcher(pendingCall, this);
     QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *watcher) {
         QDBusPendingReply<QMap<QString, QVariantMap>> reply = *watcher;
+        // Tsuzuku: without the settings service's layout (weston, a desktop
+        // without GNOME's settings in the portal), minimize, maximize and
+        // close; only then, so that GNOME's own layout is not shown after a
+        // default for a moment (M31.5, 現況 2.20).
+        bool laidOut = false;
         if (reply.isValid()) {
             QMap<QString, QVariantMap> settings = reply.value();
             if (!settings.isEmpty()) {
                 const QString buttonLayout = settings.value("org.gnome.desktop.wm.preferences"_L1).value("button-layout"_L1).toString();
                 if (!buttonLayout.isEmpty())
-                    updateTitlebarLayout(buttonLayout);
+                    laidOut = updateTitlebarLayout(buttonLayout);
                 // Do not rely on titlebar-font in case titlebar-uses-desktop-font is set to true
                 // https://gitlab.gnome.org/GNOME/gsettings-desktop-schemas/-/blob/main/schemas/org.gnome.desktop.wm.preferences.gschema.xml.in
                 const bool titlebarUseDesktopFont = settings.value("org.gnome.desktop.wm.preferences"_L1).value("titlebar-uses-desktop-font"_L1).toBool();
@@ -350,8 +359,16 @@ void QWaylandTsuzukuDecoration::loadConfiguration()
                 }
             }
         }
+        if (!laidOut)
+            updateTitlebarLayout(tsuzukuDefaultButtonLayout);
         watcher->deleteLater();
     });
+    // Tsuzuku: without a session bus no answer comes (asyncCall() gives a
+    // pending call that never finishes): the default layout at once.
+    if (!connection.isConnected()) {
+        updateTitlebarLayout(tsuzukuDefaultButtonLayout);
+        watcher->deleteLater();
+    }
 
     QDBusConnection::sessionBus().connect(QString(), "/org/freedesktop/portal/desktop"_L1,
                                           "org.freedesktop.portal.Settings"_L1, "SettingChanged"_L1, this,
@@ -396,11 +413,11 @@ void QWaylandTsuzukuDecoration::updateColors(bool isDark)
     requestRepaint();
 }
 
-void QWaylandTsuzukuDecoration::updateTitlebarLayout(const QString &layout)
+bool QWaylandTsuzukuDecoration::updateTitlebarLayout(const QString &layout)
 {
     const QStringList layouts = layout.split(QLatin1Char(':'));
     if (layouts.count() != 2)
-        return;
+        return false;
 
     // Remove previous configuration
     m_buttons.clear();
@@ -430,6 +447,7 @@ void QWaylandTsuzukuDecoration::updateTitlebarLayout(const QString &layout)
     qCDebug(lcQWaylandTsuzukuDecorationLog) << "Button layout changed to: " << layout;
 
     requestRepaint();
+    return true;
 }
 
 void QWaylandTsuzukuDecoration::settingChanged(const QString &group, const QString &key,

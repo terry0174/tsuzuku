@@ -43,6 +43,12 @@ public:
     // above it leave, under root (the cgroup file system, /sys/fs/cgroup);
     // none without a limit.
     static std::optional<qint64> CgroupRoom(const QString& root, const QByteArray& path);
+    // The least memory limit of the cgroup at path and of those above it,
+    // under root: what the programs in it can have (a container); none
+    // without a limit.
+    static std::optional<qint64> CgroupLimit(const QString& root, const QByteArray& path);
+    // CgroupLimit() of this program's cgroup (Linux); none elsewhere.
+    static std::optional<qint64> QueryCgroupLimit();
     static std::optional<qint64> Least(std::optional<qint64> a, std::optional<qint64> b);
 };
 

@@ -120,7 +120,7 @@ private:
     // Updates color scheme from light to dark and vice-versa
     void updateColors(bool isDark);
     // Updates titlebar layout with position and button order
-    void updateTitlebarLayout(const QString &layout);
+    bool updateTitlebarLayout(const QString &layout);  // Tsuzuku: whether it was valid
 
     // Returns a bounding rect for a given button type
     QRectF buttonRect(Button button) const;

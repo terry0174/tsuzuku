@@ -30,6 +30,8 @@ private slots:
     void parseCgroupPath_noUnifiedHierarchy_nothing();
     void cgroupRoom_limitAbove_theLeastLeft();
     void cgroupRoom_noLimit_nothing();
+    void cgroupRoom_pageCacheItCanDrop_notCountedAsUsed();
+    void cgroupLimit_onItOrAbove_theLeast();
     void least_eitherUnknown_theOther();
     void query_thisComputer_roomKnownWhereItCanBe();
 #ifdef Q_OS_WIN
@@ -122,6 +124,45 @@ void TestSystemMemory::cgroupRoom_noLimit_nothing()
     QCOMPARE(SystemMemory::CgroupRoom(root.path(), "/a"), std::nullopt);
     // No such cgroup (cgroup version 1, or no cgroup file system).
     QCOMPARE(SystemMemory::CgroupRoom(root.path(), "/x/y"), std::nullopt);
+}
+
+void TestSystemMemory::cgroupRoom_pageCacheItCanDrop_notCountedAsUsed()
+{
+    // memory.current counts the files read (the page cache), which the
+    // system drops when memory is needed: after a while of reading, "low"
+    // for good (M31.5, 現況 2.14). The inactive files are room, as
+    // MemAvailable counts them.
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto write = [&root](const QString& path, const QByteArray& content) {
+        QDir().mkpath(QFileInfo(root.filePath(path)).absolutePath());
+        QFile file(root.filePath(path));
+        return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+    };
+    QVERIFY(write(QStringLiteral("a/memory.max"), "1000\n"));
+    QVERIFY(write(QStringLiteral("a/memory.current"), "900\n"));
+    QVERIFY(write(QStringLiteral("a/memory.stat"),
+                  "anon 300\nfile 600\nactive_file 100\ninactive_file 500\n"));
+    QCOMPARE(SystemMemory::CgroupRoom(root.path(), "/a"), std::optional<qint64>(600));
+}
+
+void TestSystemMemory::cgroupLimit_onItOrAbove_theLeast()
+{
+    // What a container's programs can have: its limit, or one above it.
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto write = [&root](const QString& path, const QByteArray& content) {
+        QDir().mkpath(QFileInfo(root.filePath(path)).absolutePath());
+        QFile file(root.filePath(path));
+        return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+    };
+    QVERIFY(write(QStringLiteral("a/memory.max"), "4000\n"));
+    QVERIFY(write(QStringLiteral("a/b/memory.max"), "max\n"));
+    QVERIFY(write(QStringLiteral("a/b/c/memory.max"), "6000\n"));
+    QCOMPARE(SystemMemory::CgroupLimit(root.path(), "/a/b/c"), std::optional<qint64>(4000));
+    QCOMPARE(SystemMemory::CgroupLimit(root.path(), "/a/b"), std::optional<qint64>(4000));
+    QVERIFY(write(QStringLiteral("x/memory.max"), "max\n"));
+    QCOMPARE(SystemMemory::CgroupLimit(root.path(), "/x"), std::nullopt);
 }
 
 void TestSystemMemory::least_eitherUnknown_theOther()
