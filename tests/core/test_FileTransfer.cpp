@@ -18,6 +18,7 @@
 
 #include "FakeJobControl.h"
 #include "FakeShell.h"
+#include "RawNames.h"
 #include "core/FileJob.h"
 #include "core/FileTransfer.h"
 #include "utils/Paths.h"
@@ -260,6 +261,10 @@ private slots:
     void run_moveToAnotherVolume_filesChangedMeanwhile_stayAsTheyAre();
     void run_moveToAnotherVolume_fileBecameAFolderMeanwhile_keepsWhatItHolds();
     void run_moveFolderHoldingOneThatCannotBeListed_failsAndLeavesTheSource();
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    void run_copyFolderHoldingANameNotUtf8_saysWhy();
+    void run_moveFolderHoldingANameNotUtf8_failsAndLeavesTheSource();
+#endif
     void run_moveManyFromOneFolder_asksForTheVolumeOnce();
     void onSameVolume_twoFoldersOfOneVolume_isTrue();
 
@@ -1228,6 +1233,55 @@ void TestFileTransfer::run_moveFolderHoldingOneThatCannotBeListed_failsAndLeaves
                           QStringLiteral("sub/002.jpg 6")}));
     QVERIFY(!Exists(Path(QStringLiteral("b/第1卷"))));  // the part copied is gone
 }
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+void TestFileTransfer::run_copyFolderHoldingANameNotUtf8_saysWhy()
+{
+    // Qt lists no name that is not UTF-8: copied as done, without it (R2-P23).
+    // A failure that says why now; the rest is copied.
+    const QString folder = Path(QStringLiteral("a/第1卷"));
+    QVERIFY(QDir().mkpath(folder));
+    CreateFile(folder + QStringLiteral("/001.jpg"));
+    QVERIFY(test::MakeRawFile(folder, test::kShiftJisName));
+    const auto remove = qScopeGuard([&folder] { test::RemoveRaw(folder, test::kShiftJisName); });
+    const TransferPlan plan =
+        FileTransfer::Plan({folder}, Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.failed.size(), 1);
+    QVERIFY2(result.failed.first().reason.contains(QStringLiteral("UTF-8")),
+             qPrintable(result.failed.first().reason));
+    QVERIFY(Exists(Path(QStringLiteral("b/第1卷/001.jpg"))));
+    QVERIFY(test::RawExists(folder, test::kShiftJisName));
+}
+
+void TestFileTransfer::run_moveFolderHoldingANameNotUtf8_failsAndLeavesTheSource()
+{
+    // To another volume: moved without it, its folder left behind with it,
+    // "Directory not empty" (R2-P23). Not moved now, as a folder that cannot
+    // be listed (M22).
+    const QString folder = Path(QStringLiteral("a/第1卷"));
+    QVERIFY(QDir().mkpath(folder));
+    CreateFile(folder + QStringLiteral("/001.jpg"), 5);
+    QVERIFY(test::MakeRawFile(folder, test::kShiftJisName));
+    const auto remove = qScopeGuard([&folder] { test::RemoveRaw(folder, test::kShiftJisName); });
+    const TransferPlan plan =
+        FileTransfer::Plan({folder}, Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 1);
+    QVERIFY2(result.failed.first().reason.contains(QStringLiteral("UTF-8")),
+             qPrintable(result.failed.first().reason));
+    QCOMPARE(Tree(folder), QStringList{QStringLiteral("001.jpg 5")});
+    QVERIFY(test::RawExists(folder, test::kShiftJisName));
+    QVERIFY(!Exists(Path(QStringLiteral("b/第1卷"))));  // the part copied is gone
+}
+#endif
 
 void TestFileTransfer::run_moveManyFromOneFolder_asksForTheVolumeOnce()
 {

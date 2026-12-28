@@ -209,7 +209,11 @@ bool DeleteTree(const QString& path, const QString& top, QString* error)
     // A shortcut (.lnk) is a file, though QFileInfo follows it to the folder
     // it leads to (M22).
     if (info.isDir() && !link && !info.isShortcut()) {
-        bool deleted = true;
+        // Qt lists no name that is not UTF-8 (Linux): those items stay, and the
+        // folder with them; the reason says why, not "Directory not empty"
+        // (docs/milestones/M31-bug-fixes.md).
+        const int not_utf8 = FindNamesNotUtf8(path, true).count;
+        bool deleted = not_utf8 == 0 || fail(NamesNotUtf8Text(not_utf8));
         const QFileInfoList entries = QDir(path).entryInfoList(
             QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
         for (const QFileInfo& entry : entries) {

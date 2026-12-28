@@ -469,6 +469,7 @@ void ContentNavigator::ResetPathsInArchives(const QString& host)
     }
     items_.clear();
     error_.reset();
+    names_not_utf8_ = 0;
     StartListing(history_[index].selection);
     emit LocationChanged(GetLocation());
 }
@@ -481,6 +482,7 @@ void ContentNavigator::Clear()
     history_index_ = -1;
     items_.clear();
     error_.reset();
+    names_not_utf8_ = 0;
     selection_.reset();
     listing_ = false;
     ++request_;  // drops the result of a listing still running
@@ -507,6 +509,7 @@ void ContentNavigator::EnterHistoryEntry(qsizetype index)
     }
     items_.clear();
     error_.reset();
+    names_not_utf8_ = 0;
     StartListing(entry.selection);
     emit LocationChanged(entry.location);
     UpdateBrowsing();
@@ -551,12 +554,14 @@ void ContentNavigator::OnListed(quint64 request, const SortOptions& sort, VfsLis
         history_[history_index_] = HistoryEntry{*parent, location};
         items_.clear();
         error_.reset();
+        names_not_utf8_ = 0;
         StartListing(location);
         emit LocationChanged(*parent);
         return;
     }
     items_ = std::move(listing.nodes);
     error_ = std::move(listing.error);
+    names_not_utf8_ = listing.names_not_utf8;
     if (!(sort == sort_)) {
         SortNodes(items_, sort_);  // the order changed while listing
     }

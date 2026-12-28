@@ -39,6 +39,9 @@ public:
 
     // Why the current location could not be listed; nothing when it was.
     std::optional<VfsError> GetError() const { return error_; }
+    // How many items the listing left out because their names are not UTF-8
+    // (VfsListing::names_not_utf8); 0 while a new location is being listed.
+    int GetNamesNotUtf8() const { return names_not_utf8_; }
 
     // Between LocationChanged() (or Refresh()) and ItemsReady().
     bool IsListing() const { return listing_; }
@@ -234,6 +237,7 @@ private:
     qsizetype history_index_ = -1;
     QList<VfsNode> items_;
     std::optional<VfsError> error_;
+    int names_not_utf8_ = 0;
     std::optional<VfsPath> selection_;
     bool listing_ = false;
     quint64 request_ = 0;  // the listing whose result is wanted

@@ -3768,6 +3768,22 @@ void MainWindow::OnLocationChanged()
     UpdateFolderTree();
 }
 
+void MainWindow::TellNamesNotUtf8()
+{
+    const VfsPath location = navigator_.GetLocation();
+    const int count = navigator_.GetNamesNotUtf8();
+    const bool told = location == names_not_utf8_location_ && count <= names_not_utf8_told_;
+    if (count > 0 && !told) {
+        ShowToast(count == 1 ? tr("An item here cannot be shown: its name is not UTF-8. The User "
+                                  "Guide tells how to convert it.")
+                             : tr("%1 items here cannot be shown: their names are not UTF-8. The "
+                                  "User Guide tells how to convert them.")
+                                   .arg(QString::number(count)));
+    }
+    names_not_utf8_location_ = location;
+    names_not_utf8_told_ = count;
+}
+
 void MainWindow::OnItemsReady()
 {
     // The folder tree's level of the location is what the thumbnails
@@ -3789,6 +3805,7 @@ void MainWindow::OnItemsReady()
     }
     UpdateItemCounts();
     UpdateErrorList();  // the names that cannot be decoded, why it cannot be listed
+    TellNamesNotUtf8();
     if (std::exchange(opening_folder_, false)) {
         if (const std::optional<ReadingHistory::Entry> entry =
                 std::exchange(continue_from_, std::nullopt)) {

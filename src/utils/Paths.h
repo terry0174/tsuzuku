@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QString>
+#include <QStringList>
 #ifdef Q_OS_WIN
 #include <string>
 #endif
@@ -59,5 +60,25 @@ bool QtChangesPath(const QString& path);
 
 // Why such an item is left as it is: rename it first.
 QString NameChangedByWindowsText();
+
+// The items of a folder whose names are not UTF-8, which Qt leaves out of its
+// listings (QDirListing, QDir) on Unix: they are not shown, copied or deleted
+// (docs/milestones/M31-bug-fixes.md).
+struct NamesNotUtf8 {
+    int count = 0;
+    // Qt lists those that only end in part of a character by the rest of the
+    // name (Latin-1's "Café" as "Caf"), which no item has, or another one:
+    // these names, one for each such item
+    QStringList cut;
+};
+
+// Those of folder; those starting with a dot only with hidden. Never devices,
+// pipes and sockets, nor macOS's ._ files, which the listings leave out too.
+// None on Windows, whose names are UTF-16, and when folder cannot be listed.
+NamesNotUtf8 FindNamesNotUtf8(const QString& folder, bool hidden);
+
+// Why a folder holding count such items is left with them: their names
+// converted first.
+QString NamesNotUtf8Text(int count);
 
 }  // namespace tsuzuku

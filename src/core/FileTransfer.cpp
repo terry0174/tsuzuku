@@ -135,6 +135,9 @@ struct Entry {
     bool is_folder = false;
     bool is_folder_link = false;
     QString list_error;  // a folder whose items could not be listed: why
+    // A folder's items left out of the listing: their names are not UTF-8
+    // (FindNamesNotUtf8(), Linux)
+    int names_not_utf8 = 0;
 };
 
 // Why the folder cannot be listed; empty when it can. QDir does not report
@@ -184,6 +187,10 @@ void Scan(const QString& root, const QString& relative, QList<Entry>& entries)
                        QDir::Name);
     if (names.isEmpty()) {
         entry.list_error = ListingError(info);
+    }
+    if (entry.list_error.isEmpty()) {
+        // Not copied: a failure, as the folder that cannot be listed (R2-P23).
+        entry.names_not_utf8 = FindNamesNotUtf8(info.filePath(), true).count;
     }
     entries << entry;
     for (const QString& name : names) {
@@ -510,6 +517,9 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
                     reason = QCoreApplication::translate("FileTransfer",
                                                          "What it holds cannot be listed: %1")
                                  .arg(entry.list_error);
+                } else if (entry.names_not_utf8 > 0) {
+                    // The rest of it is copied; a move keeps all of it.
+                    reason = NamesNotUtf8Text(entry.names_not_utf8);
                 }
             } else {
                 reason = qt_error_string();

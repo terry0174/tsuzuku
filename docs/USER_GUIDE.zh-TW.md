@@ -255,3 +255,4 @@ Tsuzuku 已經開著時，再開啟的檔案會交給原本的視窗，不另開
 - **Windows 顯示「Windows 已保護您的電腦」**：見[安裝](#windows)
 - **防毒軟體擋下刪除、移動檔案**：Tsuzuku 還沒有程式碼簽章，勒索軟體防護（Windows 安全性或防毒軟體的）會擋下沒有簽章的程式修改某些資料夾：在那裡允許 Tsuzuku。Windows 拒絕存取時，Tsuzuku 的訊息會說明
 - **AppImage 無法執行**：確認已經加上執行權限、發行版的 glibc 是 2.35 以上（`ldd --version`），以及有 FUSE 3（或以 `--appimage-extract-and-run` 執行）
+- **Linux 上資料夾看起來是空的，或少了項目**：名稱不是 UTF-8（Linux 的桌面用的編碼）的項目無法顯示、複製或刪除，右下會說明資料夾中有幾個。例如在日文 Windows 上做的 ZIP，以 `unzip` 解開時就是這樣。可以用 `convmv` 轉換：`convmv -f cp932 -t utf8 -r <資料夾>` 列出會改的名稱，加上 `--notest` 才真的改（`cp932` 是 Windows 的日文 Shift-JIS；正體中文是 `cp950`、簡體中文是 `cp936`）。轉換之前，複製時不會複製它們，移到其他磁碟時整個資料夾留在原處，永久刪除時它們留在所在的資料夾中，都會說明原因

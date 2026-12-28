@@ -16,6 +16,9 @@ namespace tsuzuku {
 struct VfsListing {
     QList<VfsNode> nodes;
     std::optional<VfsError> error;  // set when listing failed; nodes is then empty
+    // The items left out because their names are not UTF-8 (on Linux, which
+    // takes any bytes; FileSystemBackend::List() only)
+    int names_not_utf8 = 0;
 };
 
 // The content of a file, or why it could not be read.

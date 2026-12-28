@@ -378,6 +378,10 @@ private:
     void ShowErrorList();
     // The error list follows the location: listed (or not yet).
     void UpdateErrorList();
+    // The items the listing left out, their names not UTF-8 (Linux; docs/
+    // milestones/M31-bug-fixes.md): told at the bottom right once a visit,
+    // again when there are more.
+    void TellNamesNotUtf8();
     // While the error list is shown, the items whose thumbnails are not made
     // yet are checked in the background (ThumbnailService::Check()).
     void UpdateErrorCheck();
@@ -932,6 +936,9 @@ private:
     // The image selected alone: its size shows once its thumbnail is made.
     std::optional<VfsPath> selected_image_;
     bool opening_last_location_ = false;
+    // What TellNamesNotUtf8() saw last: where, and how many.
+    VfsPath names_not_utf8_location_;
+    int names_not_utf8_told_ = 0;
     // The entry of the Reading History menu chosen, until its location is
     // listed; going elsewhere first drops it.
     std::optional<ReadingHistory::Entry> history_jump_;

@@ -71,11 +71,11 @@ tsuzuku_add_test(test_FileJob
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_FileOperations
-    SOURCES core/test_FileOperations.cpp core/FakeJobControl.h core/FakeShell.h
+    SOURCES core/test_FileOperations.cpp core/FakeJobControl.h core/FakeShell.h core/RawNames.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_FileTransfer
-    SOURCES core/test_FileTransfer.cpp core/FakeJobControl.h core/FakeShell.h
+    SOURCES core/test_FileTransfer.cpp core/FakeJobControl.h core/FakeShell.h core/RawNames.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_UndoHistory
@@ -288,7 +288,7 @@ tsuzuku_add_test(test_ContentNavigator
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_FileSystemBackend
-    SOURCES vfs/test_FileSystemBackend.cpp
+    SOURCES vfs/test_FileSystemBackend.cpp core/RawNames.h
     LIBRARIES tsuzuku_core
 )
 tsuzuku_add_test(test_FolderImagesCheck
@@ -365,7 +365,7 @@ tsuzuku_add_test(test_BookmarkTreeModel
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_MainWindow
-    SOURCES ui/test_MainWindow.cpp archive/ZipWriter.h image/TestImages.h
+    SOURCES ui/test_MainWindow.cpp archive/ZipWriter.h image/TestImages.h core/RawNames.h
     LIBRARIES tsuzuku_ui
 )
 tsuzuku_add_test(test_Screenshot

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 
+#include "../core/RawNames.h"
 #include "utils/Paths.h"
 #include "vfs/FileSystemBackend.h"
 
@@ -65,6 +66,11 @@ private slots:
 #ifdef Q_OS_WIN
     void isOnlyInTheCloud_offlineFile_isTrue();
     void list_folderNameEndingWithADot_saysWhy();
+#endif
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    void list_namesNotUtf8_leftOutAndCounted();
+    void list_namesEndingInPartOfACharacter_leftOutAndCounted();
+    void list_onlyNamesNotUtf8_noErrorAndCounted();
 #endif
 };
 
@@ -799,6 +805,82 @@ void TestFileSystemBackend::list_folderNameEndingWithADot_saysWhy()
     QVERIFY(listing.error.has_value());
     QCOMPARE(listing.error->kind, VfsError::Kind::Unsupported);
     QCOMPARE(listing.error->detail, kNameChangedByWindowsDetail);
+}
+#endif
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+void TestFileSystemBackend::list_namesNotUtf8_leftOutAndCounted()
+{
+    // Qt lists no name that is not UTF-8 (Shift-JIS, as unzip leaves it):
+    // counted, so that the user is told (docs/milestones/M31-bug-fixes.md); a
+    // hidden one only when the hidden items are shown.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.path();
+    CreateFile(dir.filePath(QStringLiteral("001.jpg")), 10);
+    const QByteArray hidden(
+        "."
+        "\x83\x41");  // .ア
+    QVERIFY(test::MakeRawFile(folder, test::kShiftJisName));
+    QVERIFY(test::MakeRawFile(folder, hidden));
+    const auto remove = qScopeGuard([&folder, &hidden] {
+        test::RemoveRaw(folder, test::kShiftJisName);
+        test::RemoveRaw(folder, hidden);
+    });
+    FileSystemBackend backend;
+    VfsListing listing = backend.List(VfsPath{folder, QString()});
+    QVERIFY(!listing.error);
+    QCOMPARE(SortedNames(listing.nodes), QStringList{QStringLiteral("001.jpg")});
+    QCOMPARE(listing.names_not_utf8, 1);
+    backend.SetShowHidden(true);
+    listing = backend.List(VfsPath{folder, QString()});
+    QVERIFY(!listing.error);
+    QCOMPARE(SortedNames(listing.nodes), QStringList{QStringLiteral("001.jpg")});
+    QCOMPARE(listing.names_not_utf8, 2);
+}
+
+void TestFileSystemBackend::list_namesEndingInPartOfACharacter_leftOutAndCounted()
+{
+    // Qt lists a name that only ends in part of a character by the rest of it:
+    // Latin-1's "Café" as "Caf", which no item has, or another one; a lone
+    // part, by no name at all. Left out and counted as the others; the item
+    // that has that name stays.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.path();
+    CreateFile(dir.filePath(QStringLiteral("Caf")), 10);
+    const QByteArray latin1(
+        "Caf"
+        "\xE9");
+    const QByteArray lone("\xC3");
+    QVERIFY(test::MakeRawFolder(folder, latin1));
+    QVERIFY(test::MakeRawFile(folder, lone));
+    const auto remove = qScopeGuard([&folder, &latin1, &lone] {
+        test::RemoveRaw(folder, latin1);
+        test::RemoveRaw(folder, lone);
+    });
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{folder, QString()});
+    QVERIFY(!listing.error);
+    QCOMPARE(SortedNames(listing.nodes), QStringList{QStringLiteral("Caf")});
+    QVERIFY(listing.nodes.first().kind != NodeKind::Folder);
+    QCOMPARE(listing.nodes.first().size, qint64(10));
+    QCOMPARE(listing.names_not_utf8, 2);
+}
+
+void TestFileSystemBackend::list_onlyNamesNotUtf8_noErrorAndCounted()
+{
+    // It looked empty, "This folder is empty", without a word (R2-P02).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.path();
+    QVERIFY(test::MakeRawFile(folder, test::kShiftJisName));
+    const auto remove = qScopeGuard([&folder] { test::RemoveRaw(folder, test::kShiftJisName); });
+    FileSystemBackend backend;
+    const VfsListing listing = backend.List(VfsPath{folder, QString()});
+    QVERIFY(!listing.error);
+    QVERIFY(listing.nodes.isEmpty());
+    QCOMPARE(listing.names_not_utf8, 1);
 }
 #endif
 

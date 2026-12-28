@@ -55,6 +55,7 @@
 #include <QWheelEvent>
 
 #include "../archive/ZipWriter.h"
+#include "../core/RawNames.h"
 #include "../image/TestImages.h"
 #include "archive/ArchiveDataCache.h"
 #include "core/AppPaths.h"
@@ -260,6 +261,9 @@ private slots:
     void contextMenu_nameEncodingChosen_listsTheArchiveFromItsTop();
     void contextMenu_nameEncodingChosen_backDoesNotGoToItsOldPaths();
     void contextMenu_namesInUnicode_noEncodingToChoose();
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    void itemsReady_namesNotUtf8_toldOnceAVisit();
+#endif
     void contextMenu_archive_encodingsLetterOfItsOwn();
     void contextMenu_folderNamedAsAnArchive_noEncodingsOfNames();
     void locationField_deleteKey_isNotTheDeleteShortcut();
@@ -2031,6 +2035,42 @@ void TestMainWindow::contextMenu_nameEncodingChosen_backDoesNotGoToItsOldPaths()
     QVERIFY2(!navigator.GetError(), qPrintable(navigator.GetLocation().ToDisplayString()));
     QCOMPARE(navigator.GetLocation(), (VfsPath{folder, QString()}));
 }
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+void TestMainWindow::itemsReady_namesNotUtf8_toldOnceAVisit()
+{
+    // A folder of names that are not UTF-8 looked empty, without a word
+    // (R2-P02): the bottom right says how many cannot be shown; listed again
+    // (F5, after a file operation), not again. A hint of the location left, it
+    // goes elsewhere (M9.5-01); back, it is told again.
+    const QString folder = Data(QStringLiteral("名稱不是 UTF-8"));
+    QVERIFY(QDir().mkpath(folder));
+    QVERIFY(test::MakeRawFile(folder, test::kShiftJisName));
+    const auto remove = qScopeGuard([&folder] { test::RemoveRaw(folder, test::kShiftJisName); });
+    MainWindow window(*settings_, paths_);
+    window.findChild<ToastStack*>()->SetTimedMs(600000);  // none goes meanwhile
+    const auto told = [&window] {
+        return Toasts(window).filter(QStringLiteral("UTF-8")).size();
+    };
+    NavigateAndWait(window, folder);
+    QCOMPARE(told(), 1);
+    QVERIFY2(Toasts(window)
+                 .filter(QStringLiteral("UTF-8"))
+                 .first()
+                 .startsWith(QStringLiteral("An item")),
+             qPrintable(Toasts(window).join(u'|')));
+    {
+        QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+        window.GetNavigator().Refresh();
+        QVERIFY(ready.wait());
+    }
+    QCOMPARE(told(), 1);
+    NavigateAndWait(window, data_->path());
+    QCOMPARE(told(), 0);
+    NavigateAndWait(window, folder);
+    QCOMPARE(told(), 1);
+}
+#endif
 
 void TestMainWindow::contextMenu_namesInUnicode_noEncodingToChoose()
 {

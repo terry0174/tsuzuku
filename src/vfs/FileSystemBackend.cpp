@@ -4,6 +4,7 @@
 #include <QDirListing>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QTimeZone>
 
 #include <algorithm>
@@ -190,6 +191,34 @@ VfsListing ListFolder(const VfsPath& container, bool details, bool hidden,
     return listing;
 }
 
+// Qt names an item whose name only ends in part of a character by the rest of
+// its name (NamesNotUtf8::cut): those nodes go, one for each such item. The
+// item that has that name, if any, stays: the node of its kind.
+void DropCutNames(const QString& folder, const QStringList& cut, QList<VfsNode>& nodes)
+{
+    QHash<QString, int> counts;
+    for (const QString& name : cut) {
+        ++counts[name];
+    }
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+        const QString& name = it.key();
+        int left = it.value();
+        const QFileInfo item(JoinPath(folder, name));
+        bool keep = !name.isEmpty() && (item.exists() || item.isSymLink());
+        const bool is_folder = item.isDir();
+        nodes.removeIf([&](const VfsNode& node) {
+            if (node.name != name) {
+                return false;
+            }
+            if (keep && (node.kind == NodeKind::Folder) == is_folder) {
+                keep = false;
+                return false;
+            }
+            return left-- > 0;
+        });
+    }
+}
+
 }  // namespace
 
 VfsData FileSystemBackend::Read(const VfsPath& path, qint64 max_size)
@@ -242,7 +271,17 @@ VfsData FileSystemBackend::ReadHead(const VfsPath& path, qint64 size)
 
 VfsListing FileSystemBackend::List(const VfsPath& container)
 {
-    return ListFolder(container, true, show_hidden_, {});
+    const bool hidden = show_hidden_;
+    VfsListing listing = ListFolder(container, true, hidden, {});
+    if (!listing.error) {
+        // Left out by Qt or listed by another name, told to the user (docs/
+        // milestones/M31-bug-fixes.md); not for ListNames(), which the folder
+        // tree and the covers ask often.
+        const NamesNotUtf8 names = FindNamesNotUtf8(container.host, hidden);
+        listing.names_not_utf8 = names.count;
+        DropCutNames(container.host, names.cut, listing.nodes);
+    }
+    return listing;
 }
 
 VfsListing FileSystemBackend::ListNames(const VfsPath& container, const StopRequested& stop)

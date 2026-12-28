@@ -24,6 +24,7 @@
 
 #include "FakeJobControl.h"
 #include "FakeShell.h"
+#include "RawNames.h"
 #include "core/FileOperations.h"
 #include "utils/Paths.h"
 
@@ -200,6 +201,9 @@ private slots:
     void systemShell_deleteReadOnlyFolder_removesIt();
     void systemShell_deleteFolder_removesItWithItsContent();
     void systemShell_deleteFolderWithLink_keepsWhatTheLinkPointsTo();
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    void systemShell_deleteFolderHoldingANameNotUtf8_saysWhy();
+#endif
     void systemShell_deleteLink_keepsWhatItPointsTo();
 #ifdef Q_OS_WIN
     void systemShell_deleteFolderWithShortcut_deletesTheShortcutOnly();
@@ -1031,6 +1035,29 @@ void TestFileOperations::systemShell_deleteFolder_removesItWithItsContent()
     QVERIFY2(shell.DeletePermanently(folder, &error), qPrintable(error));
     QVERIFY(!QFileInfo::exists(folder));
 }
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+void TestFileOperations::systemShell_deleteFolderHoldingANameNotUtf8_saysWhy()
+{
+    // Qt lists no name that is not UTF-8: the folder stayed with it, "Directory
+    // not empty" (R2-P23). The rest goes as before; the reason says why.
+    const QString folder = Path(QStringLiteral("作品A"));
+    QVERIFY(QDir().mkpath(folder + QStringLiteral("/第1話")));
+    CreateFile(folder + QStringLiteral("/001.jpg"));
+    const QString chapter = folder + QStringLiteral("/第1話");
+    CreateFile(chapter + QStringLiteral("/001.jpg"));
+    QVERIFY(test::MakeRawFile(chapter, test::kShiftJisName));
+    const auto remove = qScopeGuard([&chapter] { test::RemoveRaw(chapter, test::kShiftJisName); });
+    SystemShell shell;
+    QString error;
+    QVERIFY(!shell.DeletePermanently(folder, &error));
+    QVERIFY2(error.contains(QStringLiteral("UTF-8")), qPrintable(error));
+    QVERIFY2(error.startsWith(QDir::toNativeSeparators(chapter)), qPrintable(error));
+    QVERIFY(test::RawExists(chapter, test::kShiftJisName));
+    QVERIFY(!QFileInfo::exists(folder + QStringLiteral("/001.jpg")));
+    QVERIFY(!QFileInfo::exists(chapter + QStringLiteral("/001.jpg")));
+}
+#endif
 
 void TestFileOperations::systemShell_deleteFolderWithLink_keepsWhatTheLinkPointsTo()
 {
