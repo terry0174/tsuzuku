@@ -221,6 +221,7 @@ private slots:
     void init();
     void plan_copyToAnotherFolder_keepsTheNames();
     void plan_copyNextToItself_addsCopyToTheName();
+    void plan_ownFolderByALink_nextToItself();
     void plan_moveIntoItsOwnFolder_leavesItOut();
     void plan_nameTaken_isAConflict();
     void plan_sameNameTwice_givesTheSecondAFreeName();
@@ -244,6 +245,7 @@ private slots:
     void run_replace_movesTheItemThereToTheTrashFirst();
     void run_replaceFails_leavesBothItems();
     void run_replaceItemHoldingTheSource_isRefused();
+    void run_replaceTheSourceByALink_isRefused();
     void run_nameTakenSincePlanned_isNotWrittenOver();
     void run_missingSource_failsWithAReason();
     void run_progress_countsItemsAndBytes();
@@ -321,6 +323,27 @@ void TestFileTransfer::plan_copyNextToItself_addsCopyToTheName()
     for (const TransferItem& item : plan.items) {
         QVERIFY(!item.conflict);
     }
+}
+
+void TestFileTransfer::plan_ownFolderByALink_nextToItself()
+{
+    // Its folder by another path (a link to it: a junction on Windows, which
+    // Qt's canonical path does not follow): taken as another folder, the item
+    // there was a conflict, and replacing it trashed the item itself (R2-B08).
+    // The same item of the file system: a copy next to it; a move, nothing.
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    const QString link = Path(QStringLiteral("j"));
+    QVERIFY(MakeFolderLink(Path(QStringLiteral("a")), link));
+    const auto remove_link = qScopeGuard([&link] { RemoveFolderLink(link); });
+    TransferPlan plan =
+        FileTransfer::Plan({Path(QStringLiteral("a/001.jpg"))}, link, TransferMode::Copy);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    QCOMPARE(plan.items.size(), 1);
+    QVERIFY(!plan.items[0].conflict);
+    QCOMPARE(plan.items[0].target, link + QStringLiteral("/001 - Copy.jpg"));
+    plan = FileTransfer::Plan({Path(QStringLiteral("a/001.jpg"))}, link, TransferMode::Move);
+    QCOMPARE(plan.problem, TransferProblem::None);
+    QVERIFY(plan.items.isEmpty());
 }
 
 void TestFileTransfer::plan_moveIntoItsOwnFolder_leavesItOut()
@@ -780,6 +803,33 @@ void TestFileTransfer::run_replaceItemHoldingTheSource_isRefused()
     QVERIFY(!result.failed[0].reason.isEmpty());
     QVERIFY(shell.trashed.isEmpty());
     QVERIFY(Exists(Path(QStringLiteral("b/作品/第1卷/作品/001.jpg"))));
+}
+
+void TestFileTransfer::run_replaceTheSourceByALink_isRefused()
+{
+    // To replace the item itself, by another path to it (a plan made before
+    // the link, say): it would go to the trash (R2-B08). Refused, as an item
+    // holding the source.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/第1卷"))));
+    CreateFile(Path(QStringLiteral("a/第1卷/001.jpg")));
+    const QString link = Path(QStringLiteral("j"));
+    QVERIFY(MakeFolderLink(Path(QStringLiteral("a")), link));
+    const auto remove_link = qScopeGuard([&link] { RemoveFolderLink(link); });
+    TransferPlan plan;
+    plan.folder = link;
+    plan.items << TransferItem{Path(QStringLiteral("a/第1卷/001.jpg")),
+                               link + QStringLiteral("/第1卷/001.jpg"), true, true};
+    plan.items << TransferItem{Path(QStringLiteral("a/第1卷")), link + QStringLiteral("/第1卷"),
+                               true, true};
+    FakeShell shell;
+    shell.remove_files = true;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.done.isEmpty());
+    QCOMPARE(result.failed.size(), 2);
+    QVERIFY(shell.trashed.isEmpty());
+    QVERIFY(Exists(Path(QStringLiteral("a/第1卷/001.jpg"))));
 }
 
 void TestFileTransfer::run_nameTakenSincePlanned_isNotWrittenOver()

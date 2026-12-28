@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <optional>
 #include <system_error>
 #include <utility>
 
@@ -21,6 +22,13 @@
 #include "diagnostics/LogCategories.h"
 #include "utils/Paths.h"
 #include "vfs/VfsPath.h"
+
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 namespace tsuzuku {
 
@@ -56,8 +64,8 @@ QString CanonicalPath(const QString& path)
     return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
 }
 
-// Whether path is folder, or inside it.
-bool IsInside(const QString& path, const QString& folder)
+// Whether path is folder, or inside it, by their paths.
+bool IsInsideByPath(const QString& path, const QString& folder)
 {
     const QString child = CanonicalPath(path);
     QString parent = CanonicalPath(folder);
@@ -70,9 +78,77 @@ bool IsInside(const QString& path, const QString& folder)
     return child.startsWith(parent, kPathCase);
 }
 
-bool IsSameFolder(const QString& a, const QString& b)
+// What tells the item at path from all others: its volume and its number
+// there, the same by any path to it (a link, a junction, which Qt's canonical
+// path does not follow, a drive of subst, a short name, a mapped network
+// drive; docs/milestones/M31-bug-fixes.md). Empty when it cannot be opened.
+QByteArray ItemIdentity(const QString& path)
 {
-    return CanonicalPath(a).compare(CanonicalPath(b), kPathCase) == 0;
+#ifdef Q_OS_WIN
+    // A folder too, links followed.
+    const HANDLE handle = CreateFileW(WindowsPath(path).c_str(), FILE_READ_ATTRIBUTES,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return {};
+    }
+    QByteArray identity;
+    FILE_ID_INFO id{};
+    BY_HANDLE_FILE_INFORMATION information{};
+    if (GetFileInformationByHandleEx(handle, FileIdInfo, &id, sizeof(id))) {
+        identity.append(reinterpret_cast<const char*>(&id.VolumeSerialNumber),
+                        sizeof(id.VolumeSerialNumber));
+        identity.append(reinterpret_cast<const char*>(id.FileId.Identifier),
+                        sizeof(id.FileId.Identifier));
+    } else if (GetFileInformationByHandle(handle, &information)) {
+        // A file system without numbers of 128 bits
+        identity.append(reinterpret_cast<const char*>(&information.dwVolumeSerialNumber),
+                        sizeof(information.dwVolumeSerialNumber));
+        identity.append(reinterpret_cast<const char*>(&information.nFileIndexHigh),
+                        sizeof(information.nFileIndexHigh));
+        identity.append(reinterpret_cast<const char*>(&information.nFileIndexLow),
+                        sizeof(information.nFileIndexLow));
+    }
+    CloseHandle(handle);
+    return identity;
+#else
+    struct stat status{};
+    if (::stat(QFile::encodeName(path).constData(), &status) != 0) {
+        return {};
+    }
+    QByteArray identity(reinterpret_cast<const char*>(&status.st_dev), sizeof(status.st_dev));
+    identity.append(reinterpret_cast<const char*>(&status.st_ino), sizeof(status.st_ino));
+    return identity;
+#endif
+}
+
+// The identities of the item at path and of the folders it is in.
+QSet<QByteArray> IdentitiesUpFrom(const QString& path)
+{
+    QSet<QByteArray> identities;
+    QString at = QFileInfo(path).absoluteFilePath();
+    for (int depth = 0; depth < 256; ++depth) {  // whatever a share's top does
+        if (const QByteArray identity = ItemIdentity(at); !identity.isEmpty()) {
+            identities.insert(identity);
+        }
+        const QString parent = QFileInfo(at).absolutePath();
+        if (parent == at) {
+            break;  // the root
+        }
+        at = parent;
+    }
+    return identities;
+}
+
+// Whether path is folder, or inside it: by their paths, or as items of the
+// file system (another path to folder, R2-B08).
+bool IsInside(const QString& path, const QString& folder)
+{
+    if (IsInsideByPath(path, folder)) {
+        return true;
+    }
+    const QByteArray identity = ItemIdentity(folder);
+    return !identity.isEmpty() && IdentitiesUpFrom(path).contains(identity);
 }
 
 // A name split where a number goes: a file's before its extension ("001"
@@ -677,17 +753,40 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
             return plan;
         }
     }
+    // The folder and those it is in, as items of the file system, looked up
+    // once for all the items: also by another path to them (R2-B08).
+    std::optional<QSet<QByteArray>> folder_and_up;
     for (const QString& source : std::as_const(paths)) {
-        if (QFileInfo(source).isDir() && IsInside(folder, source)) {
+        if (!QFileInfo(source).isDir()) {
+            continue;
+        }
+        bool into_itself = IsInsideByPath(folder, source);
+        if (!into_itself) {
+            if (!folder_and_up) {
+                folder_and_up = IdentitiesUpFrom(folder);
+            }
+            const QByteArray identity = ItemIdentity(source);
+            into_itself = !identity.isEmpty() && folder_and_up->contains(identity);
+        }
+        if (into_itself) {
             plan.problem = TransferProblem::IntoItself;
             plan.problem_path = source;
             return plan;
         }
     }
-    QSet<QString> taken;  // the names given to the items, folded
+    const QByteArray folder_identity = ItemIdentity(folder);
+    QHash<QString, bool> same_folder;  // the folders of the items: most items share one
+    QSet<QString> taken;               // the names given to the items, folded
     for (const QString& source : std::as_const(paths)) {
         const QFileInfo info(source);
-        const bool next_to_itself = IsSameFolder(info.absolutePath(), folder);
+        const QString from = info.absolutePath();
+        auto known = same_folder.constFind(from);
+        if (known == same_folder.constEnd()) {
+            known = same_folder.insert(
+                from, CanonicalPath(from).compare(CanonicalPath(folder), kPathCase) == 0 ||
+                          (!folder_identity.isEmpty() && ItemIdentity(from) == folder_identity));
+        }
+        const bool next_to_itself = *known;
         if (next_to_itself && mode == TransferMode::Move) {
             continue;  // where it is already
         }
@@ -711,7 +810,7 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
 
 QStringList FileTransfer::OutermostPaths(const QStringList& paths)
 {
-    // Compared as IsInside() compares, each path looked up once: a selection
+    // Compared as IsInsideByPath() compares, each path looked up once: a selection
     // of thousands of items.
     const auto key = [](const QString& path) {
         const QString canonical = CanonicalPath(path);
