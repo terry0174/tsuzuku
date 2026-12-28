@@ -4,6 +4,82 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.6.1
+
+Fixes for 1.6.0. / 1.6.0 的修正。
+
+### English
+
+- **Security**: fixes for crafted pictures, archives and file names (details after the release). Qt's picture plug-ins that Tsuzuku does not use (ICNS, ICO, JPEG, SVG, TGA, WBMP, WebP: Tsuzuku decodes these with its own libraries) are no longer in the packages, and the installer deletes those an earlier version left
+- **Names ending in a dot or a space** (Windows): Windows drops the dots and spaces at the end of names, so an item named so (made in WSL or on another system) was taken for the item of the name without them: deleting, copying or moving it worked on that other item. Tsuzuku no longer does it, and says to rename it first (renaming works). Opening such a folder says so too, instead of showing the other folder
+- **Saving fails**: when the settings, bookmarks or reading history cannot be saved (the disk full, a folder you cannot write to), the bottom right says so until you click it, again only after a save worked. At startup, when they cannot be read (then not saved over) or are damaged (kept as `.bad-…`), it says so too. Before, only the log had it
+- **Data of a later version**: bookmarks, reading history and search history saved by a later version of Tsuzuku are read but not written over (the bottom right says so for the bookmarks and the reading history). Before the first save of a run, the bookmarks and the reading history are copied to `bookmarks.json.bak` and `history.json.bak`. The reading history read keeps up to 1,000 volumes, cut to the maximum only once you change it: settings that could not be read no longer cut it to the default at the next page
+- **Archives**: a read error while listing an archive (a network drive dropping for a moment) no longer lists the pages before it as all there is: the archive fails to open ("Cannot read the file"), and opening it again reads it again. A page that cannot be read for a moment is no longer marked damaged
+- **Undo and redo**: the selection after them is as after the operation itself (the item after the ones deleted, the folder moved into); deleting items not shown no longer takes the thumbnails back to the top. A folder and items in it selected together are deleted, copied or moved once, with their folder, and put back in order. Redo checks that the item is still the one undone ("was changed after it was undone"). On Linux, an item is put back from the trash only if the trash's record says it came from there. When nothing of an entry can be undone (no trash on some network drives and USB drives), the dialog can take it off the list (Remove from Undo List): it no longer holds back the entries before it; redo too
+- **Searching subfolders**: the context menu of a group acts on that group, also when the results change meanwhile; 2 and 3 open a picture of a subfolder, as a double-click does; results coming in no longer cut short renaming, a double-click or a drag; a result renamed when the search stopped at its limit stays in the results; Show in File Explorer opens the folder of the result, with it selected (it opened where the search started); a slight move while pressing a group's title no longer starts a rubber band; ↓ and ↑ in grouped results go through the rows of each group, keeping the column (to the last item of a shorter row); Enter right after typing opens the first result shown; deleting the results at the top no longer scrolls back to the top; Enter, 2 and 3 no longer open an item of a collapsed group; results from several folders can be dragged into one of them; a picture of a subfolder dragged to the bookmarks bar is bookmarked at its page; the error list (Ctrl+E) has the results' errors; F5 makes the results' thumbnails again
+- **Ctrl+C** where Copy is not available (in an archive, nothing selected) no longer replaces what was cut or copied with the item's name (thumbnails, folder tree)
+- **Picture Information** following the selection in the thumbnails no longer downloads a picture only in the cloud: it shows "Only in the cloud: downloaded when opened" (Ctrl+I downloads it, as before)
+- **Folder tree**: double-clicking a long name scrolled sideways opens it; a folder is scrolled into view after the double-click interval, not between the two clicks; Find's "no match" follows the tree, and disabled rows and the "…" of shortened names are not marked; a drive connected while Tsuzuku runs appears (Windows), one removed goes, F5 lists the drives again; an unexpected error while listing a folder in the background no longer ends Tsuzuku: the folder cannot be listed instead
+- **Reading history and bookmarks** follow an item renamed or moved in Tsuzuku (undo and redo too): before, they pointed to the old path ("not found"). Bookmarks keep their names
+- **Error list**: only the files still in the list (not those deleted, moved or renamed since); a renamed one counts once
+- **File names**: a folder whose name ends in a full-width space opens; Japanese kana in Big5 names show (as boxes before, or the archive taken as GBK); user-defined characters in Big5 and GBK names show as `�`, the same on Windows and Linux (on Linux, some made another folder level)
+- **Names that are not UTF-8** (Linux): a folder holding items whose names are not UTF-8 (a ZIP made on Japanese Windows and extracted with `unzip`, say) no longer looks empty without a word: the bottom right says how many cannot be shown. Copying such a folder no longer says done without them, moving it to another drive leaves it where it is, and deleting it for good says why it stays. The User Guide tells how to convert the names (`convmv`)
+- **Pasting into the same folder by another path** (a junction, a `subst` drive, a short name, a mapped network drive; Windows): a copy next to the item, as in its own folder; a move does nothing. Before, it asked to replace the item, and replacing it sent the item itself to the trash
+- **Search bar**: closed and opened again, ↑ starts from the newest search again (it went on from the one shown last; with one search, it did nothing)
+- **F11** out of immersive mode entered from full screen: the Full Screen check and button follow the window
+- **BMP pictures stored top-down** open; they were taken as damaged
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.6.1-windows-x64-setup.exe` (the installer), `Tsuzuku-1.6.1-windows-x64-portable.zip` (the portable version). Installed over 1.6.0 or an earlier version, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.6.1-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+- The portable version unpacked over an earlier one leaves the Qt plug-ins it no longer has: delete the files in its `imageformats` folder other than `qgif.dll` and `qtiff.dll`
+- Going back to 1.5.0 or an earlier version, the reading history keeps its newest 10 volumes only
+
+### 正體中文
+
+- **安全性**：特製的圖片、壓縮檔與檔名的修正（細節在發布後補上）。Tsuzuku 用不到的 Qt 圖片外掛（ICNS、ICO、JPEG、SVG、TGA、WBMP、WebP：這些格式由 Tsuzuku 自己的函式庫解碼）不再放進發布的檔案，安裝檔也會刪除舊版留下的
+- **名稱結尾是句點或空白的項目**（Windows）：Windows 會去掉名稱結尾的句點與空白，所以這種項目（在 WSL 或其他系統建立的）被當成去掉它們的那個名稱：刪除、複製或移動的其實是那一個。改為不執行，說明要先改名（改名照常可以用）。開啟這種資料夾時也說明，不再顯示另一個資料夾的內容
+- **存檔失敗**：設定、書籤或閱讀歷史存不進去時（磁碟滿了、沒有寫入權限的資料夾），右下會說明，按一下才消失，存檔成功之後再失敗才再說明。啟動時讀不到（之後不會寫回）或已損毀（留成 `.bad-…`）也說明。原本只寫進記錄檔
+- **較新版本的資料**：較新版本的 Tsuzuku 存的書籤、閱讀歷史與搜尋記錄，照讀但不寫回（書籤與閱讀歷史會在右下說明）。每次執行第一次存檔之前，書籤與閱讀歷史複製到 `bookmarks.json.bak`、`history.json.bak`。讀閱讀歷史時保留到 1,000 本，改了上限才截短：設定讀不到時，不再翻一頁就截成預設的筆數
+- **壓縮檔**：列出壓縮檔的途中讀檔失敗（網路磁碟斷了一下），不再把前面的頁當成全部：改為開啟失敗（「無法讀取檔案」），再開啟一次會重新讀。暫時讀不到的頁不再標成損毀
+- **復原與重做**：之後的選取同原本的操作（刪除的項目之後的那一個、移入的資料夾）；刪除的項目都不在畫面上時，縮圖不再回到最上面。同時選了資料夾與其中的項目時，只隨資料夾刪除、複製或移動一次，復原時照順序放回。重做之前確認還是當初復原的那一個（「在復原之後被改變了」）。Linux 上只有資源回收筒的記錄說是從那裡來的項目才放回。一筆記錄什麼都復原不了時（部分網路磁碟機與隨身碟沒有資源回收筒），對話框可以把它從記錄移除（「從復原的記錄移除」），不再擋住更早的記錄；重做也一樣
+- **搜尋子資料夾**：組的右鍵選單作用在那一組，結果在途中改變也是；按 2、3 開啟子資料夾中的圖片（同雙擊）；陸續出現的結果不再打斷改名、雙擊與拖曳；搜尋停在上限時改名的結果不再從結果中消失；「在檔案總管中顯示」開啟結果所在的資料夾並選取它（原本開的是搜尋的起點）；按著組的標題時稍微移動滑鼠不再拉出框選；分組的結果中 ↓、↑ 照每一組的列移動，欄位不變（較短的列到最後一個）；打完字馬上按 Enter 開啟顯示的第一個結果；刪除最上面的結果之後不再捲回最上面；Enter、2、3 不再開啟摺疊的組中的項目；來自幾個資料夾的結果可以拖到其中一個資料夾；子資料夾中的圖片拖到書籤列，加入那一頁的書籤；錯誤清單（Ctrl+E）收結果的錯誤；F5 會重新產生結果的縮圖
+- **Ctrl+C**：「複製」不能用的地方（壓縮檔中、沒有選取）不再以項目的名稱蓋掉剪下或複製的項目（縮圖、資料夾樹）
+- **圖片資訊**：在縮圖模式跟著選取時，不再下載只在雲端的圖片，改為顯示「只在雲端，開啟時才下載」（按 Ctrl+I 照舊下載）
+- **資料夾樹**：橫向捲動之後雙擊長的名稱可以開啟；資料夾在雙擊的間隔之後才捲進畫面，不在兩下點擊之間移動；尋找列的「沒有符合」跟著樹更新，停用的列與縮短名稱的「…」不標示；Tsuzuku 開著時接上的磁碟機會出現（Windows），移除的會拿掉，F5 也重新列出磁碟機；背景列出資料夾時意外的錯誤不再讓 Tsuzuku 結束，改為列不出那個資料夾
+- **閱讀歷史與書籤**：在 Tsuzuku 中改名或移動之後跟著改（復原、重做也是），原本指向舊的路徑（「找不到」）。書籤的名稱不變
+- **錯誤清單**：只列還在清單中的檔案（不再列之後刪除、移走或改名的），改名的只算一次
+- **檔名**：名稱結尾是全形空白的資料夾開得了；Big5 檔名中的日文假名顯示正確（原本是方框，或整個壓縮檔被判斷成 GBK）；Big5 與 GBK 檔名中的造字顯示成 `�`，Windows 與 Linux 相同（Linux 上有些會多出一層資料夾）
+- **名稱不是 UTF-8 的項目**（Linux）：資料夾中有名稱不是 UTF-8 的項目時（例如在日文 Windows 上做的 ZIP，以 `unzip` 解開），不再看起來是空的又沒有說明：右下說明有幾個無法顯示。複製這種資料夾時不再說完成卻少了它們，移到其他磁碟時整個資料夾留在原處，永久刪除時說明它留著的原因。使用手冊說明如何轉換名稱（`convmv`）
+- **以其他路徑貼到同一個資料夾**（連結點、`subst` 的磁碟機、短檔名、對應的網路磁碟機；Windows）：在項目旁邊建立副本，同貼到它所在的資料夾；移動不做事。原本問要不要取代，取代時把項目本身送進資源回收筒
+- **搜尋列**：關閉再打開之後，↑ 從最新的搜尋開始（原本接著上次顯示的那一筆；只有一筆時沒有反應）
+- **F11**：從全螢幕進入沉浸模式，再以 F11 離開時，「全螢幕」的勾選與按鈕跟著視窗
+- **由上而下儲存的 BMP 圖片**打得開，原本當成損毀
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.6.1-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.6.1-windows-x64-portable.zip`（可攜版）。安裝在 1.6.0 或更早的版本上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.6.1-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+- 可攜版解壓縮到舊版的資料夾時，不再需要的 Qt 外掛會留著：刪掉 `imageformats` 資料夾中 `qgif.dll`、`qtiff.dll` 以外的檔案
+- 降回 1.5.0 或更早的版本時，閱讀歷史只保留最新的 10 本
+
 ## 1.6.0
 
 A welcome screen, opening where you left off, all the reading history and more external programs. / 歡迎畫面、啟動時回到上次的位置、全部的閱讀歷史與多個外部程式。

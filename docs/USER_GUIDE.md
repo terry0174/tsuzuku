@@ -108,7 +108,7 @@ Browse as in a file manager: folders and archives show their covers (a picture n
 - Going through the search results: once a folder or archive is opened from the results, Alt+↓ and Alt+↑ (and turning past the last page) go to the next and previous result, in their order; the tag at the left of the location field says which (for example "特典 2 / 15"). Click the tag, or press Backspace, to return to the results; its × goes back to the folders beside. A search of the folder alone works too
 - Hidden files and folders: listed, drawn faint with a mark, when Settings → General → Hidden items says so
 - Alt+↓ and Alt+↑ go to the next and previous folder or archive beside this one
-- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right), redo (Ctrl+Shift+Z or Ctrl+Y, Edit → Redo: does again what was undone, as undoing does; a new file operation takes it away). Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
+- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right), redo (Ctrl+Shift+Z or Ctrl+Y, Edit → Redo: does again what was undone, as undoing does, if the item is still as it was undone; a new file operation takes it away). When nothing of an operation can be undone (no Recycle Bin on some network and USB drives), the dialog can remove it from the undo list, so that the ones before it can be undone; what it made stays, to delete yourself. Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
 
 ### Preview mode
 
@@ -237,6 +237,8 @@ Help → About Tsuzuku lists the actual places. Usually:
 
 The portable version (Windows) keeps them all in the `data` folder beside `tsuzuku.exe`. After uninstalling, delete these folders if you do not need them any more.
 
+When the settings, bookmarks or reading history cannot be saved (the disk full, a folder you cannot write to), the bottom right says so, and the log says why. Before its first save of each run, Tsuzuku copies the bookmarks and the reading history to `bookmarks.json.bak` and `history.json.bak` beside them. Bookmarks, reading history and search history saved by a later version of Tsuzuku are read, but this version does not save over them.
+
 ## Reporting a problem
 
 Report it in the [Issues on GitHub](https://github.com/terry0174/tsuzuku/issues), with:
@@ -255,4 +257,5 @@ A picture that cannot be read says why on the page; this session's failures are 
 - **Windows says "Windows protected your PC"**: see [Installing](#windows)
 - **An antivirus blocks deleting or moving files**: Tsuzuku is not code-signed yet, and ransomware protection (of Windows Security, or of an antivirus) blocks the programs that are not signed from changing some folders: allow Tsuzuku there. Tsuzuku says so when Windows denies it access
 - **The AppImage does not run**: check that it is executable, that the distribution's glibc is 2.35 or later (`ldd --version`), and that FUSE 3 is there (or run it with `--appimage-extract-and-run`)
+- **Deleting, copying or moving says a name ends with a dot or a space** (Windows): Windows takes such a name (made in WSL or on another system) for the name without them, and would work on that other item: rename it first (F2), which works
 - **On Linux, a folder looks empty or has items missing**: items whose names are not UTF-8 (the encoding of Linux desktops) cannot be shown, copied or deleted, and the bottom right says how many a folder has. A ZIP made on Japanese Windows and extracted with `unzip` gives such names, for example. Convert them with `convmv`: `convmv -f cp932 -t utf8 -r <folder>` lists what it would rename, and renames with `--notest` added (`cp932` is the Japanese Shift-JIS of Windows; `cp950` is Traditional Chinese, `cp936` Simplified Chinese). Until then, copying leaves them out, moving to another drive leaves the folder where it is, and deleting for good leaves them in their folder; each says why
