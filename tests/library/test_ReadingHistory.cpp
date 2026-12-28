@@ -65,9 +65,11 @@ private slots:
     void load_laterMajorVersion_readButNotWrittenBack();
     void save_firstOfTheSession_keepsTheFileBeforeAsBak();
     void load_moreThanTheLimit_keptUntilTheLimitChanges();
+    void clearAndRemove_afterLoadingPastTheLimit_theLimitAgain();
     void save_cannotWrite_toldOnceUntilWritten();
     void renamePaths_folderRenamed_entriesInItFollow();
     void renamePaths_pageRenamed_itsNameFollows();
+    void renamePaths_pageMovedToAnotherFolder_leftAsItWas();
     void renamePaths_twiceAfterwards_theNewerKept();
     void init();
 
@@ -761,6 +763,36 @@ void TestReadingHistory::load_moreThanTheLimit_keptUntilTheLimitChanges()
     QCOMPARE(history.GetEntries().size(), 100);
 }
 
+void TestReadingHistory::clearAndRemove_afterLoadingPastTheLimit_theLimitAgain()
+{
+    // Those loaded past the limit are kept, not more than them: cleared, the
+    // limit again; removed, no more than are left (code review: the history
+    // grew back to the number loaded).
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    QJsonArray entries;
+    for (int i = 0; i < 300; ++i) {
+        entries.append(EntryJson(QStringLiteral("D:/%1").arg(i), QStringLiteral("1.jpg"), 0, 10));
+    }
+    WriteFile(HistoryFile(), HistoryJson(entries));
+    ReadingHistory history(HistoryFile());
+    history.Load();  // the default, 200
+    history.SetMaxEntries(200);
+    QCOMPARE(history.GetEntries().size(), 300);
+    history.Remove({VfsPath{QStringLiteral("D:/0"), QString()}});
+    QCOMPARE(history.GetEntries().size(), 299);
+    for (int i = 0; i < 3; ++i) {
+        history.Update(VfsPath{QStringLiteral("D:/new%1").arg(i), QString()},
+                       QStringLiteral("1.jpg"), 0, 10);
+    }
+    QCOMPARE(history.GetEntries().size(), 299);
+    history.Clear();
+    for (int i = 0; i < 250; ++i) {
+        history.Update(VfsPath{QStringLiteral("D:/after%1").arg(i), QString()},
+                       QStringLiteral("1.jpg"), 0, 10);
+    }
+    QCOMPARE(history.GetEntries().size(), 200);
+}
+
 void TestReadingHistory::save_cannotWrite_toldOnceUntilWritten()
 {
     // Told once, until it is written again (docs/milestones/M31-bug-fixes.md):
@@ -817,6 +849,23 @@ void TestReadingHistory::renamePaths_pageRenamed_itsNameFollows()
     QCOMPARE(history.GetEntries().first().page_name, QStringLiteral("003a.jpg"));
     QCOMPARE(history.GetEntries().first().location,
              (VfsPath{QStringLiteral("D:/c/vol1"), QString()}));
+}
+
+void TestReadingHistory::renamePaths_pageMovedToAnotherFolder_leftAsItWas()
+{
+    // The page seen last moved to another folder, under another name there
+    // (Keep Both): it is no page of the book any more, not renamed in it; a
+    // page moved under its own name changes nothing (code review).
+    ReadingHistory history(HistoryFile());
+    history.Update(VfsPath{QStringLiteral("D:/c/vol1"), QString()}, QStringLiteral("003.jpg"), 2,
+                   9);
+    QVERIFY(history.Save());
+    QSignalSpy changed(&history, &ReadingHistory::Changed);
+    history.RenamePaths(QStringLiteral("D:/c/vol1/003.jpg"),
+                        QStringLiteral("D:/c/vol2/003 (2).jpg"));
+    history.RenamePaths(QStringLiteral("D:/c/vol1/003.jpg"), QStringLiteral("D:/c/vol2/003.jpg"));
+    QCOMPARE(history.GetEntries().first().page_name, QStringLiteral("003.jpg"));
+    QCOMPARE(changed.count(), 0);
 }
 
 void TestReadingHistory::renamePaths_twiceAfterwards_theNewerKept()

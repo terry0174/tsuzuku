@@ -652,6 +652,11 @@ void BookmarkStore::RenamePaths(const QString& from, const QString& to)
     const std::optional<VfsPath> parent = item.GetParent();
     const QString old_name = item.GetName();
     const QString new_name = VfsPath{to, QString()}.GetName();
+    // A page renamed in its book; moved elsewhere, it is no page of the book
+    // any more, its name not the book's to follow (code review).
+    const std::optional<VfsPath> to_parent = VfsPath{to, QString()}.GetParent();
+    const bool renamed_here =
+        parent && to_parent && IsSameLocation(*parent, *to_parent) && new_name != old_name;
     bool changed = false;
     const std::function<void(QList<Item>&)> follow = [&](QList<Item>& items) {
         for (Item& at : items) {
@@ -663,7 +668,7 @@ void BookmarkStore::RenamePaths(const QString& from, const QString& to)
                 location != at.location) {
                 at.location = location;
                 changed = true;
-            } else if (at.page && parent && at.location.inner.isEmpty() &&
+            } else if (at.page && renamed_here && at.location.inner.isEmpty() &&
                        IsSameLocation(at.location, *parent) &&
                        at.page->name.compare(old_name, kPathCase) == 0) {
                 at.page->name = new_name;  // the page itself

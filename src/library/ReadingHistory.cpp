@@ -248,6 +248,7 @@ void ReadingHistory::Clear()
         return;
     }
     entries_.clear();
+    loaded_count_ = 0;  // the limit again (code review)
     OnChanged();
     SaveNow();
 }
@@ -262,6 +263,8 @@ void ReadingHistory::Remove(const QList<VfsPath>& locations)
     if (removed == 0) {
         return;
     }
+    // Those loaded past the limit kept, not filled up again (code review).
+    loaded_count_ = std::min(loaded_count_, static_cast<int>(entries_.size()));
     OnChanged();
     SaveNow();
 }
@@ -332,13 +335,18 @@ void ReadingHistory::RenamePaths(const QString& from, const QString& to)
     const std::optional<VfsPath> parent = item.GetParent();
     const QString old_name = item.GetName();
     const QString new_name = VfsPath{to, QString()}.GetName();
+    // A page renamed in its book; moved elsewhere, it is no page of the book
+    // any more, its name not the book's to follow (code review).
+    const std::optional<VfsPath> to_parent = VfsPath{to, QString()}.GetParent();
+    const bool renamed_here =
+        parent && to_parent && IsSameLocation(*parent, *to_parent) && new_name != old_name;
     bool changed = false;
     for (Entry& entry : entries_) {
         if (const VfsPath location = RenamedPath(entry.location, from, to);
             location != entry.location) {
             entry.location = location;
             changed = true;
-        } else if (parent && entry.location.inner.isEmpty() &&
+        } else if (renamed_here && entry.location.inner.isEmpty() &&
                    IsSameLocation(entry.location, *parent) &&
                    entry.page_name.compare(old_name, kPathCase) == 0) {
             entry.page_name = new_name;  // the page itself

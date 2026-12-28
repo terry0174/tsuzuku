@@ -111,6 +111,7 @@ private slots:
     void save_firstOfTheSession_keepsTheFileBeforeAsBak();
     void save_cannotWrite_toldOnceUntilWritten();
     void renamePaths_folderRenamed_bookmarksInItFollowNamesKept();
+    void renamePaths_pageMovedToAnotherFolder_leftAsItWas();
     void init();
 
     void load_missingFile_isEmpty();
@@ -1332,6 +1333,23 @@ void TestBookmarkStore::renamePaths_folderRenamed_bookmarksInItFollowNamesKept()
     QCOMPARE(store.GetBar().children[1].page->name, QStringLiteral("003a.jpg"));
     store.RenamePaths(QStringLiteral("D:/elsewhere"), QStringLiteral("D:/else"));
     QCOMPARE(changed.count(), 2);  // nothing changed the last time
+}
+
+void TestBookmarkStore::renamePaths_pageMovedToAnotherFolder_leftAsItWas()
+{
+    // The page of a bookmark moved to another folder (under another name
+    // there, or its own): no page of the book any more, not renamed in it,
+    // nothing changed (code review).
+    BookmarkStore store(FilePath());
+    store.Load();
+    store.AddBookmark(QStringLiteral("第1卷 (3/9)"),
+                      VfsPath{QStringLiteral("D:/c/vol1"), QString()},
+                      BookmarkStore::Page{QStringLiteral("003.jpg"), 2}, BookmarkStore::kBar);
+    QSignalSpy changed(&store, &BookmarkStore::Changed);
+    store.RenamePaths(QStringLiteral("D:/c/vol1/003.jpg"), QStringLiteral("D:/c/vol2/003 (2).jpg"));
+    store.RenamePaths(QStringLiteral("D:/c/vol1/003.jpg"), QStringLiteral("D:/c/vol2/003.jpg"));
+    QCOMPARE(store.GetBar().children[0].page->name, QStringLiteral("003.jpg"));
+    QCOMPARE(changed.count(), 0);
 }
 
 }  // namespace tsuzuku
