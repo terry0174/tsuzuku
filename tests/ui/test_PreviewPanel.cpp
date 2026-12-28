@@ -413,6 +413,7 @@ private slots:
     void wheel_touchpadSwipe_turnsNoPage();
     void wheel_stepsOfTheWheelInARow_turnAPageEach();
     void wheel_touchpadSwipeOverATallPage_scrollsToItsEndOnly();
+    void wheel_touchpadOverATallPage_scrollsAsMuchAsSwiped();
     void wheel_touchpadSwipeAlongAWidePage_scrollsToItsEdgeOnly();
     void wheel_stepOfTheWheelATenthOfASecondAfterASwipe_turns();
     void wheel_touchpadLiftedTheOtherWay_turnsNothing();
@@ -3446,6 +3447,26 @@ void TestPreviewPanel::wheel_touchpadSwipeOverATallPage_scrollsToItsEndOnly()
     QCOMPARE(panel->GetGeometry().GetScroll().y(), 24.0);
     Swipe(*panel, 40, 3, time + 100);  // up a step
     QCOMPARE(panel->GetGeometry().GetScroll().y(), 4.0);
+    QCOMPARE(panel->GetPageIndex(), 0);
+}
+
+void TestPreviewPanel::wheel_touchpadOverATallPage_scrollsAsMuchAsSwiped()
+{
+    // R3-U55 (M31.5): a touchpad scrolled a page larger than the view down
+    // a tenth of the view at a time, once its small steps made one: in
+    // jumps, as it scrolled across by as much as swiped (M29.5-04). Down by
+    // as much as swiped too. 64×24: 24 to scroll, 20 a step.
+    QVERIFY(NavigateToLongFolder());
+    const auto panel = MakePanel(QSize(64, 24));
+    QVERIFY(panel);
+    QVERIFY(ShowAndWait(*panel, PathIn(kLong, QStringLiteral("01.png"))));
+    panel->SetDisplayMode(DisplayMode::FitWidth);
+    WheelAt(*panel, -30, 1000);  // a quarter of a step
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 5.0);
+    WheelAt(*panel, -30, 1010);
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 10.0);
+    WheelAt(*panel, 18, 1020);  // back a little
+    QCOMPARE(panel->GetGeometry().GetScroll().y(), 7.0);
     QCOMPARE(panel->GetPageIndex(), 0);
 }
 

@@ -528,6 +528,7 @@ private slots:
     void controlBars_oneInUse_othersHideAsUsual();
     void menus_closedByAPressOnThePage_givenAgainOnlyWhereItDoesNothing();
     void goToPage_topBarFloats_thumbnailsStayAgainstTheSlider();
+    void goToPage_hint_saysATouchpadSwipesSideways();
     void controlBars_menuOpenedAndClosedWithTheMouseStill_topBarStays();
     void controlBars_windowLeftAfterAMoveWhileMenuOpen_topBarHidesAfterTheMenu();
     void controlBars_mouseOverAMenuOverThePage_topBarHidesAfterTheMenu();
@@ -9380,6 +9381,23 @@ void TestMainWindow::menus_closedByAPressOnThePage_givenAgainOnlyWhereItDoesNoth
     QCOMPARE(given_again(on_page(), Qt::LeftButton), 0);
     QCOMPARE(given_again(on_page(), Qt::RightButton), 1);   // the reading mode's own
     QCOMPARE(given_again(on_page(), Qt::MiddleButton), 0);  // full screen
+}
+
+void TestMainWindow::goToPage_hint_saysATouchpadSwipesSideways()
+{
+    // R3-U56 (M31.5, 待確認問題 6 的 (5) B): going to a page, a touchpad
+    // moves the target swiped sideways, not down and up (M29.5-01); the hint
+    // did not say so (the user guide did).
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    const auto* hint = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTRY_VERIFY(hint->GetFullText().contains(QStringLiteral("Esc")));
+    QVERIFY2(hint->GetFullText().contains(QStringLiteral("touchpad sideways")),
+             qPrintable(hint->GetFullText()));
 }
 
 void TestMainWindow::goToPage_topBarFloats_thumbnailsStayAgainstTheSlider()

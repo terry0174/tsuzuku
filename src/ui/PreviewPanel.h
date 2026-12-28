@@ -580,8 +580,10 @@ private:
     void UpdateScrollBars();
     // Scrolls on (back) in the page: down a page taller than the view by
     // vertical_step, or along one only wider by horizontal_step, in the
-    // reading direction. False at its end.
-    bool ScrollAlong(bool forward, double vertical_step, double horizontal_step);
+    // reading direction. False at its end: it would move least or less (a
+    // touchpad's swipe moves a part of a pixel too, R3-U55).
+    bool ScrollAlong(bool forward, double vertical_step, double horizontal_step,
+                     double least = 0.5);
     // Scrolls a page wider than the view sideways by angle (QWheelEvent::
     // angleDelta(), to the right negative), a tenth of the view (at least
     // kMinScrollStep) a step of the wheel, to its edge (docs/milestones/

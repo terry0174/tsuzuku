@@ -1418,12 +1418,17 @@ void ReadingPanel::wheelEvent(QWheelEvent* event)
         return;
     }
     // Towards the user (a negative delta) is down; a touchpad's small steps
-    // scroll a part of a step.
+    // scroll a part of a step, what is left of a pixel carried on to the
+    // next: rounded each by itself, those under half a pixel scrolled
+    // nothing (RD-08, M31.5).
     if (const int delta = angle.y(); delta != 0) {
         constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
         const double up =
-            static_cast<double>(delta) * static_cast<double>(GetWheelStep()) / kDeltasPerStep;
-        ScrollBy(std::llround(-up));
+            static_cast<double>(delta) * static_cast<double>(GetWheelStep()) / kDeltasPerStep +
+            wheel_carry_;
+        const qint64 moved = std::llround(up);
+        wheel_carry_ = up - static_cast<double>(moved);
+        ScrollBy(-moved);
     }
 }
 

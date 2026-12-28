@@ -732,7 +732,8 @@ private:
     double drag_rest_ = 0;    // the part of a physical pixel not scrolled yet
     double drag_x_ = 0;       // across, the same
     double drag_rest_x_ = 0;
-    int zoom_delta_ = 0;  // a touchpad's small steps with Ctrl, until they make one
+    int zoom_delta_ = 0;      // a touchpad's small steps with Ctrl, until they make one
+    double wheel_carry_ = 0;  // the part of a pixel the wheel's last steps left (RD-08)
     // The block pressed on (a click once let go on it again, not dragged),
     // the one lit under the mouse, and where the mouse is over the viewport
     // (none once it left).

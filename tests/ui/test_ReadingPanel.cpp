@@ -436,6 +436,7 @@ private slots:
     void smoothScrolling_columnChangesOnTheWay_endsOnTheSamePlace();
     void smoothScrolling_turnedOff_theGlideEndsThereAtOnce();
     void wheel_aStep_theLinesOfTheSystem();
+    void wheel_smallSteps_addUp();
     void wheel_mouseOverTheScrollBar_scrollsThePages();
     void wheel_pixels_scrollAsTheyCome();
     void wheel_wheelWithPixels_byItsSteps();
@@ -1587,6 +1588,25 @@ void TestReadingPanel::wheel_aStep_theLinesOfTheSystem()
     QCOMPARE(panel->GetScroll(), 0);
     Wheel(*panel, -60);  // half a step, as touchpads turn it
     QCOMPARE(panel->GetScroll(), std::llround(static_cast<double>(step) / 2.0));
+}
+
+void TestReadingPanel::wheel_smallSteps_addUp()
+{
+    // RD-08 (M31.5): each small step (a touchpad's, a wheel set to a line)
+    // was rounded by itself: under half a pixel each, they scrolled nothing.
+    // They add up: as far as a step of the wheel together.
+    QVERIFY(NavigateAndWait());
+    const auto panel = MakePanel(QSize(100, 400));
+    QVERIFY(panel);
+    panel->SetSmoothScrolling(false);
+    QVERIFY(ShowAndSettle(*panel, 0));
+    const int lines = QApplication::wheelScrollLines();
+    const auto restore = qScopeGuard([lines] { QApplication::setWheelScrollLines(lines); });
+    QApplication::setWheelScrollLines(1);  // a step of 33 pixels
+    for (int i = 0; i < 120; ++i) {
+        Wheel(*panel, -1);  // a 120th of a step each: under a third of a pixel
+    }
+    QCOMPARE(panel->GetScroll(), 33);
 }
 
 void TestReadingPanel::wheel_mouseOverTheScrollBar_scrollsThePages()

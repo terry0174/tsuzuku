@@ -1778,11 +1778,24 @@ void PreviewPanel::wheelEvent(QWheelEvent* event)
     if (delta == 0) {
         return;  // across only
     }
+    const bool zoom = event->modifiers().testFlag(Qt::ControlModifier) != wheel_zooms_;
+    // A touchpad down a page larger than the view: by as much as swiped, as
+    // across, not a tenth of the view at a time once its small steps made
+    // one (R3-U55, M31.5); at its end, nothing (M29.5-05). Along a page only
+    // wider, as the wheel goes along it.
+    if (!zoom && !wheel_whole_ && (max.x() > 0 || max.y() > 0)) {
+        wheel_delta_ = 0;
+        zoom_wheel_delta_ = 0;
+        constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
+        const double part = std::abs(delta) / kDeltasPerStep;
+        ScrollAlong(delta < 0, part * GetScrollStep(),
+                    part * std::max(kMinScrollStep, GetViewRect().width() / 10.0), 0.0);
+        return;
+    }
     // A step for each step of the wheel; a touchpad's small steps add up to
     // one, for zooming and for turning apart: what was left of the other
     // goes when one is used (M23). Towards the user (a negative delta) is
     // down, to the next page.
-    const bool zoom = event->modifiers().testFlag(Qt::ControlModifier) != wheel_zooms_;
     int& sum = zoom ? zoom_wheel_delta_ : wheel_delta_;
     (zoom ? wheel_delta_ : zoom_wheel_delta_) = 0;
     if (sum != 0 && (sum < 0) != (delta < 0)) {
@@ -2422,7 +2435,8 @@ void PreviewPanel::UpdateScrollBars()
     horizontal_bar_->SetValue(scroll.x());
 }
 
-bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizontal_step)
+bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizontal_step,
+                               double least)
 {
     const QPointF max = geometry_.GetMaxScroll();
     const QPointF scroll = geometry_.GetScroll();
@@ -2439,7 +2453,7 @@ bool PreviewPanel::ScrollAlong(bool forward, double vertical_step, double horizo
         target.setX(std::clamp(scroll.x() + (leftwards ? -horizontal_step : horizontal_step), 0.0,
                                max.x()));
     }
-    if (std::abs(target.x() - scroll.x()) < 0.5 && std::abs(target.y() - scroll.y()) < 0.5) {
+    if (std::abs(target.x() - scroll.x()) <= least && std::abs(target.y() - scroll.y()) <= least) {
         return false;  // at the end already
     }
     geometry_.SetScroll(target);
