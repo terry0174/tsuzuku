@@ -25,6 +25,7 @@
 
 #include "core/ShortcutFile.h"
 #include "diagnostics/LogCategories.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -854,8 +855,9 @@ void ShortcutsPage::OnExport()
     }
 }
 
-void ShortcutsPage::ExportAs(const QString& path)
+void ShortcutsPage::ExportAs(const QString& chosen)
 {
+    const QString path = WithSuffix(chosen, QStringLiteral("json"));
     QString error;
     if (!ExportTo(path, &error)) {
         qCWarning(lcUi).noquote() << "Cannot export the shortcuts to"

@@ -251,6 +251,7 @@ private slots:
     void shortcuts_keyBoxes_tellHowToLeave();
     void shortcuts_importOfManyIssues_toldInAFewLines();
     void shortcuts_namesLikeHtml_shownAsWritten();
+    void shortcuts_exportedWithoutASuffix_getsJson();
     void shortcuts_shortDialog_scrollsAsAWhole();
     void shortcuts_keyBoxes_showTheKeysInOrder();
     void shortcuts_recordedInAnEmptyBox_addedAfterTheOthers();
@@ -2670,6 +2671,25 @@ void TestSettingsDialog::shortcuts_namesLikeHtml_shownAsWritten()
     ShortcutsPageOf(dialog)->ImportFrom(dir.filePath(QStringLiteral("<b>x</b>.json")));
     ShortcutsPageOf(dialog)->ExportAs(dir.filePath(QStringLiteral("<b>x</b>/a.json")));
     QCOMPARE(formats, QList<Qt::TextFormat>({Qt::PlainText, Qt::PlainText}));
+}
+
+void TestSettingsDialog::shortcuts_exportedWithoutASuffix_getsJson()
+{
+    // A name typed without ".json" in a save dialog that does not add it
+    // (Linux): added, so that importing finds it; not when a file of that
+    // name is there, which it would replace unasked (M31.5, R2-P27).
+    QTemporaryDir dir;
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShortcutsPageOf(dialog)->ExportAs(dir.filePath(QStringLiteral("按鍵")));
+    QVERIFY(QFileInfo::exists(dir.filePath(QStringLiteral("按鍵.json"))));
+    QVERIFY(!QFileInfo::exists(dir.filePath(QStringLiteral("按鍵"))));
+    QFile other(dir.filePath(QStringLiteral("其他.json")));
+    QVERIFY(other.open(QIODevice::WriteOnly));
+    other.write("old");
+    other.close();
+    ShortcutsPageOf(dialog)->ExportAs(dir.filePath(QStringLiteral("其他")));
+    QVERIFY(QFileInfo::exists(dir.filePath(QStringLiteral("其他"))));
+    QCOMPARE(QFileInfo(dir.filePath(QStringLiteral("其他.json"))).size(), qint64(3));
 }
 
 void TestSettingsDialog::shortcuts_shortDialog_scrollsAsAWhole()

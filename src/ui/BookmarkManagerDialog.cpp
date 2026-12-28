@@ -21,6 +21,7 @@
 
 #include "diagnostics/LogCategories.h"
 #include "ui/BookmarkPrompts.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -345,9 +346,10 @@ void BookmarkManagerDialog::Export()
     if (!path) {
         return;
     }
-    const QString native = QDir::toNativeSeparators(*path);
+    const QString file = WithSuffix(*path, QStringLiteral("json"));  // as the shortcuts'
+    const QString native = QDir::toNativeSeparators(file);
     QString error;
-    if (!store_.Export(*path, &error)) {
+    if (!store_.Export(file, &error)) {
         qCWarning(lcUi).noquote() << "Cannot export the bookmarks to" << native << ":" << error;
         prompts_.ShowWarning(this, tr("Export Bookmarks"),
                              tr("Cannot write %1: %2").arg(native, error));

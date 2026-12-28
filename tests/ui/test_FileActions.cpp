@@ -242,6 +242,7 @@ private slots:
 #ifdef Q_OS_WIN
     void openExternally_batchFile_saysWhyAndStartsNothing();
 #endif
+    void openExternally_programCannotStart_saysItIsTheProgram();
     void showInFileManager_givesTheFolderAndTheSelectedItems();
     void showInFileManager_resultsInSubfolders_theCurrentItemsFolder();
     void rename_enabled_onlyForOneSelectedItem();
@@ -2222,6 +2223,22 @@ void TestFileActions::openExternally_programs_startsTheFirst()
     QCOMPARE(shell_.opened.size(), 1);
 }
 
+void TestFileActions::openExternally_programCannotStart_saysItIsTheProgram()
+{
+    // The program cannot be started (moved, its path mistyped): the status bar
+    // says it is the program, not the file (M31.5, ST-08).
+    settings_->SetExternalPrograms({{QStringLiteral("Viewer"), QStringLiteral("C:/viewer.exe")}});
+    shell_.failing.insert(QStringLiteral("C:/viewer.exe"));
+    NavigateAndWait();
+    Select({1});
+    QSignalSpy messages(actions_.get(), &FileActions::StatusMessage);
+    actions_->OpenExternally();
+    QCOMPARE(messages.count(), 1);
+    QCOMPARE(messages.first().first().toString(),
+             QStringLiteral("Cannot start the external program \"viewer.exe\""));
+    shell_.failing.clear();
+}
+
 void TestFileActions::openWithMenu_listsTheProgramsThenTheSystems()
 {
     // 設計重點 4.2: each program by its name (an ampersand as it is), then
@@ -2303,12 +2320,12 @@ void TestFileActions::showInFileManager_givesTheFolderAndTheSelectedItems()
     actions_->ShowInFileManager();
     Select({});
     actions_->ShowInFileManager();
-    QCOMPARE(shell_.shown.size(), 2);
+    QCOMPARE(shell_.shown.size(), 1);
     QCOMPARE(shell_.shown[0].first, data_->path());
     QCOMPARE(shell_.shown[0].second,
              (QStringList{Data(QStringLiteral("01.png")), Data(QStringLiteral("03.png"))}));
-    QCOMPARE(shell_.shown[1].first, data_->path());
-    QVERIFY(shell_.shown[1].second.isEmpty());
+    // Nothing selected: the folder itself, opened (M31.5, 現況 2.5).
+    QCOMPARE(shell_.opened, QStringList{data_->path()});
 }
 
 void TestFileActions::moveInto_aFolderShown_movesThemThereAndSelectsIt()

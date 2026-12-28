@@ -95,6 +95,8 @@ private slots:
     void check_notInTheTrash_explains();
     void check_copyNotThere_explains();
     void check_newFolderNotThere_explains();
+    void check_copyReplacedSince_explains();
+    void check_newFolderReplacedSince_explains();
     void check_renameOfTheCaseOnly_canBeUndone();
     void redo_rename_namedAgainThenUndoneAgain();
     void redo_trash_deletedAgain();
@@ -789,6 +791,44 @@ void TestUndoHistory::check_newFolderNotThere_explains()
     UndoEntry entry;
     entry.kind = UndoEntry::Kind::NewFolder;
     entry.items.append({QString(), Path(QStringLiteral("a/新增資料夾"))});
+    const QString problem = UndoHistory::Check(entry);
+    QVERIFY2(problem.contains(Native(Path(QStringLiteral("a/新增資料夾")))), qPrintable(problem));
+}
+
+void TestUndoHistory::check_copyReplacedSince_explains()
+{
+    // Another item of the copy's name there since (the copy deleted and
+    // another copied there, another program): not moved to the trash, which
+    // would take the other; the undoing says why (M31.5, CF 的觀察; the redo's,
+    // M31).
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    const TransferResult pasted = Paste(shell, {Path(QStringLiteral("a/001.jpg"))},
+                                        Path(QStringLiteral("b")), TransferMode::Copy);
+    QCOMPARE(pasted.done.size(), 1);
+    UndoHistory history(shell);
+    history.AddTransfer(pasted);
+    const UndoEntry entry = history.TakeLast();
+    QCOMPARE(UndoHistory::Check(entry), QString());
+    // The copy kept elsewhere, so that the one in its place is another item.
+    QVERIFY(QFile::rename(Path(QStringLiteral("b/001.jpg")), Path(QStringLiteral("b/kept.jpg"))));
+    CreateFile(Path(QStringLiteral("b/001.jpg")));
+    const QString problem = UndoHistory::Check(entry);
+    QVERIFY2(problem.contains(Native(Path(QStringLiteral("b/001.jpg")))), qPrintable(problem));
+}
+
+void TestUndoHistory::check_newFolderReplacedSince_explains()
+{
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/新增資料夾"))));
+    FakeShell shell;
+    UndoHistory history(shell);
+    history.AddNewFolder(Path(QStringLiteral("a/新增資料夾")));
+    const UndoEntry entry = history.TakeLast();
+    QCOMPARE(UndoHistory::Check(entry), QString());
+    QVERIFY(QDir(Path(QStringLiteral("a")))
+                .rename(QStringLiteral("新增資料夾"), QStringLiteral("kept")));
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/新增資料夾"))));
     const QString problem = UndoHistory::Check(entry);
     QVERIFY2(problem.contains(Native(Path(QStringLiteral("a/新增資料夾")))), qPrintable(problem));
 }

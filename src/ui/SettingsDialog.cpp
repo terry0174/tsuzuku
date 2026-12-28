@@ -2425,7 +2425,7 @@ void SettingsDialog::AddProgram()
     } else {
 #ifdef Q_OS_WIN
         // Shortcuts too: the program they point to is started (FileOperations).
-        const QString filter = tr("Programs (*.exe *.lnk)");
+        const QString filter = tr("Programs (*.exe *.lnk);;All files (*)");
 #else
         const QString filter;
 #endif

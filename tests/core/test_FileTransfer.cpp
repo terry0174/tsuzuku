@@ -27,7 +27,12 @@
 // After windows.h.
 #include <aclapi.h>
 #else
-#include <unistd.h>  // access()
+#include <sys/resource.h>  // setrlimit()
+#include <sys/stat.h>      // mkfifo()
+#include <unistd.h>        // access()
+
+#include <cerrno>
+#include <csignal>
 #endif
 
 namespace tsuzuku {
@@ -229,6 +234,12 @@ private slots:
     void plan_nameEndingWithADot_isAProblem_data();
     void plan_nameEndingWithADot_isAProblem();
     void run_copyFolderHoldingANameEndingWithADot_saysWhy();
+    void run_copyHiddenAndSystemItems_keepsThose();
+#else
+    void run_copyFolderHoldingAPipe_leftOutAndSaysWhy();
+    void run_copyFolderHoldingALinkLeadingNowhere_makesTheLinkAgain();
+    void run_moveFolderHoldingALinkLeadingNowhereToAnotherVolume_moved();
+    void run_writeCutShort_saysTheSystemsReason();
 #endif
     void init();
     void plan_copyToAnotherFolder_keepsTheNames();
@@ -1141,6 +1152,142 @@ void TestFileTransfer::run_folderLink_isNotFollowed()
     QVERIFY(result.failed[0].reason.contains(QStringLiteral("連結")));
     QCOMPARE(Tree(Path(QStringLiteral("b/作品"))), QStringList{QStringLiteral("001.jpg 3")});
 }
+
+#ifdef Q_OS_WIN
+void TestFileTransfer::run_copyHiddenAndSystemItems_keepsThose()
+{
+    // As Explorer copies them (M31.5, 現況 2.3): Folder.jpg, desktop.ini and a
+    // hidden folder stay hidden, not pages where they are copied.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/作品/隱藏的資料夾"))));
+    CreateFile(Path(QStringLiteral("a/作品/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/作品/Folder.jpg")));
+    CreateFile(Path(QStringLiteral("a/作品/desktop.ini")));
+    const auto set = [](const QString& path, DWORD attributes) {
+        return SetFileAttributesW(QDir::toNativeSeparators(path).toStdWString().c_str(),
+                                  attributes) != 0;
+    };
+    const auto attributes = [](const QString& path) {
+        return GetFileAttributesW(QDir::toNativeSeparators(path).toStdWString().c_str());
+    };
+    QVERIFY(set(Path(QStringLiteral("a/作品/Folder.jpg")), FILE_ATTRIBUTE_HIDDEN));
+    QVERIFY(set(Path(QStringLiteral("a/作品/desktop.ini")),
+                FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM));
+    QVERIFY(set(Path(QStringLiteral("a/作品/隱藏的資料夾")), FILE_ATTRIBUTE_HIDDEN));
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/作品"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.failed.isEmpty());
+    const DWORD hidden_system = FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
+    QCOMPARE(attributes(Path(QStringLiteral("b/作品/Folder.jpg"))) & hidden_system,
+             DWORD(FILE_ATTRIBUTE_HIDDEN));
+    QCOMPARE(attributes(Path(QStringLiteral("b/作品/desktop.ini"))) & hidden_system, hidden_system);
+    QCOMPARE(attributes(Path(QStringLiteral("b/作品/隱藏的資料夾"))) & hidden_system,
+             DWORD(FILE_ATTRIBUTE_HIDDEN));
+    QCOMPARE(attributes(Path(QStringLiteral("b/作品/001.jpg"))) & hidden_system, DWORD(0));
+}
+#else
+void TestFileTransfer::run_copyFolderHoldingAPipe_leftOutAndSaysWhy()
+{
+    // A pipe (a socket, a device) in a folder copied: left out, the job goes
+    // on and says why (M31.5, 現況 2.15: reading it waited for ever, which
+    // could not be canceled).
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/作品"))));
+    CreateFile(Path(QStringLiteral("a/作品/001.jpg")));
+    QCOMPARE(::mkfifo(QFile::encodeName(Path(QStringLiteral("a/作品/pipe"))).constData(), 0600), 0);
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/作品"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("pipe")));
+    const TransferResult result = transfer.Run(plan, control);
+    QCOMPARE(result.done.size(), 1);
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].path, Path(QStringLiteral("a/作品")));
+    QVERIFY2(result.failed[0].reason.contains(QStringLiteral("Pipes")),
+             qPrintable(result.failed[0].reason));
+    QCOMPARE(Tree(Path(QStringLiteral("b/作品"))), QStringList{QStringLiteral("001.jpg 3")});
+}
+
+void TestFileTransfer::run_copyFolderHoldingALinkLeadingNowhere_makesTheLinkAgain()
+{
+    // A link whose target is not there: made again as that link, not a
+    // failure of it all (M31.5, 現況 2.4, 待確認問題 7 的 (2)). A link to a
+    // file is copied as the file, as before.
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/作品"))));
+    CreateFile(Path(QStringLiteral("a/作品/001.jpg")));
+    QVERIFY(QFile::link(QStringLiteral("沒有的.jpg"), Path(QStringLiteral("a/作品/斷掉的連結"))));
+    QVERIFY(QFile::link(Path(QStringLiteral("a/作品/001.jpg")),
+                        Path(QStringLiteral("a/作品/連結.jpg"))));
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/作品"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.done.size(), 1);
+    const QFileInfo made(Path(QStringLiteral("b/作品/斷掉的連結")));
+    QVERIFY(made.isSymLink());
+    QCOMPARE(made.readSymLink(), QStringLiteral("沒有的.jpg"));
+    const QFileInfo copied(Path(QStringLiteral("b/作品/連結.jpg")));
+    QVERIFY(!copied.isSymLink());
+    QCOMPARE(copied.size(), qint64(3));
+}
+
+void TestFileTransfer::run_moveFolderHoldingALinkLeadingNowhereToAnotherVolume_moved()
+{
+    QVERIFY(QDir().mkpath(Path(QStringLiteral("a/作品"))));
+    CreateFile(Path(QStringLiteral("a/作品/001.jpg")));
+    QVERIFY(QFile::link(QStringLiteral("沒有的.jpg"), Path(QStringLiteral("a/作品/斷掉的連結"))));
+    const TransferPlan plan = FileTransfer::Plan({Path(QStringLiteral("a/作品"))},
+                                                 Path(QStringLiteral("b")), TransferMode::Move);
+    FakeShell shell;
+    FileTransfer transfer(shell, SameVolume(false));
+    FakeJobControl control;
+    const TransferResult result = transfer.Run(plan, control);
+    QVERIFY(result.failed.isEmpty());
+    QCOMPARE(result.done.size(), 1);
+    QVERIFY(!QFileInfo::exists(Path(QStringLiteral("a/作品"))));
+    QVERIFY(QFileInfo(Path(QStringLiteral("b/作品/斷掉的連結"))).isSymLink());
+    QCOMPARE(QFileInfo(Path(QStringLiteral("b/作品/001.jpg"))).size(), qint64(3));
+}
+
+void TestFileTransfer::run_writeCutShort_saysTheSystemsReason()
+{
+    // A write cut short (a full disk, a file larger than FAT32 takes): the
+    // system's reason, not "Unknown error" (M31.5, 現況 2.2). Here the limit
+    // of the size of a process's files, its signal ignored.
+    const QString source = Path(QStringLiteral("a/001.jpg"));
+    CreateFile(source, 3 << 20);
+    struct rlimit before{};
+    QCOMPARE(::getrlimit(RLIMIT_FSIZE, &before), 0);
+    const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+    auto restore = qScopeGuard([&before, handler] {
+        ::setrlimit(RLIMIT_FSIZE, &before);
+        std::signal(SIGXFSZ, handler);
+    });
+    struct rlimit limit = before;
+    limit.rlim_cur = (1 << 20) + (1 << 19);  // the second block of the copy cut short
+    QCOMPARE(::setrlimit(RLIMIT_FSIZE, &limit), 0);
+    const TransferPlan plan =
+        FileTransfer::Plan({source}, Path(QStringLiteral("b")), TransferMode::Copy);
+    FakeShell shell;
+    FileTransfer transfer(shell);
+    FakeJobControl control;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("001")));
+    const TransferResult result = transfer.Run(plan, control);
+    restore.dismiss();
+    ::setrlimit(RLIMIT_FSIZE, &before);
+    std::signal(SIGXFSZ, handler);
+    QCOMPARE(result.failed.size(), 1);
+    QCOMPARE(result.failed[0].reason, qt_error_string(EFBIG));
+    QVERIFY(!QFileInfo::exists(Path(QStringLiteral("b/001.jpg"))));
+}
+#endif
 
 void TestFileTransfer::run_nameTakenWhileMoving_leavesTheOtherItem()
 {

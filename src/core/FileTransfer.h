@@ -133,6 +133,11 @@ public:
     // of the system's; none to go back to them.
     static void SetItemIdsForTesting(
         std::function<std::optional<ItemIds>(const QString& path, bool follow)> lookup);
+    // The item at path as one of all (ItemIds), the target of a link when
+    // follow; empty when it cannot be told (the item cannot be opened, or the
+    // file system numbers none). An item replaced by another of its name
+    // since has another (UndoHistory, M31.5).
+    static QByteArray ItemIdentity(const QString& path, bool follow = true);
 
 private:
     IFileSystemShell& shell_;

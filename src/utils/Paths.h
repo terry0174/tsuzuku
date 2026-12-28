@@ -34,6 +34,19 @@ inline bool ItemExists(const QString& path)
     return info.exists() || info.isSymLink() || info.isJunction();
 }
 
+// path with "." and suffix when its name has none and no item of that name is
+// there: a name typed without it in a save dialog that does not add it
+// (Linux), so that the open dialog finds it; not replacing another file
+// unasked (M31.5, R2-P27).
+inline QString WithSuffix(const QString& path, const QString& suffix)
+{
+    if (!QFileInfo(path).suffix().isEmpty()) {
+        return path;
+    }
+    const QString with = path + u'.' + suffix;
+    return ItemExists(with) ? path : with;
+}
+
 #ifdef Q_OS_WIN
 // path for the system's calls (CreateFileW(), MoveFileExW(),
 // std::filesystem) as Qt gives its own: absolute, native separators and the

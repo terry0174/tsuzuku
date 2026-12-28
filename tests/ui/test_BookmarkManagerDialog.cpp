@@ -79,6 +79,7 @@ private slots:
     void contextMenu_outsideTheRows_theBarChosen();
     void export_clicked_writesTheFileChosen();
     void export_cannotWrite_warns();
+    void export_nameWithoutASuffix_getsJson();
     void import_clicked_addedAtTheEndOfTheFolderChosen();
     void import_folderCancelled_addsNothing();
     void import_notBookmarks_warnsWithoutAskingTheFolder();
@@ -625,6 +626,16 @@ void TestBookmarkManagerDialog::export_clicked_writesTheFileChosen()
     prompts_->export_file.reset();
     QTest::mouseClick(Button(QStringLiteral("&Export…")), Qt::LeftButton);
     QCOMPARE(prompts_->export_initials.size(), 2);
+    QVERIFY(!QFileInfo::exists(out));
+}
+
+void TestBookmarkManagerDialog::export_nameWithoutASuffix_getsJson()
+{
+    // As the shortcuts' (M31.5, R2-P34).
+    const QString out = dir_->filePath(QStringLiteral("書籤"));
+    prompts_->export_file = out;
+    Button(QStringLiteral("&Export…"))->click();
+    QVERIFY(BookmarkStore::ReadBookmarksFile(out + QStringLiteral(".json")).has_value());
     QVERIFY(!QFileInfo::exists(out));
 }
 

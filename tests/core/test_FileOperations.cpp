@@ -156,6 +156,7 @@ private slots:
     void openExternally_quotedProgram_startedWithoutTheQuotes();
 #endif
     void showInFileManager_givesTheFolderAndTheFiles();
+    void showInFileManager_noFiles_opensTheFolder();
     void showItemsInFileManager_slowFileManager_returnsAtOnce();
     void showItemsInFileManager_notShown_opensTheFolder();
     void showItemsInFileManager_shown_opensNothingElse();
@@ -496,6 +497,18 @@ void TestFileOperations::openExternally_quotedProgram_startedWithoutTheQuotes()
     QCOMPARE(shell.started[0].first, Path(QStringLiteral("viewer.exe")));
 }
 #endif
+
+void TestFileOperations::showInFileManager_noFiles_opensTheFolder()
+{
+    // Nothing chosen to show (nothing selected): the folder itself, opened,
+    // on every system (M31.5, 現況 2.5: Windows opened the one above it, the
+    // folder selected there).
+    FakeShell shell;
+    FileOperations operations(shell);
+    QVERIFY(operations.ShowInFileManager(QStringLiteral("D:/作品A"), {}));
+    QCOMPARE(shell.opened, QStringList{QStringLiteral("D:/作品A")});
+    QVERIFY(shell.shown.isEmpty());
+}
 
 void TestFileOperations::showInFileManager_givesTheFolderAndTheFiles()
 {

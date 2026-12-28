@@ -159,6 +159,7 @@ void UndoHistory::AddNewFolder(const QString& path)
     UndoEntry entry;
     entry.kind = UndoEntry::Kind::NewFolder;
     entry.items.append({QString(), path});
+    entry.made << FileTransfer::ItemIdentity(path, false);
     AddNew(entry, true);
 }
 
@@ -188,6 +189,11 @@ void UndoHistory::AddTransfer(const TransferResult& result)
     entry.kind = result.mode == TransferMode::Move ? UndoEntry::Kind::Move : UndoEntry::Kind::Copy;
     entry.items = result.done;
     entry.trashed = Restorable(result.replaced);
+    if (entry.kind == UndoEntry::Kind::Copy) {
+        for (const TransferredItem& item : result.done) {
+            entry.made << FileTransfer::ItemIdentity(item.target, false);
+        }
+    }
     AddNew(entry, !result.done.isEmpty());
 }
 
@@ -213,9 +219,18 @@ QString UndoHistory::Check(const UndoEntry& entry)
 {
     // The places the items leave before the items replaced go back there.
     QStringList freed;
-    for (const TransferredItem& item : entry.items) {
+    for (qsizetype i = 0; i < entry.items.size(); ++i) {
+        const TransferredItem& item = entry.items[i];
         if (!ItemExists(item.target)) {
             return NotThere(item.target);
+        }
+        // Another item in the place of a copy or the folder made: not taken
+        // to the trash (M31.5, CF 的觀察; the redo's, M31).
+        if (i < entry.made.size() && !entry.made[i].isEmpty()) {
+            const QByteArray now = FileTransfer::ItemIdentity(item.target, false);
+            if (!now.isEmpty() && now != entry.made[i]) {
+                return Taken(item.target);
+            }
         }
         const bool goes_back =
             entry.kind == UndoEntry::Kind::Rename || entry.kind == UndoEntry::Kind::Move;

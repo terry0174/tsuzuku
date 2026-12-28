@@ -152,7 +152,7 @@ std::optional<FileTransfer::ItemIds> SystemItemIds(const QString& path, bool fol
 // there, the same by any path to it (a link, a junction, which Qt's canonical
 // path does not follow, a drive of subst, a short name, a mapped network
 // drive; docs/milestones/M31-bug-fixes.md). Empty when it cannot be opened.
-QByteArray ItemIdentity(const QString& path, bool follow = true)
+QByteArray IdentityOf(const QString& path, bool follow = true)
 {
     const std::optional<FileTransfer::ItemIds> ids =
         ItemIdsForTesting() ? ItemIdsForTesting()(path, follow) : SystemItemIds(path, follow);
@@ -170,7 +170,7 @@ QSet<QByteArray> IdentitiesUpFrom(const QString& path)
     QSet<QByteArray> identities;
     QString at = QFileInfo(path).absoluteFilePath();
     for (int depth = 0; depth < 256; ++depth) {  // whatever a share's top does
-        if (const QByteArray identity = ItemIdentity(at); !identity.isEmpty()) {
+        if (const QByteArray identity = IdentityOf(at); !identity.isEmpty()) {
             identities.insert(identity);
         }
         const QString parent = QFileInfo(at).absolutePath();
@@ -195,15 +195,15 @@ bool IsInside(const QString& path, const QString& folder)
     const QFileInfo item(path);
     const QFileInfo target(folder);
     if (item.fileName().compare(target.fileName(), kPathCase) == 0) {
-        const QByteArray at = ItemIdentity(item.absolutePath());
-        if (!at.isEmpty() && at == ItemIdentity(target.absolutePath())) {
+        const QByteArray at = IdentityOf(item.absolutePath());
+        if (!at.isEmpty() && at == IdentityOf(target.absolutePath())) {
             return true;
         }
     }
     if (!IsFolder(target) || IsFolderLink(target)) {
         return false;
     }
-    const QByteArray identity = ItemIdentity(folder);
+    const QByteArray identity = IdentityOf(folder);
     return !identity.isEmpty() && IdentitiesUpFrom(item.absolutePath()).contains(identity);
 }
 
@@ -266,6 +266,10 @@ struct Entry {
     QDateTime modified;  // a file's
     bool is_folder = false;
     bool is_folder_link = false;
+    // Linux, macOS (M31.5): a pipe, a socket or a device, not copied (reading
+    // a pipe waits for ever); a link leading nowhere, made again as it is.
+    bool special = false;
+    QString link_target;
     QString list_error;  // a folder whose items could not be listed: why
     // A folder's items left out of the listing: their names are not UTF-8
     // (FindNamesNotUtf8(), Linux)
@@ -302,6 +306,25 @@ void Scan(const QString& root, const QString& relative, QList<Entry>& entries)
         entries << entry;
         return;
     }
+#ifndef Q_OS_WIN
+    // As the item is, not what a link leads to (M31.5, 現況 2.4, 2.15).
+    const QByteArray native = QFile::encodeName(info.filePath());
+    struct stat status{};
+    if (::lstat(native.constData(), &status) == 0) {
+        struct stat target{};
+        const bool leads = ::stat(native.constData(), &target) == 0;
+        if (S_ISLNK(status.st_mode) && !leads) {
+            entry.link_target = info.readSymLink();
+            entries << entry;
+            return;
+        }
+        if (leads && !S_ISREG(target.st_mode) && !S_ISDIR(target.st_mode)) {
+            entry.special = true;
+            entries << entry;
+            return;
+        }
+    }
+#endif
     if (!IsFolder(info)) {
         entry.size = info.size();
         entry.modified = info.lastModified();
@@ -338,6 +361,42 @@ bool ChangedSince(const Entry& entry, const QFileInfo& info)
            info.lastModified() != entry.modified;
 }
 
+// Writes all size bytes of data: a write cut short (a full disk, a file
+// larger than FAT32 takes) is tried again for the rest, which fails with the
+// system's reason; Qt sets none for one cut short (M31.5, 現況 2.2: "Unknown
+// error").
+bool WriteAll(QFile& file, const char* data, qint64 size)
+{
+    while (size > 0) {
+        const qint64 written = file.write(data, size);
+        if (written <= 0) {
+            return false;
+        }
+        data += written;
+        size -= written;
+    }
+    return true;
+}
+
+#ifdef Q_OS_WIN
+// The hidden and system attributes of the item at from, given to the copy at
+// to, as Explorer does (M31.5, 現況 2.3): Folder.jpg, desktop.ini stay
+// hidden. Read-only goes with the permissions.
+void KeepAttributes(const QString& from, const QString& to)
+{
+    const DWORD source = GetFileAttributesW(WindowsPath(from).c_str());
+    if (source == INVALID_FILE_ATTRIBUTES) {
+        return;
+    }
+    const DWORD keep = source & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+    const std::wstring copy = WindowsPath(to);
+    const DWORD target = GetFileAttributesW(copy.c_str());
+    if (keep != 0 && target != INVALID_FILE_ATTRIBUTES) {
+        SetFileAttributesW(copy.c_str(), target | keep);
+    }
+}
+#endif
+
 // Deletes what was copied of the item at source, moved to another volume:
 // its entries as listed before copying, what a folder holds before the
 // folder, a folder only once it is empty (M22: listed again and deleted for
@@ -356,6 +415,8 @@ bool DeleteCopied(const QString& source, const QList<Entry>& entries, QString* e
         bool gone = false;
         if (entry->is_folder) {
             gone = RemoveEmptyFolder(path, &reason, &kept);
+        } else if (entry->special) {
+            kept = true;  // not copied: stays, the item says why (CopyEntries())
         } else if (!ItemExists(path)) {
             gone = true;  // deleted meanwhile
         } else if (ChangedSince(*entry, QFileInfo(path))) {
@@ -641,8 +702,20 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
         } else if (entry.is_folder_link) {
             reason =
                 QCoreApplication::translate("FileTransfer", "Links to folders are not copied.");
+        } else if (entry.special) {
+            reason = QCoreApplication::translate("FileTransfer",
+                                                 "Pipes, sockets and devices are not copied.");
+        } else if (!entry.link_target.isEmpty()) {
+            if (QFile::link(entry.link_target, to)) {
+                *made = *made || entry.path.isEmpty();
+            } else {
+                reason = qt_error_string();
+            }
         } else if (entry.is_folder) {
             if (QDir().mkdir(to)) {
+#ifdef Q_OS_WIN
+                KeepAttributes(from, to);
+#endif
                 *made = *made || entry.path.isEmpty();
                 if (!entry.list_error.isEmpty()) {
                     // Copied as it looked, empty: not all of it (M22).
@@ -718,7 +791,7 @@ Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString
         if (read == 0) {
             break;
         }
-        if (read < 0 || out.write(buffer_.constData(), read) != read) {
+        if (read < 0 || !WriteAll(out, buffer_.constData(), read)) {
             *reason = read < 0 ? in.errorString() : out.errorString();
             out.remove();
             return Outcome::Failed;
@@ -743,6 +816,9 @@ Runner::Outcome Runner::CopyFile(const QString& from, const QString& to, QString
     }
     // A read-only original gives a read-only copy, as in Explorer.
     QFile::setPermissions(to, permissions);
+#ifdef Q_OS_WIN
+    KeepAttributes(from, to);
+#endif
     return Outcome::Done;
 }
 
@@ -767,6 +843,11 @@ Runner::Outcome Runner::Fail(const TransferItem& item, const QString& reason)
 }
 
 }  // namespace
+
+QByteArray FileTransfer::ItemIdentity(const QString& path, bool follow)
+{
+    return IdentityOf(path, follow);
+}
 
 FileTransfer::FileTransfer(IFileSystemShell& shell, SameVolumeCheck same_volume,
                            RenameFunction rename)
@@ -822,7 +903,7 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
                 folder_and_up = IdentitiesUpFrom(folder);
             }
             // The item itself: a link goes alone (code review).
-            const QByteArray identity = ItemIdentity(source, false);
+            const QByteArray identity = IdentityOf(source, false);
             into_itself = !identity.isEmpty() && folder_and_up->contains(identity);
         }
         if (into_itself) {
@@ -831,7 +912,7 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
             return plan;
         }
     }
-    const QByteArray folder_identity = ItemIdentity(folder);
+    const QByteArray folder_identity = IdentityOf(folder);
     QHash<QString, bool> same_folder;  // the folders of the items: most items share one
     QSet<QString> taken;               // the names given to the items, folded
     for (const QString& source : std::as_const(paths)) {
@@ -841,7 +922,7 @@ TransferPlan FileTransfer::Plan(const QStringList& sources, const QString& folde
         if (known == same_folder.constEnd()) {
             known = same_folder.insert(
                 from, CanonicalPath(from).compare(CanonicalPath(folder), kPathCase) == 0 ||
-                          (!folder_identity.isEmpty() && ItemIdentity(from) == folder_identity));
+                          (!folder_identity.isEmpty() && IdentityOf(from) == folder_identity));
         }
         const bool next_to_itself = *known;
         if (next_to_itself && mode == TransferMode::Move) {

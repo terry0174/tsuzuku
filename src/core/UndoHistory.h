@@ -25,6 +25,10 @@ struct UndoEntry {
     QList<TransferredItem> items;
     // Trash: the items deleted. Copy and Move: the items replaced.
     QList<TrashedItem> trashed;
+    // Copy and NewFolder: each copy and the folder made as made
+    // (FileTransfer::ItemIdentity()), empty when it cannot be told: another
+    // in its place since is not undone (Check(); M31.5).
+    QList<QByteArray> made;
 };
 
 // An item as undoing left it, to tell whether another program changed it

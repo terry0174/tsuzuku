@@ -1562,6 +1562,16 @@ void FileActions::OpenWith(const QString& program)
         return;
     }
     const QStringList failed = operations_.OpenExternally(HostsOf(items), program);
+    if (!program.isEmpty() && !failed.isEmpty() && failed.size() == items.size()) {
+        // The program, not the files (M31.5, ST-08): moved, its path mistyped.
+        QString name = program.trimmed();
+        if (name.size() >= 2 && name.startsWith(u'"') && name.endsWith(u'"')) {
+            name = name.mid(1, name.size() - 2);
+        }
+        emit StatusMessage(
+            tr("Cannot start the external program \"%1\"").arg(QFileInfo(name).fileName()));
+        return;
+    }
     if (failed.size() == 1) {
         emit StatusMessage(tr("Cannot open \"%1\"").arg(QFileInfo(failed.first()).fileName()));
     } else if (failed.size() > 1) {

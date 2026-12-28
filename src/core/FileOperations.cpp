@@ -667,7 +667,10 @@ DeleteResult FileOperations::Delete(const QStringList& paths, bool use_trash, IJ
 
 bool FileOperations::ShowInFileManager(const QString& folder, const QStringList& files)
 {
-    if (shell_.ShowInFileManager(folder, files)) {
+    // Nothing chosen: the folder itself, opened, on every system (M31.5,
+    // 現況 2.5: Explorer opened the one above it, the folder selected).
+    if (files.isEmpty() ? shell_.OpenWithAssociatedProgram(folder)
+                        : shell_.ShowInFileManager(folder, files)) {
         return true;
     }
     qCWarning(lcVfs).noquote() << "Cannot show in the file manager:"
