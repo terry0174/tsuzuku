@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QScopeGuard>
 #include <QTest>
+#include <QWheelEvent>
 #include <QWidget>
 
 #include <algorithm>
@@ -38,6 +39,7 @@ private slots:
     void clearHints_dropsTheTimedOnes();
     void click_removesItAndTheOnesAboveMoveDown();
     void anchorResized_movesThem();
+    void wheel_overAToast_goesToWhatIsUnderIt();
 
 private:
     std::unique_ptr<QWidget> window_;
@@ -330,6 +332,36 @@ void TestToastStack::anchorResized_movesThem()
     anchor_->setGeometry(0, 0, 400, 300);
     QCOMPARE(anchor_->geometry().right() - toast->geometry().right(), right);
     QCOMPARE(anchor_->geometry().bottom() - toast->geometry().bottom(), bottom);
+}
+
+void TestToastStack::wheel_overAToast_goesToWhatIsUnderIt()
+{
+    // R2-U109 (M31.5): the wheel over a hint went nowhere: Qt hands it on to
+    // the parents, and the page under the hint is not one. The page did not
+    // scroll for the seconds the hint was under the mouse.
+    struct Page : QWidget {
+        using QWidget::QWidget;
+        int wheels = 0;
+
+    protected:
+        void wheelEvent(QWheelEvent* event) override
+        {
+            ++wheels;
+            event->accept();
+        }
+    };
+    auto* page = new Page(anchor_);
+    page->setGeometry(anchor_->rect());
+    page->show();
+    ToastStack stack(anchor_);
+    stack.Show(QStringLiteral("Hint"));
+    QWidget* toast = stack.GetToasts().first();
+    const QPointF at = QRectF(toast->rect()).center();
+    QWheelEvent wheel(at, toast->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton,
+                      Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(toast, &wheel);
+    QCOMPARE(page->wheels, 1);
+    QVERIFY(wheel.isAccepted());
 }
 
 }  // namespace tsuzuku

@@ -519,6 +519,13 @@ private slots:
     void folderTree_dragOverACollapsedFolder_expandedAfterAMoment();
     void controlBars_alt_showsTheTopOnesForTheMenus();
     void controlBars_altThenMenusLeft_hideWithoutTheMouse();
+    void controlBars_altWithAnotherKey_topBarStaysHidden();
+    void controlBars_altAlone_menuBarHasTheKeys();
+    void controlBars_altAndAMenuLetter_opensItsMenuWithTheBar();
+    void controlBars_tab_stayWhileTheMouseMovesOverThePage();
+    void controlBars_oneInUse_othersHideAsUsual();
+    void menus_closedByAPressOnThePage_givenAgainOnlyWhereItDoesNothing();
+    void goToPage_topBarFloats_thumbnailsStayAgainstTheSlider();
     void controlBars_menuOpenedAndClosedWithTheMouseStill_topBarStays();
     void controlBars_windowLeftAfterAMoveWhileMenuOpen_topBarHidesAfterTheMenu();
     void controlBars_mouseOverAMenuOverThePage_topBarHidesAfterTheMenu();
@@ -6756,9 +6763,14 @@ void TestMainWindow::controlBars_tab_oneShownOneAutoHidden_onlyTheAutoHiddenOne(
     window.layout()->activate();
     QCOMPARE(Preview(window)->GetGeometry().GetScale(), scale);
 
-    QTest::keyClick(Preview(window), Qt::Key_Tab);  // as when auto-hidden: away with the mouse
+    // As when auto-hidden: away with the mouse, once it was over the bar
+    // (R2-U107, M31.5: until then it stays).
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
     QVERIFY(IsBottomBarShown(window));
     QWidget* view = Preview(window)->viewport();
+    MoveMouseTo(view, QPoint(400, 300));
+    QVERIFY(IsBottomBarShown(window));
+    MoveMouseTo(&window, QPoint(400, window.height() - 2));  // on the status bar
     MoveMouseTo(view, QPoint(400, 300));
     QTRY_VERIFY(!window.statusBar()->isVisible());
     QVERIFY(IsTopBarShown(window));
@@ -9149,8 +9161,195 @@ void TestMainWindow::controlBars_altThenMenusLeft_hideWithoutTheMouse()
     EnterPreviewIn(window, album, 0);
     QTest::keyClick(Preview(window), Qt::Key_Alt);
     QVERIFY(IsTopBarShown(window));
+    // The menus with the keys once Alt is released (R2-U100, M31.5), then
+    // the page again.
+    QTRY_VERIFY(window.menuBar()->hasFocus());
     Preview(window)->setFocus();
     QTRY_VERIFY(!IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_altWithAnotherKey_topBarStaysHidden()
+{
+    // R2-U100 (M31.5): every key with Alt (Alt+↓ to the next folder, Alt+←)
+    // floated the auto-hidden top bar over the page for a second; it floats
+    // as Alt is released with no other key pressed meanwhile, as Windows
+    // enters the menu bar then.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyPress(Preview(window), Qt::Key_Alt);
+    QVERIFY(!IsTopBarShown(window));
+    QTest::keyClick(Preview(window), Qt::Key_Down, Qt::AltModifier);  // no folder after it
+    QTest::keyRelease(Preview(window), Qt::Key_Alt, Qt::AltModifier);
+    QVERIFY(!IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_altAlone_menuBarHasTheKeys()
+{
+    // R2-U100 (M31.5): Alt alone floats the bar as it is released, the menu
+    // bar with the keys (its first menu marked), as Windows enters it.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyPress(Preview(window), Qt::Key_Alt);
+    QVERIFY(!IsTopBarShown(window));
+    QTest::keyRelease(Preview(window), Qt::Key_Alt, Qt::AltModifier);
+    QVERIFY(IsTopBarShown(window));
+    QTRY_VERIFY(window.menuBar()->hasFocus());
+    QVERIFY(window.menuBar()->activeAction() != nullptr);
+    QTest::keyClick(window.menuBar(), Qt::Key_Escape);  // out of the menus
+    QTRY_VERIFY(!window.menuBar()->hasFocus());
+}
+
+void TestMainWindow::controlBars_altAndAMenuLetter_opensItsMenuWithTheBar()
+{
+    // R2-U100 (M31.5): with Alt and a menu's letter the bar floats at once,
+    // for the menu to open (Alt+F, the File menu), as before.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyClick(Preview(window), Qt::Key_F, Qt::AltModifier);
+    QVERIFY(IsTopBarShown(window));
+    QTRY_VERIFY(QApplication::activePopupWidget() != nullptr);
+    QCOMPARE(QApplication::activePopupWidget()->objectName(), QStringLiteral("menuFile"));
+    QApplication::activePopupWidget()->close();
+}
+
+void TestMainWindow::controlBars_tab_stayWhileTheMouseMovesOverThePage()
+{
+    // R2-U107 (M31.5): the bars Tab floated began to hide as the mouse moved
+    // over the page (towards the toolbar, say); they stay until Tab again,
+    // or until the mouse has been over one and left it.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QTest::keyClick(Preview(window), Qt::Key_Tab);
+    QVERIFY(IsTopBarShown(window));
+    MoveMouseTo(&window, QPoint(400, 300));
+    QVERIFY(!window.GetTopBarHideTimer().isActive());
+    QVERIFY(IsTopBarShown(window));
+    QVERIFY(IsBottomBarShown(window));
+    // Over the top one and away: it hides as one called out by the mouse.
+    MoveMouseTo(&window, QPoint(400, 2));
+    MoveMouseTo(&window, QPoint(400, 300));
+    QTRY_VERIFY(!IsTopBarShown(window));
+}
+
+void TestMainWindow::controlBars_oneInUse_othersHideAsUsual()
+{
+    // R2-U108 (M31.5): a bar in use (the keys in the location field, in the
+    // pinned folder tree) kept the others floating over the page too; it
+    // keeps itself only.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QTest::keyClick(Preview(window), Qt::Key_L, Qt::ControlModifier);
+    auto* location = window.findChild<QLineEdit*>(QStringLiteral("locationEdit"));
+    QTRY_VERIFY(location->hasFocus());
+    QVERIFY(IsTopBarShown(window));
+    MoveMouseTo(&window, QPoint(400, 598));  // the bottom bar's place
+    QTRY_VERIFY(IsBottomBarShown(window));
+    MoveMouseTo(&window, QPoint(400, 300));
+    QTRY_VERIFY(!IsBottomBarShown(window));
+    QVERIFY(IsTopBarShown(window));  // in use
+    QVERIFY(location->hasFocus());
+}
+
+void TestMainWindow::menus_closedByAPressOnThePage_givenAgainOnlyWhereItDoesNothing()
+{
+    // R2-U150 (M31.5): on Windows Qt gives the press that closes a menu
+    // again to what is under it; M23 kept the left button's from the page
+    // for the page's own menu only. For any menu of the window (the menu
+    // bar's here), not when the button does something on the page: the left
+    // one, the middle one and the right one with an action (the middle one's
+    // is full screen by default); the right one opening the page's menu is
+    // given again. In the reading mode too. Offscreen nothing is given
+    // again: the menu's attribute says.
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewAt(window, 2);
+    auto* menu = window.findChild<QMenu*>(QStringLiteral("menuView"));
+    QToolBar* toolbar = ToolBar(window);
+    const QPoint on_toolbar =
+        toolbar->mapToGlobal(QPoint(toolbar->width() - 5, toolbar->height() / 2));
+    // 1 given again, 0 not; -1 when the menu is there.
+    const auto given_again = [&window, menu](QPoint global, Qt::MouseButton button) {
+        menu->popup(window.mapToGlobal(QPoint(5, 30)));
+        const QPoint at = menu->mapFromGlobal(global);
+        if (menu->rect().contains(at)) {
+            return -1;
+        }
+        QTest::mousePress(menu, button, {}, at);
+        const bool again = !menu->testAttribute(Qt::WA_NoMouseReplay);
+        QTest::mouseRelease(menu, button, {}, at);
+        menu->hide();
+        return again ? 1 : 0;
+    };
+    const auto on_page = [&window] {
+        QWidget* view =
+            window.IsReadingMode() ? Reading(window)->viewport() : Preview(window)->viewport();
+        return view->mapToGlobal(QPoint(view->width() * 3 / 4, view->height() / 2));
+    };
+    const int page = Preview(window)->GetPageIndex();
+    QCOMPARE(given_again(on_page(), Qt::LeftButton), 0);
+    QCOMPARE(given_again(on_toolbar, Qt::LeftButton), 1);
+    QCOMPARE(given_again(on_page(), Qt::RightButton), 1);
+    QCOMPARE(given_again(on_page(), Qt::MiddleButton), 0);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::MiddleClick, std::nullopt);
+    settings_->SetMouseAction(KeyContext::PreviewMode, MouseInput::RightClick,
+                              KeyAction::ToggleFullscreen);
+    QCOMPARE(given_again(on_page(), Qt::MiddleButton), 1);
+    QCOMPARE(given_again(on_page(), Qt::RightButton), 0);
+    QCOMPARE(Preview(window)->GetPageIndex(), page);
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QCOMPARE(given_again(on_page(), Qt::LeftButton), 0);
+    QCOMPARE(given_again(on_page(), Qt::RightButton), 1);   // the reading mode's own
+    QCOMPARE(given_again(on_page(), Qt::MiddleButton), 0);  // full screen
+}
+
+void TestMainWindow::goToPage_topBarFloats_thumbnailsStayAgainstTheSlider()
+{
+    // R3-U59 (M31.5): going to a page (Ctrl+G) with the bars auto-hidden,
+    // the top bar floating in moved the page slider up (the window's
+    // layout); its thumbnails stayed where they were, over the slider.
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    settings_->SetBarMode(LayoutBar::Bottom, BarMode::AutoHide);
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    MainWindow window(*settings_, paths_);
+    window.resize(800, 600);
+    EnterPreviewIn(window, album, 0);
+    window.layout()->activate();
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    auto* thumbnails = window.findChild<PageSliderPreview*>();
+    QTRY_VERIFY(thumbnails->isVisible());
+    const auto* bar = window.findChild<QWidget*>(QStringLiteral("pageSliderBar"));
+    QCOMPARE(thumbnails->geometry().bottom() + 1, bar->y());
+    const int before = bar->y();
+    MoveMouseTo(&window, QPoint(400, 2));
+    QTRY_VERIFY(IsTopBarShown(window));
+    window.layout()->activate();
+    window.centralWidget()->layout()->activate();
+    QVERIFY(bar->y() != before);
+    QTRY_COMPARE(thumbnails->geometry().bottom() + 1, bar->y());
 }
 
 void TestMainWindow::controlBars_menuOpenedAndClosedWithTheMouseStill_topBarStays()

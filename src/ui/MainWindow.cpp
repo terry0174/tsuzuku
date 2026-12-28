@@ -185,39 +185,6 @@ QStringList LocalPaths(const QMimeData* data)
     return paths;
 }
 
-// Keeps the press of the left button that closes a menu from being given
-// again to where it is, there (M23): on Windows, Qt gives the press that
-// closes the last popup again to the widget under it (as QApplication::
-// widgetAt() finds it), unless that popup says not to (Qt::WA_NoMouseReplay,
-// set while the press is delivered; QMenu sets it only over the button that
-// opened it). Installed on the menu and its submenus, for the menu.
-class NoReplayOver : public QObject {
-public:
-    NoReplayOver(QMenu* menu, std::function<bool(const QWidget*)> there)
-        : QObject(menu), menu_(menu), there_(std::move(there))
-    {
-    }
-
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override
-    {
-        if (event->type() == QEvent::MouseButtonPress && watched->isWidgetType()) {
-            const auto* mouse = static_cast<QMouseEvent*>(event);
-            const auto* popup = static_cast<QWidget*>(watched);
-            if (mouse->button() == Qt::LeftButton &&
-                !popup->rect().contains(mouse->position().toPoint()) &&
-                there_(QApplication::widgetAt(mouse->globalPosition().toPoint()))) {
-                menu_->setAttribute(Qt::WA_NoMouseReplay);
-            }
-        }
-        return false;
-    }
-
-private:
-    QMenu* menu_;
-    std::function<bool(const QWidget*)> there_;
-};
-
 // The user guide on GitHub (docs/milestones/M30-startup-history.md, 待確認
 // 問題 5): of this version, its tag's, so that it tells what this one does;
 // in Chinese with the Chinese interface.
@@ -1448,25 +1415,24 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         }
     }
     // The auto-hidden control bars of the preview mode: where the mouse is
-    // over the window (the page has mouse tracking); Alt shows the top one
-    // before the menu bar sees the key, so that it goes to the menus as in
-    // Windows (docs/milestones/M7-preview-mode.md, 控制列的隱藏).
-    if (event->type() == QEvent::MouseMove || event->type() == QEvent::ShortcutOverride) {
+    // over the window (the page has mouse tracking); Alt for the menus as in
+    // Windows (docs/milestones/M7-preview-mode.md, 控制列的隱藏; OnAltKeys()).
+    if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress ||
+        event->type() == QEvent::KeyRelease) {
+        const auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget != nullptr && widget->window() == this && !entering_menus_) {
+            OnAltKeys(event->type(), *static_cast<QKeyEvent*>(event));
+        }
+    } else if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Wheel ||
+               (event->type() == QEvent::WindowDeactivate && watched == this)) {
+        alt_alone_ = false;  // Alt with the mouse, or the window left (Alt+Tab)
+    }
+    if (event->type() == QEvent::MouseMove) {
         const auto* widget = qobject_cast<QWidget*>(watched);
         if (widget != nullptr && widget->window() == this) {
-            if (event->type() == QEvent::MouseMove) {
-                OnMouseOverWindow(
-                    mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint()));
-            } else if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Alt) {
-                SetFloating(top_bar_, true);
-                // Hidden again once the menus are left, though the mouse
-                // may not move (OnHideTimeout() waits while they are used).
-                if (top_bar_.floating) {
-                    top_bar_.hide_timer.start();
-                }
-            }
-        } else if (event->type() == QEvent::MouseMove && widget != nullptr &&
-                   IsPopupOfThisWindow(widget)) {
+            OnMouseOverWindow(
+                mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint()));
+        } else if (widget != nullptr && IsPopupOfThisWindow(widget)) {
             // Over a menu of this window, which has the mouse while it is
             // open: where that is over the window, none out of it
             // (docs/milestones/M28.5-left-bar.md, 設計重點 2.7; M28.5-08).
@@ -1474,6 +1440,35 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
                 mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint());
             OnMouseOverWindow(rect().contains(at) ? std::optional<QPoint>(at) : std::nullopt);
         }
+    }
+    // A press outside a menu of this window closes it, and on Windows Qt
+    // gives it again to what is under it (M23). Not on the page when that
+    // button does something there (R2-U150, M31.5): of any menu of the window
+    // (the menu bar's, the toolbar's, the page's own), from a submenu too.
+    // Set while the press is delivered (QApplication::notify() clears it
+    // before), on each menu open: the last one closed decides (Qt 6.12.1,
+    // QApplicationPrivate::closePopup()), the first opened, which a submenu's
+    // parent need not be (the page's menu has the View menu's).
+    if (event->type() == QEvent::MouseButtonPress && watched->isWidgetType()) {
+        auto* popup = static_cast<QWidget*>(watched);
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        if (popup->windowType() == Qt::Popup && IsPopupOfThisWindow(popup) &&
+            !popup->rect().contains(mouse->position().toPoint())) {
+            const bool not_again = ActsOnThePage(
+                mouse->button(), QApplication::widgetAt(mouse->globalPosition().toPoint()));
+            for (QWidget* open : QApplication::topLevelWidgets()) {
+                if (open->windowType() == Qt::Popup && open->isVisible()) {
+                    open->setAttribute(Qt::WA_NoMouseReplay, not_again);
+                }
+            }
+        }
+    }
+    // The page slider moved, the top bar floating in or out (the window's
+    // layout), the window resized: its thumbnails against it (R3-U59, M31.5).
+    if ((event->type() == QEvent::Move || event->type() == QEvent::Resize) &&
+        watched == page_slider_bar_ && slider_thumbnails_ != nullptr &&
+        slider_thumbnails_->isVisible()) {
+        PlaceSliderThumbnails();
     }
     // Left: not as a menu of this window opens, the mouse not moved since:
     // the menu takes the mouse, which Windows tells this window as its
@@ -3604,6 +3599,9 @@ void MainWindow::SetFloating(ControlBar& bar, bool floating)
     bar.hide_timer.stop();
     bar.waiting = false;
     floating = floating && IsAutoHidden(bar);
+    if (!floating) {
+        bar.by_tab = false;
+    }
     if (bar.floating == floating) {
         return;
     }
@@ -3622,6 +3620,7 @@ void MainWindow::ToggleControlBars()
         std::none_of(bars.begin(), bars.end(), [](const ControlBar* bar) { return bar->floating; });
     for (ControlBar* bar : bars) {
         SetFloating(*bar, show);
+        bar->by_tab = bar->floating;  // until Tab again (R2-U107, M31.5)
     }
 }
 
@@ -3678,6 +3677,7 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
         if (pos && IsAtPlaceOf(*bar, *pos)) {
             bar->hide_timer.stop();
             bar->waiting = false;
+            bar->by_tab = false;  // hidden once the mouse leaves it (R2-U107, M31.5)
             if (bar->floating) {
                 continue;
             }
@@ -3688,7 +3688,7 @@ void MainWindow::OnMouseOverWindow(std::optional<QPoint> pos)
             }
         } else {
             bar->show_timer.stop();
-            if (bar->floating && !bar->waiting && !bar->hide_timer.isActive()) {
+            if (bar->floating && !bar->waiting && !bar->by_tab && !bar->hide_timer.isActive()) {
                 bar->hide_timer.start();
             }
         }
@@ -3715,8 +3715,11 @@ bool MainWindow::IsPopupOfThisWindow(const QWidget* widget) const
 
 void MainWindow::OnHideTimeout(ControlBar& bar)
 {
+    if (bar.by_tab) {
+        return;  // until Tab again (R2-U107, M31.5)
+    }
     // Not while it is used, or the mouse is back over it: later.
-    if (IsControlBarInUse() || (mouse_pos_ && IsAtPlaceOf(bar, *mouse_pos_))) {
+    if (IsInUse(bar) || (mouse_pos_ && IsAtPlaceOf(bar, *mouse_pos_))) {
         bar.hide_timer.start();
         return;
     }
@@ -3727,9 +3730,11 @@ void MainWindow::OnHideTimeout(ControlBar& bar)
     // them all, they hide together, the left one first, which the others
     // made shorter once each as they floated
     // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6; M28.5-03, M28.5-07).
+    // One in use keeps itself only (R2-U108, M31.5): it neither holds the
+    // others nor hides with them.
     if (left_bar_.floating) {
         for (const ControlBar* other : AllControlBars()) {
-            if (other != &bar && other->floating &&
+            if (other != &bar && other->floating && !IsInUse(*other) &&
                 (other->hide_timer.isActive() ||
                  (mouse_pos_ && IsAtPlaceOf(*other, *mouse_pos_)))) {
                 bar.waiting = true;
@@ -3737,19 +3742,121 @@ void MainWindow::OnHideTimeout(ControlBar& bar)
             }
         }
         for (ControlBar* each : {&left_bar_, &top_bar_, &bottom_bar_}) {
-            SetFloating(*each, false);
+            if (each == &bar || !IsInUse(*each)) {
+                SetFloating(*each, false);
+            }
         }
         return;
     }
     SetFloating(bar, false);
 }
 
-bool MainWindow::IsControlBarInUse() const
+bool MainWindow::IsInUse(const ControlBar& bar) const
 {
-    return QApplication::activePopupWidget() != nullptr || page_slider_->isSliderDown() ||
-           page_slider_->IsKeyboardActive() || menuBar()->hasFocus() || zoom_input_active_ ||
-           OverlayScrollBar::IsAnyInUse(this) || location_->hasFocus() ||
-           (folder_panel_ != nullptr && folder_panel_->isAncestorOf(QApplication::focusWidget()));
+    if (QApplication::activePopupWidget() != nullptr || OverlayScrollBar::IsAnyInUse(this)) {
+        return true;
+    }
+    const QWidget* focus = QApplication::focusWidget();
+    switch (bar.which) {
+        case LayoutBar::Top:
+            return menuBar()->hasFocus() || location_->hasFocus();
+        case LayoutBar::Bottom:
+            return page_slider_->isSliderDown() || page_slider_->IsKeyboardActive() ||
+                   zoom_input_active_;
+        case LayoutBar::Left:
+            return folder_panel_ != nullptr && folder_panel_->isAncestorOf(focus);
+    }
+    return false;
+}
+
+void MainWindow::OnAltKeys(QEvent::Type type, const QKeyEvent& key)
+{
+    // Each key comes here once for each widget it goes up through.
+    if (key.key() == Qt::Key_Alt) {
+        if (type == QEvent::ShortcutOverride && !key.isAutoRepeat()) {
+            // The menu bar shown sees Alt itself; AltGr (Ctrl+Alt) types.
+            alt_alone_ = IsAutoHidden(top_bar_) && !top_bar_.floating &&
+                         (key.modifiers() & ~(Qt::AltModifier | Qt::KeypadModifier)) == 0;
+        } else if (type == QEvent::KeyRelease && std::exchange(alt_alone_, false)) {
+            FloatTopBarForMenus();
+            // After the release, which the menu bar would take as its own.
+            QTimer::singleShot(0, this, &MainWindow::EnterMenuBarByKeys);
+        }
+        return;
+    }
+    if (type == QEvent::KeyRelease) {
+        return;
+    }
+    alt_alone_ = false;  // any other key, Shift too (Alt+Shift: the keyboard's language)
+    if (type == QEvent::ShortcutOverride && (key.modifiers() & Qt::AltModifier) &&
+        IsAutoHidden(top_bar_) && !top_bar_.floating && IsMenuLetter(key)) {
+        FloatTopBarForMenus();  // before the menu bar's shortcut is looked for
+    }
+}
+
+bool MainWindow::IsMenuLetter(const QKeyEvent& key) const
+{
+    if (menuBar()->isNativeMenuBar()) {
+        return false;
+    }
+    const QKeySequence pressed(QKeyCombination(Qt::AltModifier, Qt::Key(key.key())));
+    for (const QAction* menu : menuBar()->actions()) {
+        if (menu->isVisible() && menu->isEnabled() &&
+            QKeySequence::mnemonic(menu->text()) == pressed) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void MainWindow::FloatTopBarForMenus()
+{
+    SetFloating(top_bar_, true);
+    // Hidden again once the menus are left, though the mouse may not move
+    // (OnHideTimeout() waits while they are used).
+    if (top_bar_.floating) {
+        top_bar_.hide_timer.start();
+    }
+}
+
+void MainWindow::EnterMenuBarByKeys()
+{
+    if (menuBar()->isNativeMenuBar() || !menuBar()->isVisible() || menuBar()->hasFocus()) {
+        return;
+    }
+    // Alt's own events report Alt the other way round (QKeyEvent::
+    // modifiers()): this press says Alt, as the menu bar looks for.
+    entering_menus_ = true;
+    QKeyEvent press(QEvent::ShortcutOverride, Qt::Key_Alt, Qt::NoModifier);
+    QCoreApplication::sendEvent(this, &press);
+    QKeyEvent release(QEvent::KeyRelease, Qt::Key_Alt, Qt::AltModifier);
+    QCoreApplication::sendEvent(this, &release);
+    entering_menus_ = false;
+}
+
+bool MainWindow::ActsOnThePage(Qt::MouseButton button, const QWidget* under) const
+{
+    const QWidget* page = IsReadingMode()   ? static_cast<const QWidget*>(reading_)
+                          : IsPreviewMode() ? static_cast<const QWidget*>(preview_)
+                                            : nullptr;
+    if (page == nullptr || under == nullptr || (under != page && !page->isAncestorOf(under))) {
+        return false;
+    }
+    const KeyContext mode = IsReadingMode() ? KeyContext::ReadingMode : KeyContext::PreviewMode;
+    switch (button) {
+        case Qt::LeftButton:
+            return true;  // turns the page, drags it
+        case Qt::MiddleButton:
+            return settings_.GetMouseAction(mode, MouseInput::MiddleClick).has_value();
+        case Qt::RightButton:  // none: the page's menu
+            return settings_.GetMouseAction(mode, MouseInput::RightClick).has_value();
+        case Qt::BackButton:
+            return settings_.GetMouseAction(mode, MouseInput::BackButton).has_value();
+        case Qt::ForwardButton:
+            return settings_.GetMouseAction(mode, MouseInput::ForwardButton).has_value();
+        default:
+            return false;
+    }
 }
 
 void MainWindow::ShowToast(const QString& text, bool lasting)
@@ -5290,17 +5397,9 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
     menu->addAction(image_info_action_);
     menu->addSeparator();
     menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
-    // A click on the page that closes it does not turn the page (M23); one
-    // elsewhere (the toolbar, the slider) does what it does there.
-    auto* no_replay = new NoReplayOver(menu, [this](const QWidget* widget) {
-        return widget != nullptr && (widget == preview_ || preview_->isAncestorOf(widget));
-    });
-    menu->installEventFilter(no_replay);
-    for (const QAction* action : menu->actions()) {
-        if (QMenu* submenu = action->menu()) {
-            submenu->installEventFilter(no_replay);
-        }
-    }
+    // A click on the page that closes it does not turn the page (M23; the
+    // event filter, for every menu since M31.5); one elsewhere (the toolbar,
+    // the slider) does what it does there.
     return menu;
 }
 

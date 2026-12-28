@@ -1,5 +1,6 @@
 #include "ui/ToastStack.h"
 
+#include <QCoreApplication>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QGraphicsOpacityEffect>
@@ -9,6 +10,7 @@
 #include <QPropertyAnimation>
 #include <QTextLayout>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QWidget>
 
 #include <algorithm>
@@ -134,6 +136,31 @@ protected:
     {
         pressed_ = true;
         event->accept();
+    }
+
+    // To what is under it: the page scrolls on under a hint (R2-U109,
+    // M31.5). Qt hands the wheel on to the parents only, and the page under
+    // it is not one.
+    void wheelEvent(QWheelEvent* event) override
+    {
+        const QPointF global = event->globalPosition();
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        QWidget* under = window()->childAt(window()->mapFromGlobal(global).toPoint());
+        setAttribute(Qt::WA_TransparentForMouseEvents, false);
+        for (QWidget* widget = under; widget != nullptr;
+             widget = widget->isWindow() ? nullptr : widget->parentWidget()) {
+            QWheelEvent wheel(widget->mapFromGlobal(global), global, event->pixelDelta(),
+                              event->angleDelta(), event->buttons(), event->modifiers(),
+                              event->phase(), event->inverted(), event->source(),
+                              event->pointingDevice());
+            wheel.setTimestamp(event->timestamp());
+            QCoreApplication::sendEvent(widget, &wheel);
+            if (wheel.isAccepted()) {
+                event->accept();
+                return;
+            }
+        }
+        event->ignore();
     }
 
     void mouseReleaseEvent(QMouseEvent* event) override

@@ -37,6 +37,7 @@
 class QAction;
 class QActionGroup;
 class QBoxLayout;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QMenu;
@@ -519,6 +520,9 @@ private:
         // (docs/milestones/M28.5-left-bar.md, 設計重點 2.6): hidden with
         // them, not timed again as the mouse moves elsewhere.
         bool waiting = false;
+        // Floated by Tab: it stays until Tab again, or until the mouse has
+        // been over it and left it (R2-U107, M31.5).
+        bool by_tab = false;
     };
     // The three of them.
     std::array<ControlBar*, 3> AllControlBars() { return {&top_bar_, &bottom_bar_, &left_bar_}; }
@@ -635,10 +639,28 @@ private:
     // it, or from another of them.
     bool IsPopupOfThisWindow(const QWidget* widget) const;
     void OnHideTimeout(ControlBar& bar);
-    // A floating bar is in use: a menu is open, the slider is dragged or
-    // the keys operate it, the location field has the keys (to type a path
-    // there, M14-10).
-    bool IsControlBarInUse() const;
+    // The floating bar is in use, which keeps it, not the others (R2-U108,
+    // M31.5): the top one with the keys in the menu bar or the location field
+    // (to type a path there, M14-10), the bottom one while the slider is
+    // dragged or the keys operate it or the scale is typed, the left one with
+    // the keys in its panel. Any while a menu is open, or a scroll bar over
+    // the content is used (the content would move under the mouse).
+    bool IsInUse(const ControlBar& bar) const;
+    // Alt for the menus (docs/milestones/M7-preview-mode.md, 控制列的隱藏):
+    // the auto-hidden top bar floats as Alt is released with no other key
+    // pressed meanwhile, the menu bar with the keys, as Windows enters it;
+    // not for the other keys with Alt, Alt+↓ say (R2-U100, M31.5). A menu's
+    // letter with Alt floats it at once, for the menu to open.
+    void OnAltKeys(QEvent::Type type, const QKeyEvent& key);
+    bool IsMenuLetter(const QKeyEvent& key) const;
+    void FloatTopBarForMenus();
+    // Qt's menu bar takes the keys as Alt is released only when it saw Alt
+    // pressed while shown (qmenubar.cpp, Qt 6.12.1): told so, shown now.
+    void EnterMenuBarByKeys();
+    // Whether button pressed over under does something on the page of the
+    // mode (R2-U150, M31.5): the left one, and the others with an action;
+    // the right one opening the page's menu does not.
+    bool ActsOnThePage(Qt::MouseButton button, const QWidget* under) const;
     // A hint at the bottom-right of the content (docs/milestones/
     // M9.5-keyboard.md, 提示): a toast for a few seconds, or until clicked
     // when lasting; the status bar shows none.
@@ -942,6 +964,9 @@ private:
     QAction* locate_ = nullptr;
     QAction* collapse_all_ = nullptr;
     std::optional<QPoint> mouse_pos_;  // the last known, in the window; none when out of it
+    // Alt pressed with no other key since, the top bar hidden (OnAltKeys()).
+    bool alt_alone_ = false;
+    bool entering_menus_ = false;  // EnterMenuBarByKeys() telling the menu bar
     // A menu of this window opened, the mouse not moved since: this window
     // left meanwhile is the menu taking the mouse (eventFilter(), M28.5-08).
     QPointer<QWidget> menu_before_moves_;
