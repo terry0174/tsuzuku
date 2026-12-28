@@ -454,6 +454,7 @@ development_process「發布之後」，2026-12-27：
 - 第一次交付：`build\dev-release\tsuzuku.exe`（`d9c2846`），測試資料 `build\scratch\m31-acceptance`（驗收說明）；交付前再跑一次 clang-check 與 WSL 的 Debug、Release（`d9c2846`）
 - 第一次交付的驗收（負責人）：通過（驗收清單第 2～9 項）；「請負責人確認」兩點都照建議（實作時的決定 32 的提示與資料夾樹、決定 34 的 GBK 標準字）。介面定稿，接著跑 GitHub 的 CI 與發布流程的試跑
 - CI（52232229548）：Sanitizers（Linux、Clang）報工作項目 11 的一個未定義行為（M31-01），其他 6 個工作（包括 macOS）通過；發布流程的試跑（52232239539，tag `test-release-m31-1`，之後刪除）4 個工作都通過。M31-01 先檢查事件的種類再轉型：WSL 的 Sanitizers 建置（`dev-asan`，`scripts/asan.sh` 的設定）中 `test_MainWindow`、`test_FileActions`、`test_ThumbnailPanel` 修改前失敗、修改後通過；Windows 建置沒有警告，125 個測試全部通過；clang-check 沒有問題（285 個檔案）。修正改了程式，發布流程重新試跑
+- 重跑的 CI（52240373023）：Sanitizers 通過（M31-01 修好），Windows、Linux、格式、覆蓋率、模糊測試都通過；macOS 第一次與重跑都沒有分到 GitHub 的執行機器（macOS arm64 的容量不足，約 15 分鐘後取消）。第一次的 CI（52232229548，`03e55d0`）中 macOS 通過，之後只改了 M31-01（與平台無關，WSL 的 Clang 與 clang-check 都編譯過），照「CI 無法執行時」的規則記入待處理清單（M31-R2，結案時），下一個節點的 CI 補跑。發布流程的試跑（52240383677，tag `test-release-m31-2`，之後刪除）4 個工作都通過。試跑做出的安裝檔與可攜版下載到 `build\scratch\m31-dryrun\windows`，和試跑的 `SHA256SUMS.txt` 比對過雜湊值，可攜版的 `imageformats` 只有 `qgif.dll`、`qtiff.dll`；請負責人驗收第 1 項
 
 ## 驗收紀錄
 
