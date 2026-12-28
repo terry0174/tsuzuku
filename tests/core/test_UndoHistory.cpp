@@ -97,6 +97,8 @@ private slots:
     void check_newFolderNotThere_explains();
     void check_copyReplacedSince_explains();
     void check_newFolderReplacedSince_explains();
+    void check_copyReplacedAfterARedo_explains();
+    void check_copyLeftByAnUndoInPartReplaced_explains();
     void check_renameOfTheCaseOnly_canBeUndone();
     void redo_rename_namedAgainThenUndoneAgain();
     void redo_trash_deletedAgain();
@@ -831,6 +833,50 @@ void TestUndoHistory::check_newFolderReplacedSince_explains()
     QVERIFY(QDir().mkpath(Path(QStringLiteral("a/新增資料夾"))));
     const QString problem = UndoHistory::Check(entry);
     QVERIFY2(problem.contains(Native(Path(QStringLiteral("a/新增資料夾")))), qPrintable(problem));
+}
+
+void TestUndoHistory::check_copyReplacedAfterARedo_explains()
+{
+    // Done again (back from the trash): the copy as it is then, compared when
+    // undone again (code review, M31.5: not compared).
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    UndoHistory history(shell);
+    history.AddTransfer(Paste(shell, {Path(QStringLiteral("a/001.jpg"))}, Path(QStringLiteral("b")),
+                              TransferMode::Copy));
+    FakeJobControl control;
+    history.AddRedo(history.Undo(history.TakeLast(), control).redo);
+    const RedoResult redone = history.Redo(history.TakeLastRedo(), control);
+    QCOMPARE(redone.redone, QStringList{Path(QStringLiteral("b/001.jpg"))});
+    QCOMPARE(UndoHistory::Check(redone.undo), QString());
+    QVERIFY(QFile::rename(Path(QStringLiteral("b/001.jpg")), Path(QStringLiteral("b/kept.jpg"))));
+    CreateFile(Path(QStringLiteral("b/001.jpg")));
+    const QString problem = UndoHistory::Check(redone.undo);
+    QVERIFY2(problem.contains(Native(Path(QStringLiteral("b/001.jpg")))), qPrintable(problem));
+}
+
+void TestUndoHistory::check_copyLeftByAnUndoInPartReplaced_explains()
+{
+    // Undone in part (a copy that could not be moved to the trash): what is
+    // left keeps the copies as made (code review, M31.5).
+    CreateFile(Path(QStringLiteral("a/001.jpg")));
+    CreateFile(Path(QStringLiteral("a/002.jpg")));
+    FakeShell shell;
+    shell.trash_folder = Path(QStringLiteral("trash"));
+    UndoHistory history(shell);
+    history.AddTransfer(
+        Paste(shell, {Path(QStringLiteral("a/001.jpg")), Path(QStringLiteral("a/002.jpg"))},
+              Path(QStringLiteral("b")), TransferMode::Copy));
+    shell.failing.insert(Path(QStringLiteral("b/002.jpg")));
+    FakeJobControl control;
+    const UndoResult undone = history.Undo(history.TakeLast(), control);
+    QCOMPARE(undone.left.items.size(), 1);
+    QCOMPARE(UndoHistory::Check(undone.left), QString());
+    QVERIFY(QFile::rename(Path(QStringLiteral("b/002.jpg")), Path(QStringLiteral("b/kept.jpg"))));
+    CreateFile(Path(QStringLiteral("b/002.jpg")));
+    const QString problem = UndoHistory::Check(undone.left);
+    QVERIFY2(problem.contains(Native(Path(QStringLiteral("b/002.jpg")))), qPrintable(problem));
 }
 
 void TestUndoHistory::check_renameOfTheCaseOnly_canBeUndone()

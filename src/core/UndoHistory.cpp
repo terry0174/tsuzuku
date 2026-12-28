@@ -302,6 +302,9 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                 if (!next(item.target)) {
                     result.canceled = true;
                     result.left.items << entry.items.mid(i);
+                    for (qsizetype j = i; j < entry.items.size(); ++j) {
+                        result.left.made << entry.made.value(j);  // as made (code review)
+                    }
                     result.left.trashed = entry.trashed;
                     return result;
                 }
@@ -322,6 +325,7 @@ UndoResult UndoHistory::Undo(const UndoEntry& entry, IJobControl& control) const
                 } else {
                     result.failed.append({item.target, error});
                     result.left.items << item;
+                    result.left.made << entry.made.value(i);
                     qCWarning(lcVfs).noquote()
                         << "Cannot move" << what << "to the trash:" << Native(item.target) << "-"
                         << error;
@@ -598,6 +602,9 @@ RedoResult UndoHistory::Redo(const RedoEntry& entry, IJobControl& control) const
                 } else if (operations.RestoreFromTrash(item, &error)) {
                     result.redone << item.path;
                     result.undo.items << done;
+                    // As it is back, to compare when undone again (code
+                    // review, M31.5).
+                    result.undo.made << FileTransfer::ItemIdentity(done.target, false);
                 } else {
                     result.failed.append({item.path, error});
                     result.left.in_trash << item;
