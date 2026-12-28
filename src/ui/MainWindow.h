@@ -369,13 +369,19 @@ private:
     std::optional<VfsNode> GetInfoImage() const;
     // Ctrl+I: the image information about the current image, in its window;
     // from the context menu over a page beside another, about that page.
-    void ShowImageInfo();
+    // Open already, the key closes it (R2-U160, M31.5).
+    void ToggleImageInfo();
     // The current image may have changed: the window, while open, follows it,
     // and the action is there only for an image.
     void UpdateImageInfo();
-    // Ctrl+E, or the count in the status bar: the error list (docs/milestones/
+    // The action is there for an image, and while the window is open (its
+    // key closes it).
+    void UpdateImageInfoKey();
+    // The count in the status bar: the error list (docs/milestones/
     // M10-progress-diagnostics.md, 錯誤清單) in its window.
     void ShowErrorList();
+    // Ctrl+E: the error list, or closed when open (R2-U160, M31.5).
+    void ToggleErrorList();
     // The error list follows the location: listed (or not yet). Its rows
     // only: the items of the location stay (the results of a search shown).
     void UpdateErrorList();

@@ -1,8 +1,11 @@
 #pragma once
 
+#include <QSize>
 #include <Qt>
 
 #include "core/ThemePreference.h"
+
+class QWidget;
 
 namespace tsuzuku {
 
@@ -38,5 +41,10 @@ const ThemeColors& CurrentTheme();
 // The colour scheme ApplyTheme() asks the platform for: Unknown, for System,
 // means the system's own.
 Qt::ColorScheme RequestedColorScheme(ThemePreference preference);
+
+// The size of width × height lines of dialog's font (polished: the theme's),
+// within 80% of the screen its parent is on (its own without a parent): as
+// many lines at 32 points as at the usual size (R3-U05, M31.5).
+QSize SizeInLines(QWidget& dialog, int width, int height);
 
 }  // namespace tsuzuku

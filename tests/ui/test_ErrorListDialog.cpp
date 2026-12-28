@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 #include <QLabel>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTextEdit>
@@ -11,6 +12,7 @@
 #include <memory>
 
 #include "diagnostics/ErrorCenter.h"
+#include "ui/Appearance.h"
 #include "ui/ErrorListDialog.h"
 
 namespace tsuzuku {
@@ -76,6 +78,9 @@ private slots:
     void doubleClick_row_asksForItsItem();
     void setProgress_whileChecking_saysHowFar();
     void showAndHide_areSignalled();
+    void size_largerFont_larger();
+    void enter_onARow_goesToItAndLeavesTheClipboard();
+    void setLocation_manyRowsSelected_detailsShownOnce();
 
 private:
     QTreeWidget* Tree() const { return dialog_->findChild<QTreeWidget*>(QStringLiteral("errors")); }
@@ -94,6 +99,73 @@ void TestErrorListDialog::init()
     dialog_.reset();
     errors_ = std::make_unique<ErrorCenter>();
     dialog_ = std::make_unique<ErrorListDialog>(*errors_);
+}
+
+void TestErrorListDialog::size_largerFont_larger()
+{
+    // R3-U05 (M31.5): a fixed size in pixels, 760 × 460: at 32 points a
+    // line or two showed. As many lines of its font as at the usual size
+    // (within the screen), its columns too.
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    ApplyFontSize(8);
+    ErrorListDialog small(*errors_);
+    const auto* small_tree = small.findChild<QTreeWidget*>(QStringLiteral("errors"));
+    const QSize small_size = small.size();
+    const int small_column = small_tree->columnWidth(0);
+    ApplyFontSize(11);
+    ErrorListDialog large(*errors_);
+    QVERIFY2(large.height() > small_size.height(),
+             qPrintable(QStringLiteral("%1, %2").arg(small_size.height()).arg(large.height())));
+    const auto* large_tree = large.findChild<QTreeWidget*>(QStringLiteral("errors"));
+    QVERIFY(large_tree->columnWidth(0) > small_column);
+    // Made before the font changed and not shown yet: sized by the font now.
+    QCOMPARE(small.size(), large.size());
+    QCOMPARE(small_tree->columnWidth(0), large_tree->columnWidth(0));
+}
+
+void TestErrorListDialog::enter_onARow_goesToItAndLeavesTheClipboard()
+{
+    // R3-U07 (M31.5): Copy All was the default button, so Enter on a row
+    // put the whole list on the clipboard, over what was there, and
+    // nothing showed it. Enter goes to the row's item, as a double click;
+    // Close is the default button.
+    errors_->Report(DecodeError(QStringLiteral("003.jpg")));
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items_, std::nullopt);
+    dialog_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(dialog_.get()));
+    QGuiApplication::clipboard()->setText(QStringLiteral("before"));
+    QSignalSpy activated(dialog_.get(), &ErrorListDialog::ItemActivated);
+    Tree()->setCurrentItem(Tree()->topLevelItem(0));
+    Tree()->setFocus();
+    QTest::keyClick(Tree(), Qt::Key_Return);
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("before"));
+    QCOMPARE(activated.count(), 1);
+    QCOMPARE(activated.first().first().value<VfsPath>().GetName(), QStringLiteral("003.jpg"));
+    QVERIFY(dialog_->isVisible());
+    QVERIFY(dialog_->findChild<QPushButton*>(QStringLiteral("closeButton"))->isDefault());
+    QVERIFY(!dialog_->findChild<QPushButton*>(QStringLiteral("copyAllButton"))->autoDefault());
+}
+
+void TestErrorListDialog::setLocation_manyRowsSelected_detailsShownOnce()
+{
+    // AP-02 (M31.5): listed again with many rows selected (the same location
+    // listed again; since M31 every letter typed in the search), each row
+    // selected again set the details again, each time with all the rows
+    // selected before it: thousands of rows froze the window. 300 rows: the
+    // count fails before the fix, not the time limit.
+    QList<VfsNode> items;
+    for (int i = 0; i < 300; ++i) {
+        const QString name = QStringLiteral("%1.jpg").arg(i, 4, 10, QLatin1Char('0'));
+        items << Item(name);
+        errors_->Report(DecodeError(name));
+    }
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items, std::nullopt);
+    Tree()->selectAll();
+    const auto* details = dialog_->findChild<QTextEdit*>(QStringLiteral("details"));
+    QSignalSpy changed(details, &QTextEdit::textChanged);
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items, std::nullopt);
+    QVERIFY2(changed.count() <= 2, qPrintable(QString::number(changed.count())));
+    QCOMPARE(Tree()->selectedItems().size(), 300);
 }
 
 QStringList TestErrorListDialog::Names() const

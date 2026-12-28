@@ -34,6 +34,8 @@ class TestAboutDialog : public QObject {
 private slots:
     void init();
     void report_listsVersionsModeAndFolders();
+    void hideHome_folderInIt_writtenFromItsVariable();
+    void license_links_reachedWithTheKeyboard();
     void report_missingFilenameEncodings_listsThem();
     void title_showsVersion();
     void copy_putsReportOnClipboard();
@@ -108,6 +110,42 @@ QStringList TestAboutDialog::Links(const QString& html)
     return links;
 }
 
+void TestAboutDialog::hideHome_folderInIt_writtenFromItsVariable()
+{
+    // R3-U09 (M31.5): the report, copied into a report of a problem, had the
+    // folders' full paths, the user's name in them. The home folder written
+    // as the system's variable for it; the paths still lead to the folders.
+#ifdef Q_OS_WIN
+    const QString home = QStringLiteral("C:/Users/Someone");
+    QCOMPARE(
+        AboutDialog::HideHome(
+            QStringLiteral("Data folder: C:\\Users\\Someone\\AppData\\Roaming\\Tsuzuku"), home),
+        QStringLiteral("Data folder: %USERPROFILE%\\AppData\\Roaming\\Tsuzuku"));
+    QCOMPARE(AboutDialog::HideHome(QStringLiteral("Log folder: c:\\users\\someone\\logs"), home),
+             QStringLiteral("Log folder: %USERPROFILE%\\logs"));
+    // Not a folder in it: as it is.
+    QCOMPARE(AboutDialog::HideHome(QStringLiteral("Data folder: C:\\Users\\Someone2\\x"), home),
+             QStringLiteral("Data folder: C:\\Users\\Someone2\\x"));
+#else
+    const QString home = QStringLiteral("/home/someone");
+    QCOMPARE(AboutDialog::HideHome(
+                 QStringLiteral("Data folder: /home/someone/.local/share/tsuzuku"), home),
+             QStringLiteral("Data folder: ~/.local/share/tsuzuku"));
+    QCOMPARE(AboutDialog::HideHome(QStringLiteral("Data folder: /home/someone2/x"), home),
+             QStringLiteral("Data folder: /home/someone2/x"));
+#endif
+}
+
+void TestAboutDialog::license_links_reachedWithTheKeyboard()
+{
+    // R3-U09 (M31.5): the license's two links only took a click; Tab now
+    // goes to them and Enter opens them.
+    const AboutDialog dialog(FakeEnvironment(), paths_);
+    const auto* license = dialog.findChild<QLabel*>(QStringLiteral("license"));
+    QVERIFY(license != nullptr);
+    QVERIFY(license->textInteractionFlags().testFlag(Qt::LinksAccessibleByKeyboard));
+}
+
 void TestAboutDialog::report_listsVersionsModeAndFolders()
 {
     const AboutDialog dialog(FakeEnvironment(), paths_);
@@ -119,8 +157,10 @@ void TestAboutDialog::report_listsVersionsModeAndFolders()
              QStringLiteral("dav1d"),
              QStringLiteral("gif, bmp"),
              QStringLiteral("portable"),
-             QDir::toNativeSeparators(paths_.GetSettingsFile()),
-             QDir::toNativeSeparators(paths_.GetLogDir()),
+             // The home folder written from its variable (R3-U09, M31.5).
+             AboutDialog::HideHome(QDir::toNativeSeparators(paths_.GetSettingsFile()),
+                                   QDir::homePath()),
+             AboutDialog::HideHome(QDir::toNativeSeparators(paths_.GetLogDir()), QDir::homePath()),
          }) {
         QVERIFY2(report.contains(expected), qPrintable(expected + QStringLiteral("\n") + report));
     }

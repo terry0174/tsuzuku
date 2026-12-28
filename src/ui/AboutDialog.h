@@ -28,6 +28,11 @@ public:
     // The report shown in the dialog and copied by the Copy button.
     QString GetReport() const;
 
+    // text with the folders in home written from %USERPROFILE% (Windows) or
+    // ~ (the others), as the report has them (R3-U09, M31.5): copied into a
+    // report of a problem, the full path had the user's name.
+    static QString HideHome(const QString& text, const QString& home);
+
 private:
     static QString BuildReport(const EnvironmentInfo& environment, const AppPaths& paths);
     // The program's license, with links to LICENSE.txt and

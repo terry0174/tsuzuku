@@ -4,6 +4,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QPointer>
+#include <QScreen>
 #include <QStyle>
 #include <QStyleHints>
 #include <QWidget>
@@ -236,6 +237,18 @@ void ApplyFontFallbacks()
         QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Hangul, korean);
     }
 #endif
+}
+
+QSize SizeInLines(QWidget& dialog, int width, int height)
+{
+    dialog.ensurePolished();
+    const int line = dialog.fontMetrics().height();
+    QSize size(width * line, height * line);
+    const QWidget* parent = dialog.parentWidget();
+    if (const QScreen* screen = parent != nullptr ? parent->screen() : dialog.screen()) {
+        size = size.boundedTo(screen->availableGeometry().size() * 0.8);
+    }
+    return size;
 }
 
 }  // namespace tsuzuku

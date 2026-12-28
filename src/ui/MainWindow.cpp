@@ -1667,9 +1667,11 @@ void MainWindow::CreateActions()
         ScheduleSave();
     });
     image_info_action_ = make(KeyAction::ShowImageInfo, tr("Image &Information…"));
-    connect(image_info_action_, &QAction::triggered, this, &MainWindow::ShowImageInfo);
+    connect(image_info_action_, &QAction::triggered, this, &MainWindow::ToggleImageInfo);
     error_list_action_ = make(KeyAction::ShowErrorList, tr("&Error List"));
-    connect(error_list_action_, &QAction::triggered, this, &MainWindow::ShowErrorList);
+    connect(error_list_action_, &QAction::triggered, this, &MainWindow::ToggleErrorList);
+    // Its key closes it from the list too (R2-U160, M31.5).
+    error_list_->addAction(error_list_action_);
     // In the History menu (docs/milestones/M30-startup-history.md, 設計重點
     // 3.2); Ctrl+H, as the browsers'.
     all_history_action_ = make(KeyAction::AllReadingHistory, tr("&All Reading History…"));
@@ -4448,19 +4450,32 @@ std::optional<VfsNode> MainWindow::GetInfoImage() const
     return GetCurrentImage();
 }
 
-void MainWindow::ShowImageInfo()
+void MainWindow::ToggleImageInfo()
 {
     if (image_info_ == nullptr) {
         image_info_ = new ImageInfoDialog(image_loader_, *scheduler_, this);
         image_info_->setObjectName(QStringLiteral("imageInfoDialog"));
+        // Its key closes it from the dialog too, and also with no image to
+        // describe (R2-U160, M31.5).
+        image_info_->addAction(image_info_action_);
+        connect(image_info_, &ImageInfoDialog::ShownChanged, this, &MainWindow::UpdateImageInfoKey);
     }
     // From the context menu over a page beside another: that page, also
     // once the menu is closed (M13-04).
     info_page_ = context_page_;
-    image_info_->SetImage(GetInfoImage(), true);  // asked for: a file only in the cloud too (M25)
+    const std::optional<VfsNode> image = GetInfoImage();
+    // Open with that image already: closed (R2-U160, M31.5). Another one
+    // (the other page of a spread, from its context menu: M13-04) is shown
+    // instead, and a file only in the cloud, not read, is read (M25).
+    if (image_info_->isVisible() && !image_info_->IsLeftInTheCloud() &&
+        image_info_->GetImagePath() == (image ? std::optional(image->path) : std::nullopt)) {
+        image_info_->close();
+        return;
+    }
+    image_info_->SetImage(image, true);  // asked for: a file only in the cloud too (M25)
     image_info_->show();
+    // Not activated: the keys stay in the window (R2-U160, M31.5).
     image_info_->raise();
-    image_info_->activateWindow();
 }
 
 void MainWindow::UpdateImageInfo()
@@ -4468,7 +4483,7 @@ void MainWindow::UpdateImageInfo()
     if (image_info_action_ == nullptr) {
         return;  // still being made
     }
-    image_info_action_->setEnabled(GetCurrentImage().has_value());
+    UpdateImageInfoKey();
     const std::optional<VfsNode> image = GetInfoImage();
     if (info_page_ && (!image || image->path != *info_page_)) {
         info_page_.reset();  // not shown any more: the current image again
@@ -4481,11 +4496,26 @@ void MainWindow::UpdateImageInfo()
     }
 }
 
+void MainWindow::UpdateImageInfoKey()
+{
+    image_info_action_->setEnabled(GetCurrentImage().has_value() ||
+                                   (image_info_ != nullptr && image_info_->isVisible()));
+}
+
 void MainWindow::ShowErrorList()
 {
     error_list_->show();
     error_list_->raise();
     error_list_->activateWindow();
+}
+
+void MainWindow::ToggleErrorList()
+{
+    if (error_list_->isVisible()) {
+        error_list_->close();
+        return;
+    }
+    ShowErrorList();
 }
 
 void MainWindow::UpdateErrorList()

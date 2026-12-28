@@ -68,6 +68,10 @@ signals:
 protected:
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
+    // A font changed while hidden: sized by it again (R3-U05, M31.5).
+    void changeEvent(QEvent* event) override;
+    // Enter on a row: its item, as a double click (R3-U07, M31.5).
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     struct Row {
@@ -90,8 +94,16 @@ private:
     qsizetype AddRow(Row row);
     Row RowOf(const LoadError& error) const;
     static QTreeWidgetItem* MakeItem(const Row& row);
+    // The size and the columns' widths in lines of the font, within the
+    // screen (R3-U05, M31.5): at 32 points as many lines as at the usual size.
+    void FitToFont();
+    // The rows selected, in the order listed: from the selection, not by
+    // looking each item up (AP-02, M31.5).
+    QList<qsizetype> GetSelectedRows() const;
     // The paths of the rows selected.
     QSet<VfsPath> GetSelectedPaths() const;
+    // The item of the row asked for (ItemActivated()).
+    void ActivateRow(qsizetype row);
     // Shows all the rows again, with those of selected selected, and the count.
     void UpdateView(const QSet<VfsPath>& selected);
     // The count, and how far the check is.

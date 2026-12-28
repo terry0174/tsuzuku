@@ -13,14 +13,21 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextDocument>
+#include <QTextEdit>
+#include <QTextFrame>
+#include <QTextTable>
 #include <QWaitCondition>
 
 #include <memory>
 #include <optional>
 
 #include "../image/TestImages.h"
+#include "core/ThemePreference.h"
 #include "image/ImageLoader.h"
+#include "ui/Appearance.h"
 #include "ui/ImageInfoDialog.h"
+#include "ui/Theme.h"
 #include "utils/TaskScheduler.h"
 #include "vfs/FileSystemBackend.h"
 #include "vfs/Vfs.h"
@@ -115,6 +122,9 @@ private slots:
     void cleanup();
 
     void setImage_jpegWithAProfile_listsWhatItIsLike();
+    void size_largerFont_larger();
+    void showRows_largerFont_moreSpaceAfterTheNames();
+    void themeChanged_namesInTheNewThemesColour();
     void setImage_turnedJpeg_saysHowItIsTurnedAndTheSizeUpright();
     void setImage_sixteenBitPng_saysSixteenBits();
     void setImage_animation_countsItsFrames();
@@ -141,6 +151,63 @@ private:
     std::unique_ptr<TaskScheduler> scheduler_;
     std::unique_ptr<ImageInfoDialog> dialog_;
 };
+
+void TestImageInfoDialog::size_largerFont_larger()
+{
+    // R3-U05 (M31.5): a fixed size in pixels, 560 × 440: at 32 points a
+    // few lines showed. As many lines of its font as at the usual size.
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    ApplyFontSize(8);
+    ImageInfoDialog small(*loader_, *scheduler_);
+    const QSize small_size = small.size();
+    ApplyFontSize(11);
+    ImageInfoDialog large(*loader_, *scheduler_);
+    QVERIFY2(large.height() > small_size.height(),
+             qPrintable(QStringLiteral("%1, %2").arg(small_size.height()).arg(large.height())));
+    // Made before the font changed and not shown yet: sized by the font now.
+    QCOMPARE(small.size(), large.size());
+}
+
+void TestImageInfoDialog::showRows_largerFont_moreSpaceAfterTheNames()
+{
+    // R3-U05 (M31.5): 3 pixels after the names at any size: at 32 points
+    // they touched their values ("File size9.41 KiB").
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    const auto space = [this] {
+        ImageInfoDialog dialog(*loader_, *scheduler_);
+        dialog.SetImage(NodeOf(QStringLiteral("png/rgb.png")));
+        const auto* info = dialog.findChild<QTextEdit*>(QStringLiteral("info"));
+        const QList<QTextFrame*> frames = info->document()->rootFrame()->childFrames();
+        const auto* table = frames.isEmpty() ? nullptr : qobject_cast<QTextTable*>(frames.first());
+        return table == nullptr ? -1.0
+                                : table->cellAt(0, 0).format().toTableCellFormat().rightPadding();
+    };
+    ApplyFontSize(8);
+    const double small = space();
+    ApplyFontSize(32);
+    const double large = space();
+    QVERIFY2(small > 0 && large > small,
+             qPrintable(QStringLiteral("%1, %2").arg(small).arg(large)));
+}
+
+void TestImageInfoDialog::themeChanged_namesInTheNewThemesColour()
+{
+    // AP-04 (M31.5): the names of the facts are in the theme's secondary
+    // colour, written into the text when it was made: after a change of
+    // theme with the dialog open (or the system's, followed) they kept the
+    // other theme's, about 2:1 from light to dark, until another image.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    ApplyTheme(ThemePreference::Light);
+    const QString light = CurrentTheme().text_secondary.name();
+    dialog_->SetImage(NodeOf(QStringLiteral("png/rgb.png")));
+    QTRY_VERIFY(!dialog_->GetText().contains(QStringLiteral("Loading…")));
+    const auto* info = dialog_->findChild<QTextEdit*>(QStringLiteral("info"));
+    QVERIFY(info->toHtml().contains(light, Qt::CaseInsensitive));
+    ApplyTheme(ThemePreference::Dark);
+    const QString dark = CurrentTheme().text_secondary.name();
+    QVERIFY(dark != light);
+    QTRY_VERIFY2(info->toHtml().contains(dark, Qt::CaseInsensitive), qPrintable(dark));
+}
 
 void TestImageInfoDialog::init()
 {

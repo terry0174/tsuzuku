@@ -273,6 +273,8 @@ private slots:
     void locationField_changedCutCopyPaste_doNotWorkOnFiles();
     void locationField_enterAndEscape_areNotShortcuts();
     void zoomField_enterAndEscape_areNotShortcuts();
+    void imageInfo_keyAgain_closesIt();
+    void errorList_keyAgain_closesIt();
     void locationField_folderTypedAndEnter_opensItAsSet();
     void locationField_imageTypedAndEnter_opensItAsSet();
     void locationField_enterWithNothingTyped_onlyGivesTheKeysBack();
@@ -2258,6 +2260,51 @@ void TestMainWindow::zoomField_enterAndEscape_areNotShortcuts()
         QVERIFY2(override.isAccepted(),
                  qPrintable(QKeySequence(QKeyCombination(modifiers, key)).toString()));
     }
+}
+
+void TestMainWindow::imageInfo_keyAgain_closesIt()
+{
+    // R2-U160 (M31.5): Ctrl+I again showed the image information again, and
+    // with the focus in it Ctrl+I did nothing: it closes now, from the
+    // window or from the dialog.
+    const QString folder = Data(QStringLiteral("資訊"));
+    CreateImages(folder, {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, folder);
+    ShowWithFocusInList(window);
+    List(window)->setCurrentIndex(List(window)->model()->index(0, 0));
+    QTest::keyClick(List(window), Qt::Key_I, Qt::ControlModifier);
+    auto* info = window.findChild<QDialog*>(QStringLiteral("imageInfoDialog"));
+    QVERIFY(info != nullptr);
+    QTRY_VERIFY(info->isVisible());
+    QTest::keyClick(List(window), Qt::Key_I, Qt::ControlModifier);
+    QTRY_VERIFY(!info->isVisible());
+    QTest::keyClick(List(window), Qt::Key_I, Qt::ControlModifier);
+    QTRY_VERIFY(info->isVisible());
+    info->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(info));
+    QTest::keyClick(info, Qt::Key_I, Qt::ControlModifier);
+    QTRY_VERIFY(!info->isVisible());
+}
+
+void TestMainWindow::errorList_keyAgain_closesIt()
+{
+    // R2-U160 (M31.5): as the image information with Ctrl+E.
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto* list = window.findChild<QDialog*>(QStringLiteral("errorListDialog"));
+    QTest::keyClick(&window, Qt::Key_E, Qt::ControlModifier);
+    QTRY_VERIFY(list->isVisible());
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QTest::keyClick(&window, Qt::Key_E, Qt::ControlModifier);
+    QTRY_VERIFY(!list->isVisible());
+    QTest::keyClick(&window, Qt::Key_E, Qt::ControlModifier);
+    QTRY_VERIFY(list->isVisible());
+    QVERIFY(QTest::qWaitForWindowActive(list));
+    QTest::keyClick(list, Qt::Key_E, Qt::ControlModifier);
+    QTRY_VERIFY(!list->isVisible());
 }
 
 void TestMainWindow::locationField_folderTypedAndEnter_opensItAsSet()

@@ -1,5 +1,7 @@
 #include "ui/ImageInfoDialog.h"
 
+#include <algorithm>
+
 #include <QClipboard>
 #include <QDialogButtonBox>
 #include <QFileInfo>
@@ -7,6 +9,8 @@
 #include <QHideEvent>
 #include <QLocale>
 #include <QPushButton>
+#include <QScrollBar>
+#include <QShowEvent>
 #include <QTextEdit>
 #include <QTextOption>
 #include <QVBoxLayout>
@@ -101,7 +105,9 @@ ImageInfoDialog::ImageInfoDialog(const ImageLoader& loader, TaskScheduler& sched
                                  QWidget* parent)
     : QDialog(parent), loader_(loader, scheduler)
 {
-    resize(560, 440);
+    // Opened by a key, it leaves the keys in the main window: the arrow keys
+    // still turn the pages, and the key closes it again (R2-U160, M31.5).
+    setAttribute(Qt::WA_ShowWithoutActivating);
     info_ = new QTextEdit(this);
     info_->setObjectName(QStringLiteral("info"));
     info_->setReadOnly(true);
@@ -122,6 +128,18 @@ ImageInfoDialog::ImageInfoDialog(const ImageLoader& loader, TaskScheduler& sched
     layout->addWidget(info_, 1);
     layout->addWidget(buttons);
     ShowRows();
+    FitToFont();
+}
+
+void ImageInfoDialog::FitToFont()
+{
+    // 560 × 440 at the usual size (15 pixels a line), as before.
+    resize(SizeInLines(*this, 37, 29));
+}
+
+std::optional<VfsPath> ImageInfoDialog::GetImagePath() const
+{
+    return image_ ? std::optional(image_->path) : std::nullopt;
 }
 
 void ImageInfoDialog::SetImage(const std::optional<VfsNode>& image, bool may_download)
@@ -176,6 +194,31 @@ QString ImageInfoDialog::GetText() const
     return lines.join(u'\n');
 }
 
+void ImageInfoDialog::showEvent(QShowEvent* event)
+{
+    QDialog::showEvent(event);
+    emit ShownChanged(true);
+}
+
+void ImageInfoDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    if (info_ == nullptr) {
+        return;  // being made
+    }
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::FontChange) {
+        // Written into the text with the colours and the font of then: again,
+        // where it was read.
+        QScrollBar* bar = info_->verticalScrollBar();
+        const int at = bar->value();
+        ShowRows();
+        bar->setValue(at);
+    }
+    if (event->type() == QEvent::FontChange && !isVisible()) {
+        FitToFont();  // shown, it keeps the size it has (the user's, perhaps)
+    }
+}
+
 void ImageInfoDialog::hideEvent(QHideEvent* event)
 {
     // Closed: what it shows goes. Hidden by the system (X11's window manager
@@ -189,6 +232,7 @@ void ImageInfoDialog::hideEvent(QHideEvent* event)
         warnings_.clear();
     }
     QDialog::hideEvent(event);
+    emit ShownChanged(false);
 }
 
 void ImageInfoDialog::OnLoaded(const LoadedPage& page)
@@ -272,14 +316,17 @@ void ImageInfoDialog::ShowRows()
         rows_ << Row{QString(), tr("Loading…")};
     }
 
-    // Two columns: the items in the secondary colour, their values.
+    // Two columns: the items in the secondary colour, their values. The
+    // space between them grows with the font: 3 pixels at the usual size, at
+    // 32 points not touching (R3-U05, M31.5).
     const QString label_colour = CurrentTheme().text_secondary.name();
+    const QString label_style = QStringLiteral("color:%1; white-space:pre; padding-right:%2px")
+                                    .arg(label_colour)
+                                    .arg(std::max(3, fontMetrics().height() / 5));
     QString html = QStringLiteral("<table cellspacing=\"0\" cellpadding=\"3\">");
-    const auto add = [&html, &label_colour](const QString& label, const QString& value) {
-        html += QStringLiteral(
-                    "<tr><td valign=\"top\" style=\"color:%1; white-space:pre\">%2</td>"
-                    "<td>%3</td></tr>")
-                    .arg(label_colour, label.toHtmlEscaped(), value.toHtmlEscaped());
+    const auto add = [&html, &label_style](const QString& label, const QString& value) {
+        html += QStringLiteral("<tr><td valign=\"top\" style=\"%1\">%2</td><td>%3</td></tr>")
+                    .arg(label_style, label.toHtmlEscaped(), value.toHtmlEscaped());
     };
     for (const Row& row : rows_) {
         add(row.first, row.second);
@@ -289,10 +336,8 @@ void ImageInfoDialog::ShowRows()
         for (const QString& warning : warnings_) {
             escaped << warning.toHtmlEscaped();
         }
-        html += QStringLiteral(
-                    "<tr><td valign=\"top\" style=\"color:%1; white-space:pre\">%2</td>"
-                    "<td>%3</td></tr>")
-                    .arg(label_colour, tr("Warnings").toHtmlEscaped(),
+        html += QStringLiteral("<tr><td valign=\"top\" style=\"%1\">%2</td><td>%3</td></tr>")
+                    .arg(label_style, tr("Warnings").toHtmlEscaped(),
                          escaped.join(QStringLiteral("<br>")));
     }
     html += QStringLiteral("</table>");

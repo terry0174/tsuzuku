@@ -6,9 +6,13 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QHeaderView>
+#include <QItemSelection>
+#include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStringList>
 #include <QTextEdit>
@@ -18,6 +22,7 @@
 #include <algorithm>
 
 #include "diagnostics/ErrorCenter.h"
+#include "ui/Appearance.h"
 #include "ui/ErrorText.h"
 #include "ui/PlainText.h"
 #include "utils/Paths.h"
@@ -49,7 +54,6 @@ QString Field(QString text)
 ErrorListDialog::ErrorListDialog(ErrorCenter& errors, QWidget* parent)
     : QDialog(parent), errors_(errors)
 {
-    resize(760, 460);
     summary_ = new QLabel(this);
     summary_->setObjectName(QStringLiteral("summary"));
 
@@ -60,16 +64,10 @@ ErrorListDialog::ErrorListDialog(ErrorCenter& errors, QWidget* parent)
     tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     tree_->setHeaderLabels({tr("Name"), tr("Reason"), tr("Format and decoder"), tr("Message")});
     tree_->header()->setStretchLastSection(true);
-    tree_->setColumnWidth(0, 200);
-    tree_->setColumnWidth(1, 200);
-    tree_->setColumnWidth(2, 160);
+    tree_->installEventFilter(this);
     connect(tree_, &QTreeWidget::itemSelectionChanged, this, &ErrorListDialog::ShowDetails);
-    connect(tree_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
-        const int row = tree_->indexOfTopLevelItem(item);
-        if (row >= 0 && row < rows_.size()) {
-            emit ItemActivated(rows_[row].path);
-        }
-    });
+    connect(tree_, &QTreeWidget::itemDoubleClicked, this,
+            [this](QTreeWidgetItem* item) { ActivateRow(tree_->indexOfTopLevelItem(item)); });
     // Ctrl+C: the rows selected, as "Copy All" copies them all.
     auto* copy_selected = new QAction(tree_);
     copy_selected->setShortcut(QKeySequence::Copy);
@@ -92,8 +90,12 @@ ErrorListDialog::ErrorListDialog(ErrorCenter& errors, QWidget* parent)
     auto* buttons = new QDialogButtonBox(this);
     QPushButton* copy = buttons->addButton(tr("Copy &All"), QDialogButtonBox::ActionRole);
     copy->setObjectName(QStringLiteral("copyAllButton"));
+    // Enter goes to a row's item, or closes the list: it does not put the
+    // whole list on the clipboard, over what was there (R3-U07, M31.5).
+    copy->setAutoDefault(false);
     QPushButton* close = buttons->addButton(tr("Close"), QDialogButtonBox::RejectRole);
     close->setObjectName(QStringLiteral("closeButton"));
+    close->setDefault(true);
     connect(copy, &QPushButton::clicked, this,
             [this] { QGuiApplication::clipboard()->setText(GetText()); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -105,6 +107,22 @@ ErrorListDialog::ErrorListDialog(ErrorCenter& errors, QWidget* parent)
 
     connect(&errors_, &ErrorCenter::ErrorReported, this, &ErrorListDialog::OnErrorReported);
     UpdateView({});
+    FitToFont();
+}
+
+void ErrorListDialog::FitToFont()
+{
+    // 760 × 460 and columns of 200, 200 and 160 at the usual size (15 pixels
+    // a line), as before; at 32 points within the screen, the columns as
+    // much narrower as the window is.
+    constexpr int kWidth = 51;
+    const QSize size = SizeInLines(*this, kWidth, 31);
+    resize(size);
+    const int line = fontMetrics().height();
+    const double scale = static_cast<double>(size.width()) / (kWidth * line);
+    tree_->setColumnWidth(0, qRound(13 * line * scale));
+    tree_->setColumnWidth(1, qRound(13 * line * scale));
+    tree_->setColumnWidth(2, qRound(11 * line * scale));
 }
 
 void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>& items,
@@ -260,16 +278,32 @@ QTreeWidgetItem* ErrorListDialog::MakeItem(const Row& row)
     return item;
 }
 
+QList<qsizetype> ErrorListDialog::GetSelectedRows() const
+{
+    QList<qsizetype> rows;
+    for (const QModelIndex& index : tree_->selectionModel()->selectedRows()) {
+        if (index.row() < rows_.size()) {
+            rows << index.row();
+        }
+    }
+    std::sort(rows.begin(), rows.end());
+    return rows;
+}
+
 QSet<VfsPath> ErrorListDialog::GetSelectedPaths() const
 {
     QSet<VfsPath> paths;
-    for (QTreeWidgetItem* item : tree_->selectedItems()) {
-        const int row = tree_->indexOfTopLevelItem(item);
-        if (row >= 0 && row < rows_.size()) {
-            paths.insert(rows_.at(row).path);
-        }
+    for (const qsizetype row : GetSelectedRows()) {
+        paths.insert(rows_.at(row).path);
     }
     return paths;
+}
+
+void ErrorListDialog::ActivateRow(qsizetype row)
+{
+    if (row >= 0 && row < rows_.size()) {
+        emit ItemActivated(rows_.at(row).path);
+    }
 }
 
 void ErrorListDialog::UpdateView(const QSet<VfsPath>& selected)
@@ -277,13 +311,34 @@ void ErrorListDialog::UpdateView(const QSet<VfsPath>& selected)
     setWindowTitle(location_.host.isEmpty() ? tr("Error List")
                                             : tr("Error List - %1").arg(location_.GetName()));
     UpdateSummary();
-    tree_->clear();
-    for (const Row& row : std::as_const(rows_)) {
-        QTreeWidgetItem* item = MakeItem(row);
-        tree_->addTopLevelItem(item);
-        if (selected.contains(row.path)) {
-            item->setSelected(true);
+    {
+        // The rows and their selection at once, the details shown once after:
+        // each row selected on its own showed the details of all those before
+        // it again, thousands of times with thousands of rows (AP-02, M31.5).
+        const QSignalBlocker blocker(tree_);
+        tree_->clear();
+        QList<QTreeWidgetItem*> items;
+        items.reserve(rows_.size());
+        for (const Row& row : std::as_const(rows_)) {
+            items << MakeItem(row);
         }
+        tree_->addTopLevelItems(items);
+        QItemSelection selection;
+        const QAbstractItemModel* model = tree_->model();
+        for (qsizetype first = 0; first < rows_.size(); ++first) {
+            if (!selected.contains(rows_.at(first).path)) {
+                continue;
+            }
+            qsizetype last = first;  // a run of rows selected
+            while (last + 1 < rows_.size() && selected.contains(rows_.at(last + 1).path)) {
+                ++last;
+            }
+            selection.select(model->index(static_cast<int>(first), 0),
+                             model->index(static_cast<int>(last), 0));
+            first = last;
+        }
+        tree_->selectionModel()->select(selection,
+                                        QItemSelectionModel::Select | QItemSelectionModel::Rows);
     }
     ShowDetails();
     emit CountChanged(GetCount());
@@ -308,6 +363,30 @@ void ErrorListDialog::hideEvent(QHideEvent* event)
     emit ShownChanged(false);
 }
 
+void ErrorListDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    // Shown, it keeps the size it has (the user's, perhaps).
+    if (event->type() == QEvent::FontChange && !isVisible()) {
+        FitToFont();
+    }
+}
+
+bool ErrorListDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == tree_ && event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+        // On no row: on to the dialog, whose default button closes it.
+        if (enter && (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier &&
+            tree_->currentIndex().isValid()) {
+            ActivateRow(tree_->currentIndex().row());
+            return true;
+        }
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
 void ErrorListDialog::UpdateSummary()
 {
     const QString count =
@@ -322,11 +401,8 @@ void ErrorListDialog::UpdateSummary()
 void ErrorListDialog::ShowDetails()
 {
     QStringList details;
-    for (QTreeWidgetItem* item : tree_->selectedItems()) {
-        const int row = tree_->indexOfTopLevelItem(item);
-        if (row >= 0 && row < rows_.size()) {
-            details << rows_[row].details;
-        }
+    for (const qsizetype row : GetSelectedRows()) {
+        details << rows_.at(row).details;
     }
     details_->setPlainText(details.join(QStringLiteral("\n\n")));
 }

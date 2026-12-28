@@ -61,6 +61,8 @@ AboutDialog::AboutDialog(const EnvironmentInfo& environment, const AppPaths& pat
     license->setObjectName(QStringLiteral("license"));
     license->setTextFormat(Qt::RichText);
     license->setWordWrap(true);
+    // Tab goes to the links, Enter opens one (R3-U09, M31.5).
+    license->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
     // In the system's text editor, or a message when there is none (WSL).
     connect(license, &QLabel::linkActivated, this, &AboutDialog::OnLinkActivated);
 
@@ -136,7 +138,47 @@ QString AboutDialog::BuildReport(const EnvironmentInfo& environment, const AppPa
     lines << tr("Data folder: %1").arg(QDir::toNativeSeparators(paths.GetDataDir()));
     lines << tr("Cache folder: %1").arg(QDir::toNativeSeparators(paths.GetCacheDir()));
     lines << tr("Log folder: %1").arg(QDir::toNativeSeparators(paths.GetLogDir()));
-    return lines.join(QLatin1Char('\n'));
+    // The program's folder may be in it too, in the reason portable mode is
+    // off.
+    return HideHome(lines.join(QLatin1Char('\n')), QDir::homePath());
+}
+
+QString AboutDialog::HideHome(const QString& text, const QString& home)
+{
+    const QString native = QDir::toNativeSeparators(QDir::cleanPath(home));
+    if (home.isEmpty() || QDir(home).isRoot()) {
+        return text;  // every path would be in it
+    }
+#ifdef Q_OS_WIN
+    const QString variable = QStringLiteral("%USERPROFILE%");
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
+#else
+    const QString variable = QStringLiteral("~");
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
+#endif
+    // The folder itself or one in it, a path on its own: not the folder Ann2
+    // beside the home folder Ann, nor /home/ann in /mnt/home/ann.
+    const auto ends = [&text](qsizetype at) {
+        return at == text.size() || text.at(at) == QDir::separator() || text.at(at) == u'\n' ||
+               text.at(at) == u'\r';
+    };
+    const auto starts = [&text](qsizetype at) {
+        return at == 0 || !(text.at(at - 1).isLetterOrNumber() || text.at(at - 1) == u'/' ||
+                            text.at(at - 1) == u'\\');
+    };
+    QString result;
+    qsizetype from = 0;
+    for (qsizetype at = text.indexOf(native, 0, kCase); at >= 0;
+         at = text.indexOf(native, at + 1, kCase)) {
+        if (at < from || !starts(at) || !ends(at + native.size())) {
+            continue;
+        }
+        result += QStringView(text).sliced(from, at - from);
+        result += variable;
+        from = at + native.size();
+    }
+    result += QStringView(text).sliced(from);
+    return result;
 }
 
 QString AboutDialog::BuildLicenseText(const QString& app_dir)

@@ -41,22 +41,36 @@ public:
     // The image given is being loaded.
     bool IsLoading() const;
 
+    // The path of the image described; none without one.
+    std::optional<VfsPath> GetImagePath() const;
+    // The image described is a file only in the cloud, not read (SetImage()'s
+    // may_download false): asked for again, it is read.
+    bool IsLeftInTheCloud() const { return in_the_cloud_; }
+
     // What is shown, a line for each item, as Copy puts it on the clipboard.
     QString GetText() const;
 
 signals:
     // What the image given is like, or why it could not be loaded, is shown.
     void ImageShown();
+    // The dialog was shown or hidden.
+    void ShownChanged(bool shown);
 
 protected:
+    void showEvent(QShowEvent* event) override;
     // Closed: the loading stops, and the image is loaded again when shown.
     // Hidden by the system (minimized), nothing changes.
     void hideEvent(QHideEvent* event) override;
+    // The theme changed: the names in its colour (AP-04, M31.5). A font
+    // changed while hidden: sized by it again (R3-U05, M31.5).
+    void changeEvent(QEvent* event) override;
 
 private:
     using Row = std::pair<QString, QString>;  // the item and its value
 
     void OnLoaded(const LoadedPage& page);
+    // The size in lines of the font, within the screen (R3-U05, M31.5).
+    void FitToFont();
     // Shows the rows of the file, then those of the image (or a note).
     void ShowRows();
     void OnCopy();
