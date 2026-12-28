@@ -619,9 +619,17 @@ void ContentNavigator::OnFolderFound(quint64 search, int step, const SiblingResu
     finding_ = false;
     if (result.folder) {
         // Busy listing it; reached browsing the results, when among them.
-        // Reached once listed: another location before is not it.
+        // Reached once listed: another location before is not it. Gone
+        // elsewhere already as it was gone to (a slot of LocationChanged:
+        // another listing since), it is not reached: told at once (code
+        // review, M31.5).
+        const quint64 listing = request_ + 1;  // the one NavigateTo() starts
         NavigateTo(*result.folder, std::nullopt, result.in_results ? results_tag_ : 0);
-        arriving_ = true;
+        if (request_ == listing) {
+            arriving_ = true;
+        } else {
+            emit FolderSearchCanceled();
+        }
         return;
     }
     UpdateBusy();

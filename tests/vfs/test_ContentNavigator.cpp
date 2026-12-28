@@ -60,6 +60,7 @@ private slots:
     void goToSibling_locationChangesWhileFinding_toldCanceled();
     void goToSibling_locationChangesBeforeTheFolderFoundIsListed_toldCanceled();
     void goToSibling_folderFoundListed_nothingCanceledAfter();
+    void goToSibling_anotherLocationAsItIsGoneTo_toldCanceledOnce();
     void findSibling_next_toldWithoutGoingThere();
     void findSibling_atTheEnd_toldWhyNone();
     void findSibling_parentThrows_toldWhyNone();
@@ -675,6 +676,31 @@ void TestContentNavigator::goToSibling_folderFoundListed_nothingCanceledAfter()
     QSignalSpy canceled(navigator_.get(), &ContentNavigator::FolderSearchCanceled);
     NavigateAndWait(Host(manga_));
     QCOMPARE(canceled.count(), 0);
+}
+
+void TestContentNavigator::goToSibling_anotherLocationAsItIsGoneTo_toldCanceledOnce()
+{
+    // A slot of LocationChanged goes elsewhere as the folder found is gone to
+    // (code review, M31.5): the folder found is not reached, told at once;
+    // the location reached is not taken for it, nor is a later one told.
+    NavigateAndWait(Host(volume1_));
+    QSignalSpy canceled(navigator_.get(), &ContentNavigator::FolderSearchCanceled);
+    bool redirected = false;
+    const QMetaObject::Connection redirect =
+        connect(navigator_.get(), &ContentNavigator::LocationChanged, this,
+                [this, &redirected](const VfsPath& location) {
+                    if (!redirected && location == Host(volume2_)) {
+                        redirected = true;
+                        navigator_->Navigate(Host(manga_));
+                    }
+                });
+    const auto disconnect_it = qScopeGuard([&redirect] { QObject::disconnect(redirect); });
+    QVERIFY(navigator_->GoToNextSibling());
+    QTRY_VERIFY(redirected && navigator_->GetLocation() == Host(manga_) &&
+                !navigator_->IsListing());
+    QCOMPARE(canceled.count(), 1);
+    NavigateAndWait(Host(volume3_));
+    QCOMPARE(canceled.count(), 1);
 }
 
 void TestContentNavigator::findSibling_next_toldWithoutGoingThere()
