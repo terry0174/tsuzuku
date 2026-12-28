@@ -33,6 +33,9 @@ class ArchiveDataCache {
 public:
     static constexpr qint64 kDefaultMaxBytes = qint64(256) << 20;
     static constexpr int kMaxIndexes = 32;
+    // The indexes kept, in bytes (BytesOf()): their names can be long
+    // (M31.5, ARC-05).
+    static constexpr qint64 kDefaultMaxIndexBytes = qint64(64) << 20;
 
     // What listing an archive gave: its entries and, for each, its position
     // in the archive's order (libarchive's), with the encoding of the names
@@ -78,19 +81,26 @@ public:
     void RemoveFile(const QString& path);
 
     // The index of the archive listed with options (as a string: the names
-    // depend on them). The least recently used go first, past kMaxIndexes.
+    // depend on them). The least recently used go first, past kMaxIndexes or
+    // their limit in bytes (kDefaultMaxIndexBytes); one larger than a
+    // quarter of it is not kept.
     std::optional<Index> FindIndex(const QString& archive, const QString& options);
     void InsertIndex(const QString& archive, const QString& options, Index index);
+    // What index takes, about: its entries and their names.
+    static qint64 BytesOf(const Index& index);
 
     qint64 GetBytes() const;
     qint64 GetMaxBytes() const;
     // Memory low (MemoryWatch; docs/milestones/M19-linux-cross-platform.md,
     // 系統記憶體不足時): the contents go, read from the archive again when
-    // needed, and none is kept until it is not low; the indexes, small, stay.
+    // needed, and none is kept until it is not low; the indexes within a
+    // sixteenth of their limit stay, the large ones go (M31.5, ARC-05).
     void SetLowMemory(bool low);
     // For tests: another limit (contents go as the class comment says), or
     // nothing kept.
     void SetMaxBytes(qint64 bytes);
+    // For tests: another limit of the indexes' bytes.
+    void SetMaxIndexBytes(qint64 bytes);
     void Clear();
 
 private:
@@ -107,14 +117,26 @@ private:
     // Drops contents, as the class comment says, until the total is at most
     // max.
     void Trim(qint64 max);
+    // The limit of the indexes' bytes: lower while memory is low.
+    qint64 IndexLimit() const;
+    // Drops the indexes larger than a quarter of max, then the least recently
+    // used until they are at most kMaxIndexes and max bytes.
+    void TrimIndexes(qint64 max);
 
     mutable QMutex mutex_;
     qint64 max_bytes_ = kDefaultMaxBytes;
+    qint64 max_index_bytes_ = kDefaultMaxIndexBytes;
     bool low_memory_ = false;
     qint64 bytes_ = 0;
     ArchiveList archives_;  // the one read last first
     QHash<QString, ArchiveList::iterator> by_key_;
-    std::list<std::pair<QString, Index>> indexes_;  // the most recently used first
+    struct KeptIndex {
+        QString key;
+        Index index;
+        qint64 bytes = 0;  // BytesOf(index)
+    };
+    std::list<KeptIndex> indexes_;  // the most recently used first
+    qint64 index_bytes_ = 0;
 };
 
 }  // namespace tsuzuku

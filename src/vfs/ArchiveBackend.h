@@ -175,8 +175,11 @@ private:
     // Whether host is held off (HoldOff()). The mutex is held.
     bool IsHeldOffLocked(const QString& host) const;
     // Whether an archive at items, or in folders at items, is open or being
-    // opened.
+    // opened, or out of the open ones and read still.
     bool IsAnyOpenAt(const QStringList& items) const;
+    // archives taken out of open_, perhaps read still (retired_). The mutex
+    // is held.
+    void RetireLocked(const QList<std::shared_ptr<Archive>>& archives);
     // A hold destroyed.
     void EndHold(quint64 id);
     // The turn of the archives other than the one being read (others_), to
@@ -198,6 +201,9 @@ private:
     QHash<quint64, QStringList> holds_;     // HoldOff()'s items, by the hold's id
     quint64 last_hold_ = 0;
     QHash<QString, int> opening_;  // the hosts being opened (Get()), by how many threads
+    // Taken out of open_ (or never in it) while another thread may still
+    // read them: a hold waits for them too (IsAnyOpenAt(); M31.5, VFS-05).
+    mutable QList<std::weak_ptr<Archive>> retired_;
     // Taken by the reads of archives other than the one being read that keep
     // decompressors, and by their listings that decompress: one at a time.
     // Before an archive's reading mutex.

@@ -759,6 +759,13 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
                 legacy_names.append(item.raw_name);
             }
             to_decode.append(entries_.size());
+        } else if (unicode.isEmpty() && !folder) {
+            // No name to be had: libarchive could not convert it (a RAR 4
+            // name marked Unicode that is not UTF-8). One by its place stands
+            // in, marked for the error list (M31.5, ARC-06: left out).
+            item.name = QStringLiteral("\uFFFD %1").arg(entries_.size() + 1);
+            item.name_unreadable = true;
+            item.raw_name = item.name.toUtf8();
         } else {
             // Composed: libarchive decomposes what it converts on macOS (NFD).
             item.name = unicode.normalized(QString::NormalizationForm_C);

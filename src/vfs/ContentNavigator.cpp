@@ -135,7 +135,7 @@ void ContentNavigator::NavigateTo(const VfsPath& location, const std::optional<V
         history_.resize(history_index_ + 1);  // a new step drops the forward history
     }
     history_.append(entry);
-    EnterHistoryEntry(history_.size() - 1);
+    EnterHistoryEntry(history_.size() - 1, select.has_value());
 }
 
 void ContentNavigator::OpenResult(quint64 tag, const QString& text, const QList<VfsPath>& results,
@@ -500,7 +500,7 @@ void ContentNavigator::WaitForBackgroundListing()
     pool_.waitForDone();
 }
 
-void ContentNavigator::EnterHistoryEntry(qsizetype index)
+void ContentNavigator::EnterHistoryEntry(qsizetype index, bool selection_asked)
 {
     // From where it started; busy listing meanwhile. Who waits for the
     // folder beside told first: this location is not it (RD-03, PV-01,
@@ -512,8 +512,9 @@ void ContentNavigator::EnterHistoryEntry(qsizetype index)
     const VfsPath left = GetLocation();
     history_index_ = index;
     HistoryEntry& entry = history_[index];
-    // Back from a child to its folder: select the child.
-    if (!left.host.isEmpty() && IsChildOf(left, entry.location)) {
+    // Back from a child to its folder: select the child; a file of it opened
+    // by its path selects that file (M31.5, VFS-06).
+    if (!selection_asked && !left.host.isEmpty() && IsChildOf(left, entry.location)) {
         entry.selection = left;
     }
     items_.clear();

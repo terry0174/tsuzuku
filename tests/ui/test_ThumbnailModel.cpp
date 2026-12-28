@@ -48,6 +48,7 @@ private slots:
     void toolTip_folderWithBrokenCover_namesTheCover();
     void toolTip_warnings_areListed();
     void toolTip_undecodableName_listsItsBytes();
+    void toolTip_nameThatCannotBeRead_saysSo();
     void data_hiddenItem_hasTheRoleAndALineInItsTooltip();
     void setNodes_folders_folderRoleAndTheLocationInTheTooltip();
     void setThumbnailBox_otherBox_isLoadingAgainInEveryRow();
@@ -619,6 +620,20 @@ void TestThumbnailModel::toolTip_undecodableName_listsItsBytes()
     const QString tip = model.data(model.index(0), Qt::ToolTipRole).toString();
     QCOMPARE(tip.split(u'\n').value(1),
              QStringLiteral("The name cannot be decoded as Shift-JIS: 81 20 62 61 64 2E 6A 70 67"));
+}
+
+void TestThumbnailModel::toolTip_nameThatCannotBeRead_saysSo()
+{
+    // A name in an archive that could not be read at all: listed by its
+    // place (M31.5, ARC-06).
+    VfsNode node =
+        Node(QString(QChar::ReplacementCharacter) + QStringLiteral(" 2"), NodeKind::Other);
+    node.name_unreadable = true;
+    ThumbnailModel model;
+    model.SetNodes({node});
+    const QString tip = model.data(model.index(0), Qt::ToolTipRole).toString();
+    QCOMPARE(tip.split(u'\n').value(1),
+             QStringLiteral("The name cannot be read: listed by its place in the archive"));
 }
 
 void TestThumbnailModel::toolTip_warnings_areListed()

@@ -51,6 +51,10 @@ libarchive 3.8.9 的測試資料（[`libarchive/test/`](https://github.com/libar
 
 以 Python 寫出的 RAR 4（不壓縮，寫法同上）：`001.txt` 在名稱是位元組 81 20 的資料夾中（Shift-JIS、Big5、GBK 都無法解碼），兩者之間是 RAR 4 的資料夾分隔 `\`。無法解碼的資料夾，提示要顯示它自己的位元組，不是整個路徑的（M17 的 /code-review 發現）。
 
+### `rar4-unreadable-name.rar`
+
+以 Python 寫出的 RAR 4（不壓縮，寫法同上）：`001.txt`（「page 1」），與一個標了 Unicode 名稱（檔案標頭的旗標 0x0200）、名稱卻是 Shift-JIS 的位元組 `82 A0 2E 74 78 74`（あ.txt，沒有 NUL）的項目（「page 2」）。libarchive 把這種名稱當成 UTF-8，轉換失敗，項目沒有名稱（[M31.5-ui-platform-fixes.md](../../docs/milestones/M31.5-ui-platform-fixes.md) 的 ARC-06）。
+
 ### `rar4-solid-flag.rar`、`rar4-solid-encrypted-names.rar`
 
 由 `libarchive/` 的檔案改成：主標頭加上 solid 的旗標（0x0008），並重新計算標頭的 CRC（從標頭的類型到結尾的 CRC32，取低 16 位元）。用來測試 RAR 4 以前的 solid 壓縮檔的判斷（libarchive 不能讀，見 [M17-rar-7z.md](../../docs/milestones/M17-rar-7z.md) 的待確認問題 8）：

@@ -132,6 +132,7 @@ private slots:
     void read_xzWindowAtTheLimit_isRead();
     void read_xzWindowOverTheLimit_isTooLarge();
     void read_lzmaWindowOverTheLimit_isDataCorrupt();
+    void kindOfOpenError_outOfMemory_isOutOfMemory();
     void kindOfMemoryError_method_limitOrNoMemory_data();
     void kindOfMemoryError_method_limitOrNoMemory();
     void hasLegacyNames_names_whetherAnyIsNotUtf8_data();
@@ -544,6 +545,15 @@ void TestZipReader::read_lzmaWindowOverTheLimit_isDataCorrupt()
     const VfsData read = reader->Read(0, 1 << 20);
     QVERIFY(read.error);
     QCOMPARE(read.error->kind, VfsError::Kind::DataCorrupt);
+}
+
+void TestZipReader::kindOfOpenError_outOfMemory_isOutOfMemory()
+{
+    // Memory running out while opening (14: ZIP_ER_MEMORY) is not another
+    // error, kept for a cover (M31.5, ARC 的觀察 a): an image's memory
+    // running out is not.
+    QCOMPARE(ZipReader::KindOfOpenError(14, 0), VfsError::Kind::OutOfMemory);
+    QCOMPARE(ZipReader::KindOfOpenError(19, 0), VfsError::Kind::Corrupt);  // ZIP_ER_NOZIP
 }
 
 void TestZipReader::kindOfMemoryError_method_limitOrNoMemory_data()

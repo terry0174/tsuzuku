@@ -163,6 +163,22 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
         rows_ << row;
     }
     for (const VfsNode& node : items) {
+        if (node.name_unreadable) {
+            // A name in an archive that could not be read at all (M31.5,
+            // ARC-06): listed by its place.
+            Row row;
+            row.path = node.path;
+            row.name = node.name;
+            row.reason = tr("The name cannot be read");
+            row.message = tr("Listed by its place in the archive");
+            row.order = order_.value(node.path);
+            row.name_row = true;
+            row.details = QStringList{tr("Path: %1").arg(node.path.ToDisplayString()),
+                                      tr("Reason: %1").arg(row.reason), row.message}
+                              .join(u'\n');
+            AddRow(row);
+            continue;
+        }
         if (node.undecoded_name.isEmpty()) {
             continue;
         }

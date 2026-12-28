@@ -30,6 +30,7 @@ private slots:
     void construct_beforeNavigate_hasNoLocation();
     void navigate_folder_emitsLocationChangedThenItemsReady();
     void navigate_select_isReportedWhenReady();
+    void navigate_fromASubfolderToItsFolderWithASelection_selectsThat();
     void navigate_hiddenItemToSelect_isListedWithTheOthers();
     void navigate_child_thenGoBack_selectsChild();
     void goUp_fromSubfolder_selectsFolderLeft();
@@ -197,6 +198,19 @@ void TestContentNavigator::navigate_select_isReportedWhenReady()
     // For example an image opened from the command line: its folder opens with it selected.
     NavigateAndWait(Host(work_), Host(work_ + QStringLiteral("/cover.jpg")));
     QCOMPARE(navigator_->GetSelection(), std::optional(Host(work_ + QStringLiteral("/cover.jpg"))));
+}
+
+void TestContentNavigator::navigate_fromASubfolderToItsFolderWithASelection_selectsThat()
+{
+    // A file of the folder above opened by its path (the command line, a
+    // drop) from a folder in it: that file selected, not the folder left
+    // (M31.5, VFS-06). Without one, the folder left, as going up selects it.
+    NavigateAndWait(Host(volume3_));
+    NavigateAndWait(Host(work_), Host(work_ + QStringLiteral("/notes.txt")));
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(work_ + QStringLiteral("/notes.txt"))));
+    NavigateAndWait(Host(volume3_));
+    NavigateAndWait(Host(work_));
+    QCOMPARE(navigator_->GetSelection(), std::optional(Host(volume3_)));
 }
 
 // Opened by its path while the hidden items are not shown (docs/milestones/

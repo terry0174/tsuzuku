@@ -86,6 +86,7 @@ private slots:
     void open_rar4UnicodeNames_asStored();
     void open_rar4NameAsBytes_decodedAsUtf8();
     void open_rar4ShiftJisNames_secondBytes5cKept();
+    void open_rar4NameThatCannotBeRead_listedByItsPlace();
     void open_rar5_listsAndReadsEveryEntry();
     void open_rar5UnicodeNames_asStored();
     void read_storedEntryDamaged_isCorrupt_data();
@@ -289,6 +290,23 @@ void TestLibarchiveReader::open_rar4NameAsBytes_decodedAsUtf8()
     QCOMPARE(reader->GetEntries()[index].name_encoding, FilenameDecoder::Encoding::Utf8);
     QCOMPARE(reader->GetEntries()[index].raw_name,
              QByteArray("abcdefghijklmnopqrs\xE3\x83\x86\xE3\x82\xB9\xE3\x83\x88.txt"));
+}
+
+void TestLibarchiveReader::open_rar4NameThatCannotBeRead_listedByItsPlace()
+{
+    // A name marked Unicode that is not UTF-8 (made so, or by a faulty
+    // tool): libarchive gives none. Listed by its place in the archive and
+    // marked, for the error list (M31.5, ARC-06: left out, its page gone).
+    const auto reader =
+        OpenFile(Data(QStringLiteral("rar4-unreadable-name.rar")), ArchiveFormat::Rar);
+    QVERIFY(reader);
+    const QList<ArchiveEntry>& entries = reader->GetEntries();
+    QCOMPARE(entries.size(), 2);
+    QCOMPARE(entries[0].name, QStringLiteral("001.txt"));
+    QVERIFY(!entries[0].name_unreadable);
+    QCOMPARE(entries[1].name, QStringLiteral("\uFFFD 2"));
+    QVERIFY(entries[1].name_unreadable);
+    QCOMPARE(reader->Read(1, 100).bytes, QByteArray("page 2"));
 }
 
 void TestLibarchiveReader::open_rar4ShiftJisNames_secondBytes5cKept()

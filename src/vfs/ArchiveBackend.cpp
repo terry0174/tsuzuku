@@ -44,11 +44,11 @@ QStringList CleanSegments(const QString& name)
             segments << segment;
         }
     }
-    if (!segments.isEmpty()) {
-        const QString& first = segments.first();
-        if (first.size() == 2 && first[0].isLetter() && first[1] == u':') {
-            segments.removeFirst();  // C:
-        }
+    // C:, and any after it (C:/D:/, made so): cleaned once, it is cleaned
+    // (M31.5, VFS-07: listing and reading clean the paths again).
+    while (!segments.isEmpty() && segments.first().size() == 2 && segments.first()[0].isLetter() &&
+           segments.first()[1] == u':') {
+        segments.removeFirst();
     }
     return segments;
 }
@@ -282,6 +282,7 @@ void ArchiveBackend::Archive::Build()
         if (!node.undecoded_name.isEmpty()) {
             node.name_encoding = FilenameDecoder::DisplayNameOf(entry.name_encoding);
         }
+        node.name_unreadable = entry.name_unreadable;
         folders[*parent].append(node);
     }
     if (left_out > 0) {
@@ -433,6 +434,7 @@ void ArchiveBackend::SetOptions(const ArchiveOptions& options)
         options_ = options;
         ++options_generation_;
         closing.swap(open_);
+        RetireLocked(closing);
         for (NameEncoding& names : names_) {
             names.automatic.reset();  // the options gave it
         }
@@ -456,6 +458,7 @@ void ArchiveBackend::SetNameEncoding(const QString& host,
         for (qsizetype i = 0; i < open_.size(); ++i) {
             if (open_[i]->host == host) {
                 closing = open_.takeAt(i);
+                RetireLocked({closing});
                 break;
             }
         }
@@ -660,13 +663,36 @@ bool ArchiveBackend::IsHeldOffLocked(const QString& host) const
 
 bool ArchiveBackend::IsAnyOpenAt(const QStringList& items) const
 {
+    // Those of retired_ that were still read: let go of outside the lock,
+    // where the last of them may close.
+    QList<std::shared_ptr<Archive>> read_still;
     const QMutexLocker lock(&mutex_);
     const bool open = std::any_of(open_.cbegin(), open_.cend(), [&items](const auto& archive) {
         return IsAtOrIn(archive->host, items);
     });
     const QList<QString> opening = opening_.keys();
-    return open || std::any_of(opening.cbegin(), opening.cend(),
-                               [&items](const QString& host) { return IsAtOrIn(host, items); });
+    if (open || std::any_of(opening.cbegin(), opening.cend(),
+                            [&items](const QString& host) { return IsAtOrIn(host, items); })) {
+        return true;
+    }
+    retired_.removeIf([](const std::weak_ptr<Archive>& weak) { return weak.expired(); });
+    for (const std::weak_ptr<Archive>& weak : std::as_const(retired_)) {
+        if (std::shared_ptr<Archive> archive = weak.lock()) {
+            read_still.append(archive);
+            if (IsAtOrIn(archive->host, items)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void ArchiveBackend::RetireLocked(const QList<std::shared_ptr<Archive>>& archives)
+{
+    retired_.removeIf([](const std::weak_ptr<Archive>& weak) { return weak.expired(); });
+    for (const std::shared_ptr<Archive>& archive : archives) {
+        retired_.append(archive);
+    }
 }
 
 int ArchiveBackend::GetOpenCount() const
@@ -736,6 +762,7 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
                 return open_[0];
             }
             closing.append(open_.takeAt(i));  // the file changed
+            RetireLocked(closing);
             break;
         }
         options = OptionsFor(host);
@@ -791,6 +818,7 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     }
     archive->last_used = Clock::now();
     if (generation != options_generation_) {
+        RetireLocked({archive});
         return archive;  // made with options changed meanwhile: not kept
     }
     // What is known of its names, for choosing another encoding.
@@ -809,6 +837,7 @@ std::shared_ptr<ArchiveBackend::Archive> ArchiveBackend::Get(const QString& host
     while (open_.size() > max_open_) {
         closing.append(open_.takeLast());
     }
+    RetireLocked(closing);
     return archive;
 }
 

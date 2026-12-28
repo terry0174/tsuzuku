@@ -38,6 +38,9 @@ struct VfsNode {
     // undecodable bytes are U+FFFD in name. Empty otherwise.
     QByteArray undecoded_name;
     QString name_encoding;
+    // In archives, an entry whose name could not be read at all: listed by
+    // its place in the archive, under a name that stands in (M31.5, ARC-06).
+    bool name_unreadable = false;
     // Hidden on the file system (the attribute on Windows, a name starting
     // with "." elsewhere), listed as viewer.show_hidden_items shows them
     // (docs/milestones/M29-search-covers-sort.md, 設計重點 6). Never in an

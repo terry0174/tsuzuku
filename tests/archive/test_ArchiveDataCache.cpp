@@ -13,6 +13,18 @@ QByteArray Page(int position)
     return QByteArray(kPage, char('a' + position));
 }
 
+// An index of one entry, named with count characters.
+ArchiveDataCache::Index IndexNamed(int count)
+{
+    ArchiveDataCache::Index index;
+    ArchiveEntry entry;
+    entry.name = QString(count, u'a');
+    entry.raw_name = entry.name.toUtf8();
+    index.entries.append(entry);
+    index.positions.append(0);
+    return index;
+}
+
 // The positions of archive kept, of those from 0 to 9.
 QList<int> Kept(const QString& archive)
 {
@@ -54,8 +66,11 @@ private slots:
     void keyOf_otherSizeOrTime_isAnotherArchive();
     void findIndex_sameOptions_givesTheIndex();
     void insertIndex_overTheLimit_dropsTheLeastRecentlyUsed();
+    void insertIndex_overTheBytes_dropsTheLeastRecentlyUsed();
+    void insertIndex_largerThanAQuarter_isNotKept();
     void clear_kept_dropsEverything();
     void setLowMemory_low_dropsTheContentsNotTheIndexes();
+    void setLowMemory_low_dropsTheLargeIndexes();
     void insert_lowMemory_keepsNothingUntilItIsNot();
 };
 
@@ -70,6 +85,7 @@ void TestArchiveDataCache::cleanup()
     ArchiveDataCache::Instance().SetLowMemory(false);
     ArchiveDataCache::Instance().Clear();
     ArchiveDataCache::Instance().SetMaxBytes(ArchiveDataCache::kDefaultMaxBytes);
+    ArchiveDataCache::Instance().SetMaxIndexBytes(ArchiveDataCache::kDefaultMaxIndexBytes);
 }
 
 void TestArchiveDataCache::find_kept_givesTheContent()
@@ -312,6 +328,37 @@ void TestArchiveDataCache::insertIndex_overTheLimit_dropsTheLeastRecentlyUsed()
     QVERIFY(cache.FindIndex(name(ArchiveDataCache::kMaxIndexes), QString()));
 }
 
+void TestArchiveDataCache::insertIndex_overTheBytes_dropsTheLeastRecentlyUsed()
+{
+    // Counted by their size too, as the contents are (M31.5, ARC-05: 32 with
+    // long names could keep gigabytes): over the limit, the least recently
+    // used go.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    const ArchiveDataCache::Index index = IndexNamed(1000);
+    cache.SetMaxIndexBytes(4 * ArchiveDataCache::BytesOf(index));
+    for (int number = 0; number < 4; ++number) {
+        cache.InsertIndex(QStringLiteral("a%1").arg(number), QString(), index);
+    }
+    QVERIFY(cache.FindIndex(QStringLiteral("a0"), QString()));  // used again
+    cache.InsertIndex(QStringLiteral("a4"), QString(), index);
+    QVERIFY(cache.FindIndex(QStringLiteral("a0"), QString()));
+    QVERIFY(!cache.FindIndex(QStringLiteral("a1"), QString()));
+    QVERIFY(cache.FindIndex(QStringLiteral("a2"), QString()));
+    QVERIFY(cache.FindIndex(QStringLiteral("a4"), QString()));
+}
+
+void TestArchiveDataCache::insertIndex_largerThanAQuarter_isNotKept()
+{
+    // As a content larger than a quarter of the limit.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    const ArchiveDataCache::Index index = IndexNamed(1000);
+    cache.SetMaxIndexBytes(4 * ArchiveDataCache::BytesOf(index) - 1);
+    cache.InsertIndex(QStringLiteral("a"), QString(), index);
+    QVERIFY(!cache.FindIndex(QStringLiteral("a"), QString()));
+    cache.InsertIndex(QStringLiteral("b"), QString(), ArchiveDataCache::Index{});
+    QVERIFY(cache.FindIndex(QStringLiteral("b"), QString()));
+}
+
 void TestArchiveDataCache::clear_kept_dropsEverything()
 {
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
@@ -337,6 +384,25 @@ void TestArchiveDataCache::setLowMemory_low_dropsTheContentsNotTheIndexes()
     QVERIFY(!cache.Contains(QStringLiteral("a"), 0));
     QVERIFY(!cache.Contains(QStringLiteral("a"), 1));
     QVERIFY(cache.FindIndex(QStringLiteral("a"), QString()));
+}
+
+void TestArchiveDataCache::setLowMemory_low_dropsTheLargeIndexes()
+{
+    // Memory low: the large indexes go too, and none is kept until it is not
+    // (M31.5, ARC-05); the small ones stay.
+    ArchiveDataCache& cache = ArchiveDataCache::Instance();
+    const ArchiveDataCache::Index large = IndexNamed(2000);
+    cache.SetMaxIndexBytes(8 * ArchiveDataCache::BytesOf(large));
+    cache.InsertIndex(QStringLiteral("large"), QString(), large);
+    cache.InsertIndex(QStringLiteral("small"), QString(), ArchiveDataCache::Index{});
+    cache.SetLowMemory(true);
+    QVERIFY(!cache.FindIndex(QStringLiteral("large"), QString()));
+    QVERIFY(cache.FindIndex(QStringLiteral("small"), QString()));
+    cache.InsertIndex(QStringLiteral("large"), QString(), large);
+    QVERIFY(!cache.FindIndex(QStringLiteral("large"), QString()));
+    cache.SetLowMemory(false);
+    cache.InsertIndex(QStringLiteral("large"), QString(), large);
+    QVERIFY(cache.FindIndex(QStringLiteral("large"), QString()));
 }
 
 void TestArchiveDataCache::insert_lowMemory_keepsNothingUntilItIsNot()

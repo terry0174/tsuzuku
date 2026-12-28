@@ -48,6 +48,9 @@ struct ArchiveEntry {
     // could be: undecodable bytes are U+FFFD in name.
     FilenameDecoder::Encoding name_encoding = FilenameDecoder::Encoding::Utf8;
     bool name_complete = true;
+    // The archive's name for it could not be read at all (libarchive could
+    // not convert it): name stands in, by its place (M31.5, ARC-06).
+    bool name_unreadable = false;
     bool folder = false;  // an entry for a folder (the name ends with '/' or '\')
     qint64 size = 0;      // uncompressed, as declared
     QDateTime modified;   // in UTC; invalid when unknown

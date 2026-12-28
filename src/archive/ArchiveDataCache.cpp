@@ -115,9 +115,9 @@ std::optional<ArchiveDataCache::Index> ArchiveDataCache::FindIndex(const QString
     const QMutexLocker lock(&mutex_);
     const QString key = archive + u'|' + options;
     for (auto it = indexes_.begin(); it != indexes_.end(); ++it) {
-        if (it->first == key) {
+        if (it->key == key) {
             indexes_.splice(indexes_.begin(), indexes_, it);
-            return indexes_.front().second;
+            return indexes_.front().index;
         }
     }
     return std::nullopt;
@@ -127,11 +127,59 @@ void ArchiveDataCache::InsertIndex(const QString& archive, const QString& option
 {
     const QMutexLocker lock(&mutex_);
     const QString key = archive + u'|' + options;
-    indexes_.remove_if([&key](const auto& entry) { return entry.first == key; });
-    indexes_.emplace_front(key, std::move(index));
-    while (indexes_.size() > std::size_t(kMaxIndexes)) {
+    for (auto it = indexes_.begin(); it != indexes_.end(); ++it) {
+        if (it->key == key) {
+            index_bytes_ -= it->bytes;
+            indexes_.erase(it);
+            break;
+        }
+    }
+    const qint64 bytes = BytesOf(index);
+    if (bytes > IndexLimit() / 4) {
+        return;  // not kept, as a large content is not
+    }
+    indexes_.push_front(KeptIndex{key, std::move(index), bytes});
+    index_bytes_ += bytes;
+    TrimIndexes(IndexLimit());
+}
+
+qint64 ArchiveDataCache::IndexLimit() const
+{
+    return low_memory_ ? max_index_bytes_ / 16 : max_index_bytes_;
+}
+
+void ArchiveDataCache::TrimIndexes(qint64 max)
+{
+    for (auto it = indexes_.begin(); it != indexes_.end();) {
+        if (it->bytes > max / 4) {
+            index_bytes_ -= it->bytes;
+            it = indexes_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    while (!indexes_.empty() &&
+           (indexes_.size() > std::size_t(kMaxIndexes) || index_bytes_ > max)) {
+        index_bytes_ -= indexes_.back().bytes;
         indexes_.pop_back();
     }
+}
+
+qint64 ArchiveDataCache::BytesOf(const Index& index)
+{
+    qint64 bytes = index.positions.size() * qint64(sizeof(int));
+    for (const ArchiveEntry& entry : index.entries) {
+        bytes += qint64(sizeof(ArchiveEntry)) + entry.name.size() * qint64(sizeof(QChar)) +
+                 entry.raw_name.size();
+    }
+    return bytes;
+}
+
+void ArchiveDataCache::SetMaxIndexBytes(qint64 bytes)
+{
+    const QMutexLocker lock(&mutex_);
+    max_index_bytes_ = bytes;
+    TrimIndexes(IndexLimit());
 }
 
 qint64 ArchiveDataCache::GetBytes() const
@@ -159,6 +207,7 @@ void ArchiveDataCache::Clear()
     archives_.clear();
     by_key_.clear();
     indexes_.clear();
+    index_bytes_ = 0;
     bytes_ = 0;
 }
 
@@ -168,6 +217,7 @@ void ArchiveDataCache::SetLowMemory(bool low)
     low_memory_ = low;
     if (low) {
         Trim(0);
+        TrimIndexes(IndexLimit());
     }
 }
 

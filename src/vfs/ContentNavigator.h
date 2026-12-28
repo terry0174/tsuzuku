@@ -215,8 +215,10 @@ private:
     // Navigate(), the place reached browsing the results of tag results (0:
     // none).
     void NavigateTo(const VfsPath& location, const std::optional<VfsPath>& select, quint64 results);
-    // Moves to history_[index] and starts listing it.
-    void EnterHistoryEntry(qsizetype index);
+    // Moves to history_[index] and starts listing it. Back from a child, the
+    // child is selected, unless a new step asked for another (selection_asked;
+    // M31.5, VFS-06).
+    void EnterHistoryEntry(qsizetype index, bool selection_asked = false);
     // The next (step 1) or previous result, or that there is none (AtEnd).
     SiblingResult ResultBeside(int step) const;
     // The place in the history before the location that shows the results

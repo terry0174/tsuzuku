@@ -66,6 +66,7 @@ private slots:
     void errorReported_imageTwice_isListedOnce();
     void errorReported_anotherLocation_isNotListed();
     void setLocation_namesThatCannotBeDecoded_areListedWithTheirBytes();
+    void setLocation_namesThatCannotBeRead_areListed();
     void setLocation_cannotBeListed_saysWhy();
     void setLocation_encryptedArchive_formatNotRepeated();
     void setLocation_another_startsAgain();
@@ -281,6 +282,23 @@ void TestErrorListDialog::setLocation_namesThatCannotBeDecoded_areListedWithThei
     // A load error of the same item is another row.
     errors_->Report(DecodeError(QStringLiteral("002.jpg")));
     QTRY_COMPARE(dialog_->GetCount(), 2);
+}
+
+void TestErrorListDialog::setLocation_namesThatCannotBeRead_areListed()
+{
+    // In an archive, a name that could not be read at all: listed by its
+    // place (M31.5, ARC-06).
+    QList<VfsNode> items = items_;
+    items[3].name = QStringLiteral("\uFFFD 4");
+    items[3].name_unreadable = true;
+
+    dialog_->SetLocation(VfsPath{kFolder, QString()}, items, std::nullopt);
+
+    QCOMPARE(dialog_->GetCount(), 1);
+    const QTreeWidgetItem* row = Tree()->topLevelItem(0);
+    QCOMPARE(row->text(0), QStringLiteral("\uFFFD 4"));
+    QCOMPARE(row->text(1), QStringLiteral("The name cannot be read"));
+    QCOMPARE(row->text(3), QStringLiteral("Listed by its place in the archive"));
 }
 
 void TestErrorListDialog::setLocation_cannotBeListed_saysWhy()

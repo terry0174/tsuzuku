@@ -36,32 +36,7 @@ QString MessageOf(zip_error_t* error)
 // Why an archive could not be opened.
 VfsError::Kind KindOfOpenError(zip_error_t* error)
 {
-    switch (zip_error_code_zip(error)) {
-        case ZIP_ER_NOENT:
-            return VfsError::Kind::NotFound;
-        case ZIP_ER_OPEN: {
-#ifndef Q_OS_WIN
-            const int system = zip_error_code_system(error);
-            if (system == EACCES || system == EPERM) {
-                return VfsError::Kind::AccessDenied;
-            }
-            if (system == ENOENT) {
-                return VfsError::Kind::NotFound;
-            }
-#endif
-            return VfsError::Kind::Other;
-        }
-        case ZIP_ER_NOZIP:
-        case ZIP_ER_INCONS:
-        case ZIP_ER_TRUNCATED_ZIP:
-        case ZIP_ER_MULTIDISK:
-        case ZIP_ER_SEEK:
-        case ZIP_ER_EOF:
-            return VfsError::Kind::Corrupt;
-        default:
-            break;
-    }
-    return VfsError::Kind::Other;
+    return ZipReader::KindOfOpenError(zip_error_code_zip(error), zip_error_code_system(error));
 }
 
 // Why an entry compressed with method could not be read.
@@ -234,6 +209,39 @@ zip_t* OpenArchive(zip_source_t* source, VfsError* error)
 }
 
 }  // namespace
+
+VfsError::Kind ZipReader::KindOfOpenError(int zip_error, int system_error)
+{
+    switch (zip_error) {
+        case ZIP_ER_NOENT:
+            return VfsError::Kind::NotFound;
+        case ZIP_ER_OPEN:
+#ifndef Q_OS_WIN
+            if (system_error == EACCES || system_error == EPERM) {
+                return VfsError::Kind::AccessDenied;
+            }
+            if (system_error == ENOENT) {
+                return VfsError::Kind::NotFound;
+            }
+#endif
+            return VfsError::Kind::Other;
+        case ZIP_ER_NOZIP:
+        case ZIP_ER_INCONS:
+        case ZIP_ER_TRUNCATED_ZIP:
+        case ZIP_ER_MULTIDISK:
+        case ZIP_ER_SEEK:
+        case ZIP_ER_EOF:
+            return VfsError::Kind::Corrupt;
+        case ZIP_ER_MEMORY:
+            // Not kept as a cover's failure, as an image's memory running out
+            // is not (M31.5, ARC 的觀察 a).
+            return VfsError::Kind::OutOfMemory;
+        default:
+            break;
+    }
+    Q_UNUSED(system_error);  // Windows: its own codes, not errno
+    return VfsError::Kind::Other;
+}
 
 VfsError::Kind ZipReader::KindOfMemoryError(quint16 method)
 {
@@ -421,6 +429,9 @@ VfsData ZipReader::Read(qsizetype index, qint64 max_size)
                        QStringLiteral("%1 bytes, more than %2").arg(entry.size).arg(max_size));
     }
 
+    // Allocated first (M31.5, ARC-07): memory running out (std::bad_alloc,
+    // caught above) leaves no entry open, whose file would stay open.
+    QByteArray bytes(entry.size, Qt::Uninitialized);
     zip_file_t* file = zip_fopen_index(archive_, zip_uint64_t(index), 0);
     if (file == nullptr) {
         zip_error_t* error = zip_get_error(archive_);
@@ -429,7 +440,6 @@ VfsData ZipReader::Read(qsizetype index, qint64 max_size)
         zip_error_clear(archive_);
         return data;
     }
-    QByteArray bytes(entry.size, Qt::Uninitialized);
     qint64 total = 0;
     zip_int64_t count = 0;
     while (total < entry.size &&

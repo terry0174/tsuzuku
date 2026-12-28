@@ -31,6 +31,9 @@ public:
     // window over the limit of vcpkg-ports/libzip it is too (LZMA's is
     // invalid data to libzip); OutOfMemory for the others.
     static VfsError::Kind KindOfMemoryError(quint16 method);
+    // The kind of an error opening an archive: libzip's code (ZIP_ER_*) and
+    // the system's (errno) where it has one.
+    static VfsError::Kind KindOfOpenError(int zip_error, int system_error);
 
     // The archive at path on the file system; nothing, with the reason in
     // *error, when it cannot be opened. With a QFileInfo the caller has

@@ -374,6 +374,10 @@ QString ThumbnailModel::ToolTipOf(const VfsNode& node, const Thumbnail* thumbnai
                             .arg(last_read_->page_index + 1)
                             .arg(last_read_->page_count));
     }
+    if (node.name_unreadable) {
+        // A name in an archive that could not be read at all (M31.5, ARC-06).
+        lines << tr("The name cannot be read: listed by its place in the archive");
+    }
     if (!node.undecoded_name.isEmpty()) {
         // A name in an archive with bytes that could not be decoded: they
         // are U+FFFD in the name; the bytes as stored, to look into

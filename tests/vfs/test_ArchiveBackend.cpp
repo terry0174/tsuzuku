@@ -79,6 +79,8 @@ private slots:
     void list_folder_givesItsItems();
     void list_folderEntries_haveTheirDates();
     void list_messyPaths_areCleaned();
+    void list_driveLettersOneAfterAnother_allCleaned();
+    void list_entryWhoseNameCannotBeRead_listedAndMarked();
     void list_hiddenAndMacFiles_areLeftOut();
     void list_samePathTwice_numbersTheSecond();
     void list_samePathTwiceWithPercentInTheName_numbersTheSecond();
@@ -106,6 +108,7 @@ private slots:
     void closeUnder_folderOfAnOpenArchive_closesOnlyThose();
     void holdOff_folderOfAnArchive_cannotOpenItUntilTheHoldEnds();
     void holdOff_archiveBeingOpened_isStoppedAndClosed();
+    void holdOff_archiveReadOutOfTheOpenOnes_waitedFor();
     void listNames_stopRequested_endsEarlyAndKeepsNothing();
     void closeIdle_solidArchiveReadPartOfTheWay_staysOpenLonger();
     void setReading_anotherArchive_theOneBeforeLetsGoOfItsDecompressor();
@@ -231,6 +234,38 @@ void TestArchiveBackend::list_messyPaths_areCleaned()
              QStringList({"1.jpg"}));
     QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("dot/3.jpg")}, 100).bytes, QByteArray("3"));
     QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("drive/4.jpg")}, 100).bytes, QByteArray("4"));
+}
+
+void TestArchiveBackend::list_driveLettersOneAfterAnother_allCleaned()
+{
+    // A name with a drive letter after another (made so): both go, as the
+    // first does, not a folder "D:" that lists the root again (M31.5,
+    // VFS-07: listing and reading cleaned its path once more).
+    const QString zip =
+        Write(QStringLiteral("a.zip"), {
+                                           ZipEntry{.name = "C:/D:/1.jpg", .data = "1"},
+                                           ZipEntry{.name = "2.jpg", .data = "2"},
+                                       });
+    ArchiveBackend backend;
+    QCOMPARE(NamesOf(backend.List(VfsPath{zip, QString()}).nodes), QStringList({"1.jpg", "2.jpg"}));
+    QCOMPARE(backend.Read(VfsPath{zip, QStringLiteral("1.jpg")}, 100).bytes, QByteArray("1"));
+}
+
+void TestArchiveBackend::list_entryWhoseNameCannotBeRead_listedAndMarked()
+{
+    // Its name could not be read at all (M31.5, ARC-06): listed by its place,
+    // marked for the error list, and read as the others.
+    const QString rar =
+        QStringLiteral(TSUZUKU_SOURCE_DIR "/tests/archives/rar4-unreadable-name.rar");
+    ArchiveBackend backend;
+    const VfsListing listing = backend.List(VfsPath{rar, QString()});
+    QVERIFY(!listing.error);
+    QCOMPARE(NamesOf(listing.nodes), QStringList({"001.txt", "\uFFFD 2"}));
+    const VfsNode* node = Find(listing.nodes, QStringLiteral("\uFFFD 2"));
+    QVERIFY(node);
+    QVERIFY(node->name_unreadable);
+    QVERIFY(!Find(listing.nodes, QStringLiteral("001.txt"))->name_unreadable);
+    QCOMPARE(backend.Read(node->path, 100).bytes, QByteArray("page 2"));
 }
 
 void TestArchiveBackend::list_hiddenAndMacFiles_areLeftOut()
@@ -1139,6 +1174,65 @@ void TestArchiveBackend::holdOff_archiveBeingOpened_isStoppedAndClosed()
     QCOMPARE(listing.error->kind, VfsError::Kind::Busy);
     QCOMPARE(backend.GetOpenCount(), 0);
     QVERIFY(QDir(folder_->path()).rename(QStringLiteral("work"), QStringLiteral("renamed")));
+}
+
+void TestArchiveBackend::holdOff_archiveReadOutOfTheOpenOnes_waitedFor()
+{
+    // An archive being read, no longer among the open ones (the options
+    // changed meanwhile; more opened since): the operation waits for its
+    // read too (M31.5, VFS-05: it did not).
+    QVERIFY(QDir(folder_->path()).mkpath(QStringLiteral("work")));
+    const QString seven = folder_->filePath(QStringLiteral("work/pages.7z"));
+    QVERIFY(WriteFile(seven, WriteLibarchive(LibarchiveFormat::SevenZip,
+                                             {LibarchiveEntry{.raw_name = "1.jpg",
+                                                              .data = QByteArray(100, 'a')}})));
+    QList<LibarchiveEntry> entries;
+    for (int i = 0; i < 20; ++i) {
+        entries.append(LibarchiveEntry{.raw_name = QByteArray::number(i) + ".jpg",
+                                       .data = QByteArray(100, char('a' + i))});
+    }
+    const QString tar = folder_->filePath(QStringLiteral("other.tar.gz"));
+    QVERIFY(WriteFile(tar, WriteLibarchive(LibarchiveFormat::TarGzip, entries)));
+    ArchiveBackend backend;
+    // A cover's listing that decompresses the archive: it takes the others'
+    // turn and waits there.
+    QSemaphore in_turn;
+    QSemaphore go_on;
+    int asked = 0;
+    std::thread cover([&] {
+        backend.ListNames(VfsPath{tar, QString()}, [&] {
+            if (++asked == 2) {  // its turn taken
+                in_turn.release();
+                go_on.acquire();
+            }
+            return false;
+        });
+    });
+    VfsData read;
+    std::thread reader;
+    const auto join = qScopeGuard([&] {
+        go_on.release(1000);
+        if (cover.joinable()) {
+            cover.join();
+        }
+        if (reader.joinable()) {
+            reader.join();
+        }
+    });
+    QVERIFY(in_turn.tryAcquire(1, 10'000));
+    // Read meanwhile: open, it waits for the turn.
+    reader =
+        std::thread([&] { read = backend.Read(VfsPath{seven, QStringLiteral("1.jpg")}, 1000); });
+    QTRY_COMPARE(backend.GetOpenCount(), 1);
+    backend.SetOptions(backend.GetOptions());  // out of the open ones, read still
+    QCOMPARE(backend.GetOpenCount(), 0);
+    std::shared_ptr<ArchiveBackend::Hold> hold = backend.HoldOff({seven});
+    QVERIFY(!hold->WaitUntilClosed(std::chrono::milliseconds(0)));
+    go_on.release(1000);
+    QVERIFY(hold->WaitUntilClosed(std::chrono::seconds(10)));
+    reader.join();
+    QVERIFY(!read.error);
+    QCOMPARE(read.bytes, QByteArray(100, 'a'));
 }
 
 }  // namespace tsuzuku
