@@ -3432,8 +3432,9 @@ void MainWindow::FindInTree(bool forward, bool from_current)
     }
     folder_tree_->setCurrentIndex(found.index);
     UpdateTreeFind();
-    // Gone on from the other end (設計重點 2.3).
-    if (found.wrapped) {
+    // Gone on from the other end (設計重點 2.3): with Enter, F3 or the
+    // arrows, not as it is typed (R3-U41, M31.5).
+    if (found.wrapped && !from_current) {
         ShowToast(forward ? tr("Reached the last folder, found from the top again")
                           : tr("Reached the first folder, found from the bottom again"));
     }

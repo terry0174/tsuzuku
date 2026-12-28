@@ -33,6 +33,9 @@ namespace {
 // failure icons, the program's icon).
 class ThemedIconEngine : public QIconEngine {
 public:
+    // How much of an icon of its own colours shows when it is faint.
+    static constexpr qreal kSeenThrough = 0.4;
+
     // How it is drawn whatever the mode asked for: faint as disabled unless
     // selected, or on an accent as selected unless disabled.
     enum class Tint { AsAsked, Faint, OnAccent };
@@ -78,11 +81,17 @@ public:
         if (pixels.isEmpty()) {
             return {};
         }
-        const QString key = QStringLiteral("%1x%2 %3 %4")
+        // An SVG of colours of its own (the archive's, the program's) faint
+        // as disabled: seen through, as the others take the disabled colour
+        // (a hidden archive in the folder tree, AP-05, M31.5).
+        const bool see_through = mode == QIcon::Disabled && !svg_.contains("currentColor") &&
+                                 !svg_.contains("accentColor");
+        const QString key = QStringLiteral("%1x%2 %3 %4 %5")
                                 .arg(pixels.width())
                                 .arg(pixels.height())
                                 .arg(color.rgba(), 8, 16, QLatin1Char('0'))
-                                .arg(accent.rgba(), 8, 16, QLatin1Char('0'));
+                                .arg(accent.rgba(), 8, 16, QLatin1Char('0'))
+                                .arg(see_through ? 1 : 0);
         if (const auto cached = pixmaps_.constFind(key); cached != pixmaps_.cend()) {
             return *cached;
         }
@@ -94,6 +103,9 @@ public:
         QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::transparent);
         QPainter painter(&image);
+        if (see_through) {
+            painter.setOpacity(kSeenThrough);
+        }
         // The icons are square: centred when the space is not.
         const int side = std::min(pixels.width(), pixels.height());
         renderer.render(&painter, QRectF((pixels.width() - side) / 2.0,

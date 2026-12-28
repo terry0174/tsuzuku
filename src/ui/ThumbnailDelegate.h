@@ -102,6 +102,11 @@ public:
     void updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
                               const QModelIndex& index) const override;
 
+protected:
+    // Tab and Shift+Tab as Enter: the name put in, the editing done
+    // (R2-U104, M31.5).
+    bool eventFilter(QObject* object, QEvent* event) override;
+
 private:
     // A system icon drawn in an icon area of size on a screen of scale: an
     // image of the area, to be drawn pixel for pixel, made once per icon,

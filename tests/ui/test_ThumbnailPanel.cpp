@@ -76,6 +76,7 @@ private slots:
     void setCutPaths_marksThemFaint();
     void editSelectedName_file_hasTheNameWithoutTheExtensionSelected();
     void editSelectedName_folder_hasTheWholeNameSelected();
+    void editSelectedName_tab_endsTheEditingAsEnter();
     void editSelectedName_enter_asksForTheRename();
     void editSelectedName_rowChangedWhileEditing_keepsTheTextTyped();
     void editSelectedName_escape_asksForNothing();
@@ -923,6 +924,24 @@ void TestThumbnailPanel::editSelectedName_file_hasTheNameWithoutTheExtensionSele
     const QRect cell = List()->visualRect(Model()->index(2));
     QVERIFY(cell.contains(editor->geometry().center()));
     QVERIFY(editor->geometry().top() > cell.top() + panel_->GetThumbnailSize() / 2);
+}
+
+void TestThumbnailPanel::editSelectedName_tab_endsTheEditingAsEnter()
+{
+    // R2-U104 (M31.5): Tab put the name in and began to edit the next
+    // item's, which the listing again after a rename closed at once (and
+    // kept, the name unchanged): Tab ends the editing as Enter does.
+    NavigateAndWait(work_);  // 第1卷, 第2卷.zip, 001.jpg, 002.jpg
+    QVERIFY(QTest::qWaitForWindowActive(panel_.get()));
+    List()->selectionModel()->setCurrentIndex(Model()->index(2),
+                                              QItemSelectionModel::ClearAndSelect);
+    QVERIFY(panel_->EditSelectedName());
+    QLineEdit* editor = NameEditor();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    QTest::keyClick(editor, Qt::Key_Tab);
+    QTRY_VERIFY(NameEditor() == nullptr);
+    QCOMPARE(List()->currentIndex().row(), 2);
 }
 
 void TestThumbnailPanel::editSelectedName_folder_hasTheWholeNameSelected()

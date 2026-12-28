@@ -47,6 +47,22 @@ class NameDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
+    // Tab and Shift+Tab as Enter, as the thumbnails' (R2-U104, M31.5): Qt
+    // goes on to edit the next folder's name.
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() == QEvent::KeyPress) {
+            const int key = static_cast<QKeyEvent*>(event)->key();
+            auto* editor = qobject_cast<QWidget*>(object);
+            if ((key == Qt::Key_Tab || key == Qt::Key_Backtab) && editor != nullptr) {
+                emit commitData(editor);
+                emit closeEditor(editor, QAbstractItemDelegate::SubmitModelCache);
+                return true;
+            }
+        }
+        return QStyledItemDelegate::eventFilter(object, event);
+    }
+
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
     {
         if (index.data(Qt::SizeHintRole).isValid()) {

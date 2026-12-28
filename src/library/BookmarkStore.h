@@ -77,15 +77,24 @@ public:
     // thousands of bookmarks): a larger one, chosen by mistake (a video),
     // is not read into memory.
     static constexpr qint64 kMaxFileSize = 16 * 1024 * 1024;
+    // At most this many bookmarks and folders imported at a time (LB-05,
+    // M31.5): a file of kMaxFileSize may hold hundreds of thousands. More,
+    // none (ImportResult::too_many).
+    static constexpr int kMaxImportItems = 10000;
+    // The warnings kept of a file read (each one logged), the items skipped
+    // past them counted (ImportResult::skipped).
+    static constexpr int kMaxWarnings = 100;
 
     // What Import() added; the caller tells the user and logs the warnings.
     struct ImportResult {
-        Id folder = kBar;      // where they were added, at its end
-        QList<Id> items;       // the items added there, in order
-        int bookmarks = 0;     // the bookmarks added, those in the folders too
-        int folders = 0;       // the folders added, those in the folders too
-        int existing = 0;      // the bookmarks left out as bookmarked already
-        QStringList warnings;  // the items skipped, in English (for the log)
+        Id folder = kBar;       // where they were added, at its end
+        QList<Id> items;        // the items added there, in order
+        int bookmarks = 0;      // the bookmarks added, those in the folders too
+        int folders = 0;        // the folders added, those in the folders too
+        int existing = 0;       // the bookmarks left out as bookmarked already
+        QStringList warnings;   // the items skipped, in English (for the log)
+        int skipped = 0;        // the items skipped, all of them (kMaxWarnings)
+        bool too_many = false;  // more than kMaxImportItems: none imported
     };
 
     explicit BookmarkStore(QString file_path, QObject* parent = nullptr);
@@ -190,6 +199,11 @@ public:
     // The last write failed (SaveFailed()); a later Save() may succeed.
     bool IsSaveFailing() const { return failing_; }
 
+    // The changes made between them written and told once, at the end
+    // (LB-07, M31.5): many bookmarks added at a time. Nested, the outer ones.
+    void BeginChanges();
+    void EndChanges();
+
 signals:
     // The items changed (added, renamed, moved, removed); also the last
     // folder.
@@ -213,7 +227,9 @@ private:
     bool save_refused_ = false;  // the file could not be read or moved aside
     bool kept_as_bak_ = false;   // KeepAsBak() done since Load()
     bool save_enabled_ = true;
-    bool failing_ = false;  // the last write failed: SaveFailed() told it
+    int changes_depth_ = 0;           // BeginChanges() not ended
+    bool changed_meanwhile_ = false;  // OnChanged() then, for EndChanges()
+    bool failing_ = false;            // the last write failed: SaveFailed() told it
 };
 
 }  // namespace tsuzuku

@@ -496,6 +496,8 @@ private slots:
     void folderTree_keys_moveWithoutOpeningEnterOpens();
     void folderTree_ctrlF_inTheTreeItsFindBarInTheThumbnailsTheirSearch();
     void folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened();
+    void folderTree_findTyped_foundFromTheTopWithoutAHint();
+    void leftPanel_themeChanged_shadowInTheNewThemesColour();
     void folderTree_find_matchShownLater_noLongerSaysNone();
     void folderTree_refresh_drivesReadAgain();
     void folderTree_locationOnADriveNotInTheTree_drivesReadAgain();
@@ -8297,6 +8299,62 @@ void TestMainWindow::folderTree_ctrlF_inTheTreeItsFindBarInTheThumbnailsTheirSea
     QTest::keyClick(List(window), Qt::Key_F, Qt::ControlModifier);
     QVERIFY(window.findChild<SearchBar*>()->isVisible());
     QVERIFY(!find_bar->isVisible());
+}
+
+void TestMainWindow::folderTree_findTyped_foundFromTheTopWithoutAHint()
+{
+    // R3-U41 (M31.5): typing, a folder found from the top again (above the
+    // one selected) showed the hint, as Enter does: it is Enter's and F3's
+    // (docs/milestones/M29.5-tree-jump-redo.md, 設計重點 2.3).
+    const QString series = Data(QStringLiteral("series"));
+    for (const char* name : {"bonus", "vol1", "vol2"}) {
+        CreateImages(series + u'/' + QLatin1String(name), {QStringLiteral("001.png")});
+    }
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    auto* find_bar = window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QTRY_COMPARE(TreeCurrent(window), series);
+    QTRY_VERIFY(window.GetFolderTreeModel()
+                    .IndexOf(VfsPath{series + QStringLiteral("/vol2"), QString()})
+                    .isValid());
+    QTRY_VERIFY(IsTreeDrawn(window));
+    QTest::keyClick(tree, Qt::Key_F, Qt::ControlModifier);
+    QLineEdit* field = find_bar->GetField();
+    QTest::keyClicks(field, QStringLiteral("vol2"));
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/vol2"));
+    field->selectAll();
+    QTest::keyClicks(field, QStringLiteral("bon"));
+    QCOMPARE(TreeCurrent(window), series + QStringLiteral("/bonus"));
+    QVERIFY(Toasts(window).isEmpty());
+}
+
+void TestMainWindow::leftPanel_themeChanged_shadowInTheNewThemesColour()
+{
+    // AP (M31.5): the shadow beside the panel over the page kept the colour
+    // of the theme it was laid out in (darker in the dark theme) until the
+    // next layout.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    ApplyTheme(ThemePreference::Dark);
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    auto* shadow = window.findChild<QWidget*>(QStringLiteral("leftPanelShadow"));
+    QTRY_VERIFY(shadow->isVisible());
+    const auto edge = [shadow] {
+        return shadow->grab().toImage().pixelColor(0, shadow->height() / 2);
+    };
+    const QColor dark = edge();
+    ApplyTheme(ThemePreference::Light);
+    QTRY_VERIFY2(edge() != dark, qPrintable(edge().name(QColor::HexArgb)));
 }
 
 void TestMainWindow::folderTree_find_typedSelectsAMatchEnterTheNextNothingOpened()

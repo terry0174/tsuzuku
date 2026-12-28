@@ -10,7 +10,9 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
+#include <QProxyStyle>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -65,6 +67,8 @@ private slots:
     void delete_emptyFolder_notAsked();
     void buttons_clickedAndCancelled_theFocusStaysInTheTree();
     void doubleClick_bookmark_asksToOpenIt();
+    void click_platformOpensWithOneClick_doesNotOpen();
+    void storeChangedElsewhere_keepsWhereItIsScrolled();
     void enter_bookmarkOrFolder_opensItOrOpensTheFolder();
     void storeChanged_elsewhere_foldersStayOpenAndTheChoiceStays();
     void storeChanged_chosenRemoved_theBarChosen();
@@ -389,6 +393,58 @@ void TestBookmarkManagerDialog::doubleClick_bookmark_asksToOpenIt()
     QTest::mouseRelease(Tree()->viewport(), Qt::LeftButton, {}, b);
     QVERIFY(Tree()->isExpanded(IndexOf(b_)));
     QCOMPARE(open.count(), 1);
+}
+
+void TestBookmarkManagerDialog::click_platformOpensWithOneClick_doesNotOpen()
+{
+    // R2-P33 (M31.5): KDE set to open items with one click: a click on a
+    // bookmark opened it and the manager went, as one chooses an item to
+    // rename, move or delete. A double click and Enter open.
+    class OneClick : public QProxyStyle {
+    public:
+        int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+                      QStyleHintReturn* data) const override
+        {
+            return hint == SH_ItemView_ActivateItemOnSingleClick
+                       ? 1
+                       : QProxyStyle::styleHint(hint, option, widget, data);
+        }
+    };
+    auto* style = new OneClick;
+    style->setParent(dialog_.get());  // deleted with it
+    Tree()->setStyle(style);
+    QSignalSpy open(dialog_.get(), &BookmarkManagerDialog::OpenRequested);
+    const QPoint f = Tree()->visualRect(IndexOf(f_)).center();
+    QTest::mouseClick(Tree()->viewport(), Qt::LeftButton, {}, f);
+    QCOMPARE(open.count(), 0);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(f_));
+    QVERIFY(dialog_->isVisible());
+    QTest::mouseDClick(Tree()->viewport(), Qt::LeftButton, {}, f);
+    QTest::mouseRelease(Tree()->viewport(), Qt::LeftButton, {}, f);
+    QCOMPARE(open.count(), 1);
+}
+
+void TestBookmarkManagerDialog::storeChangedElsewhere_keepsWhereItIsScrolled()
+{
+    // R2-U155 (M31.5): the bookmarks changed elsewhere while the manager was
+    // open (a star clicked, the bar dragged; since M31 a rename in the
+    // window too): the list went back to the item selected. It stays where
+    // it was scrolled to.
+    for (int i = 0; i < 100; ++i) {
+        const QString name = QStringLiteral("書籤 %1").arg(i);
+        store_->AddBookmark(name, Book(name), std::nullopt, kBar);
+    }
+    QScrollBar* bar = Tree()->verticalScrollBar();
+    QTRY_VERIFY(bar->maximum() > 0);
+    Tree()->setCurrentIndex(IndexOf(a_));  // at the top
+    bar->setValue(bar->maximum());
+    const int scrolled = bar->value();
+    QVERIFY(scrolled > 0);
+    store_->AddBookmark(QStringLiteral("新的"), Book(QStringLiteral("新的")), std::nullopt,
+                        b_);  // in a folder closed
+    QCoreApplication::processEvents();
+    QCOMPARE(bar->value(), scrolled);
+    QCOMPARE(Tree()->currentIndex(), IndexOf(a_));
 }
 
 void TestBookmarkManagerDialog::enter_bookmarkOrFolder_opensItOrOpensTheFolder()

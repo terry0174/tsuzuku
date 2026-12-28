@@ -47,7 +47,13 @@ public:
     // The icons keep theirs.
     void SetTextColor(const QColor& color);
 
+protected:
+    // A screen of another scale: the icon drawn at it.
+    bool event(QEvent* event) override;
+
 private:
+    // The icon of icon_name_ at the scale of the screen.
+    void ShowIcon();
     // The lines from reason on; empty ones hidden. Draws the icon, of
     // FailureIconName().
     void SetLines(const QString& icon, const QString& reason, const VfsPath& path,
@@ -55,6 +61,7 @@ private:
 
     LoadError error_;
     QLabel* icon_ = nullptr;
+    QString icon_name_;  // SetLines()'s
     QLabel* title_ = nullptr;
     QLabel* reason_ = nullptr;
     QLabel* name_ = nullptr;

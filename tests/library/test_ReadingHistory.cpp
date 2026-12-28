@@ -93,6 +93,7 @@ private slots:
     void destructor_pendingChange_isWritten();
     void load_notJson_movesTheFileAsideAndStartsEmpty();
     void load_entriesNotValid_areSkipped();
+    void load_locationWrittenOtherwise_isCleaned();
     void load_tooManyEntries_keepsTheNewest();
     void load_fileIsAFolder_refusesToSave();
     void saveNow_fileRefused_logsNothingMore();
@@ -499,6 +500,25 @@ void TestReadingHistory::load_entriesNotValid_areSkipped()
     QCOMPARE(history.GetEntries()[1].location.host, QStringLiteral("D:/d"));
     QCOMPARE(result.warnings.size(), 5);
     QVERIFY(result.backup_file.isEmpty());  // the file itself is fine
+}
+
+void TestReadingHistory::load_locationWrittenOtherwise_isCleaned()
+{
+    // LB-06 (M31.5): as the bookmarks', a location edited in the file
+    // (backslashes, a separator at the end) is read as a path typed is; the
+    // same book written two ways is one entry, the newer.
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    const QString book = dir_->filePath(QStringLiteral("漫畫/作品A"));
+    WriteFile(HistoryFile(), HistoryJson(QJsonArray{
+                                 EntryJson(QDir::toNativeSeparators(book) + QDir::separator(),
+                                           QStringLiteral("5.jpg"), 4, 10),
+                                 EntryJson(book, QStringLiteral("2.jpg"), 1, 10),
+                             }));
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    QCOMPARE(history.GetEntries().size(), 1);
+    QCOMPARE(history.GetEntries()[0].location.host, book);
+    QCOMPARE(history.GetEntries()[0].page_name, QStringLiteral("5.jpg"));
 }
 
 void TestReadingHistory::load_tooManyEntries_keepsTheNewest()

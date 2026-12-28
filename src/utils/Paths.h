@@ -20,6 +20,14 @@ inline constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
 
 // Whether there is an item at path, a link that leads nowhere included: its
 // name is taken all the same.
+// A path read from a file of the program's (the bookmarks, the reading
+// history) as a path typed is read (LB-06, M31.5): '/' between the names,
+// none at the end (a drive's root keeps it), no "." or "..".
+inline QString CleanedPath(const QString& path)
+{
+    return path.isEmpty() ? path : QDir::cleanPath(QDir::fromNativeSeparators(path));
+}
+
 inline bool ItemExists(const QString& path)
 {
     const QFileInfo info(path);

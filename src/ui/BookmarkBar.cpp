@@ -41,6 +41,9 @@ namespace {
 // A button's name at most this wide, in average characters; longer ones end
 // in "…" (the tooltip has the whole name).
 constexpr int kMaxNameChars = 20;
+// In a menu twice as wide, as the browsers' (R2-U153, M31.5): a long one
+// made a menu over a thousand pixels wide.
+constexpr int kMaxMenuNameChars = 40;
 // Between the buttons, and at the ends of the bar.
 constexpr int kSpacing = 2;
 constexpr int kMargin = 4;
@@ -402,17 +405,24 @@ void BookmarkBar::FillMenu(QMenu* menu, BookmarkStore::Id folder,
         menu->addAction(tr("(Empty)"))->setEnabled(false);
         return;
     }
+    menu->ensurePolished();  // the font of the style sheet
+    const QFontMetrics metrics(menu->font());
+    const int most = metrics.averageCharWidth() * kMaxMenuNameChars;
+    const auto shown = [&metrics, most](const QString& name) {
+        return Escaped(metrics.elidedText(name, Qt::ElideRight, most));
+    };
     for (const BookmarkStore::Item& item : items) {
         if (item.folder) {
             // Filled now: an empty submenu would not open.
-            QMenu* submenu = menu->addMenu(IconOf(item), Escaped(item.name));
+            QMenu* submenu = menu->addMenu(IconOf(item), shown(item.name));
             submenu->setObjectName(QStringLiteral("bookmarkFolderMenu"));
+            submenu->menuAction()->setToolTip(TipOf(item));  // the whole name
             submenu->setToolTipsVisible(true);
             submenu->menuAction()->setProperty("bookmarkId", QVariant::fromValue(item.id));
             FillMenu(submenu, item.id, item.children);
             continue;
         }
-        QAction* action = menu->addAction(IconOf(item), Escaped(item.name));
+        QAction* action = menu->addAction(IconOf(item), shown(item.name));
         action->setToolTip(TipOf(item));
         action->setProperty("bookmarkId", QVariant::fromValue(item.id));
         const BookmarkStore::Id id = item.id;
@@ -1187,6 +1197,10 @@ void BookmarkBar::DropDrag(const QPoint& global)
     const QList<BookmarkStore::Id> ids = drag_->ids;
     const QList<NewBookmark> adds = drag_->adds;
     EndDrag();
+    // What they list may change: they close, as Chrome's. First: a place of
+    // the window may ask (a name there already), and the menus took the
+    // first click and the keys (LB-08, M31.5).
+    ClosePopups();
     if (given != nullptr && given_area != nullptr) {
         given->Drop(*given_data, global);
     }
@@ -1196,7 +1210,9 @@ void BookmarkBar::DropDrag(const QPoint& global)
     if (into && !ids.isEmpty()) {
         store_.MoveBefore(ids, into->first, into->second);  // the buttons made again
     } else if (into) {
-        // New ones there, in order.
+        // New ones there, in order; written and the bar made again once for
+        // them all (LB-07, M31.5).
+        store_.BeginChanges();
         int position = into->second;
         for (const NewBookmark& add : adds) {
             store_.AddBookmark(add.name, add.location, add.page, into->first, position);
@@ -1204,9 +1220,8 @@ void BookmarkBar::DropDrag(const QPoint& global)
                 ++position;
             }
         }
+        store_.EndChanges();
     }
-    // What they list may have changed: they close, as Chrome's.
-    ClosePopups();
 }
 
 void BookmarkBar::EndDrag()

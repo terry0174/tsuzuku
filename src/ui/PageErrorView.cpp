@@ -1,5 +1,6 @@
 #include "ui/PageErrorView.h"
 
+#include <QEvent>
 #include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QHBoxLayout>
@@ -127,10 +128,27 @@ void PageErrorView::SetTextColor(const QColor& color)
     }
 }
 
+void PageErrorView::ShowIcon()
+{
+    icon_->setPixmap(
+        ThemedIcon(icon_name_).pixmap(QSize(kIconSize, kIconSize), devicePixelRatio()));
+}
+
+bool PageErrorView::event(QEvent* event)
+{
+    // Moved to a screen of another scale: drawn at it, not blurred (AP,
+    // M31.5).
+    if (event->type() == QEvent::DevicePixelRatioChange && !icon_name_.isEmpty()) {
+        ShowIcon();
+    }
+    return QWidget::event(event);
+}
+
 void PageErrorView::SetLines(const QString& icon, const QString& reason, const VfsPath& path,
                              const QString& format, const QString& detail)
 {
-    icon_->setPixmap(ThemedIcon(icon).pixmap(QSize(kIconSize, kIconSize), devicePixelRatio()));
+    icon_name_ = icon;
+    ShowIcon();
     reason_->setText(reason);
     name_->setText(path.GetName());
     path_->setText(path.ToDisplayString());

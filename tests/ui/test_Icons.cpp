@@ -66,6 +66,7 @@ private slots:
     void pixmap_normal_isDrawnInTheTextColor();
     void pixmap_selected_theSelectionsTextColour();
     void pixmap_disabled_isFainter();
+    void pixmap_faintWithColoursOfItsOwn_isSeenThrough();
     void pixmap_scale2_hasTwiceThePixels();
     void pixmap_themeChanged_followsTheNewColors();
     void themedIcon_failureIcons_haveColoursOfTheirOwn_data();
@@ -137,6 +138,18 @@ void TestIcons::pixmap_disabled_isFainter()
     QVERIFY(disabled != DarkTheme().text);
     const QList<QRgb> colors = SolidColors(icon.pixmap(kLargeSize, QIcon::Disabled));
     QCOMPARE(colors, QList<QRgb>{disabled.rgba()});
+}
+
+void TestIcons::pixmap_faintWithColoursOfItsOwn_isSeenThrough()
+{
+    // AP-05 (M31.5): an icon of colours of its own (the archive's) drawn
+    // faint, a hidden archive in the folder tree, was drawn as it is: those
+    // colours are seen through, as the others are fainter.
+    const QImage normal = ThemedIcon(QStringLiteral("archive")).pixmap(kLargeSize).toImage();
+    const QImage faint = FaintThemedIcon(QStringLiteral("archive")).pixmap(kLargeSize).toImage();
+    const QPoint box(normal.width() / 4, normal.height() / 2);  // in the box
+    QCOMPARE(qAlpha(normal.pixel(box)), 255);
+    QVERIFY2(qAlpha(faint.pixel(box)) < 160, qPrintable(QString::number(qAlpha(faint.pixel(box)))));
 }
 
 void TestIcons::pixmap_scale2_hasTwiceThePixels()

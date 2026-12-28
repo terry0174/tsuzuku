@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <utility>
 
 #include "diagnostics/LogCategories.h"
 #include "library/DataFile.h"
@@ -39,20 +40,44 @@ const QString kRecentFoldersKey = QStringLiteral("recent_folders");
 const QString kVersion = QStringLiteral("version");
 constexpr char kByteOrderMark[] = "\xEF\xBB\xBF";
 
+// How much ParseItems() reads (LB-05, M31.5): items_left items (an
+// import's kMaxImportItems; -1, no limit, for the file of the bookmarks,
+// which keeps all it has), the warnings of the first kMaxWarnings items
+// skipped.
+struct ParseBudget {
+    qsizetype items_left = -1;
+    bool too_many = false;  // more items than items_left: stopped there
+    int skipped = 0;        // the items skipped, all of them
+};
+
 // The items of array (where: "2.1" for the first item in the second, for
 // the warnings), those that are valid, in a folder depth deep (the bar 0);
 // ids from next_id. folders: the ids of the folders kept, by where they are
 // written (recent_folders count so).
 QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& where, int depth,
                                       BookmarkStore::Id& next_id, QStringList& warnings,
-                                      QHash<QString, BookmarkStore::Id>& folders)
+                                      QHash<QString, BookmarkStore::Id>& folders,
+                                      ParseBudget& budget)
 {
     QList<BookmarkStore::Item> items;
-    for (qsizetype i = 0; i < array.size(); ++i) {
+    for (qsizetype i = 0; i < array.size() && !budget.too_many; ++i) {
         const QString path = where.isEmpty() ? QString::number(i + 1)
                                              : QStringLiteral("%1.%2").arg(where).arg(i + 1);
         const auto skip = [&](const QString& why) {
-            warnings << QStringLiteral("bookmark item %1 is skipped: %2").arg(path, why);
+            if (++budget.skipped <= BookmarkStore::kMaxWarnings) {
+                warnings << QStringLiteral("bookmark item %1 is skipped: %2").arg(path, why);
+            }
+        };
+        // One more read: past the limit, none (LB-05, M31.5).
+        const auto take = [&budget] {
+            if (budget.items_left == 0) {
+                budget.too_many = true;
+                return false;
+            }
+            if (budget.items_left > 0) {
+                --budget.items_left;
+            }
+            return true;
         };
         if (!array[i].isObject()) {
             skip(QStringLiteral("not an object"));
@@ -73,11 +98,14 @@ QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& wh
                 skip(QStringLiteral("folders go %1 deep at most").arg(BookmarkStore::kMaxDepth));
                 continue;
             }
+            if (!take()) {
+                break;
+            }
             item.folder = true;
             item.id = next_id++;
             folders.insert(path, item.id);
             item.children =
-                ParseItems(children.toArray(), path, depth + 1, next_id, warnings, folders);
+                ParseItems(children.toArray(), path, depth + 1, next_id, warnings, folders, budget);
             items.append(item);
             continue;
         }
@@ -93,7 +121,9 @@ QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& wh
             skip(QStringLiteral("no location"));
             continue;
         }
-        item.location = VfsPath{host.toString(), inner.toString()};
+        // As a path typed is read: edited in the file, the folder above, the
+        // title and the star were not right (LB-06, M31.5).
+        item.location = VfsPath{CleanedPath(host.toString()), inner.toString()};
         if (object.contains(kPageName)) {
             const QJsonValue name = object.value(kPageName);
             // Not a whole number counts as missing (-1).
@@ -108,10 +138,22 @@ QList<BookmarkStore::Item> ParseItems(const QJsonArray& array, const QString& wh
                                         ? BookmarkStore::Mode::Reading
                                         : BookmarkStore::Mode::Preview};
         }
+        if (!take()) {
+            break;
+        }
         item.id = next_id++;
         items.append(item);
     }
     return items;
+}
+
+// The items skipped past the warnings kept: one line more, how many.
+void AddSkippedCount(const ParseBudget& budget, QStringList& warnings)
+{
+    if (budget.skipped > BookmarkStore::kMaxWarnings) {
+        warnings << QStringLiteral("%1 more bookmark items are skipped")
+                        .arg(budget.skipped - BookmarkStore::kMaxWarnings);
+    }
 }
 
 QJsonArray ToJson(const QList<BookmarkStore::Item>& items)
@@ -356,7 +398,10 @@ BookmarkStore::LoadResult BookmarkStore::Load()
                                     document.object().value(QStringLiteral("version")).toString());
     }
     QHash<QString, Id> folders;
-    bar_.children = ParseItems(bar.toArray(), QString(), 0, next_id_, result.warnings, folders);
+    ParseBudget budget;  // all of them: the user's own
+    bar_.children =
+        ParseItems(bar.toArray(), QString(), 0, next_id_, result.warnings, folders, budget);
+    AddSkippedCount(budget, result.warnings);
     // The folders chosen last, by their positions from the bar as written:
     // those skipped before them move them not. Not folders kept: left out
     // (GetRecentFolders()). The first delivery's files have one, last_folder.
@@ -736,8 +781,12 @@ BookmarkStore::ImportResult BookmarkStore::Preview(const QJsonArray& bar)
     ImportResult result;
     Id next_id = kBar + 1;  // ids of items not kept
     QHash<QString, Id> folders;
-    Count(ParseItems(bar, QString(), 0, next_id, result.warnings, folders), result.bookmarks,
-          result.folders);
+    ParseBudget budget{kMaxImportItems};
+    Count(ParseItems(bar, QString(), 0, next_id, result.warnings, folders, budget),
+          result.bookmarks, result.folders);
+    AddSkippedCount(budget, result.warnings);
+    result.skipped = budget.skipped;
+    result.too_many = budget.too_many;
     return result;
 }
 
@@ -755,7 +804,16 @@ BookmarkStore::ImportResult BookmarkStore::Import(const QJsonArray& bar, Id fold
         ++depth;
     }
     QHash<QString, Id> folders;  // for recent_folders, which are not taken
-    QList<Item> items = ParseItems(bar, QString(), depth, next_id_, result.warnings, folders);
+    ParseBudget budget{kMaxImportItems};
+    QList<Item> items =
+        ParseItems(bar, QString(), depth, next_id_, result.warnings, folders, budget);
+    AddSkippedCount(budget, result.warnings);
+    result.skipped = budget.skipped;
+    result.too_many = budget.too_many;
+    result.folder = into->id;
+    if (budget.too_many) {
+        return result;  // none
+    }
     if (skip_existing) {
         BookmarkSet seen;
         seen.AddAll(bar_);
@@ -804,8 +862,24 @@ BookmarkStore::Item* BookmarkStore::FindParent(Id id, int* position)
     return parent;
 }
 
+void BookmarkStore::BeginChanges()
+{
+    ++changes_depth_;
+}
+
+void BookmarkStore::EndChanges()
+{
+    if (changes_depth_ > 0 && --changes_depth_ == 0 && std::exchange(changed_meanwhile_, false)) {
+        OnChanged();
+    }
+}
+
 void BookmarkStore::OnChanged()
 {
+    if (changes_depth_ > 0) {
+        changed_meanwhile_ = true;  // once, at EndChanges()
+        return;
+    }
     if (save_enabled_ && !save_refused_) {
         QString error;
         if (!Save(&error)) {

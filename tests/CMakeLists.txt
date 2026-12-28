@@ -505,6 +505,11 @@ tsuzuku_add_test(test_PageErrorView
     SOURCES ui/test_PageErrorView.cpp
     LIBRARIES tsuzuku_ui
 )
+# Offscreen with two screens of other scales (initMain()).
+tsuzuku_add_test(test_PageErrorViewScreens
+    SOURCES ui/test_PageErrorViewScreens.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_InterpolationText
     SOURCES ui/test_InterpolationText.cpp
     LIBRARIES tsuzuku_ui

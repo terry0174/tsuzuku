@@ -140,6 +140,7 @@ public:
     void Drop(const QMimeData& payload, const QPoint& /*global*/) override
     {
         dropped = payload.data(QString::fromLatin1(kSinkFormat));
+        menu_open_at_drop = QApplication::activePopupWidget() != nullptr;
     }
     void DropRefused(const QMimeData& payload, const QPoint& /*global*/) override
     {
@@ -153,6 +154,7 @@ public:
     QByteArray dropped;
     QByteArray refused;
     int left_before_refused = -1;
+    bool menu_open_at_drop = false;
 };
 
 class MouseMoves : public QObject {
@@ -191,6 +193,7 @@ private slots:
     void construct_noBookmarks_showsTheHint();
     void storeChanged_addedRenamedMovedRemoved_buttonsFollow();
     void button_longName_isCutAndTheTooltipHasItAll();
+    void fillMenu_longNames_cutTheTooltipsHaveThemAll();
     void button_nameLikeHtml_tooltipShownAsWritten();
     void button_nameWithAmpersand_isNotAnAccelerator();
     void contextMenu_onBookmark_openEditDeleteThenTheWindows();
@@ -250,7 +253,9 @@ private slots:
     void addDrag_noneToAdd_theBarTakesNothing();
     void addDrag_overAnotherWidget_itsDataIsSentThere();
     void addDrag_escape_addsNothing();
+    void addDrag_many_writtenOnce();
     void addDrag_overADropTarget_itTakesItThere();
+    void addDrag_menuOpenedThenLetGoOnADropTarget_menusClosedFirst();
     void addDrag_windowBlockedByADialog_nothingGivenToTheTarget();
     void addDrag_leavingADropTarget_itIsTold();
     void addDrag_letGoWhereRefused_theTargetIsToldAfterItWasLeft();
@@ -621,6 +626,34 @@ void TestBookmarkBar::button_longName_isCutAndTheTooltipHasItAll()
     QVERIFY2(button->toolTip().endsWith(QStringLiteral("long.zip") + QDir::separator() +
                                         QStringLiteral("045.jpg")),
              qPrintable(button->toolTip()));
+}
+
+void TestBookmarkBar::fillMenu_longNames_cutTheTooltipsHaveThemAll()
+{
+    // R2-U153 (M31.5): the menus showed the whole names: a comic's of fifty
+    // or sixty characters (its author, title, volume and source) made one
+    // over a thousand pixels wide. Cut at about 40 characters' width, twice
+    // a button's, as the browsers do; the tooltip has the whole name.
+    const QString name = QStringLiteral(
+        "作者名 [サークル名] とても長いタイトルの漫画 第01巻 (完全版) 特装版 [スキャン] [DL版]");
+    const Id folder = store_->AddFolder(name, BookmarkStore::kBar);
+    store_->AddBookmark(name, Book(QStringLiteral("long.zip")), std::nullopt, folder);
+    ShowBar(1600);
+    QMenu menu;
+    bar_->FillMenu(&menu, BookmarkStore::kBar, store_->GetBar().children);
+    menu.ensurePolished();
+    const QFontMetrics metrics(menu.font());
+    const int most = metrics.averageCharWidth() * 40 + metrics.horizontalAdvance(QChar(0x2026));
+    const QAction* folder_item = menu.actions().first();
+    QVERIFY(folder_item->menu() != nullptr);
+    QVERIFY(folder_item->text().endsWith(QChar(0x2026)));  // …
+    QVERIFY2(metrics.horizontalAdvance(folder_item->text()) <= most,
+             qPrintable(folder_item->text()));
+    QCOMPARE(folder_item->toolTip(), name);
+    const QAction* bookmark = folder_item->menu()->actions().first();
+    QVERIFY(bookmark->text().endsWith(QChar(0x2026)));
+    QVERIFY2(metrics.horizontalAdvance(bookmark->text()) <= most, qPrintable(bookmark->text()));
+    QVERIFY(bookmark->toolTip().startsWith(name + u'\n'));
 }
 
 void TestBookmarkBar::button_nameWithAmpersand_isNotAnAccelerator()
@@ -2173,6 +2206,34 @@ void TestBookmarkBar::addDrag_betweenButtons_addsThemThereInOrder()
     QVERIFY(bar_->findChild<BookmarkBubble*>() == nullptr);
 }
 
+void TestBookmarkBar::addDrag_many_writtenOnce()
+{
+    // LB-07 (M31.5): many thumbnails let go on the bar: each one added wrote
+    // the file and made the bar again; once for them all now.
+    store_->AddBookmark(QStringLiteral("A"), Book(QStringLiteral("A")), std::nullopt,
+                        BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("B"), Book(QStringLiteral("B")), std::nullopt,
+                        BookmarkStore::kBar);
+    ShowBar(800);
+    const auto source = MakeSource();
+    QList<BookmarkBar::NewBookmark> adds;
+    for (int i = 0; i < 20; ++i) {
+        const QString name = QStringLiteral("X%1").arg(i);
+        adds.append({name, Book(name), std::nullopt});
+    }
+    QSignalSpy changed(store_.get(), &BookmarkStore::Changed);
+    StartAddDrag(source.get(), adds);
+    QVERIFY(Dragging());
+    const QPoint before_b = Buttons().at(1)->geometry().topLeft() + QPoint(2, 4);
+    QTest::mouseMove(bar_.get(), before_b);
+    QTest::mouseRelease(bar_.get(), Qt::LeftButton, {}, before_b);
+    QVERIFY(!Dragging());
+    QCOMPARE(store_->GetBar().children.size(), 22);
+    QCOMPARE(StoreNames(BookmarkStore::kBar).at(1), QStringLiteral("X0"));
+    QCOMPARE(StoreNames(BookmarkStore::kBar).at(20), QStringLiteral("X19"));
+    QCOMPARE(changed.count(), 1);
+}
+
 void TestBookmarkBar::addDrag_intoAFolderButton_addsThemAtItsEnd()
 {
     const Id f = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
@@ -2298,6 +2359,36 @@ void TestBookmarkBar::addDrag_overADropTarget_itTakesItThere()
     QCOMPARE(target.dropped, QByteArrayLiteral("items"));
     QCOMPARE(target.left, 0);  // given it, not left
     QVERIFY(store_->GetBar().children.isEmpty());
+}
+
+void TestBookmarkBar::addDrag_menuOpenedThenLetGoOnADropTarget_menusClosedFirst()
+{
+    // LB-08 (M31.5): a moment over a folder's button opened its menu; let go
+    // then on a place of the window (the folder tree), which may ask first
+    // (a name there already), the menu was still open, taking the first
+    // click and Enter or Esc. The menus close before the place is given it.
+    const Id f = store_->AddFolder(QStringLiteral("F"), BookmarkStore::kBar);
+    store_->AddBookmark(QStringLiteral("C"), Book(QStringLiteral("C")), std::nullopt, f);
+    ShowBar(800);
+    FakeTarget target;
+    target.setGeometry(QRect(bar_->mapToGlobal(QPoint(0, bar_->height() + 80)), QSize(200, 120)));
+    target.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&target));
+    bar_->AddDropTarget(&target);
+    const auto source = MakeSource();
+    StartAddDrag(source.get(), {{QStringLiteral("X"), Book(QStringLiteral("X")), std::nullopt}});
+    QToolButton* folder = Buttons().at(0);
+    QTest::mouseMove(folder, folder->rect().center());
+    QMenu* menu = folder->menu();
+    QTRY_VERIFY(menu->isVisible());
+    const QPoint on = target.rect().center();
+    QCursor::setPos(target.mapToGlobal(on));  // offscreen: the window under the mouse
+    QTest::mouseMove(&target, on);
+    QVERIFY(target.over > 0);
+    QTest::mouseRelease(&target, Qt::LeftButton, {}, on);
+    QVERIFY(!Dragging());
+    QCOMPARE(target.dropped, QByteArrayLiteral("items"));
+    QVERIFY(!target.menu_open_at_drop);
 }
 
 void TestBookmarkBar::addDrag_windowBlockedByADialog_nothingGivenToTheTarget()

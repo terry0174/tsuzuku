@@ -29,8 +29,9 @@ public:
 
     // The item chosen; the bar when it is chosen or nothing is.
     BookmarkStore::Id GetCurrent() const { return current_; }
-    // Chooses id (the bar when there is none), its folders opened.
-    void SetCurrent(BookmarkStore::Id id);
+    // Chooses id (the bar when there is none), its folders opened; scrolled
+    // to it unless not scroll.
+    void SetCurrent(BookmarkStore::Id id, bool scroll = true);
 
 signals:
     // Bookmark id was opened (a double click, Enter, Open).
@@ -73,6 +74,7 @@ private:
     QAction* export_ = nullptr;
     QSet<BookmarkStore::Id> expanded_;  // the folders opened, kept over resets
     BookmarkStore::Id current_ = BookmarkStore::kBar;
+    int scrolled_to_ = 0;  // where it was scrolled to before the reset
 };
 
 }  // namespace tsuzuku

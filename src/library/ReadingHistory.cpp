@@ -45,7 +45,8 @@ std::optional<ReadingHistory::Entry> ParseEntry(const QJsonValue& value, QString
         return std::nullopt;
     }
     ReadingHistory::Entry entry;
-    entry.location = VfsPath{host.toString(), inner.toString()};
+    // As a path typed is read, as the bookmarks' (LB-06, M31.5).
+    entry.location = VfsPath{CleanedPath(host.toString()), inner.toString()};
     entry.page_name = name.toString();
     entry.page_index = std::min(index, count - 1);
     entry.page_count = count;

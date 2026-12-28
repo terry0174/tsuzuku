@@ -155,6 +155,10 @@ private slots:
     void readBookmarksFile_tooLarge_isRefusedUnread();
     void import_items_addedAtTheEndOfTheFolderWithNewIds();
     void import_invalidItems_areSkippedWithWarnings();
+    void import_moreThanTheMost_nothingImported();
+    void import_theMost_allImported();
+    void import_manyInvalid_aFewWarningsKeptAllCounted();
+    void load_locationWrittenOtherwise_isCleaned();
     void import_notAFolder_addedOnTheBar();
     void import_nothing_changesNothing();
     void preview_items_countedNothingAdded();
@@ -728,6 +732,78 @@ void TestBookmarkStore::load_notJson_isRenamedAndStartsEmpty()
     const auto again = MakeStore();
     QVERIFY(again->Load().warnings.isEmpty());
     QCOMPARE(NamesIn(again->GetBar()), QStringList{QStringLiteral("A")});
+}
+
+void TestBookmarkStore::import_moreThanTheMost_nothingImported()
+{
+    // LB-05 (M31.5): no limit on the items imported, a file of 16 MB holding
+    // hundreds of thousands: at most kMaxImportItems at a time; more, none
+    // (Preview() says so first, without reading them all).
+    QJsonArray bar;
+    for (int i = 0; i <= BookmarkStore::kMaxImportItems; ++i) {
+        bar.append(BookmarkJson(QStringLiteral("書%1").arg(i), QStringLiteral("書%1").arg(i)));
+    }
+    QVERIFY(BookmarkStore::Preview(bar).too_many);
+    BookmarkStore store(FilePath());
+    store.Load();
+    const BookmarkStore::ImportResult result = store.Import(bar, BookmarkStore::kBar);
+    QVERIFY(result.too_many);
+    QVERIFY(result.items.isEmpty());
+    QVERIFY(store.GetBar().children.isEmpty());
+}
+
+void TestBookmarkStore::import_theMost_allImported()
+{
+    QJsonArray bar;
+    for (int i = 0; i < BookmarkStore::kMaxImportItems; ++i) {
+        bar.append(BookmarkJson(QStringLiteral("書%1").arg(i), QStringLiteral("書%1").arg(i)));
+    }
+    QVERIFY(!BookmarkStore::Preview(bar).too_many);
+    BookmarkStore store(FilePath());
+    store.Load();
+    const BookmarkStore::ImportResult result = store.Import(bar, BookmarkStore::kBar);
+    QVERIFY(!result.too_many);
+    QCOMPARE(result.bookmarks, BookmarkStore::kMaxImportItems);
+}
+
+void TestBookmarkStore::import_manyInvalid_aFewWarningsKeptAllCounted()
+{
+    // LB-05 (M31.5): every item skipped kept a warning (each one logged);
+    // a few are kept, and all are counted (the dialog tells how many).
+    QJsonArray bar;
+    for (int i = 0; i < 500; ++i) {
+        bar.append(QStringLiteral("text"));
+    }
+    bar.append(BookmarkJson(QStringLiteral("好的"), QStringLiteral("好的")));
+    const BookmarkStore::ImportResult preview = BookmarkStore::Preview(bar);
+    QCOMPARE(preview.skipped, 500);
+    QVERIFY(preview.warnings.size() <= BookmarkStore::kMaxWarnings + 1);
+    QCOMPARE(preview.bookmarks, 1);
+}
+
+void TestBookmarkStore::load_locationWrittenOtherwise_isCleaned()
+{
+    // LB-06 (M31.5): a location edited in the file (backslashes, a separator
+    // at the end) was gone to as written: the folder above, the title and
+    // the star were not right, and the star added it again. Read as a path
+    // typed is, as the last location is.
+    const QString folder = dir_->filePath(QStringLiteral("漫畫/作品A"));
+    const QJsonObject edited{
+        {QStringLiteral("type"), QStringLiteral("bookmark")},
+        {QStringLiteral("name"), QStringLiteral("作品A")},
+        {QStringLiteral("location"),
+         QJsonObject{{QStringLiteral("host"), QDir::toNativeSeparators(folder) + QDir::separator()},
+                     {QStringLiteral("inner"), QString()}}},
+    };
+    WriteFile(FilePath(),
+              QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")},
+                                        {QStringLiteral("bar"), QJsonArray{edited}}})
+                  .toJson());
+    BookmarkStore store(FilePath());
+    store.Load();
+    QCOMPARE(store.GetBar().children.size(), 1);
+    QCOMPARE(store.GetBar().children.first().location.host, folder);
+    QVERIFY(store.FindBookmark(VfsPath{folder, QString()}, std::nullopt) != nullptr);
 }
 
 void TestBookmarkStore::load_invalidItems_areSkippedWithWarnings()

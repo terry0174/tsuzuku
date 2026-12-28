@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QScopeGuard>
@@ -55,6 +56,7 @@ private slots:
     void reveal_itemsListedAfter_seenTooUnlessTheTreeWasUsed();
     void click_selectsTheItemOnly();
     void find_forward_theNextMatchSeenWrappingAtTheEnd();
+    void edit_tab_endsTheEditingAsEnter();
     void find_backward_theOneBeforeWrappingAtTheStart();
     void find_fromCurrent_theCurrentOneIfItMatches();
     void find_collapsedLevelsAndNoMatch_notFound();
@@ -185,6 +187,24 @@ void TestFolderTreeView::init()
     deepest_ = model_->indexFromItem(parent);
     // As wide as its deepest items: wider than the tree.
     QVERIFY(tree_->horizontalScrollBar()->maximum() > 0);
+}
+
+void TestFolderTreeView::edit_tab_endsTheEditingAsEnter()
+{
+    // R2-U104 (M31.5): as the thumbnails' names, Tab put the name in and
+    // began to edit the next folder's: it ends the editing as Enter does.
+    QVERIFY(QTest::qWaitForWindowActive(tree_.get()));
+    const QModelIndex volume = model_->index(0, 0, deepest_);
+    tree_->setCurrentIndex(volume);
+    tree_->edit(volume);
+    auto* editor = tree_->findChild<QLineEdit*>();
+    QVERIFY(editor != nullptr);
+    QTRY_VERIFY(editor->hasFocus());
+    editor->setText(QStringLiteral("Volume A"));
+    QTest::keyClick(editor, Qt::Key_Tab);
+    QCOMPARE(volume.data().toString(), QStringLiteral("Volume A"));
+    QTRY_VERIFY(tree_->findChild<QLineEdit*>() == nullptr);
+    QCOMPARE(tree_->currentIndex(), volume);
 }
 
 void TestFolderTreeView::cleanup()

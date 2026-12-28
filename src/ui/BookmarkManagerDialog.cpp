@@ -12,6 +12,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -93,9 +94,11 @@ BookmarkManagerDialog::BookmarkManagerDialog(BookmarkStore& store, IBookmarkProm
                 UpdateActions();
             });
     // A double click (a folder opens or closes by itself); Enter is
-    // eventFilter()'s.
+    // eventFilter()'s. Not activated(): set to open items with one click
+    // (KDE), a click chosing an item to rename or move opened it, and the
+    // manager went (R2-P33, M31.5).
     tree_->installEventFilter(this);
-    connect(tree_, &QTreeView::activated, this, [this](const QModelIndex& index) {
+    connect(tree_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
         const BookmarkStore::Item* item = store_.Find(model_->IdOf(index));
         if (item != nullptr && !item->folder) {
             emit OpenRequested(item->id);
@@ -103,7 +106,11 @@ BookmarkManagerDialog::BookmarkManagerDialog(BookmarkStore& store, IBookmarkProm
     });
     connect(tree_, &QTreeView::customContextMenuRequested, this,
             &BookmarkManagerDialog::ShowContextMenu);
-    // After the view's own handling of the reset (connected in setModel()).
+    // Where it is scrolled to, kept as the items are listed again (R2-U155,
+    // M31.5); then, after the view's own handling of the reset (connected in
+    // setModel()), the folders open and the item chosen again.
+    connect(model_, &QAbstractItemModel::modelAboutToBeReset, this,
+            [this] { scrolled_to_ = tree_->verticalScrollBar()->value(); });
     connect(model_, &QAbstractItemModel::modelReset, this, &BookmarkManagerDialog::Restore);
 
     auto* buttons = new QHBoxLayout;
@@ -130,7 +137,7 @@ BookmarkManagerDialog::BookmarkManagerDialog(BookmarkStore& store, IBookmarkProm
     tree_->setFocus();
 }
 
-void BookmarkManagerDialog::SetCurrent(BookmarkStore::Id id)
+void BookmarkManagerDialog::SetCurrent(BookmarkStore::Id id, bool scroll)
 {
     QModelIndex index = model_->IndexOf(id);
     if (!index.isValid()) {
@@ -142,7 +149,9 @@ void BookmarkManagerDialog::SetCurrent(BookmarkStore::Id id)
     }
     current_ = model_->IdOf(index);
     tree_->setCurrentIndex(index);  // selected too
-    tree_->scrollTo(index);
+    if (scroll) {
+        tree_->scrollTo(index);
+    }
     UpdateActions();
 }
 
@@ -263,19 +272,31 @@ void BookmarkManagerDialog::Import()
     }
     const QString none = tr("There are no bookmarks to import in %1.").arg(name);
     // The items not valid: logged, and how many told.
-    const auto left_out = [](const QStringList& warnings) {
-        for (const QString& warning : warnings) {
+    // The warnings of the first few, all of them counted (LB-05, M31.5).
+    const auto left_out = [](const BookmarkStore::ImportResult& result) {
+        for (const QString& warning : result.warnings) {
             qCWarning(lcUi).noquote() << "Imported bookmarks:" << warning;
         }
-        return warnings.isEmpty()
+        return result.skipped == 0
                    ? QString()
                    : u'\n' + tr("Left out, as they could not be read: %1 (see the log)")
-                                 .arg(warnings.size());
+                                 .arg(result.skipped);
     };
+    const BookmarkStore::ImportResult readable = BookmarkStore::Preview(*bar);
+    // Too many to import at a time: none, and why (LB-05, M31.5).
+    if (readable.too_many) {
+        qCWarning(lcUi).noquote() << "Not importing the bookmarks of" << native << ": more than"
+                                  << BookmarkStore::kMaxImportItems << "items";
+        prompts_.ShowWarning(
+            this, title,
+            tr("%1 has more than %L2 bookmarks and folders, more than can be imported at once.")
+                .arg(name)
+                .arg(BookmarkStore::kMaxImportItems));
+        return;
+    }
     // None to import: no folder to choose (one made there would stay empty).
-    if (const BookmarkStore::ImportResult readable = BookmarkStore::Preview(*bar);
-        readable.bookmarks + readable.folders == 0) {
-        prompts_.ShowWarning(this, title, none + left_out(readable.warnings));
+    if (readable.bookmarks + readable.folders == 0) {
+        prompts_.ShowWarning(this, title, none + left_out(readable));
         return;
     }
     const std::optional<IBookmarkPrompts::ImportPlace> place =
@@ -287,7 +308,7 @@ void BookmarkManagerDialog::Import()
                            << (place->skip_existing ? "(skipping those bookmarked already)" : "");
     const BookmarkStore::ImportResult result =
         store_.Import(*bar, place->folder, place->skip_existing);
-    const QString skipped = left_out(result.warnings);
+    const QString skipped = left_out(result);
     if (result.items.isEmpty()) {
         if (result.existing > 0) {
             // Nothing wrong: all there (the same file again).
@@ -352,7 +373,13 @@ void BookmarkManagerDialog::Restore()
             tree_->expand(index);  // in expanded_ again
         }
     }
-    SetCurrent(current_);  // the bar when it is gone
+    // Changed elsewhere (a star clicked, the bar dragged, a rename in the
+    // window): where it was scrolled to, not back to the item chosen, which
+    // may be out of sight (R2-U155, M31.5). The manager's own changes show
+    // what they made themselves (a new folder, the bookmarks imported).
+    SetCurrent(current_, false);  // the bar when it is gone
+    tree_->doItemsLayout();
+    tree_->verticalScrollBar()->setValue(scrolled_to_);
 }
 
 void BookmarkManagerDialog::ShowContextMenu(const QPoint& pos)

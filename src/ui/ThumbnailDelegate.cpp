@@ -4,6 +4,7 @@
 #include <QFocusEvent>
 #include <QFontMetrics>
 #include <QImage>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPainterPath>
@@ -575,6 +576,22 @@ void ThumbnailDelegate::updateEditorGeometry(QWidget* editor, const QStyleOption
     const int top = show_names_ ? below_square + layout.gap : below_square - height;
     editor->setGeometry(cell.left() + layout.padding, top, cell.width() - 2 * layout.padding,
                         height);
+}
+
+bool ThumbnailDelegate::eventFilter(QObject* object, QEvent* event)
+{
+    // Qt goes on to edit the next item's name, whose editor the listing
+    // again after a rename closed at once (kept, the name unchanged).
+    if (event->type() == QEvent::KeyPress) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        auto* editor = qobject_cast<QWidget*>(object);
+        if ((key == Qt::Key_Tab || key == Qt::Key_Backtab) && editor != nullptr) {
+            emit commitData(editor);
+            emit closeEditor(editor, QAbstractItemDelegate::SubmitModelCache);
+            return true;
+        }
+    }
+    return QStyledItemDelegate::eventFilter(object, event);
 }
 
 QSize ThumbnailDelegate::sizeHint(const QStyleOptionViewItem& option,
