@@ -36,7 +36,7 @@ How to install and use it: the [User Guide](docs/USER_GUIDE.md).
 
 ## Building
 
-With CMake 3.22 or later and Ninja, a C++20 compiler (MSVC on Windows, GCC or Clang on Linux, Xcode on macOS), Qt 6.8 or later (6.12 recommended) and [vcpkg](https://github.com/microsoft/vcpkg), which builds the libraries for pictures and archives. The steps for each platform are in [docs/BUILD.md](docs/BUILD.md) (in Traditional Chinese). On Windows, after setting up `CMakeUserPresets.json` as described there:
+With CMake 3.22 or later and Ninja, a C++20 compiler (MSVC on Windows, GCC or Clang on Linux, Xcode on macOS), Qt 6.12 and [vcpkg](https://github.com/microsoft/vcpkg), which builds the libraries for pictures and archives. The steps for each platform are in [docs/BUILD.md](docs/BUILD.md) (in Traditional Chinese). On Windows, after setting up `CMakeUserPresets.json` as described there:
 
 ```powershell
 scripts\build.cmd test    # build and run the tests

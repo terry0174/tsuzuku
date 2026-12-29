@@ -49,7 +49,10 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 ChangesAssociations=yes
-; Tsuzuku running while it is updated or removed: closed first.
+; Tsuzuku running while it is updated: closed first (the Restart Manager).
+; While it is removed, the uninstaller asks that it be closed
+; (InitializeUninstall() below): CloseApplications applies to installing
+; only.
 CloseApplications=yes
 RestartApplications=no
 
@@ -78,6 +81,8 @@ english.ComicType=Comic archive
 chinesetraditional.ComicType=漫畫的壓縮檔
 english.ArchiveType=Archive
 chinesetraditional.ArchiveType=壓縮檔
+english.CloseFirst=Tsuzuku is running. Close it, then click Retry to remove it.
+chinesetraditional.CloseFirst=Tsuzuku 正在執行。請先關閉它，再按「重試」移除。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -86,17 +91,18 @@ Name: "images"; Description: "{cm:AssociateImages}"; GroupDescription: "{cm:Asso
 Name: "comics"; Description: "{cm:AssociateComics}"; GroupDescription: "{cm:AssociationsGroup}"
 Name: "archives"; Description: "{cm:AssociateArchives}"; GroupDescription: "{cm:AssociationsGroup}"; Flags: unchecked
 
-; Qt's image format plugins the program no longer brings (M31,
-; cmake/Install.cmake): those an earlier version installed, which Qt would
-; load still.
+; Before an upgrade, Qt's plugin folders go whole: Qt loads every plugin it
+; finds in them, also one an earlier version installed that this one does
+; not bring (the image formats left out since M31, cmake/Install.cmake) or
+; that Qt or vcpkg renamed (M31.5). scripts/package-windows.ps1 checks that
+; each folder of the package but translations is here. A DLL in the
+; program's own folder that a version no longer brings would be listed by
+; its name (none yet): the folder may be shared with other programs.
 [InstallDelete]
-Type: files; Name: "{app}\imageformats\qicns.dll"
-Type: files; Name: "{app}\imageformats\qico.dll"
-Type: files; Name: "{app}\imageformats\qjpeg.dll"
-Type: files; Name: "{app}\imageformats\qsvg.dll"
-Type: files; Name: "{app}\imageformats\qtga.dll"
-Type: files; Name: "{app}\imageformats\qwbmp.dll"
-Type: files; Name: "{app}\imageformats\qwebp.dll"
+Type: filesandordirs; Name: "{app}\iconengines"
+Type: filesandordirs; Name: "{app}\imageformats"
+Type: filesandordirs; Name: "{app}\platforms"
+Type: filesandordirs; Name: "{app}\styles"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -250,4 +256,24 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
     RemoveUntickedRegistrations();
+end;
+
+// Tsuzuku running while it is removed: its files in use could not be
+// deleted, and they stayed without an uninstaller (M31.5,
+// docs/milestones/M31.5-ui-platform-fixes.md). The installed program holds
+// mutexes of these names while it runs, in its session and in every
+// session (src/core/RunningMark.h): asked to close it first. With the
+// message boxes suppressed (silent), the removal ends there.
+const
+  RunningMutexes = 'TsuzukuRunning,Global\TsuzukuRunning';
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  while CheckForMutexes(RunningMutexes) do
+    if SuppressibleMsgBox(CustomMessage('CloseFirst'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
 end;

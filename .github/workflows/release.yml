@@ -6,6 +6,11 @@ name: Release
 # installer is installed, opened and removed, the AppImage opened on Ubuntu
 # 22.04 (in the container it is built in) and 24.04.
 #
+# The actions are pinned to commits, the container to a digest, the Python
+# packages to versions and hashes (.github/release-requirements.txt); the
+# checkouts keep no token (M31.5). aqtinstall's own dependencies come from
+# PyPI as it names them.
+#
 # Run by hand (Actions -> Release -> Run workflow, or `gh workflow run
 # release.yml --ref <branch>`): the files are the run's artifacts, for
 # acceptance. A pushed tag v<version> also makes a draft GitHub Release of
@@ -50,7 +55,9 @@ jobs:
       attestations: write
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set paths
         shell: bash
@@ -89,7 +96,7 @@ jobs:
 
       - name: Restore the vcpkg binary cache
         id: vcpkg-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: vcpkg-ci-windows-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**', 'vcpkg-triplets/**', 'CMakePresets.json') }}-${{ env.VCPKG_COMMIT }}
@@ -103,7 +110,7 @@ jobs:
 
       - name: Save the vcpkg binary cache
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
@@ -123,7 +130,7 @@ jobs:
           scripts/test-windows-installer.ps1 -Setup $setup.FullName
 
       - name: Attest the packages
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-path: |
             ${{ env.PACKAGES }}/Tsuzuku-*-setup.exe
@@ -131,7 +138,7 @@ jobs:
             ${{ env.PACKAGES }}/Tsuzuku-*-symbols.zip
 
       - name: Upload the packages
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: windows
           path: |
@@ -148,7 +155,8 @@ jobs:
     # machines of 22.04, which go on 2027-04-17 (docs/milestones/
     # M25-fixes-and-release.md).
     runs-on: ubuntu-24.04
-    container: ubuntu:22.04
+    # ubuntu:22.04, as Docker Hub had it on 2026-12-29.
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     timeout-minutes: 150
     # Attestations of where the files come from (docs/milestones/
     # M25-fixes-and-release.md), on every run: those of a test run are of
@@ -167,8 +175,7 @@ jobs:
       # What GitHub's machines have and the container lacks: git, before the
       # checkout, which is then a repository; the build's tools; the
       # libraries Qt needs and linuxdeploy adds to the AppImage, X11's (xcb)
-      # and Wayland's; Xvfb and a font to open it. CMake as recent as on
-      # GitHub's machines: 22.04's is 3.22. As root, without sudo.
+      # and Wayland's; Xvfb and a font to open it. As root, without sudo.
       - name: Install Linux packages
         run: |
           apt-get update
@@ -182,13 +189,19 @@ jobs:
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxcb-xinerama0 \
             libxcb-util1 libxrender1 libxi6 libsm6 libice6 \
             libwayland-cursor0 libwayland-egl1 xvfb xauth fonts-dejavu-core
-          # 22.04's pip builds aqtinstall's wheel with the system's old
-          # setuptools mixed in, which fails: a recent pip first.
-          python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
-          python3 -m pip install --no-cache-dir 'cmake~=3.31.0'
-          cmake --version
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 22.04's pip builds aqtinstall's wheel with the system's old
+      # setuptools mixed in, which fails: a recent pip, setuptools and wheel
+      # first. CMake as recent as on GitHub's machines: 22.04's is 3.22.
+      # Those versions only, checked by their hashes.
+      - name: Install pip and CMake
+        run: |
+          python3 -m pip install --no-cache-dir --require-hashes -r .github/release-requirements.txt
+          cmake --version
 
       # The cache keys say where the packages were built: here, not by the
       # host's image.
@@ -222,7 +235,7 @@ jobs:
 
       - name: Restore the vcpkg binary cache
         id: vcpkg-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: vcpkg-release-linux-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**', 'vcpkg-triplets/**', 'CMakePresets.json') }}-${{ env.VCPKG_COMMIT }}
@@ -236,7 +249,7 @@ jobs:
 
       - name: Save the vcpkg binary cache
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
@@ -248,14 +261,14 @@ jobs:
         run: MAX_GLIBC=2.35 bash scripts/package-linux.sh build/ci-linux "$PACKAGES"
 
       - name: Attest the packages
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-path: |
             ${{ env.PACKAGES }}/Tsuzuku-*-x86_64.AppImage
             ${{ env.PACKAGES }}/Tsuzuku-*-x86_64-symbols.tar.xz
 
       - name: Upload the packages
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: linux
           path: |
@@ -271,21 +284,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: linux
           path: packages
 
       # What a desktop has besides: X's libraries, Mesa's libGL and libEGL,
-      # FUSE 3. Not libopengl0, which some systems lack, nor libfuse2 (M20).
-      # Started as a user starts it: mounted with FUSE by the AppImage's own
-      # runtime, not extracted (M20 code review).
+      # FUSE 3. Not libopengl0, which some systems lack, nor libfuse2 (M20),
+      # nor libxcb-cursor0, which Ubuntu's desktop lacks and the AppImage
+      # brings (M31.5); weston for the next step. Started as a user starts
+      # it: mounted with FUSE by the AppImage's own runtime, not extracted
+      # (M20 code review).
       - name: Open pictures with it
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libxcb-cursor0 libgl1 libegl1 fuse3
+          sudo apt-get install -y xvfb libgl1 libegl1 fuse3 weston
           appimage="$(ls packages/Tsuzuku-*-x86_64.AppImage)"
           chmod +x "$appimage"
           home="$RUNNER_TEMP/home"
@@ -294,6 +311,62 @@ jobs:
             XDG_CACHE_HOME="$home/cache" QT_QPA_PLATFORM=xcb \
             xvfb-run -a "$appimage" --screenshot "$RUNNER_TEMP/screenshot.png" tests/images/jpeg
           test -f "$RUNNER_TEMP/screenshot.png"
+
+      # On Wayland too (M31.5): a headless weston, without the desktop's
+      # settings service. The window shown, the process has loaded Qt's
+      # Wayland plugin and the program's own window frame from the
+      # AppImage; then ended as the system ends it, it saves and quits.
+      - name: Open it on Wayland
+        run: |
+          appimage="$(ls packages/Tsuzuku-*-x86_64.AppImage)"
+          home="$RUNNER_TEMP/home-wayland"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/runtime"
+          mkdir -p "$home" "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --renderer=pixman --socket=wayland-tsuzuku \
+            --width=1280 --height=800 --idle-time=0 > "$RUNNER_TEMP/weston.log" 2>&1 &
+          weston_pid=$!
+          for i in $(seq 1 100); do
+            [ -S "$XDG_RUNTIME_DIR/wayland-tsuzuku" ] && break
+            sleep 0.1
+          done
+          test -S "$XDG_RUNTIME_DIR/wayland-tsuzuku" || { cat "$RUNNER_TEMP/weston.log"; exit 1; }
+          env -u DISPLAY HOME="$home" XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" \
+            XDG_CACHE_HOME="$home/cache" WAYLAND_DISPLAY=wayland-tsuzuku QT_QPA_PLATFORM=wayland \
+            "$appimage" tests/images/jpeg > "$RUNNER_TEMP/tsuzuku-wayland.log" 2>&1 &
+          started=$!
+          # The process that loaded the frame (the AppImage's runtime starts it).
+          program=''
+          for i in $(seq 1 600); do
+            for maps in /proc/[0-9]*/maps; do
+              if grep -qs 'wayland-decoration-client/libtsuzuku\.so' "$maps"; then
+                program="${maps#/proc/}"
+                program="${program%/maps}"
+                break 2
+              fi
+            done
+            sleep 0.1
+          done
+          if [ -z "$program" ] || ! grep -q 'platforms/libqwayland\.so' "/proc/$program/maps"; then
+            echo "the frame or Qt's Wayland plugin was not loaded" >&2
+            cat "$RUNNER_TEMP/tsuzuku-wayland.log"
+            exit 1
+          fi
+          kill -TERM "$program"
+          for i in $(seq 1 600); do
+            kill -0 "$started" 2>/dev/null || break
+            sleep 0.1
+          done
+          if kill -0 "$started" 2>/dev/null; then
+            echo "it did not end within a minute of being asked to" >&2
+            kill -KILL "$started"
+            exit 1
+          fi
+          status=0
+          wait "$started" || status=$?
+          kill "$weston_pid"
+          cat "$RUNNER_TEMP/tsuzuku-wayland.log"
+          test "$status" -eq 0
 
   # A tag v<version> makes the draft release. A tag test-release-* tries it
   # (M26): the notes and the sums made as for the version in CMakeLists.txt,
@@ -308,9 +381,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: packages
           merge-multiple: true
@@ -345,7 +420,7 @@ jobs:
 
       - name: Keep the notes and the sums
         if: startsWith(github.ref, 'refs/tags/test-release-')
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: draft-release
           path: |

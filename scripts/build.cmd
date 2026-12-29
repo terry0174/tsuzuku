@@ -158,7 +158,7 @@ echo error: no Visual Studio installation with the C++ x64 build tools was found
 exit /b 1
 
 :no_vcpkg
-echo error: VCPKG_ROOT is not set. See README.md.
+echo error: VCPKG_ROOT is not set. See docs\BUILD.md.
 exit /b 1
 
 :no_devcmd

@@ -9,6 +9,9 @@
 #include <QStringList>
 #include <QTest>
 
+#include <algorithm>
+
+#include "core/RunningMark.h"
 #include "vfs/VfsNode.h"
 
 namespace tsuzuku {
@@ -66,7 +69,8 @@ private slots:
     void script_onlyTheTypesTheProgramReads();
     void script_tasks_tickTheGroupsOfTheProject();
     void script_untickedTasks_removeWhatTheyRegistered();
-    void script_pluginsNotDeployed_deletedOnUpgrade();
+    void script_pluginFolders_clearedOnUpgrade();
+    void script_uninstallWhileRunning_asksToCloseItFirst();
 };
 
 void TestWindowsInstaller::script_eachType_isRegisteredInItsGroup()
@@ -185,25 +189,54 @@ void TestWindowsInstaller::script_untickedTasks_removeWhatTheyRegistered()
     QCOMPARE(handled, tasks);
 }
 
-void TestWindowsInstaller::script_pluginsNotDeployed_deletedOnUpgrade()
+void TestWindowsInstaller::script_pluginFolders_clearedOnUpgrade()
 {
-    // The image format plugins cmake/Install.cmake leaves out: an earlier
-    // version installed them, and Qt loads those it finds (docs/milestones/
-    // M31-bug-fixes.md).
+    // Qt loads every plugin it finds in its folders: also one an earlier
+    // version installed, such as the image format plugins cmake/
+    // Install.cmake leaves out since M31. The folders go whole before an
+    // upgrade (docs/milestones/M31.5-ui-platform-fixes.md, 現況 2.9);
+    // scripts/package-windows.ps1 checks each folder the package has.
     QFile install(QStringLiteral(TSUZUKU_SOURCE_DIR "/cmake/Install.cmake"));
     QVERIFY(install.open(QIODevice::ReadOnly));
     const QRegularExpressionMatch match =
         QRegularExpression(QStringLiteral("--exclude-plugins\\s+(\\S+)"))
             .match(QString::fromUtf8(install.readAll()));
     QVERIFY(match.hasMatch());
-    const QStringList plugins = match.captured(1).split(u',');
-    QVERIFY(plugins.contains(QStringLiteral("qjpeg")));
+    QVERIFY(match.captured(1).split(u',').contains(QStringLiteral("qjpeg")));
     const QStringList lines = ScriptLines();
-    for (const QString& plugin : plugins) {
+    for (const QString& folder : {QStringLiteral("imageformats"), QStringLiteral("platforms"),
+                                  QStringLiteral("styles"), QStringLiteral("iconengines")}) {
         const QString line =
-            QStringLiteral("Type: files; Name: \"{app}\\imageformats\\%1.dll\"").arg(plugin);
+            QStringLiteral("Type: filesandordirs; Name: \"{app}\\%1\"").arg(folder);
         QVERIFY2(lines.contains(line), qPrintable(line));
     }
+    // Not the program's own folder: it may be shared with other programs.
+    for (const QString& line : lines) {
+        QVERIFY2(!line.contains(QStringLiteral("Name: \"{app}\\*")), qPrintable(line));
+    }
+}
+
+void TestWindowsInstaller::script_uninstallWhileRunning_asksToCloseItFirst()
+{
+    // Removed while it runs, its files in use stayed behind without an
+    // uninstaller (docs/milestones/M31.5-ui-platform-fixes.md, 現況 2.8):
+    // the uninstaller looks for the mark of the running program, in this
+    // session and every session, and asks that it be closed.
+    const QStringList lines = ScriptLines();
+    const QString code = CodeSection(lines);
+    QVERIFY(code.contains(QStringLiteral("function InitializeUninstall(): Boolean;")));
+    const QString mutexes = QStringLiteral("'%1,Global\\%1'").arg(RunningMark::Name());
+    QVERIFY2(code.contains(QStringLiteral("RunningMutexes = %1;").arg(mutexes)),
+             qPrintable(mutexes));
+    QVERIFY(code.contains(QStringLiteral("CheckForMutexes(RunningMutexes)")));
+    // Asked in both languages; suppressed (silent), it ends there.
+    QVERIFY(code.contains(QStringLiteral("MB_RETRYCANCEL, IDCANCEL")));
+    QVERIFY(std::any_of(lines.begin(), lines.end(), [](const QString& line) {
+        return line.startsWith(QStringLiteral("english.CloseFirst="));
+    }));
+    QVERIFY(std::any_of(lines.begin(), lines.end(), [](const QString& line) {
+        return line.startsWith(QStringLiteral("chinesetraditional.CloseFirst="));
+    }));
 }
 
 }  // namespace tsuzuku

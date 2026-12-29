@@ -202,6 +202,10 @@ for file in usr/bin/tsuzuku usr/lib/libQt6Core.so.6 usr/lib/libQt6WaylandClient.
     usr/plugins/wayland-decoration-client/libadwaita.so \
     usr/plugins/wayland-decoration-client/libtsuzuku.so \
     usr/plugins/imageformats/libqgif.so usr/plugins/imageformats/libqtiff.so \
+    usr/plugins/iconengines/libqsvgicon.so \
+    usr/plugins/platforminputcontexts/libcomposeplatforminputcontextplugin.so \
+    usr/plugins/platforminputcontexts/libibusplatforminputcontextplugin.so \
+    usr/lib/libxcb-cursor.so.0 usr/bin/qt.conf \
     usr/translations/qt_zh_TW.qm \
     usr/share/doc/tsuzuku/LICENSE.txt usr/share/doc/tsuzuku/THIRD-PARTY-NOTICES.txt \
     "usr/share/applications/$APP_ID.desktop" "usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"; do

@@ -8,7 +8,7 @@ Tsuzuku 以 CMake 建置，相依套件由 vcpkg 編譯，Qt 另外安裝。本�
 |------|--------|--------|
 | Windows 10（1809 以上）、Windows 11 | x64 | MSVC：Visual Studio 2022 以上，或 Build Tools for Visual Studio |
 | macOS 13 以上（不保證支援） | Apple Silicon（arm64） | Xcode 15 以上 |
-| Linux（Ubuntu 22.04 以上；CI 使用 24.04） | x64 | GCC 11 以上，或 Clang 14 以上 |
+| Linux（Ubuntu 22.04 以上；CI 使用 24.04） | x64 | GCC 12 以上，或 Clang 18 以上（CI 建置過的最低版本） |
 
 macOS 不保證支援：只確保可以建置、CI 的單元測試通過，不做實機測試，也不發布（2026-11-27 負責人）。
 
@@ -17,7 +17,7 @@ macOS 不保證支援：只確保可以建置、CI 的單元測試通過，不�
 三個平台都需要：
 
 - CMake 3.22 以上與 Ninja
-- Qt 6.8 以上（建議 6.12），含 Qt Image Formats 模組（TIFF 要用到）與 Qt SVG 模組（介面的圖示）
+- Qt 6.12，含 Qt Image Formats 模組（TIFF 要用到）與 Qt SVG 模組（介面的圖示）
 - [vcpkg](https://github.com/microsoft/vcpkg)：以 git clone 取得，並把環境變數 `VCPKG_ROOT` 設為它的路徑
 
 雙三次與 Lanczos 的縮放使用 stb_image_resize2，放在 [third_party/stb_image_resize2](../third_party/stb_image_resize2)，隨專案一起編譯，不需要另外安裝（來源與更新的步驟見其中的 README）。圖片解碼函式庫（libjpeg-turbo、libpng、libwebp、libavif、libjxl）與壓縮檔函式庫（libzip、libarchive）由 vcpkg 依 [vcpkg.json](../vcpkg.json) 自動編譯，版本由其中的 `builtin-baseline` 固定；[vcpkg-ports](../vcpkg-ports) 中的 overlay 例外（libzip 更新到 1.12.1 並限制 LZMA 的視窗，libarchive 更新到 3.8.12 並加上 patch 限制 7z、xz 的字典與 7z 的檔頭、BCJ2 的子串流、檢查 RAR 不壓縮的項目的 CRC，liblzma 5.8.5 與 dav1d 1.6.0 是 vcpkg 的 port 換成版本基準還沒有的新版，libavif 加上 patch：影格的時間從上一次查到的位置接著找、限制項目的數量與 grid 每一格的大小）。第一次設定時要從原始碼編譯所有相依套件，視電腦效能需要 5–20 分鐘；之後使用 vcpkg 的快取。
@@ -92,7 +92,7 @@ ctest --preset dev
    ctest --preset dev            # 執行單元測試
    ```
 
-程式在 `build/dev/tsuzuku.app`，以 `open build/dev/tsuzuku.app` 執行。
+程式在 `build/dev/src/tsuzuku.app`（執行檔只有 Windows 集中在建置資料夾的最上層），以 `open build/dev/src/tsuzuku.app` 執行。
 
 ## Linux
 
@@ -495,11 +495,11 @@ bash scripts/package-linux.sh build/dev-release
 
 1. `cmake --install` 到 `AppDir/usr`：程式、.desktop 檔與圖示（以 app ID `io.github.terry0174.Tsuzuku` 命名）、`share/doc/tsuzuku/LICENSE.txt`
 2. linuxdeploy 與它的 Qt 外掛加上 Qt（X11 與 Wayland 的平台外掛，Wayland 的殼層、GNOME 樣式外框與圖形的外掛）和系統可能沒有的函式庫。不放 TLS 等用不到的外掛；Qt 的翻譯只有正體中文，做成程式載入的 `qt_zh_TW.qm`；清空 Qt 外掛在啟動時把平台主題設為 gtk2 的 hook（Qt 6 沒有這個主題，會讓深淺色不照桌面）
-3. 第三方授權說明：另外加上 Qt 附帶的 ICU（[resources/licenses/ICU-73.txt](../resources/licenses/ICU-73.txt)）與 linuxdeploy 加入的系統函式庫（各自的 Debian 套件的 `copyright` 檔）
+3. 第三方授權說明：另外加上 Qt 附帶的 ICU（[resources/licenses/ICU-73.txt](../resources/licenses/ICU-73.txt)）、linuxdeploy 加入的系統函式庫（各自的 Debian 套件的 `copyright` 檔）與 AppImage 的 runtime 內含的函式庫（[third_party/appimage-runtime](../third_party/appimage-runtime)）
 4. appimagetool 以靜態的 runtime 包裝：系統不必安裝 libfuse2
 5. 檢查內容與需要的 glibc 的版本（設 `MAX_GLIBC=2.35` 時，超過就失敗），在 Xvfb 上以中文開啟 `tests/images/jpeg`（資料寫在 `smoke-test`），確認也找得到 Qt 的翻譯
 
-工具（linuxdeploy、它的 Qt 外掛、appimagetool、runtime）第一次下載到 `~/.cache/tsuzuku-appimage-tools`，版本與 SHA-256 固定在腳本中。正式的 AppImage 在 CI 的 Ubuntu 22.04 建置：在 24.04 做的需要 glibc 2.38（加入的系統函式庫來自 24.04），22.04 不能執行。M20 時約 63 MB。
+工具（linuxdeploy、它的 Qt 外掛、appimagetool、runtime）第一次下載到 `~/.cache/tsuzuku-appimage-tools`，版本與 SHA-256 固定在腳本中。正式的 AppImage 在 CI 的 Ubuntu 22.04 建置：在 24.04 做的需要 glibc 2.38（加入的系統函式庫來自 24.04），22.04 不能執行。M20 時約 35 MB（除錯資訊另外打包）。
 
 ## CI
 
@@ -509,6 +509,7 @@ CI 在 Windows、macOS、Linux 上建置並執行全部單元測試，另外檢�
 - **設定**：使用 `ci-windows`、`ci-macos`、`ci-linux` 三個 preset，以 RelWithDebInfo 建置；模糊測試、覆蓋率與 ASan 的工作另外用 `ci-linux-fuzz`、`ci-linux-coverage`、`ci-linux-asan`（後兩個是 Debug）；相依套件以 [vcpkg-triplets/](../vcpkg-triplets) 中自訂的 triplet 只編譯 Release 版，從頭編譯的時間大約減半。Qt 的位置由環境變數 `QT_ROOT_DIR` 提供
 - **快取**：Qt 的下載與 vcpkg 編譯好的套件存在 GitHub 的快取中。GitHub 會刪除 7 天沒用到的快取，所以隔一段時間才執行時，要從頭編譯相依套件
 - **失敗時**：在該次執行的頁面查看失敗的步驟；測試的記錄會上傳成 artifact，保留 7 天。覆蓋率的 HTML 報告每次都上傳（`coverage-report`，保留 14 天）
-- **發布流程**（[.github/workflows/release.yml](../.github/workflows/release.yml)，M20）：做出 Windows 的安裝檔、可攜版、除錯符號與 Linux 的 AppImage、除錯符號，並各自檢查：安裝檔在 CI 中安裝、開啟、解除安裝；AppImage 在 Ubuntu 22.04 以 GCC 12 建置（`MAX_GLIBC=2.35`），在 22.04 與 24.04 開啟。手動執行（`gh workflow run release.yml --ref <分支>`）時，檔案是該次執行的 artifact，給驗收（手動執行要 workflow 已在 main 上；在節點的分支上試它時，對分支的 commit 推送 `test-release-<任意>` 的 tag，跑完刪掉 tag：做出 artifact，也照 `CMakeLists.txt` 的版本做出 Release 的說明與 `SHA256SUMS.txt`（artifact `draft-release`，M26），不建立 Release）；推送 `v<版本>` 的 tag 時，另外建立 GitHub Release 的草稿，附上各檔案的 SHA-256（`SHA256SUMS.txt`）與 CHANGELOG.md 中該版本的說明，tag 與 `CMakeLists.txt` 的版本不同時失敗；草稿由負責人確認後發布
+- **發布流程**（[.github/workflows/release.yml](../.github/workflows/release.yml)，M20）：做出 Windows 的安裝檔、可攜版、除錯符號與 Linux 的 AppImage、除錯符號，並各自檢查：安裝檔在 CI 中安裝、開啟、程式開著時解除安裝（不移除，M31.5）、解除安裝；AppImage 在 Ubuntu 22.04 以 GCC 12 建置（`MAX_GLIBC=2.35`），在 22.04 與 24.04 開啟（24.04 也在無畫面的 weston 上以 Wayland 開啟，M31.5）。手動執行（`gh workflow run release.yml --ref <分支>`）時，檔案是該次執行的 artifact，給驗收（手動執行要 workflow 已在 main 上；在節點的分支上試它時，對分支的 commit 推送 `test-release-<任意>` 的 tag，跑完刪掉 tag：做出 artifact，也照 `CMakeLists.txt` 的版本做出 Release 的說明與 `SHA256SUMS.txt`（artifact `draft-release`，M26），不建立 Release）；推送 `v<版本>` 的 tag 時，另外建立 GitHub Release 的草稿，附上各檔案的 SHA-256（`SHA256SUMS.txt`）與 CHANGELOG.md 中該版本的說明，tag 與 `CMakeLists.txt` 的版本不同時失敗；草稿由負責人確認後發布
+- **固定的版本**（M31.5）：action 釘在 commit（後面的註解是版本），checkout 不保留權杖；發布流程的容器以 digest 指定，容器中的 Python 套件以 [.github/release-requirements.txt](../.github/release-requirements.txt) 固定版本與雜湊（`pip --require-hashes`）。更新時一起改：action 查新版本的 tag 指向的 commit，容器查 Docker Hub 上 tag 的 digest，Python 套件查 PyPI 的雜湊
 - **在本機重現 Windows 的 CI**：在 PowerShell 中執行 `$env:QT_ROOT_DIR = 'C:\Qt\6.12.1\msvc2022_64'`，再執行 `scripts\build.cmd test ci-windows`；第一次要另外編譯一份只有 Release 版的相依套件
 - **執行 CI 之前先在本機檢查**：`scripts\build.cmd clang-check` 先建置，再以 Build Tools 的 clang-cl 對 src、tests、tools 的每一個原始檔做語法檢查（[scripts/clang-check.ps1](../scripts/clang-check.ps1)，與 MSVC 相同的定義、include 與警告），找出 MSVC 接受、但 macOS 與 Linux 的編譯器不接受的一部分寫法，例如以值取用的 range-for（`-Wrange-loop-construct`）。它找不到全部：Clang 在 MSVC 模式下接受放在使用之後的 `Q_DECLARE_METATYPE`，GCC 也有自己的警告，所以仍以 CI 為準。需要 Visual Studio Installer 的「C++ Clang Compiler for Windows」元件（與 clang-format 相同）

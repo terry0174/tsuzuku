@@ -1,6 +1,7 @@
 # Installs the Windows installer without asking, checks what it did, installs
 # it again with fewer tasks ticked, opens pictures with the installed program,
-# removes it and checks that nothing is left
+# tries to remove it while it runs (refused), removes it and checks that
+# nothing is left
 # (docs/milestones/M20-packaging-release.md, M21-post-1.0-fixes.md). For CI only: it changes the
 # current user's file types, Start menu and list of installed programs, so it
 # refuses to run outside GitHub Actions.
@@ -90,6 +91,45 @@ $shot = Join-Path ([System.IO.Path]::GetTempPath()) 'tsuzuku-installed.png'
 $opened = Invoke-Waited 'the installed program' "$dir\tsuzuku.exe" @(
     '--screenshot', "`"$shot`"", "`"$(Join-Path $Root 'tests\images\jpeg')`"")
 Assert ($opened.ExitCode -eq 0 -and (Test-Path $shot)) "the installed program failed (exit code $($opened.ExitCode))"
+
+Write-Host '== Removing it while it runs'
+# The uninstaller asks that it be closed first (M31.5): with its message
+# boxes suppressed it ends there, removing nothing. It looks for the mutex
+# the running program holds (src/core/RunningMark.h), as this does.
+Add-Type -Namespace TsuzukuTest -Name Native -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+public static extern IntPtr OpenMutex(uint access, bool inherit, string name);
+[DllImport("kernel32.dll")]
+public static extern bool CloseHandle(IntPtr handle);
+'@
+function Test-RunningMark {
+    $handle = [TsuzukuTest.Native]::OpenMutex(0x00100000, $false, 'TsuzukuRunning')  # SYNCHRONIZE
+    if ($handle -eq [IntPtr]::Zero) {
+        return $false
+    }
+    $null = [TsuzukuTest.Native]::CloseHandle($handle)
+    return $true
+}
+$running = Start-Process -FilePath "$dir\tsuzuku.exe" -PassThru -ArgumentList @(
+    "`"$(Join-Path $Root 'tests\images\jpeg')`"")
+$null = $running.Handle  # kept, or ExitCode is lost once it ends
+$deadline = (Get-Date).AddMinutes(1)
+while (-not (Test-RunningMark) -and -not $running.HasExited -and (Get-Date) -lt $deadline) {
+    Start-Sleep -Milliseconds 200
+}
+Assert (Test-RunningMark) 'the installed program did not start, or holds no mark'
+$refused = Invoke-Waited 'the uninstaller, while it runs' "$dir\unins000.exe" @(
+    '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+Assert ($refused.ExitCode -ne 0) 'the uninstaller went on while the program runs'
+Assert (Test-Path "$dir\tsuzuku.exe") 'the uninstaller removed the running program'
+Assert ((Get-OpenWith '.jpg') -contains 'Tsuzuku.Image') 'the uninstaller removed the types of the running program'
+# Closed as a user closes it; ended if it has no window to close.
+$running.Refresh()
+if (-not $running.CloseMainWindow() -or -not $running.WaitForExit(60000)) {
+    $running.Kill()
+    $null = $running.WaitForExit(60000)
+}
+Assert (-not (Test-RunningMark)) 'the mark is still there after the program ended'
 
 Write-Host '== Removing it'
 $removed = Invoke-Waited 'the uninstaller' "$dir\unins000.exe" @(

@@ -38,8 +38,10 @@ endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(OpenGL_GL_PREFERENCE LEGACY)
 endif()
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Svg Network LinguistTools)
-qt_standard_project_setup(REQUIRES 6.8)
+# Qt 6.12, as built and tested (M31.5): the code uses what Qt 6.9 and 6.10
+# added, and the Wayland frame Qt 6.12's private API.
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Widgets Svg Network LinguistTools)
+qt_standard_project_setup(REQUIRES 6.12)
 
 # Image decoders
 find_package(libjpeg-turbo CONFIG REQUIRED)

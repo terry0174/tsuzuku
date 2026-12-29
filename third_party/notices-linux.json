@@ -4,5 +4,47 @@
     "version": "6.12.1",
     "license": "LGPL-3.0-only",
     "file": "qtwayland-adwaita/LGPL-3.0-only.txt"
+  },
+  {
+    "name": "AppImage runtime (type2-runtime), the start of the AppImage file",
+    "version": "20251108",
+    "license": "MIT",
+    "file": "appimage-runtime/type2-runtime-LICENSE"
+  },
+  {
+    "name": "libfuse, in the AppImage runtime",
+    "version": "3.15.0",
+    "license": "LGPL-2.1-only",
+    "file": "appimage-runtime/libfuse-LGPL2.txt"
+  },
+  {
+    "name": "squashfuse, in the AppImage runtime",
+    "version": "0.5.2",
+    "license": "BSD-2-Clause",
+    "file": "appimage-runtime/squashfuse-LICENSE"
+  },
+  {
+    "name": "zstd, in the AppImage runtime",
+    "version": "1.5.6",
+    "license": "BSD-3-Clause",
+    "file": "appimage-runtime/zstd-LICENSE"
+  },
+  {
+    "name": "zlib, in the AppImage runtime",
+    "version": "1.3.1",
+    "license": "Zlib",
+    "file": "appimage-runtime/zlib-LICENSE"
+  },
+  {
+    "name": "mimalloc, in the AppImage runtime",
+    "version": "2.1.7",
+    "license": "MIT",
+    "file": "appimage-runtime/mimalloc-LICENSE"
+  },
+  {
+    "name": "musl, in the AppImage runtime",
+    "version": "1.2.5",
+    "license": "MIT",
+    "file": "appimage-runtime/musl-COPYRIGHT"
   }
 ]

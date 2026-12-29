@@ -62,6 +62,8 @@ qt_add_library(tsuzuku_core STATIC
     core/ReadingLayout.cpp
     core/ReadingLayout.h
     core/ReadingDirection.h
+    core/RunningMark.cpp
+    core/RunningMark.h
     core/SearchOptions.h
     core/SettingSteps.cpp
     core/SettingSteps.h
@@ -211,18 +213,11 @@ endif()
 tsuzuku_enable_warnings(tsuzuku_core)
 # Linux: the window's frame Qt draws on Wayland (GNOME, WSLg), which
 # ChooseQtPlatform() picks (core/QtPlatform): the program's own (below), a
-# copy of Qt 6.12's that needs its private API, or with an older Qt, Qt's
-# GNOME style (M22's review: Qt 6.8 could not configure).
+# copy of Qt 6.12's that needs its private API (third_party/qtwayland-
+# adwaita/README.md: updated with Qt).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.12)
-        set(TSUZUKU_OWN_WAYLAND_DECORATION ON)
-        target_compile_definitions(tsuzuku_core PRIVATE TSUZUKU_WAYLAND_DECORATION="tsuzuku")
-    else()
-        message(WARNING "Qt ${Qt6_VERSION}: the program's own window frame for Wayland "
-                        "(third_party/qtwayland-adwaita) needs Qt 6.12 or later; it takes "
-                        "Qt's adwaita frame instead, light or dark as the desktop.")
-        target_compile_definitions(tsuzuku_core PRIVATE TSUZUKU_WAYLAND_DECORATION="adwaita")
-    endif()
+    set(TSUZUKU_OWN_WAYLAND_DECORATION ON)
+    target_compile_definitions(tsuzuku_core PRIVATE TSUZUKU_WAYLAND_DECORATION="tsuzuku")
 endif()
 
 # The fuzz build has only tsuzuku_core: its code is then instrumented for

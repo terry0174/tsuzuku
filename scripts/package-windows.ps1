@@ -168,6 +168,18 @@ $symbols = @(Get-ChildItem $stage -Recurse -Include *.pdb, *.ilk)
 if ($symbols.Count -gt 0) {
     throw "debug files in the package: $($symbols[0].Name)"
 }
+# Each folder of plugins is cleared before an upgrade (installer.iss,
+# [InstallDelete]): Qt loads what an earlier version left in them (M31.5).
+$script = Get-Content (Join-Path $Root 'resources\windows\installer.iss') -Raw
+foreach ($folder in Get-ChildItem $stage -Directory) {
+    if ($folder.Name -eq 'translations') {
+        continue
+    }
+    $line = "Type: filesandordirs; Name: `"{app}\$($folder.Name)`""
+    if (-not $script.Contains($line)) {
+        throw "the installer does not clear $($folder.Name) before an upgrade: add $line to [InstallDelete]"
+    }
+}
 
 Write-Host '== Opening pictures with the packaged program'
 $smoke = Join-Path $OutDir 'smoke-test'

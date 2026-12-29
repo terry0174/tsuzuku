@@ -114,6 +114,13 @@ tsuzuku_add_test(test_SingleInstance
     SOURCES core/test_SingleInstance.cpp
     LIBRARIES tsuzuku_core Qt6::Network
 )
+# The installed program's mark for the uninstaller: Windows (M31.5).
+if(WIN32)
+    tsuzuku_add_test(test_RunningMark
+        SOURCES core/test_RunningMark.cpp
+        LIBRARIES tsuzuku_core
+    )
+endif()
 # The system asking the program to end: Linux and macOS (M31.5).
 if(NOT WIN32)
     tsuzuku_add_test(test_TerminationWatch

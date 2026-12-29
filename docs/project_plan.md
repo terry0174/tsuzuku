@@ -45,7 +45,7 @@
 
 ### 隨 Qt 一併調整的實作
 
-- **版本**：最低 Qt 6.8；開發與發布使用 Qt 6.12 LTS（2026 年 9 月發布）。Qt 6.12 是最後一個支援 Windows 10 的 Qt 版本。
+- **版本**：Qt 6.12 LTS（2026 年 9 月發布），開發與發布都使用它，也是最低的版本（M31.5：程式用到 Qt 6.9、6.10 加入的功能與 6.12 的私有 API，只以 6.12 建置與測試過）。Qt 6.12 是最後一個支援 Windows 10 的 Qt 版本。
 - **使用 Qt Widgets，不使用 Qt Quick（QML）**：主視窗、選單、設定與快速鍵對話框是 Widgets 的強項，而且全部用 C++ 開發，不必引入 QML。三種檢視模式本來就要自訂繪製；如果之後 CPU 繪製不夠快，可在 Widgets 中改用 `QRhiWidget`（Qt 6.7 起）以 GPU 繪製。
 - **非 UI 模組也使用 QtCore**：字串與路徑一律使用 `QString`，背景工作使用 `QThreadPool`，結果以 signal 傳回 UI 執行緒。Windows 上的 `std::string` 路徑預設走系統字碼頁，遇到日文、中文檔名容易出錯，改用 Qt 型別可以避開，也省去型別轉換。只有 `ui/` 依賴 QtWidgets。
 - **以 Qt 內建功能取代自製或第三方元件**：
@@ -533,7 +533,7 @@ v2.2 以前規劃以 libvips 解碼與縮放。建立建置設定時才發現，
 
 ### GUI 框架：Qt 6（Qt Widgets）
 
-**版本**：最低 Qt 6.8；開發與發布使用 Qt 6.12 LTS。
+**版本**：Qt 6.12 LTS（最低的版本，M31.5）。
 
 **選擇理由**：
 - 完整跨平台（Windows、macOS、Linux），各平台的 API 一致
@@ -2526,7 +2526,7 @@ class TaskScheduler {
 
 | 函式庫 | 版本 | 用途 | 授權 |
 |--------|------|------|------|
-| Qt（Core、Gui、Widgets、Svg、Network） | 6.8+（使用 6.12 LTS） | GUI 與核心基礎設施；GIF、BMP、TIFF 解碼；介面圖示（SVG）；只開一個視窗（`QLocalServer`） | LGPLv3 |
+| Qt（Core、Gui、Widgets、Svg、Network） | 6.12 LTS | GUI 與核心基礎設施；GIF、BMP、TIFF 解碼；介面圖示（SVG）；只開一個視窗（`QLocalServer`） | LGPLv3 |
 | libjpeg-turbo | 3.2.1 | JPEG 解碼 | IJG、BSD-3-Clause、zlib |
 | libpng | 1.6.59 | PNG 解碼 | libpng License |
 | libwebp | 1.6.0 | WebP 解碼（含動畫） | BSD-3-Clause |
@@ -2571,7 +2571,7 @@ class TaskScheduler {
 - Qt 線上安裝程式或 aqtinstall
 
 **Linux**：
-- GCC 11 以上或 Clang 14 以上
+- GCC 12 以上或 Clang 18 以上（CI 建置過的最低版本，M31.5）
 - Ninja，以及 vcpkg 編譯相依套件所需的系統工具（見 vcpkg 文件）
 - Qt 線上安裝程式或 aqtinstall
 
@@ -2870,7 +2870,7 @@ class TaskScheduler {
 **6.2 打包發布**：
 1. 撰寫使用者文件
 2. 製作安裝檔與可攜版：
-   - Windows：windeployqt + Inno Setup 7 的安裝程式（M20 決定，原本是 NSIS／WiX：免費、腳本簡單、「只為我安裝」不需要系統管理員；可勾選要關聯的副檔名，見「開啟方式」）。預設只為目前的使用者安裝（`%LOCALAPPDATA%\Programs\Tsuzuku`），開始時可以改為所有使用者（`Program Files`）；開始功能表的捷徑，桌面捷徑預設不勾；升級、解除安裝時先關閉執行中的 Tsuzuku；解除安裝時保留設定、書籤與記錄；另提供可攜版 ZIP（內含 `portable.ini`）。1.0 不簽章（SmartScreen 會警告，使用手冊說明），之後也暫不申請（2026-11-30 負責人）
+   - Windows：windeployqt + Inno Setup 7 的安裝程式（M20 決定，原本是 NSIS／WiX：免費、腳本簡單、「只為我安裝」不需要系統管理員；可勾選要關聯的副檔名，見「開啟方式」）。預設只為目前的使用者安裝（`%LOCALAPPDATA%\Programs\Tsuzuku`），開始時可以改為所有使用者（`Program Files`）；開始功能表的捷徑，桌面捷徑預設不勾；升級時先關閉執行中的 Tsuzuku，並先清除 Qt 的外掛資料夾（M31.5）；解除安裝時 Tsuzuku 開著，請使用者先關閉（重試、取消，M31.5）；解除安裝時保留設定、書籤與記錄；另提供可攜版 ZIP（內含 `portable.ini`）。1.0 不簽章（SmartScreen 會警告，使用手冊說明），之後也暫不申請（2026-11-30 負責人）
    - macOS：不打包（不保證支援，2026-11-27 負責人）
    - Linux：AppImage（在 Ubuntu 22.04 建置，見「跨平台編譯設定」的 Linux；Flatpak 在 1.0 之後視需要）
 3. 準備 GitHub Release：發布流程在推送 `v<版本>` 的 tag 時建立草稿，附上各檔案的 SHA-256（`SHA256SUMS.txt`）與 `CHANGELOG.md` 中該版本的說明，由負責人確認後發布（M20，步驟見 development_process 的「發布」）

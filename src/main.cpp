@@ -19,6 +19,7 @@
 #include "core/Application.h"
 #include "core/CommandLine.h"
 #include "core/QtPlatform.h"
+#include "core/RunningMark.h"
 #include "core/SingleInstance.h"
 #include "core/TerminationWatch.h"
 #include "diagnostics/CrashHandler.h"
@@ -185,6 +186,14 @@ int main(int argc, char* argv[])
                 instance.reset();
                 break;
         }
+    }
+
+    // The installed program, while it runs: the uninstaller asks that it be
+    // closed first (Windows; M31.5, 現況 2.8). Not the portable copy, which
+    // the uninstaller does not remove.
+    std::optional<tsuzuku::RunningMark> running_mark;
+    if (application.GetPaths().GetMode() == tsuzuku::AppPaths::Mode::Standard) {
+        running_mark.emplace();
     }
 
     application.Start();
