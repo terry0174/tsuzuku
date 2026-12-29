@@ -3083,6 +3083,9 @@ void MainWindow::CreateLeftBar()
     connect(tree_find_bar_, &TreeFindBar::PreviousRequested, this,
             [this] { FindInTree(false, false); });
     connect(tree_find_bar_, &TreeFindBar::CloseRequested, this, &MainWindow::CloseTreeFind);
+    // A count longer than the bar keeps room for (M31.5, R3-U42): the panel as
+    // wide as the bar needs (SidePanel::GetMinimumWidth()).
+    connect(tree_find_bar_, &TreeFindBar::MinimumWidthChanged, this, [this] { UpdateLeftBar(); });
     // Its count and the parts matched follow the rows seen (M29.5-03).
     connect(folder_tree_, &FolderTreeView::FindRowsChanged, this, &MainWindow::UpdateTreeFind);
     // The texts found, kept in its own history (M29.5-07).

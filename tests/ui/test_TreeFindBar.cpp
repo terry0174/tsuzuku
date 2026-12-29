@@ -1,15 +1,45 @@
 #include <QAction>
+#include <QFont>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSignalSpy>
+#include <QStyle>
+#include <QStyleOptionFrame>
 #include <QTest>
 #include <QToolButton>
 
+#include <algorithm>
 #include <memory>
 
+#include "ui/SidePanel.h"
 #include "ui/TreeFindBar.h"
 
 namespace tsuzuku {
+
+namespace {
+
+// The width the field's text has, as QLineEdit lays it out (Qt 6.12:
+// initStyleOption(), paintEvent(): the style's contents, but the text
+// margins and 2 at each side).
+int TextRoom(const QLineEdit* field)
+{
+    QStyleOptionFrame option;
+    option.initFrom(field);
+    option.rect = field->contentsRect();
+    option.lineWidth = field->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, field);
+    option.midLineWidth = 0;
+    option.state |= QStyle::State_Sunken;
+    option.features = QStyleOptionFrame::None;
+    const QRect contents =
+        field->style()->subElementRect(QStyle::SE_LineEditContents, &option, field);
+    const QMargins margins = field->textMargins();
+    return contents.width() - margins.left() - margins.right() - 2 * 2;
+}
+
+constexpr const char* kButtonNames[] = {"treeFindPreviousButton", "treeFindNextButton",
+                                        "treeFindCloseButton"};
+
+}  // namespace
 
 // The find bar of the folder tree (docs/milestones/M29.5-tree-jump-redo.md,
 // 設計重點 2, 圖 2).
@@ -36,12 +66,56 @@ private slots:
     void textUsed_enterAPauseOrTheFieldLeft_typedOnTakesThePlace();
     void upDown_anEntryEditedThen_fromTheNewestAgain();
     void open_whileOpen_whatWasTypedStillUsed();
+    void rows_wideEnough_oneRowTheCountInTheField();
+    void rows_narrower_twoRowsTheCountAndButtonsUnder();
+    void getOneRowWidth_sixCjkCharactersBesideTheLongestCountKept();
+    void setCount_anyLength_rowsStayAsTheWidthSays();
+    void heightForWidth_twoRowsTallerAllInside();
+    void minimumSizeHint_twoRowsCountKeptALongerOneTold();
+    void iconsOrFont_larger_oneRowFromWider();
+    void inSidePanel_widthChanged_rowsAndHeightFollow();
 
 private:
     QLineEdit* Field() const { return bar_->GetField(); }
     QToolButton* Button(const char* name) const
     {
         return bar_->findChild<QToolButton*>(QLatin1String(name));
+    }
+    QLabel* CountInField() const
+    {
+        return Field()->findChild<QLabel*>(QStringLiteral("treeFindCount"));
+    }
+    QLabel* CountUnder() const
+    {
+        return bar_->findChild<QLabel*>(QStringLiteral("treeFindCountUnder"));
+    }
+    // As a panel's layout sizes it: as tall as its height for the width.
+    void SizeBar(int width) const
+    {
+        const int height = bar_->heightForWidth(width);
+        bar_->resize(width, height > 0 ? height : bar_->sizeHint().height());
+    }
+    // As seen: the three buttons right of the field on its row, inside the
+    // bar.
+    bool ButtonsBesideTheField() const
+    {
+        const QRect field = Field()->geometry();
+        return std::all_of(std::begin(kButtonNames), std::end(kButtonNames), [&](const char* name) {
+            const QRect button = Button(name)->geometry();
+            return button.left() > field.right() && button.center().y() >= field.top() &&
+                   button.center().y() <= field.bottom() && bar_->rect().contains(button);
+        });
+    }
+    // Or under the field, inside the bar; the field as wide as the bar but
+    // its sides.
+    bool ButtonsUnderTheField() const
+    {
+        const QRect field = Field()->geometry();
+        return field.right() >= Button("treeFindCloseButton")->geometry().right() &&
+               std::all_of(std::begin(kButtonNames), std::end(kButtonNames), [&](const char* name) {
+                   const QRect button = Button(name)->geometry();
+                   return button.top() > field.bottom() && bar_->rect().contains(button);
+               });
     }
     QAction* AddAction(const QList<QKeySequence>& keys, Qt::ShortcutContext context)
     {
@@ -231,7 +305,9 @@ void TestTreeFindBar::setCount_inTheFieldAtItsRightWhileItHasAText()
 {
     // docs/milestones/M29.5-tree-jump-redo.md, M29.5-03: "2/8", "-/8" for
     // none of them selected, "0/0" for none; in the field at its right, the
-    // text kept clear of it; not while the field is empty, nor after Close().
+    // text kept clear of it (on one row, M31.5: wide enough for it); not
+    // while the field is empty, nor after Close().
+    SizeBar(bar_->GetOneRowWidth());
     bar_->Open();
     QTest::keyClicks(Field(), QStringLiteral("ab"));
     QCOMPARE(bar_->GetCountText(), QString());  // not counted yet
@@ -378,6 +454,220 @@ void TestTreeFindBar::open_whileOpen_whatWasTypedStillUsed()
     QTRY_COMPARE(used.count(), 2);
     QCOMPARE(used.at(1).at(0).toString(), QStringLiteral("vol"));
     QCOMPARE(used.at(1).at(1).toString(), QStringLiteral("vo"));
+}
+
+void TestTreeFindBar::rows_wideEnough_oneRowTheCountInTheField()
+{
+    // docs/milestones/M31.5-ui-platform-fixes.md (待確認問題 6 的 (4), the
+    // owner): from GetOneRowWidth() on, one row as M29.5 made it: the
+    // field, the count in it at its right, the buttons beside it.
+    bar_->Open();
+    const int one_row = bar_->GetOneRowWidth();
+    QVERIFY(one_row > 0);
+    SizeBar(one_row);
+    QTest::keyClicks(Field(), QStringLiteral("ab"));
+    bar_->SetCount(2, 8);
+    QTRY_VERIFY(ButtonsBesideTheField());
+    QVERIFY(bar_->IsOnOneRow());
+    QVERIFY(CountInField()->isVisible());
+    QCOMPARE(CountInField()->text(), QStringLiteral("2/8"));
+    QVERIFY(CountUnder() != nullptr);
+    QVERIFY(!CountUnder()->isVisible());
+    SizeBar(one_row + 100);  // wider still
+    QTRY_VERIFY(ButtonsBesideTheField());
+    QVERIFY(CountInField()->isVisible());
+}
+
+void TestTreeFindBar::rows_narrower_twoRowsTheCountAndButtonsUnder()
+{
+    // Narrower: the field on a row of its own, as wide as the bar but its
+    // sides; under it the count where the field's text begins, whole, and
+    // the buttons at the right; the field's text not kept clear of a count.
+    // Back on one row once wide enough again.
+    bar_->Open();
+    const int one_row = bar_->GetOneRowWidth();
+    QVERIFY(one_row > 0);
+    SizeBar(one_row - 1);
+    QTest::keyClicks(Field(), QStringLiteral("ab"));
+    bar_->SetCount(2, 8);
+    QTRY_VERIFY(ButtonsUnderTheField());
+    QVERIFY(!bar_->IsOnOneRow());
+    QLabel* under = CountUnder();
+    QVERIFY(under != nullptr);
+    QVERIFY(under->isVisible());
+    QCOMPARE(under->text(), QStringLiteral("2/8"));
+    QCOMPARE(bar_->GetCountText(), QStringLiteral("2/8"));
+    QVERIFY(!CountInField()->isVisible());
+    QCOMPARE(Field()->textMargins().right(), 0);
+    const QRect place = under->geometry();
+    QVERIFY(place.top() > Field()->geometry().bottom());
+    QVERIFY(place.left() > Field()->geometry().left());
+    QVERIFY(under->width() >= under->sizeHint().width());
+    QVERIFY(place.right() < Button("treeFindPreviousButton")->geometry().left());
+    SizeBar(one_row);
+    QTRY_VERIFY(ButtonsBesideTheField());
+    QVERIFY(CountInField()->isVisible());
+    QVERIFY(!under->isVisible());
+    SizeBar(one_row - 1);
+    QTRY_VERIFY(ButtonsUnderTheField());
+    QVERIFY(under->isVisible());
+    // Open again, not counted yet: no count.
+    bar_->Close();
+    bar_->Open();
+    QTest::keyClicks(Field(), QStringLiteral("a"));
+    QCOMPARE(bar_->GetCountText(), QString());
+    QVERIFY(!under->isVisible());
+}
+
+void TestTreeFindBar::getOneRowWidth_sixCjkCharactersBesideTheLongestCountKept()
+{
+    // The owner chose six: at that width the field's text has room for six
+    // CJK characters beside a count as long as "999/999", not more.
+    QCOMPARE(TreeFindBar::kOneRowChars, 6);
+    bar_->Open();
+    SizeBar(bar_->GetOneRowWidth());
+    QTest::keyClicks(Field(), QStringLiteral("ab"));
+    bar_->SetCount(999, 999);
+    QTRY_VERIFY(ButtonsBesideTheField());
+    QCOMPARE(TextRoom(Field()),
+             Field()->fontMetrics().horizontalAdvance(QString(6, QChar(0x4E00))));
+}
+
+void TestTreeFindBar::setCount_anyLength_rowsStayAsTheWidthSays()
+{
+    // By the width, not the count: typing does not move the parts; a count
+    // longer than "999/999" stays in the field on one row.
+    bar_->Open();
+    const int one_row = bar_->GetOneRowWidth();
+    QVERIFY(one_row > 0);
+    SizeBar(one_row);
+    QTest::keyClicks(Field(), QStringLiteral("ab"));
+    bar_->SetCount(1, 1);
+    QTRY_VERIFY(ButtonsBesideTheField());
+    bar_->SetCount(1234, 56789);
+    QCOMPARE(bar_->GetCountText(), QStringLiteral("1234/56789"));
+    QVERIFY(bar_->IsOnOneRow());
+    QVERIFY(ButtonsBesideTheField());
+    QVERIFY(CountInField()->isVisible());
+    QVERIFY(CountInField()->geometry().right() < Field()->width());
+    bar_->SetCount(0, 0);
+    QVERIFY(ButtonsBesideTheField());
+    SizeBar(one_row - 1);
+    QTRY_VERIFY(ButtonsUnderTheField());
+    bar_->SetCount(1, 1);
+    QVERIFY(!bar_->IsOnOneRow());
+    QVERIFY(ButtonsUnderTheField());
+}
+
+void TestTreeFindBar::heightForWidth_twoRowsTallerAllInside()
+{
+    // A panel's layout makes it as tall as its height for the width: two
+    // rows taller than one, the parts inside it with room under them.
+    QVERIFY(bar_->hasHeightForWidth());
+    const int one_row = bar_->GetOneRowWidth();
+    QVERIFY(one_row > 0);
+    const int low = bar_->heightForWidth(one_row);
+    const int high = bar_->heightForWidth(one_row - 1);
+    QVERIFY2(high > low, qPrintable(QStringLiteral("%1, %2").arg(high).arg(low)));
+    QCOMPARE(bar_->heightForWidth(one_row + 200), low);
+    QCOMPARE(bar_->sizeHint(), QSize(one_row, low));  // as it would like: on one row
+    bar_->Open();
+    for (const int width : {one_row - 1, one_row}) {
+        SizeBar(width);
+        QTRY_VERIFY(width < one_row ? ButtonsUnderTheField() : ButtonsBesideTheField());
+        int bottom = Field()->geometry().bottom();
+        for (const char* name : kButtonNames) {
+            bottom = std::max(bottom, Button(name)->geometry().bottom());
+        }
+        QVERIFY2(bottom < bar_->height() - 1,
+                 qPrintable(QStringLiteral("%1 of %2").arg(bottom).arg(bar_->height())));
+    }
+}
+
+void TestTreeFindBar::minimumSizeHint_twoRowsCountKeptALongerOneTold()
+{
+    // As narrow as it goes, on two rows; with the count in mind (R3-U42): one
+    // as long as "999/999" whole under the field, left of the buttons; a
+    // longer one makes it wider, MinimumWidthChanged() telling the panel,
+    // a shorter one narrower again.
+    bar_->Open();
+    const int narrowest = bar_->minimumSizeHint().width();
+    QVERIFY2(narrowest < bar_->GetOneRowWidth(),
+             qPrintable(QStringLiteral("%1, %2").arg(narrowest).arg(bar_->GetOneRowWidth())));
+    QSignalSpy told(bar_, &TreeFindBar::MinimumWidthChanged);
+    SizeBar(narrowest);
+    QTest::keyClicks(Field(), QStringLiteral("ab"));
+    bar_->SetCount(999, 999);
+    QTRY_VERIFY(ButtonsUnderTheField());
+    QCOMPARE(bar_->minimumSizeHint().width(), narrowest);
+    QCOMPARE(told.count(), 0);
+    QLabel* under = CountUnder();
+    QVERIFY(under->width() >= under->sizeHint().width());
+    QVERIFY(under->geometry().right() < Button("treeFindPreviousButton")->geometry().left());
+    bar_->SetCount(12345, 67890);
+    const int wider = bar_->minimumSizeHint().width();
+    QVERIFY(wider > narrowest);
+    QCOMPARE(told.count(), 1);
+    SizeBar(wider);
+    QTRY_VERIFY(ButtonsUnderTheField());
+    QVERIFY(under->width() >= under->sizeHint().width());
+    QVERIFY(under->geometry().right() < Button("treeFindPreviousButton")->geometry().left());
+    bar_->SetCount(1, 2);
+    QCOMPARE(bar_->minimumSizeHint().width(), narrowest);
+    QCOMPARE(told.count(), 2);
+}
+
+void TestTreeFindBar::iconsOrFont_larger_oneRowFromWider()
+{
+    // By the buttons' icons and the font: larger, on one row from wider, the
+    // parts placed again at once at the same width.
+    bar_->Open();
+    bar_->SetIconSide(16);
+    const int before = bar_->GetOneRowWidth();
+    SizeBar(before);
+    QTRY_VERIFY(ButtonsBesideTheField());
+    bar_->SetIconSide(48);
+    QVERIFY(bar_->GetOneRowWidth() > before);
+    QVERIFY(!bar_->IsOnOneRow());
+    SizeBar(before);
+    QTRY_VERIFY(ButtonsUnderTheField());
+    bar_->SetIconSide(16);
+    QVERIFY(bar_->IsOnOneRow());
+    SizeBar(before);
+    QTRY_VERIFY(ButtonsBesideTheField());
+    QFont font = bar_->font();
+    font.setPointSizeF(font.pointSizeF() * 2);
+    bar_->setFont(font);
+    QVERIFY(bar_->GetOneRowWidth() > before);
+    QVERIFY(!bar_->IsOnOneRow());
+    SizeBar(before);
+    QTRY_VERIFY(ButtonsUnderTheField());
+}
+
+void TestTreeFindBar::inSidePanel_widthChanged_rowsAndHeightFollow()
+{
+    // In the left bar's panel, as MainWindow puts it: as tall as its rows for
+    // the panel's width, the content right under it.
+    SidePanel panel(QStringLiteral("Folders"));
+    auto* content = new QWidget;
+    panel.SetContent(content);
+    auto* bar = new TreeFindBar;
+    panel.SetFindBar(bar);
+    bar->Open();
+    panel.resize(600, 400);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    QTRY_VERIFY(bar->width() > 0);
+    const int edge = panel.width() - bar->width();
+    const int one_row = bar->GetOneRowWidth();
+    QVERIFY(one_row > 0);
+    for (const int width : {one_row - 1, one_row, one_row + 50, one_row - 1}) {
+        panel.resize(width + edge, 400);
+        QTRY_COMPARE(bar->width(), width);
+        QTRY_COMPARE(bar->height(), bar->heightForWidth(width));
+        QCOMPARE(bar->IsOnOneRow(), width >= one_row);
+        QVERIFY(content->geometry().top() > bar->geometry().bottom());
+    }
 }
 
 }  // namespace tsuzuku

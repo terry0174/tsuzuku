@@ -505,6 +505,7 @@ private slots:
     void folderTree_find_countAndPartsFollowTheTree();
     void folderTree_find_historyItsOwnKeptForTheNextTime();
     void folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen();
+    void folderTree_find_longCountAtTheNarrowest_panelWidensForIt();
     void folderTree_renameEditor_fileOperationKeysAreItsOwn();
     void folderTree_collapseAllThenLocate_backDownToTheLocation();
     void folderTree_folderMadeAndRefreshed_theTreeFollows();
@@ -8570,6 +8571,42 @@ void TestMainWindow::folderTree_find_narrowPanel_wideEnoughForTheBarWhileOpen()
     QVERIFY(find_bar->rect().contains(close->geometry()));
     QTest::keyClick(find_bar->GetField(), Qt::Key_Escape);
     QCOMPARE(PanelOf(window)->width(), narrow);
+}
+
+void TestMainWindow::folderTree_find_longCountAtTheNarrowest_panelWidensForIt()
+{
+    // docs/milestones/M31.5-ui-platform-fixes.md (R3-U42): the panel as narrow
+    // as it goes, the find bar on two rows; a count longer than the bar keeps
+    // room for ("999/999") widens the panel to show it whole, a shorter one
+    // brings it back.
+    const QString series = Data(QStringLiteral("series"));
+    CreateImages(series + QStringLiteral("/vol1"), {QStringLiteral("001.png")});
+    settings_->SetOpenFolderMode(ViewMode::Thumbnail);
+    settings_->SetLeftPanelWidth(1);  // the narrowest
+    MainWindow window(*settings_, paths_);
+    window.resize(900, 600);
+    window.SetFolderTreeRoots({{VfsPath{data_->path(), QString()}, QStringLiteral("Data")}});
+    auto* tree = window.findChild<QTreeView*>(QStringLiteral("folderTree"));
+    auto* find_bar = window.findChild<TreeFindBar*>(QStringLiteral("treeFindBar"));
+    NavigateAndWait(window, series);
+    ShowWithFocusInList(window);
+    Action(window, "action_global_toggle_folder_tree")->trigger();
+    QTRY_VERIFY(IsTreeDrawn(window));
+    QTest::keyClick(tree, Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(find_bar->isVisible());
+    QVERIFY(!find_bar->IsOnOneRow());
+    find_bar->GetField()->setText(QStringLiteral("vol"));
+    QTRY_VERIFY(!find_bar->GetCountText().isEmpty());  // counted by the window
+    const int open_width = PanelOf(window)->width();
+    find_bar->SetCount(12345, 67890);
+    QTRY_VERIFY(PanelOf(window)->width() > open_width);
+    QCOMPARE(PanelOf(window)->width(), static_cast<SidePanel*>(PanelOf(window))->GetMinimumWidth());
+    auto* under = find_bar->findChild<QLabel*>(QStringLiteral("treeFindCountUnder"));
+    QVERIFY(under != nullptr);
+    QTRY_VERIFY(under->isVisible());
+    QVERIFY(under->width() >= under->sizeHint().width());
+    find_bar->SetCount(1, 2);
+    QTRY_COMPARE(PanelOf(window)->width(), open_width);
 }
 
 void TestMainWindow::folderTree_renameEditor_fileOperationKeysAreItsOwn()

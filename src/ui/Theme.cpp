@@ -364,8 +364,9 @@ QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {
 QLineEdit[noMatch="true"], QLineEdit[noMatch="true"]:focus {
     border-color: {input_error_border};
 }
-/* How many folders the tree's find bar matches, in its field (M29.5-03). */
-QLabel#treeFindCount {
+/* How many folders the tree's find bar matches, in its field (M29.5-03),
+   under it on two rows (M31.5). */
+QLabel#treeFindCount, QLabel#treeFindCountUnder {
     color: {text_secondary};
     background: transparent;
 }
