@@ -119,7 +119,8 @@ public:
 #endif
     {
 #ifdef Q_OS_WIN
-        const QString mutex_name = QStringLiteral("Local\\") + name;
+        // The mutex of the server's name, this session's (M31.5's code review).
+        const QString mutex_name = QStringLiteral("Local\\") + SingleInstance::ServerNameFor(name);
         mutex_ = CreateMutexW(nullptr, FALSE, reinterpret_cast<const wchar_t*>(mutex_name.utf16()));
 #else
         lock_.setStaleLockTime(0);
@@ -185,6 +186,9 @@ private slots:
     void nameFor_portableFolderByAnotherPath_sameName();
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
     void listen_nameInTheRuntimeFolder_notTheTemporaryOne();
+#endif
+#ifdef Q_OS_WIN
+    void serverNameFor_windows_thisSessionsOwn();
 #endif
 };
 
@@ -416,7 +420,7 @@ void TestSingleInstance::start_nameUnavailable_isAloneAtOnce()
     const QString name = TestName();
 #ifdef Q_OS_WIN
     // An object of another kind with the name: Windows refuses the mutex.
-    const QString object_name = QStringLiteral("Local\\") + name;
+    const QString object_name = QStringLiteral("Local\\") + SingleInstance::ServerNameFor(name);
     const HANDLE other =
         CreateEventW(nullptr, FALSE, FALSE, reinterpret_cast<const wchar_t*>(object_name.utf16()));
     QVERIFY(other != nullptr);
@@ -504,6 +508,20 @@ void TestSingleInstance::nameFor_portableFolderByAnotherPath_sameName()
     QVERIFY(QDir().mkpath(other));
     QVERIFY(SingleInstance::NameFor(other, true) != name);
 }
+
+#ifdef Q_OS_WIN
+void TestSingleInstance::serverNameFor_windows_thisSessionsOwn()
+{
+    // Windows' pipes are for every session; the user signed in twice (two
+    // remote desktops) had a start connect to the other session's program,
+    // which it does not hand the paths to, and then say the program does
+    // not answer (M31.5's code review). Each session has a name of its own.
+    DWORD session = 0;
+    QVERIFY(ProcessIdToSessionId(GetCurrentProcessId(), &session));
+    QCOMPARE(SingleInstance::ServerNameFor(QStringLiteral("tsuzuku-test")),
+             QStringLiteral("tsuzuku-test-%1").arg(session));
+}
+#endif
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
 void TestSingleInstance::listen_nameInTheRuntimeFolder_notTheTemporaryOne()

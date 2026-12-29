@@ -46,13 +46,22 @@ constexpr char kAnswer[] = "ok\n";
 // How long the answer may take to get to a start that waits for it.
 constexpr int kAnswerWriteMs = 1000;
 
-#ifndef Q_OS_WIN
-// What the server listens on for name: Linux, the socket file in the user's
-// runtime folder (XDG_RUNTIME_DIR), only theirs, which every start of theirs
-// finds whatever its TMPDIR (M31.5, 現況 2.18); macOS, name in the temporary
+// What the server listens on for name. Windows: the name and this session,
+// as a pipe's name is every session's (the user signed in twice, by remote
+// desktops, has a program in each; M31.5's code review); the mutex that
+// holds it is the session's. Linux: the socket file in the user's runtime
+// folder (XDG_RUNTIME_DIR), only theirs, which every start of theirs finds
+// whatever its TMPDIR (M31.5, 現況 2.18); macOS, name in the temporary
 // folder Qt picks, the user's own there. A socket's path holds 107 bytes.
 QString ServerName(const QString& name)
 {
+#ifdef Q_OS_WIN
+    DWORD session = 0;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session)) {
+        return name;
+    }
+    return QStringLiteral("%1-%2").arg(name).arg(session);
+#else
 #ifndef Q_OS_MACOS
     const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (!runtime.isEmpty()) {
@@ -63,8 +72,10 @@ QString ServerName(const QString& name)
     }
 #endif
     return name;
+#endif
 }
 
+#ifndef Q_OS_WIN
 // The lock file that holds the name, next to the socket file (Qt puts the
 // socket of a plain name in the temporary folder).
 QString LockFilePath(const QString& server_name)
@@ -115,11 +126,7 @@ Request RequestOf(const QByteArray& line)
 }  // namespace
 
 SingleInstance::SingleInstance(QString name, QObject* parent)
-#ifdef Q_OS_WIN
-    : QObject(parent), name_(std::move(name))
-#else
     : QObject(parent), name_(ServerName(name))
-#endif
 {
 }
 
@@ -139,11 +146,7 @@ SingleInstance::~SingleInstance()
 
 QString SingleInstance::ServerNameFor(const QString& name)
 {
-#ifdef Q_OS_WIN
-    return name;
-#else
     return ServerName(name);
-#endif
 }
 
 QString SingleInstance::LockFilePathFor(const QString& name)

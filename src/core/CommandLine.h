@@ -41,6 +41,13 @@ struct CommandLineReply {
 // The reply to result, in the current UI language; nothing for a start that
 // opens the window.
 std::optional<CommandLineReply> ReplyTo(const CommandLineResult& result);
+// The reply that can come before Qt starts (Linux, macOS: also without a
+// display): to --help or --version with nothing wrong in the command line.
+// Qt's own options (-platform, -style, the -session a session manager adds)
+// are not known here, as QApplication takes them out of the arguments: with
+// them, or with a wrong command line, none, and ReplyTo() of the arguments Qt
+// leaves answers once it has started (M31.5's code review).
+std::optional<CommandLineReply> EarlyReplyTo(const CommandLineResult& result);
 
 // The arguments to start the program again (a restart for the settings):
 // the options of this session, but not the paths, so that the new start

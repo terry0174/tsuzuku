@@ -95,14 +95,16 @@ Name: "archives"; Description: "{cm:AssociateArchives}"; GroupDescription: "{cm:
 ; finds in them, also one an earlier version installed that this one does
 ; not bring (the image formats left out since M31, cmake/Install.cmake) or
 ; that Qt or vcpkg renamed (M31.5). scripts/package-windows.ps1 checks that
-; each folder of the package but translations is here. A DLL in the
+; each folder of the package but translations is here. Only when a Tsuzuku
+; is in the folder already (an upgrade): a first install into a folder of
+; other programs takes nothing of theirs (M31.5's code review). A DLL in the
 ; program's own folder that a version no longer brings would be listed by
 ; its name (none yet): the folder may be shared with other programs.
 [InstallDelete]
-Type: filesandordirs; Name: "{app}\iconengines"
-Type: filesandordirs; Name: "{app}\imageformats"
-Type: filesandordirs; Name: "{app}\platforms"
-Type: filesandordirs; Name: "{app}\styles"
+Type: filesandordirs; Name: "{app}\iconengines"; Check: TsuzukuInstalledHere
+Type: filesandordirs; Name: "{app}\imageformats"; Check: TsuzukuInstalledHere
+Type: filesandordirs; Name: "{app}\platforms"; Check: TsuzukuInstalledHere
+Type: filesandordirs; Name: "{app}\styles"; Check: TsuzukuInstalledHere
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -256,6 +258,13 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
     RemoveUntickedRegistrations();
+end;
+
+// A Tsuzuku in the folder being installed into: an upgrade, which clears
+// Qt's plugin folders first ([InstallDelete]).
+function TsuzukuInstalledHere(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\tsuzuku.exe'));
 end;
 
 // Tsuzuku running while it is removed: its files in use could not be

@@ -206,10 +206,15 @@ void TestWindowsInstaller::script_pluginFolders_clearedOnUpgrade()
     const QStringList lines = ScriptLines();
     for (const QString& folder : {QStringLiteral("imageformats"), QStringLiteral("platforms"),
                                   QStringLiteral("styles"), QStringLiteral("iconengines")}) {
+        // On an upgrade: a Tsuzuku already in the folder (M31.5's code
+        // review: a first install into a folder of other programs).
         const QString line =
-            QStringLiteral("Type: filesandordirs; Name: \"{app}\\%1\"").arg(folder);
+            QStringLiteral("Type: filesandordirs; Name: \"{app}\\%1\"; Check: TsuzukuInstalledHere")
+                .arg(folder);
         QVERIFY2(lines.contains(line), qPrintable(line));
     }
+    QVERIFY(
+        CodeSection(lines).contains(QStringLiteral("function TsuzukuInstalledHere(): Boolean;")));
     // Not the program's own folder: it may be shared with other programs.
     for (const QString& line : lines) {
         QVERIFY2(!line.contains(QStringLiteral("Name: \"{app}\\*")), qPrintable(line));

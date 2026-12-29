@@ -8,6 +8,7 @@
 
 #include <cerrno>
 #include <csignal>
+#include <iterator>
 #endif
 
 namespace tsuzuku {
@@ -20,6 +21,12 @@ constexpr int kSignals[] = {SIGTERM, SIGINT, SIGHUP};
 // Where the handler writes the number of the signal, for the event loop to
 // read: a handler may do little more than write (async-signal-safe).
 int pair[2] = {-1, -1};
+
+// What each signal had before the watch, put back after it; and whether the
+// watch took it: not one the program was started with ignored (nohup's
+// SIGHUP, a shell's background job's SIGINT: M31.5's code review).
+struct sigaction previous[std::size(kSignals)];
+bool taken[std::size(kSignals)] = {};
 
 void OnSignal(int signal_number)
 {
@@ -49,8 +56,10 @@ TerminationWatch::TerminationWatch(QObject* parent) : QObject(parent)
     action.sa_handler = OnSignal;
     sigemptyset(&action.sa_mask);
     action.sa_flags = SA_RESTART;
-    for (const int signal_number : kSignals) {
-        ::sigaction(signal_number, &action, nullptr);
+    for (std::size_t i = 0; i < std::size(kSignals); ++i) {
+        taken[i] = ::sigaction(kSignals[i], nullptr, &previous[i]) == 0 &&
+                   previous[i].sa_handler != SIG_IGN &&
+                   ::sigaction(kSignals[i], &action, nullptr) == 0;
     }
 #endif
 }
@@ -61,12 +70,13 @@ TerminationWatch::~TerminationWatch()
     if (notifier_ == nullptr) {
         return;
     }
-    // The system's way back: such a signal ends the program again.
-    struct sigaction action{};
-    action.sa_handler = SIG_DFL;
-    sigemptyset(&action.sa_mask);
-    for (const int signal_number : kSignals) {
-        ::sigaction(signal_number, &action, nullptr);
+    // What was there before: by default, such a signal ends the program
+    // again.
+    for (std::size_t i = 0; i < std::size(kSignals); ++i) {
+        if (taken[i]) {
+            ::sigaction(kSignals[i], &previous[i], nullptr);
+            taken[i] = false;
+        }
     }
     delete notifier_;
     notifier_ = nullptr;

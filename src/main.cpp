@@ -68,18 +68,21 @@ void ShowHelp(const QString& prefix)
     box.exec();
 }
 #else
-// The reply to --help, --version or a wrong command line, in the terminal:
-// standard output, standard error for a wrong command line; also without a
-// display (over SSH). Only the translations: no window, no log file, the
-// settings as they are (docs/milestones/M31.5-ui-platform-fixes.md, 設計重點
-// 8). Nothing for another start.
-std::optional<int> PrintCommandLineReply(int argc, char* argv[])
+// The reply to --help or --version, in the terminal, before Qt starts: also
+// without a display (over SSH). Only the translations: no window, no log
+// file, the settings as they are (docs/milestones/
+// M31.5-ui-platform-fixes.md, 設計重點 8). Not with Qt's own options or a
+// wrong command line: QApplication takes its options out first, and the
+// reply comes then (EarlyReplyTo()). Nothing for another start.
+std::optional<int> PrintEarlyReply(int argc, char* argv[])
 {
     QStringList arguments;
     for (int i = 0; i < argc; ++i) {
         arguments << QString::fromLocal8Bit(argv[i]);
     }
-    if (!tsuzuku::ReplyTo(tsuzuku::ParseCommandLine(arguments))) {
+    const std::optional<tsuzuku::CommandLineReply> reply =
+        tsuzuku::EarlyReplyTo(tsuzuku::ParseCommandLine(arguments));
+    if (!reply) {
         return std::nullopt;
     }
     QCoreApplication app(argc, argv);
@@ -87,11 +90,13 @@ std::optional<int> PrintCommandLineReply(int argc, char* argv[])
     tsuzuku::Application application(QCoreApplication::arguments(),
                                      QCoreApplication::applicationDirPath());
     application.InstallTranslationsOnly();
-    // Parsed again with the translations, for a translated error.
-    const std::optional<tsuzuku::CommandLineReply> reply =
-        tsuzuku::ReplyTo(tsuzuku::ParseCommandLine(QCoreApplication::arguments()));
-    QTextStream(reply->error ? stderr : stdout) << reply->text << Qt::endl;
-    return reply->exit_code;
+    // Parsed again with the translations, for the translated help; the
+    // first reply if QCoreApplication took something out that changes it.
+    const std::optional<tsuzuku::CommandLineReply> translated =
+        tsuzuku::EarlyReplyTo(tsuzuku::ParseCommandLine(QCoreApplication::arguments()));
+    const tsuzuku::CommandLineReply& shown = translated ? *translated : *reply;
+    QTextStream(stdout) << shown.text << Qt::endl;
+    return shown.exit_code;
 }
 #endif
 
@@ -116,7 +121,7 @@ int main(int argc, char* argv[])
     // the desktop file name is the windows' app_id.
     tsuzuku::SetAppIdentity();
 #ifndef Q_OS_WIN
-    if (const std::optional<int> code = PrintCommandLineReply(argc, argv)) {
+    if (const std::optional<int> code = PrintEarlyReply(argc, argv)) {
         return *code;
     }
 #endif
@@ -134,16 +139,21 @@ int main(int argc, char* argv[])
     tsuzuku::Application application(QCoreApplication::arguments(),
                                      QCoreApplication::applicationDirPath());
     const tsuzuku::CommandLineResult& command_line = application.GetCommandLine();
-#ifdef Q_OS_WIN
-    // --help, --version and a wrong command line: said, and nothing else
-    // started (no log file, the settings as they are, the last crash told at
-    // the next start; M31.5, 設計重點 8).
+    // --help, --version and a wrong command line, of the arguments Qt left:
+    // said, and nothing else started (no log file, the settings as they are,
+    // the last crash told at the next start; M31.5, 設計重點 8). Windows in
+    // message boxes; elsewhere in the terminal, as PrintEarlyReply() (here
+    // when the command line also had Qt's options, or was wrong).
     if (const std::optional<tsuzuku::CommandLineReply> reply = tsuzuku::ReplyTo(command_line)) {
+#ifndef Q_OS_WIN
+        QLoggingCategory::setFilterRules(QStringLiteral("tsuzuku.*=false"));  // only the reply
+#endif
         application.InstallTranslationsOnly();
         // Parsed again now that the translations are loaded, for a
         // translated message.
         const tsuzuku::CommandLineResult translated =
             tsuzuku::ParseCommandLine(QCoreApplication::arguments());
+#ifdef Q_OS_WIN
         if (!translated.error.isEmpty()) {
             ShowHelp(QStringLiteral("<p>%1</p>").arg(translated.error.toHtmlEscaped()));
         } else if (translated.options.show_help) {
@@ -152,9 +162,13 @@ int main(int argc, char* argv[])
             QMessageBox::information(nullptr, QStringLiteral("Tsuzuku"),
                                      QStringLiteral("Tsuzuku " TSUZUKU_VERSION));
         }
+#else
+        const std::optional<tsuzuku::CommandLineReply> shown = tsuzuku::ReplyTo(translated);
+        const tsuzuku::CommandLineReply& said = shown ? *shown : *reply;
+        QTextStream(said.error ? stderr : stdout) << said.text << Qt::endl;
+#endif
         return reply->exit_code;
     }
-#endif
 
     // One program per data location (docs/milestones/M6-thumbnail-mode.md,
     // 只開一個視窗): a later start hands its paths to the running program and
@@ -230,6 +244,21 @@ int main(int argc, char* argv[])
     tsuzuku::StartupTimeline::Mark(QStringLiteral("theme and fonts"));
 
     tsuzuku::MainWindow window(application.GetSettings(), application.GetPaths());
+#ifndef Q_OS_WIN
+    // Asked to end by the system (logout, shutdown, kill; Ctrl+C or the
+    // terminal closed): as closing the window, which saves where it was
+    // (M31.5, 現況 2.6). Windows' asking comes as closing already. Before
+    // the window is shown: a signal while it opens is told once the event
+    // loop runs (M31.5's code review: until here, it ended the program).
+    tsuzuku::TerminationWatch termination;
+    QObject::connect(
+        &termination, &tsuzuku::TerminationWatch::Requested, &window, [](int signal_number) {
+            qCInfo(tsuzuku::lcApp).noquote()
+                << QStringLiteral("Asked to end by the system (signal %1)").arg(signal_number);
+            QApplication::closeAllWindows();
+            QCoreApplication::quit();
+        });
+#endif
     tsuzuku::StartupTimeline::Mark(QStringLiteral("window made"));
     if (!command_line.options.screenshot_path.isEmpty()) {
         // The pages shown for a screenshot are not the user's reading, nor
@@ -276,19 +305,6 @@ int main(int argc, char* argv[])
                 << "(access, stack, abort or exception): not crashing";
         }
     }
-#ifndef Q_OS_WIN
-    // Asked to end by the system (logout, shutdown, kill; Ctrl+C or the
-    // terminal closed): as closing the window, which saves where it was
-    // (M31.5, 現況 2.6). Windows' asking comes as closing already.
-    tsuzuku::TerminationWatch termination;
-    QObject::connect(
-        &termination, &tsuzuku::TerminationWatch::Requested, &window, [](int signal_number) {
-            qCInfo(tsuzuku::lcApp).noquote()
-                << QStringLiteral("Asked to end by the system (signal %1)").arg(signal_number);
-            QApplication::closeAllWindows();
-            QCoreApplication::quit();
-        });
-#endif
     // Restarting for the settings (M6.5-01): the window closes as the user
     // would close it (saving where it was), and the new start comes once
     // this one has given up its name, below.

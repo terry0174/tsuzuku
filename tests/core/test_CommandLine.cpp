@@ -21,6 +21,8 @@ private slots:
     void helpText_listsVisibleOptionsOnly();
     void replyTo_helpVersionOrAWrongLine_whatItSaysAndItsExitCode();
     void replyTo_otherStarts_nothing();
+    void earlyReplyTo_helpOrVersionAlone_theirReply();
+    void earlyReplyTo_qtsOwnOptionsOrAWrongLine_leftForWhenQtHasStarted();
 };
 
 namespace {
@@ -161,6 +163,36 @@ void TestCommandLine::replyTo_otherStarts_nothing()
     QVERIFY(!ReplyTo(ParseCommandLine({QStringLiteral("tsuzuku"), QStringLiteral("D:/漫畫")})));
     QVERIFY(!ReplyTo(ParseCommandLine(
         {QStringLiteral("tsuzuku"), QStringLiteral("--screenshot"), QStringLiteral("a.png")})));
+}
+
+void TestCommandLine::earlyReplyTo_helpOrVersionAlone_theirReply()
+{
+    // Before Qt starts (Linux, macOS): in the terminal, also without a
+    // display.
+    const auto help = EarlyReplyTo(ParseCommandLine(Arguments({QStringLiteral("--help")})));
+    QVERIFY(help);
+    QVERIFY(!help->error);
+    QCOMPARE(help->exit_code, 0);
+    const auto version = EarlyReplyTo(ParseCommandLine(Arguments({QStringLiteral("--version")})));
+    QVERIFY(version);
+    QCOMPARE(version->text, QStringLiteral("Tsuzuku " TSUZUKU_VERSION));
+    QVERIFY(!EarlyReplyTo(ParseCommandLine(Arguments({QStringLiteral("D:/漫畫")}))));
+}
+
+void TestCommandLine::earlyReplyTo_qtsOwnOptionsOrAWrongLine_leftForWhenQtHasStarted()
+{
+    // Qt's own options are taken out by QApplication: before it, they are
+    // not known, and a start with them is not wrong (M31.5's code review:
+    // "-platform xcb" ended the start with "Unknown option"). A wrong
+    // command line too is answered once Qt has started, without them.
+    for (const QStringList& rest : {QStringList{QStringLiteral("-platform"), QStringLiteral("xcb"),
+                                                QStringLiteral("D:/漫畫")},
+                                    QStringList{QStringLiteral("-session"), QStringLiteral("1234")},
+                                    QStringList{QStringLiteral("-style"), QStringLiteral("fusion"),
+                                                QStringLiteral("--version")},
+                                    QStringList{QStringLiteral("--bogus")}}) {
+        QVERIFY2(!EarlyReplyTo(ParseCommandLine(Arguments(rest))), qPrintable(rest.join(u' ')));
+    }
 }
 
 void TestCommandLine::restartArguments_keepTheOptionsButNotThePaths()

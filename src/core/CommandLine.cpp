@@ -82,6 +82,15 @@ std::optional<CommandLineReply> ReplyTo(const CommandLineResult& result)
     return std::nullopt;
 }
 
+std::optional<CommandLineReply> EarlyReplyTo(const CommandLineResult& result)
+{
+    std::optional<CommandLineReply> reply = ReplyTo(result);
+    if (reply && reply->error) {
+        return std::nullopt;
+    }
+    return reply;
+}
+
 QStringList RestartArguments(const CommandLineOptions& options)
 {
     QStringList arguments;
