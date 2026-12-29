@@ -101,9 +101,10 @@ public:
     static QSize BoxFor(int thumbnail_size, qreal scale);
     QSize GetThumbnailBox() const;
 
-    // The items to make thumbnails for, in order: those in view, then the
-    // next page, then the previous page (nearest first).
-    QList<VfsNode> GetWantedNodes() const;
+    // The items to make thumbnails for, in order: those in view (in_view of
+    // them, when given), then the next page, then the previous page (nearest
+    // first).
+    QList<VfsNode> GetWantedNodes(int* in_view = nullptr) const;
 
     // Asks for the thumbnails of GetWantedNodes(). Done after scrolling,
     // resizing and listing, once those settle; public for tests.

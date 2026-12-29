@@ -120,6 +120,11 @@ private slots:
     void cache_overTheLimit_dropsTheLeastRecentlyUsed();
     void setMaxCacheBytes_smaller_dropsTheLeastRecentlyUsed();
     void getCacheBytes_thumbnailsKept_countsWhatTheyTake();
+    void request_cacheFull_keepsTheThumbnailsInView();
+    void request_aheadThatWouldNotFit_isNotMade();
+    void request_cacheFull_dropsThoseNotAskedForBeforeThoseAhead();
+    void request_cacheFull_dropsTheFarthestAheadFirst();
+    void setMaxCacheBytes_belowWhatIsInView_keepsItPastTheLimit();
     void forget_nodes_dropsTheirThumbnails();
     void destructor_jobsRunning_dropsTheirResults();
     void check_items_makesTheirThumbnailsAndSaysHowFar();
@@ -752,6 +757,9 @@ void TestThumbnailService::forgetFailures_others_keepTheirOrderInTheCache()
         service.Request({nodes.last()}, kBox);  // one after the other: in this order
         QVERIFY(WaitForJobs(service));
     }
+    // None in view any more: each may go (one on the screen would stay,
+    // docs/milestones/M32-performance-settings.md, IMP 的觀察 1).
+    service.Request({}, kBox);
     const qint64 each = service.GetCacheBytes() / 5;
     service.ForgetFailures(LoadError::Reason::TooLarge);
     for (int i = 0; i < 5; ++i) {
@@ -1145,6 +1153,96 @@ void TestThumbnailService::setMaxCacheBytes_smaller_dropsTheLeastRecentlyUsed()
     QVERIFY(service.Find(first, kBox) == nullptr);
     QVERIFY(service.Find(second, kBox) == nullptr);
     QVERIFY(service.Find(third, kBox) != nullptr);
+}
+
+void TestThumbnailService::request_cacheFull_keepsTheThumbnailsInView()
+{
+    // The cache smaller than three screens (docs/milestones/M32-performance-
+    // settings.md, IMP 的觀察 1): the thumbnail in view, made first and so
+    // the least recently used, stays; room for two 32 x 24 thumbnails (3 KB
+    // each).
+    ThumbnailService service(*vfs_, *loader_, *scheduler_, 7 * 1024);
+    const VfsNode in_view = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode next = Node(QStringLiteral("002.png"), NodeKind::Image);
+    const VfsNode after = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    service.Request({in_view}, kBox, 1);
+    QVERIFY(WaitForJobs(service));
+    service.Request({in_view, next, after}, kBox, 1);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(in_view, kBox) != nullptr);
+}
+
+void TestThumbnailService::request_aheadThatWouldNotFit_isNotMade()
+{
+    // Made, it would only push out what is nearer: not made, so that
+    // scrolling does not make and drop the same thumbnails again and again.
+    // Room for two 32 x 24 thumbnails: the one in view and the next.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_, 7 * 1024);
+    const VfsNode in_view = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode next = Node(QStringLiteral("002.png"), NodeKind::Image);
+    const VfsNode after = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    service.Request({in_view}, kBox, 1);
+    QVERIFY(WaitForJobs(service));
+    service.Request({in_view, next, after}, kBox, 1);
+    QCOMPARE(service.GetJobStage(after, kBox), Stage::None);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(next, kBox) != nullptr);
+    QVERIFY(service.Find(after, kBox) == nullptr);
+    QVERIFY(service.GetCacheBytes() <= service.GetMaxCacheBytes());
+}
+
+void TestThumbnailService::request_cacheFull_dropsThoseNotAskedForBeforeThoseAhead()
+{
+    // Room for three 32 x 24 thumbnails: the one no longer asked for goes.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_, 10 * 1024);
+    const VfsNode earlier = Node(QStringLiteral("Vol 2.zip"), NodeKind::Archive);
+    const VfsNode in_view = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode next = Node(QStringLiteral("002.png"), NodeKind::Image);
+    const VfsNode after = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    service.Request({earlier}, kBox, 1);
+    QVERIFY(WaitForJobs(service));
+    service.Request({in_view, next, after}, kBox, 1);
+    QVERIFY(WaitForJobs(service));
+    QVERIFY(service.Find(earlier, kBox) == nullptr);
+    for (const VfsNode& node : {in_view, next, after}) {
+        QVERIFY2(service.Find(node, kBox) != nullptr, qPrintable(node.name));
+    }
+}
+
+void TestThumbnailService::request_cacheFull_dropsTheFarthestAheadFirst()
+{
+    // Room for three 32 x 24 thumbnails, those ahead made earlier and the
+    // first in view the least recently used: the one farthest ahead goes.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_, 10 * 1024);
+    const VfsNode first = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode next = Node(QStringLiteral("002.png"), NodeKind::Image);
+    const VfsNode after = Node(QStringLiteral("Vol 1"), NodeKind::Folder);
+    const VfsNode added = Node(QStringLiteral("Vol 2.zip"), NodeKind::Archive);
+    for (const VfsNode& node : {first, next, after}) {
+        service.Request({node}, kBox, 1);
+        QVERIFY(WaitForJobs(service));
+    }
+    service.Request({added, first, next, after}, kBox, 2);
+    QVERIFY(WaitForJobs(service));
+    for (const VfsNode& node : {added, first, next}) {
+        QVERIFY2(service.Find(node, kBox) != nullptr, qPrintable(node.name));
+    }
+    QVERIFY(service.Find(after, kBox) == nullptr);
+}
+
+void TestThumbnailService::setMaxCacheBytes_belowWhatIsInView_keepsItPastTheLimit()
+{
+    // What is in view stays, past the limit (as the page shown, past the
+    // page cache's): room for one 32 x 24 thumbnail, two in view.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const VfsNode first = Node(QStringLiteral("001.jpg"), NodeKind::Image);
+    const VfsNode second = Node(QStringLiteral("002.png"), NodeKind::Image);
+    service.Request({first, second}, kBox, 2);
+    QVERIFY(WaitForJobs(service));
+    service.SetMaxCacheBytes(4 * 1024);
+    QVERIFY(service.Find(first, kBox) != nullptr);
+    QVERIFY(service.Find(second, kBox) != nullptr);
+    QVERIFY(service.GetCacheBytes() > service.GetMaxCacheBytes());
 }
 
 void TestThumbnailService::getCacheBytes_thumbnailsKept_countsWhatTheyTake()

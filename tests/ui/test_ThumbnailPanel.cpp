@@ -203,6 +203,7 @@ private slots:
     void boxFor_screenScale_isThePhysicalSize_data();
     void boxFor_screenScale_isThePhysicalSize();
     void wantedNodes_scrolled_areTheVisibleThenTheNextAndPreviousPages();
+    void thumbnails_cacheSmallerThanTheScreen_keepsThoseInView();
     void thumbnails_firstScreen_areDrawnAndSignalled();
     void thumbnails_shownAfterBeingHidden_areMadeForTheItemsInView();
     void thumbnails_heldOff_areAskedForAgainUntilMade();
@@ -3035,6 +3036,22 @@ void TestThumbnailPanel::thumbnails_shownAfterBeingHidden_areMadeForTheItemsInVi
     QVERIFY(QTest::qWaitForWindowExposed(panel_.get()));
     QTRY_VERIFY(StateOf(0) != int(ThumbnailModel::ThumbnailState::Loading));
     QCOMPARE(StateOf(0), int(ThumbnailModel::ThumbnailState::Ready));
+}
+
+void TestThumbnailPanel::thumbnails_cacheSmallerThanTheScreen_keepsThoseInView()
+{
+    // The thumbnails' memory at its smallest on a large screen
+    // (docs/milestones/M32-performance-settings.md, IMP 的觀察 1): those in
+    // view stay, past the limit; room for three of the 64 x 48 thumbnails.
+    service_->SetMaxCacheBytes(3 * (64 * 48 * 4 + 256));
+    UseThumbnails();
+    NavigateAndWait(pictures_);
+    const QList<int> rows = VisibleRows();
+    QVERIFY(rows.size() > 3);
+    for (const int row : rows) {
+        QTRY_VERIFY2(StateOf(row) != int(ThumbnailModel::ThumbnailState::Loading),
+                     qPrintable(QString::number(row)));
+    }
 }
 
 void TestThumbnailPanel::thumbnails_firstScreen_areDrawnAndSignalled()

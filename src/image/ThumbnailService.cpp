@@ -3,9 +3,12 @@
 #include <QMutex>
 #include <QSet>
 
+#include <algorithm>
 #include <atomic>
 #include <exception>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 #include "diagnostics/LogCategories.h"
 #include "image/ImageLoader.h"
@@ -58,7 +61,7 @@ ThumbnailService::ThumbnailService(Vfs& vfs, const ImageLoader& loader, TaskSche
       vfs_(vfs),
       loader_(loader),
       scheduler_(scheduler),
-      cache_(max_cache_bytes),
+      max_cache_bytes_(max_cache_bytes),
       receiver_(std::make_shared<Receiver>())
 {
     receiver_->service = this;
@@ -75,23 +78,28 @@ ThumbnailService::~ThumbnailService()
     }
 }
 
-void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box)
+void ThumbnailService::Request(const QList<VfsNode>& nodes, QSize box, int in_view)
 {
     QList<ThumbnailRequest> requests;
     requests.reserve(nodes.size());
     for (const VfsNode& node : nodes) {
         requests.append({node, box});
     }
-    Request(requests);
+    Request(requests, in_view);
 }
 
-void ThumbnailService::Request(const QList<ThumbnailRequest>& requests)
+void ThumbnailService::Request(const QList<ThumbnailRequest>& requests, int in_view)
 {
-    QSet<Key> wanted;
-    for (const ThumbnailRequest& request : requests) {
-        wanted.insert(KeyFor(request.node, request.box));
+    QHash<Key, int> wanted;
+    for (qsizetype i = 0; i < requests.size(); ++i) {
+        const Key key = KeyFor(requests.at(i).node, requests.at(i).box);
+        if (!wanted.contains(key)) {
+            wanted.insert(key, static_cast<int>(i));
+        }
     }
     wanted_ = wanted;
+    const int count = static_cast<int>(requests.size());
+    in_view_ = in_view < 0 ? count : std::min(in_view, count);
     if (low_memory_) {
         DropOutOfView();  // scrolled away
     }
@@ -103,7 +111,7 @@ void ThumbnailService::Request(const QList<ThumbnailRequest>& requests)
             ++it;
             continue;
         }
-        cache_.remove(*it);
+        Drop(*it);
         failed_.remove(*it);
         it = out_of_memory_.erase(it);
     }
@@ -125,12 +133,23 @@ void ThumbnailService::Request(const QList<ThumbnailRequest>& requests)
             it = jobs_.erase(it);
         }
     }
-    for (const ThumbnailRequest& request : requests) {
+    // Those on the screen whatever they take; those ahead, in the order
+    // asked for, while they fit with those before them: one that would not
+    // would only push out what is nearer, and be made again at each scroll
+    // (docs/milestones/M32-performance-settings.md, IMP 的觀察 1).
+    qint64 room = max_cache_bytes_;
+    for (qsizetype i = 0; i < requests.size(); ++i) {
+        const ThumbnailRequest& request = requests.at(i);
         if (!HasThumbnail(request.node)) {
             continue;
         }
         const Key key = KeyFor(request.node, request.box);
-        if (!cache_.contains(key) && !jobs_.contains(key)) {
+        const auto kept = cache_.constFind(key);
+        room -= kept != cache_.cend() ? kept->cost : EstimateCost(request.box);
+        if (i >= in_view_ && room < 0) {
+            break;  // and those after it, farther
+        }
+        if (kept == cache_.cend() && !jobs_.contains(key)) {
             Start(request.node, key);
         }
     }
@@ -195,7 +214,94 @@ void ThumbnailService::CancelCheck()
 
 const Thumbnail* ThumbnailService::Find(const VfsNode& node, QSize box)
 {
-    return cache_.object(KeyFor(node, box));
+    const auto it = cache_.find(KeyFor(node, box));
+    if (it == cache_.end()) {
+        return nullptr;
+    }
+    it->used = ++uses_;
+    return it->thumbnail.get();
+}
+
+void ThumbnailService::SetMaxCacheBytes(qint64 bytes)
+{
+    max_cache_bytes_ = bytes;
+    Trim();
+}
+
+const Thumbnail* ThumbnailService::Peek(const Key& key) const
+{
+    const auto it = cache_.constFind(key);
+    return it != cache_.cend() ? it->thumbnail.get() : nullptr;
+}
+
+void ThumbnailService::Keep(const Key& key, Thumbnail thumbnail, qint64 cost)
+{
+    Drop(key);
+    if (!thumbnail.image.isNull()) {
+        image_bytes_ += thumbnail.image.sizeInBytes();
+        box_bytes_ += qint64(key.box.width()) * key.box.height() * 4;
+    }
+    cache_.insert(key,
+                  Entry{std::make_shared<const Thumbnail>(std::move(thumbnail)), cost, ++uses_});
+    cache_bytes_ += cost;
+    Trim();
+}
+
+bool ThumbnailService::Drop(const Key& key)
+{
+    const auto it = cache_.constFind(key);
+    if (it == cache_.cend()) {
+        return false;
+    }
+    if (!it->thumbnail->image.isNull()) {
+        image_bytes_ -= it->thumbnail->image.sizeInBytes();
+        box_bytes_ -= qint64(key.box.width()) * key.box.height() * 4;
+    }
+    cache_bytes_ -= it->cost;
+    cache_.erase(it);
+    return true;
+}
+
+void ThumbnailService::Trim()
+{
+    if (cache_bytes_ <= max_cache_bytes_) {
+        return;
+    }
+    // Those not asked for, the least recently used first; then those ahead
+    // of the screen, the farthest first. Those on the screen stay, past the
+    // limit when they must: at most a screen of thumbnails, as the page
+    // shown stays past the page cache's.
+    struct Candidate {
+        bool asked = false;
+        qint64 order = 0;
+        Key key;
+    };
+    std::vector<Candidate> candidates;
+    candidates.reserve(static_cast<size_t>(cache_.size()));
+    for (auto it = cache_.cbegin(); it != cache_.cend(); ++it) {
+        const int index = wanted_.value(it.key(), -1);
+        if (index < 0) {
+            candidates.push_back({false, static_cast<qint64>(it->used), it.key()});
+        } else if (index >= in_view_) {
+            candidates.push_back({true, -qint64(index), it.key()});
+        }
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+        return std::tie(a.asked, a.order) < std::tie(b.asked, b.order);
+    });
+    for (const Candidate& candidate : candidates) {
+        if (cache_bytes_ <= max_cache_bytes_) {
+            break;
+        }
+        Drop(candidate.key);
+    }
+}
+
+qint64 ThumbnailService::EstimateCost(QSize box) const
+{
+    const qint64 whole = qint64(box.width()) * box.height() * 4;
+    const qint64 image = box_bytes_ > 0 ? whole * image_bytes_ / box_bytes_ : whole;
+    return image + kEntryBytes;
 }
 
 void ThumbnailService::ForgetOnlyInTheCloud()
@@ -207,7 +313,7 @@ void ThumbnailService::ForgetOnlyInTheCloud()
     in_the_cloud_.clear();
     QList<VfsPath> paths;
     for (const Key& key : keys) {
-        if (cache_.remove(key) && !paths.contains(key.path)) {
+        if (Drop(key) && !paths.contains(key.path)) {
             paths.append(key.path);
         }
     }
@@ -226,11 +332,11 @@ void ThumbnailService::ForgetFailures(LoadError::Reason reason)
         if (!cache_.contains(key)) {
             continue;
         }
-        const Thumbnail* thumbnail = cache_.object(key);
+        const Thumbnail* thumbnail = Peek(key);
         if (thumbnail == nullptr || !thumbnail->error || thumbnail->error->reason != reason) {
             continue;
         }
-        cache_.remove(key);
+        Drop(key);
         failed_.remove(key);
         out_of_memory_.remove(key);
         if (!paths.contains(key.path)) {
@@ -267,11 +373,11 @@ void ThumbnailService::ForgetFailuresIf(const std::function<bool(const LoadError
         if ((path != nullptr && key.path != *path) || !cache_.contains(key)) {
             continue;
         }
-        const Thumbnail* thumbnail = cache_.object(key);
+        const Thumbnail* thumbnail = Peek(key);
         if (thumbnail == nullptr || !thumbnail->error || !which(*thumbnail->error)) {
             continue;
         }
-        cache_.remove(key);
+        Drop(key);
         failed_.remove(key);
         out_of_memory_.remove(key);
         if (!paths.contains(key.path)) {
@@ -291,9 +397,9 @@ void ThumbnailService::SetNumbersByValue(bool numbers_by_value)
     numbers_by_value_ = numbers_by_value;
     // docs/milestones/M29-search-covers-sort.md, 設計重點 5.3.
     for (const Key& key : cache_.keys()) {
-        if (const Thumbnail* thumbnail = cache_.object(key);
+        if (const Thumbnail* thumbnail = Peek(key);
             thumbnail != nullptr && !thumbnail->cover.host.isEmpty()) {
-            cache_.remove(key);
+            Drop(key);
         }
     }
     failed_.removeIf([this](const Key& key) { return !cache_.contains(key); });
@@ -307,7 +413,7 @@ void ThumbnailService::Forget(const QList<VfsNode>& nodes)
     }
     for (const Key& key : cache_.keys()) {
         if (paths.contains(key.path)) {
-            cache_.remove(key);
+            Drop(key);
         }
     }
     checked_.removeIf([&paths](const Key& key) { return paths.contains(key.path); });
@@ -549,7 +655,7 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
     const qint64 cost = thumbnail.image.sizeInBytes() + kEntryBytes;
     // Made only to be checked, not kept where it would push out what is in
     // view; out of view while memory is low, not kept (MemoryWatch).
-    const bool room = !(job->checking && cache_.totalCost() + cost > cache_.maxCost()) &&
+    const bool room = !(job->checking && cache_bytes_ + cost > max_cache_bytes_) &&
                       !(low_memory_ && !wanted_.contains(key));
     if (!thumbnail.image.isNull() && !room) {
         if (job->checking) {
@@ -568,7 +674,7 @@ void ThumbnailService::OnJobDone(const Key& key, const std::shared_ptr<Job>& job
         } else {
             in_the_cloud_.remove(key);
         }
-        cache_.insert(key, new Thumbnail(std::move(result.thumbnail)), cost);
+        Keep(key, std::move(result.thumbnail), cost);
         emit ThumbnailChanged(key.path);
     }
     if (checking_.remove(key)) {
@@ -592,9 +698,9 @@ void ThumbnailService::DropOutOfView()
 {
     const QList<Key> keys = cache_.keys();
     for (const Key& key : keys) {
-        if (const Thumbnail* thumbnail = cache_.object(key);
+        if (const Thumbnail* thumbnail = Peek(key);
             thumbnail != nullptr && !thumbnail->image.isNull() && !wanted_.contains(key)) {
-            cache_.remove(key);
+            Drop(key);
         }
     }
 }

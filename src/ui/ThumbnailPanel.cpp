@@ -711,8 +711,11 @@ QSize ThumbnailPanel::GetThumbnailBox() const
     return BoxFor(thumbnail_size_, list_->viewport()->devicePixelRatioF());
 }
 
-QList<VfsNode> ThumbnailPanel::GetWantedNodes() const
+QList<VfsNode> ThumbnailPanel::GetWantedNodes(int* in_view) const
 {
+    if (in_view != nullptr) {
+        *in_view = 0;
+    }
     const auto [first, last] = VisibleRows();
     if (first > last) {
         return {};
@@ -727,6 +730,9 @@ QList<VfsNode> ThumbnailPanel::GetWantedNodes() const
     };
     for (int row = first; row <= last; ++row) {
         add(row);
+    }
+    if (in_view != nullptr) {
+        *in_view = static_cast<int>(nodes.size());
     }
     for (int row = last + 1; row <= std::min(last + page, count - 1); ++row) {
         add(row);  // scrolling on
@@ -748,8 +754,9 @@ void ThumbnailPanel::RequestThumbnails()
     }
     const QSize box = GetThumbnailBox();
     model_->SetThumbnailBox(box);
-    const QList<VfsNode> wanted = GetWantedNodes();
-    service_->Request(wanted, box);
+    int in_view = 0;
+    const QList<VfsNode> wanted = GetWantedNodes(&in_view);
+    service_->Request(wanted, box, in_view);
     for (const VfsNode& node : wanted) {
         ReportIfFailed(node);  // known from an earlier visit
     }

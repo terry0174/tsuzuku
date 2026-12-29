@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QCache>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
@@ -56,9 +55,12 @@ struct ThumbnailRequest {
 // cover (Vfs::FindCover). The files are read on the reading threads of the
 // TaskScheduler, in the order asked for; then decoded on its decoding threads.
 // The results stay in memory, keyed by the item's path, size and date and the
-// box, so that a changed file gets a new thumbnail; past a limit the least
-// recently used are dropped. Failures are kept too: a broken file is not read
-// again when it scrolls back into view. Use it from the main thread.
+// box, so that a changed file gets a new thumbnail. Past a limit, those not
+// asked for go first, the least recently used first, then those asked for
+// ahead of the screen, the farthest first; those on the screen stay, past the
+// limit if they must (docs/milestones/M32-performance-settings.md, IMP 的觀察
+// 1). Failures are kept too: a broken file is not read again when it scrolls
+// back into view. Use it from the main thread.
 class ThumbnailService : public QObject {
     Q_OBJECT
 
@@ -90,12 +92,15 @@ public:
     // are decoding, so that what scrolled away does not keep files in memory
     // ahead of what is in view; the jobs still asked for keep their place,
     // except those still queued, which are queued again in the new order.
-    // Items done already are skipped.
-    void Request(const QList<VfsNode>& nodes, QSize box);
+    // Items done already are skipped. The first in_view of them (all when
+    // negative) are on the screen: made and kept whatever they take; those
+    // after them, ahead of the screen, only while they fit with those before
+    // them (one that would not would only push out what is nearer).
+    void Request(const QList<VfsNode>& nodes, QSize box, int in_view = -1);
     // As above, each for its own box: the double page's slider thumbnails
     // ask for a wide page alone larger than the pages side by side, which
     // share the thumbnail mode's (docs/milestones/M13-double-page.md).
-    void Request(const QList<ThumbnailRequest>& requests);
+    void Request(const QList<ThumbnailRequest>& requests, int in_view = -1);
 
     // The thumbnail of node for box once made, or failed; null until then.
     // The cache owns it: it stays valid until the service changes the cache
@@ -133,9 +138,9 @@ public:
     void Forget(const QList<VfsNode>& nodes);
 
     // How much memory the kept thumbnails may take
-    // (cache.thumbnail_memory_limit_mb); a smaller limit drops the least
-    // recently used at once.
-    void SetMaxCacheBytes(qint64 bytes) { cache_.setMaxCost(bytes); }
+    // (cache.thumbnail_memory_limit_mb), but for those on the screen; a
+    // smaller limit drops at once what goes first (above).
+    void SetMaxCacheBytes(qint64 bytes);
     // The order of the names a cover is the first of (viewer.sort.natural,
     // Vfs::FindCover()), for the jobs started from now on. Changed, the
     // covers made (and failed) in the other order are forgotten: found again
@@ -147,9 +152,9 @@ public:
     // and those made out of view are not kept; failures, which take little
     // room, stay.
     void SetLowMemory(bool low);
-    qint64 GetMaxCacheBytes() const { return cache_.maxCost(); }
+    qint64 GetMaxCacheBytes() const { return max_cache_bytes_; }
     // How much memory the kept thumbnails take (the debug overlay).
-    qint64 GetCacheBytes() const { return cache_.totalCost(); }
+    qint64 GetCacheBytes() const { return cache_bytes_; }
 
     // The jobs not finished, and where the one for node is (tests).
     int GetJobCount() const { return static_cast<int>(jobs_.size()); }
@@ -201,6 +206,14 @@ private:
                               key.box.height());
         }
     };
+    // A thumbnail kept: what it takes, and when it was last used (a count
+    // of the uses), so that the least recently used of those not asked for
+    // go first. Shared: where it is stays the same as the cache changes.
+    struct Entry {
+        std::shared_ptr<const Thumbnail> thumbnail;
+        qint64 cost = 0;
+        quint64 used = 0;
+    };
     struct Job;
     struct Result;
     struct Receiver;
@@ -218,6 +231,21 @@ private:
     };
 
     static Key KeyFor(const VfsNode& node, QSize box);
+    // The thumbnail kept for key, without making it the most recently used;
+    // null when none is.
+    const Thumbnail* Peek(const Key& key) const;
+    // Keeps thumbnail for key, in place of the one before, then drops what
+    // goes first while the thumbnails take more than the limit (Trim()).
+    void Keep(const Key& key, Thumbnail thumbnail, qint64 cost);
+    // Drops the thumbnail kept for key; false when none was.
+    bool Drop(const Key& key);
+    // Drops what goes first (the class comment) until the thumbnails take no
+    // more than the limit, or only those on the screen are left.
+    void Trim();
+    // What a thumbnail not made yet for box should take: as much of its box
+    // as those kept fill theirs, on average (a portrait page about two
+    // thirds of a square box); all of it when none is kept yet.
+    qint64 EstimateCost(QSize box) const;
     void Start(const VfsNode& node, const Key& key,
                TaskScheduler::Priority priority = TaskScheduler::Priority::Thumbnail);
     // Hands a job's result to the service, if it still exists. Any thread.
@@ -243,7 +271,14 @@ private:
     Vfs& vfs_;
     const ImageLoader& loader_;
     TaskScheduler& scheduler_;
-    QCache<Key, Thumbnail> cache_;
+    qint64 max_cache_bytes_;
+    QHash<Key, Entry> cache_;
+    qint64 cache_bytes_ = 0;  // what the thumbnails in cache_ take
+    quint64 uses_ = 0;        // Entry::used
+    // Of the thumbnails kept with an image: their images' bytes, and their
+    // boxes' at 4 bytes a pixel (EstimateCost()).
+    qint64 image_bytes_ = 0;
+    qint64 box_bytes_ = 0;
     QHash<Key, std::shared_ptr<Job>> jobs_;
     QHash<Key, VfsNode> checking_;  // the check waits for these
     std::deque<Key> check_queue_;   // those to start, in order; some may be done
@@ -255,7 +290,10 @@ private:
     // The thumbnails kept that are only in the cloud (ForgetOnlyInTheCloud()),
     // maybe dropped from the cache since.
     QSet<Key> in_the_cloud_;
-    QSet<Key> wanted_;  // by the last Request(): in view
+    // By the last Request(), and where in its order: the first in_view_ are
+    // on the screen, the others ahead of it.
+    QHash<Key, int> wanted_;
+    int in_view_ = 0;
     bool low_memory_ = false;
     bool numbers_by_value_ = true;  // SetNumbersByValue()
     int check_done_ = 0;
