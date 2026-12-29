@@ -32,7 +32,7 @@ Windows 10 (1809 or later) or Windows 11, 64-bit.
 - Windows lets no program make itself the default for a type: the types you tick show Tsuzuku in "Open with" and in Settings → Apps → Default apps, where you choose
 - In Windows 11's context menu, "Open with Tsuzuku" is under "Show more options"
 - To update, run the newer installer; Tsuzuku is closed first if it runs
-- To uninstall: Settings → Apps. Your settings, bookmarks and reading history stay (see [Where the data is kept](#where-the-data-is-kept))
+- To uninstall: Settings → Apps (close Tsuzuku first: while it is open, the uninstaller asks you to). Your settings, bookmarks and reading history stay (see [Where the data is kept](#where-the-data-is-kept))
 
 **The portable version** (`Tsuzuku-<version>-windows-x64-portable.zip`): unzip it anywhere (a USB drive, for example) and run `tsuzuku.exe` in it. Its settings and data stay in the `data` folder beside it, nothing on the computer; delete `portable.ini` to use the system's usual places instead.
 
@@ -74,7 +74,7 @@ The release's `SHA256SUMS.txt` lists the SHA-256 sums of its files too.
 - Drag files or folders onto the window
 - File → Open File (Ctrl+O), File → Open Folder (Ctrl+Shift+O)
 - Type a path in the location field of the toolbar (Ctrl+L or Alt+D goes there) and press Enter; a path inside an archive works too
-- From the command line: `tsuzuku <path>`
+- From the command line: `tsuzuku <path>`; `--help` lists the options and `--version` gives the version (on Linux in the terminal, on Windows in a dialog)
 - Started without a path, it opens what Settings → General → At startup says: the last folder in the thumbnail mode (the default), the last location and mode (back at the page and in the mode it was closed in; in the thumbnail mode, with the item selected then), or the welcome screen. When the last location cannot be opened (an external drive not connected), the welcome screen shows, and the bottom right says so
 
 **The welcome screen**: shown with nothing open: Open Folder and Open File, the 10 volumes read last (click one to go back to its page, in its mode), all the reading history, and links to this User Guide, the keyboard shortcuts and the settings. Tab goes through them, Enter opens.
@@ -160,11 +160,11 @@ The folder icon of the left bar opens the folder tree (View → Folder Tree, in 
 ## Bookmarks and reading history
 
 - **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page, in the mode it was read in. All Reading History (Ctrl+H, also in the History menu) lists every volume kept under the day it was read, each with the time, its folder and page; the field above it searches their names and folders. Open one (double-click or Enter), delete those selected (Delete) or clear them all; those no longer there are drawn faint. How many are kept is in Settings → General (10 to 1,000; 200 at first). The page shown as you open a volume is not where you read to until you turn a page or stay on it for a tenth of a second, so a volume read halfway, opened again, keeps its page. Read to its last page, Finished takes the page's place, and it opens again from its first page
-- **Bookmarks**: Ctrl+D or the star at the end of the location field bookmarks the folder, archive or page you are at. The bookmarks are on the bookmarks bar (Ctrl+Shift+B shows it), in the Bookmarks menu and in the Bookmark Manager, in folders you arrange by dragging; they can be exported and imported
+- **Bookmarks**: Ctrl+D or the star at the end of the location field bookmarks the folder, archive or page you are at. The bookmarks are on the bookmarks bar (Ctrl+Shift+B shows it), in the Bookmarks menu and in the Bookmark Manager, in folders you arrange by dragging; they can be exported and imported (10,000 at most at a time)
 
 ## Keyboard shortcuts
 
-The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to three keys for each action. The list there has the actions changed most; Show All lists every one. The keys of the groups Global, File Operations and Bookmarks work in every mode, those of Animation in the preview and the reading mode: zooming in and out and going to the folders beside are set once for the three modes. The tooltips of the toolbar's buttons show their keys.
+The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to three keys for each action. In a key box, Esc goes back to the list and Tab moves on: these two cannot be set there (Reset brings back a default Tab). The list there has the actions changed most; Show All lists every one. The keys of the groups Global, File Operations and Bookmarks work in every mode, those of Animation in the preview and the reading mode: zooming in and out and going to the folders beside are set once for the three modes. The tooltips of the toolbar's buttons show their keys.
 
 | Keys | What they do |
 |------|--------------|

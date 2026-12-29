@@ -4,6 +4,78 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.6.2
+
+Fixes for 1.6.1. / 1.6.1 的修正。
+
+### English
+
+- **Menus and keys**: no two items of a menu or context menu share an underlined letter any more (pressing a shared one only moved between the items, and several letters changed for that); the arrow keys show as ← → ↑ ↓ in Chinese; Redo is back in the context menu of the thumbnails' empty space, and its default key Ctrl+Y comes first (Ctrl+Shift+Z still works); Enter and Esc in the zoom box of the status bar no longer also do what they are set to do; zooming and the previous and next folder keys work while the pinned folder tree has the keys
+- **Settings**: the notes under the settings are readable (drawn in the disabled color, the light theme's were 2.2:1); Reset All on the Keyboard Shortcuts tab asks first when keys were changed; Restore Defaults and Restore All no longer change the language; the Keyboard Shortcuts tab scrolls when the window is short or the font large; Clear while a key waits for Replace keeps the key the box had; in a key box, Esc goes back to the list and Tab and Shift+Tab move on, none of them taken as the key (Reset brings back a default Tab); Custom… for the background chosen again opens the color dialog; the Memory tab follows the font size; the size of the names' font is grayed out when names are not shown under the thumbnails; a note says that changing the archives' name encoding reopens the archive being read; a shortcut file with very long lists no longer takes long to import, its message lists at most 20 problems, and the messages of importing and exporting show file names as written (not as HTML); on a second screen, the dialog fits the main window's screen
+- **Dialogs**: the error list and Picture Information take their size from the font (at 32 points they showed a row or two); Enter in the error list goes to the item, as a double-click (it copied the whole list); Picture Information no longer takes the keys when it opens, so the arrow keys still turn pages, and Ctrl+I and Ctrl+E close it and the error list again; the report About copies has `%USERPROFILE%` (Windows) or `~` in place of your user folder, and Tab reaches its links; Picture Information follows a theme change; many errors selected in the error list no longer take seconds when it lists them again
+- **Bars and the mouse**: with the top bar hiding, Alt with another key (Alt+↓, Alt+D) no longer brings it out for a moment: Alt pressed and let go alone does; a bar brought out by Tab stays until Tab again or until the mouse has been on it and left; a bar in use (the pinned folder tree with the keys) no longer keeps the other bars out; a menu closed by a click on the page (the right or middle button, or the left one outside the menu bar's menu) no longer also does what that click does there; the wheel over a notice at the bottom right scrolls the page; going to a page (Ctrl+G), the thumbnails stay over the page slider when the top bar comes out
+- **Thumbnails, bookmarks and the folder tree**: Tab while renaming ends it, as Enter (the next item's box closed again at once); long names in the lists of the bookmarks bar and the Bookmarks menu are shortened, the whole name in the tooltip (one long name made the menu thousands of pixels wide); the bookmark manager keeps its place when bookmarks change elsewhere; importing bookmarks takes at most 10,000 bookmarks and folders; many thumbnails dragged to the bookmarks bar are saved at once; a menu of the bookmarks bar opened during a drag closes when the drag goes on elsewhere; on KDE set to open with one click, the bookmark manager opens a bookmark with a double-click or Enter; bookmarks and reading history with a location written otherwise (backslashes, a separator at the end) open, and one volume written two ways is one entry; finding in the folder tree no longer says it went back to the first folder as you type (only Enter and F3 do); hidden archives in the folder tree are faded; the error page's icon is sharp after the window moves to a screen of another scale
+- **Touchpad**: zoomed in the preview mode, swiping up and down scrolls as far as you swipe (it went a step at a time); going to a page (Ctrl+G), the hint says to swipe sideways on a touchpad; in the reading mode the smallest swipes scroll (each step was rounded on its own)
+- **Preview and reading modes**: a location chosen while the next folder is being found or listed (going on past the last page) is opened as any location, not as the next folder; the blocks at the end and the start of the reading mode, and the cursor of the preview mode, follow folders made, renamed, deleted or moved in Tsuzuku; leaving the reading mode no longer resets Picture Information; stepping an animation with a key held, the notice waits for each frame shown; changing the set zoom of the preview mode loads the next pages ahead again; a picture shown that is replaced by one of the same name is read again
+- **Animations**: out of memory while playing one decoded in order, it stops where it is, not marked damaged; in double page, playing in reading order, when the one whose turn it is cannot play, the other one goes on; one judged already in a visit is not judged again, and one whose judging a pause cut short is judged to the end; a damaged animation opened again keeps the frames before the damage
+- **Browsing and archives**: deleting, moving or renaming an archive waits also for one still read after it left the open list; opening a file of the folder above by its path (the command line, a drop, Open File) selects that file; an archive's paths beginning with several drive letters are at its top; the archive listings kept for opening again are limited to 64 MB besides 32 archives (4 MB when memory is low); an entry whose name cannot be read is listed by its place in the archive ("� 3") and is in the error list, not left out; a ZIP that cannot be opened for lack of memory says so, and its cover is tried again
+- **Pictures and covers**: the memory a lossless WebP takes when decoded smaller counts the whole picture libwebp keeps (it could go over the limits unseen); AVIF pictures longer than 32,768 pixels open, and one larger than libavif decodes says it is not supported (it said damaged); a large file named as a picture that is not one is no longer read whole to find what it is; the cover of a folder taken from one or two levels down follows a picture deleted or moved in Tsuzuku
+- **File operations**: undoing a copy or a new folder no longer sends to the trash an item that took its place since ("is another item now"); a disk full while copying says so on Linux and macOS (it said "Unknown error"); copies keep the hidden and system attributes (Windows: a copied `desktop.ini` or `Folder.jpg` showed); in a folder copied on Linux and macOS, a link whose target is gone is made again as a link (moving the folder to another drive failed), and pipes, sockets and devices are left out with the reason (a pipe made the copy wait for ever, and Tsuzuku could not be closed); Show in File Explorer with nothing selected opens the current folder; an external program that cannot be started says so, and choosing one lists all files too (Windows); shortcuts and bookmarks exported without `.json` get it (Linux)
+- **Starting**: `--help`, `--version` and a wrong command line print to the terminal on Linux and macOS, and they no longer take the last crash's notice, rename damaged settings or start a log file; on Linux, logging out, shutting down or ending Tsuzuku (`kill`, Ctrl+C) saves the window, the location, the mode and the page, as closing it does; the portable version started by another path to its folder (a junction, `subst`, a network drive, a short name) keeps to one window; on Linux, what keeps to one window is in your own runtime folder (another user, or another `TMPDIR`, no longer gets in the way), and Windows no longer hands paths to a Tsuzuku of another session
+- **Diagnostics**: a fatal error inside Qt on Windows leaves a crash dump, and the next start says so; a message with line breaks takes one line of the log
+- **Linux**: with a memory limit (a container, a cgroup), the files read no longer count as memory used (after a while, it said memory was low for good); This computer on the Memory tab is the memory installed (32 GB showed 31), within a container's limit; on Wayland without the desktop's settings service (weston), the window frame has minimize, maximize and close
+- **Installer and packages**: uninstalling while Tsuzuku runs asks to close it first (it went on, and the files in use stayed behind); an upgrade clears Qt's plug-in folders first, so no plug-in of an earlier version is loaded; the AppImage's third-party notices list its runtime and the libraries in it. Building from the source needs Qt 6.12 (the documents said 6.8)
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.6.2-windows-x64-setup.exe` (the installer), `Tsuzuku-1.6.2-windows-x64-portable.zip` (the portable version). Installed over 1.6.1 or an earlier version, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.6.2-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+- The portable version unpacked over an earlier one leaves the Qt plug-ins it no longer has: delete the files in its `imageformats` folder other than `qgif.dll` and `qtiff.dll`
+- Right after upgrading the portable version (Windows) or the AppImage, an earlier version still running is not seen by 1.6.2, which opens a second window, once
+- Going back to 1.5.0 or an earlier version, the reading history keeps its newest 10 volumes only
+
+### 正體中文
+
+- **選單與按鍵**：每個選單與右鍵選單的項目不再有相同的底線字母（相同的字母按下去只在項目間移動，為此改了幾個字母）；中文介面的方向鍵顯示成 ← → ↑ ↓；縮圖空白處的右鍵選單放回「重做」，預設的按鍵 Ctrl+Y 在前（Ctrl+Shift+Z 照樣可以用）；在狀態列的比例輸入框按 Enter、Esc，不再同時執行設給它們的動作；釘選的資料夾樹有焦點時，放大、縮小與上一個、下一個資料夾的按鍵也有作用
+- **設定**：設定下方的說明文字看得清楚（原本以停用的顏色畫，淺色主題的對比只有 2.2:1）；快速鍵頁的「全部重設」在改過快速鍵時先問；「還原預設值」「全部還原」不再改語言；視窗矮或字體大時快速鍵頁可以捲動；按鍵在等「取代」時按「清除」，那一格原本的鍵留著；錄製框中按 Esc 回到清單、Tab 與 Shift+Tab 移到下一個，都不會被錄成按鍵（按「重設」拿回預設的 Tab）；背景色再選一次「自訂…」會開啟選色；記憶體頁跟著字體大小；縮圖下方不顯示名稱時，檔名的字體大小變灰；加一則說明：改了壓縮檔的檔名編碼，正在看的壓縮檔會重新開啟；清單很長的快速鍵檔案匯入時不再要很久，訊息最多列 20 項，匯入、匯出的訊息中的檔名照寫的顯示（不當成 HTML）；在第二個螢幕上，對話框照主視窗的螢幕決定大小
+- **對話框**：錯誤清單與圖片資訊照字體決定大小（32 點時原本只看得到一兩列）；錯誤清單中按 Enter 前往那個項目，同雙擊（原本是複製整份清單）；圖片資訊開啟時不再取得焦點，方向鍵照樣翻頁，Ctrl+I、Ctrl+E 再按一次可以關閉它與錯誤清單；「關於」複製的報告中，使用者資料夾換成 `%USERPROFILE%`（Windows）或 `~`，Tab 也移得到其中的連結；圖片資訊跟著主題改變；錯誤清單選了很多列時，重新列出不再要好幾秒
+- **控制列與滑鼠**：上方列自動隱藏時，Alt 加別的鍵（Alt+↓、Alt+D）不再讓它浮出一下：只按 Alt 再放開才浮出；Tab 叫出的列留到再按 Tab，或滑鼠到過那一列再離開；一列在使用時（釘選的資料夾樹有焦點），不再讓其他列也留著；在頁面上按一下關閉選單（右鍵、中鍵，或在選單列的選單外按左鍵），那一下不再同時在頁面上執行；滑鼠在右下的提示上時，滾輪捲動頁面；跳頁（Ctrl+G）中上方列浮出時，跳頁的縮圖照舊在頁面滑桿上方
+- **縮圖、書籤與資料夾樹**：改名時按 Tab 同 Enter，結束改名（原本下一個項目的編輯框隨即又被關掉）；書籤列的清單與「書籤」選單中的長名稱省略，完整的名稱在提示（一個長名稱曾把選單撐到上千像素寬）；書籤在別處改變時，書籤管理員留在原本的位置；書籤一次最多匯入 1 萬個書籤與資料夾；很多縮圖一起拖到書籤列時只存檔一次；拖曳途中展開過書籤列的選單，拖到別處時選單會關閉；KDE 設成「單擊開啟」時，書籤管理員以雙擊或 Enter 開啟書籤；書籤與閱讀歷史中寫法不同的位置（反斜線、結尾的分隔符號）開得了，同一本寫法不同時合併成一筆；資料夾樹的尋找在打字時不再顯示「從頭再找」（只在 Enter、F3 時）；資料夾樹中隱藏的壓縮檔畫淡；視窗移到縮放不同的螢幕之後，錯誤畫面的圖示照樣清楚
+- **觸控板**：預覽模式放大之後，上下滑動照滑動的量捲動（原本一格一格跳）；跳頁（Ctrl+G）的提示寫明觸控板左右滑動；閱讀模式中最小的滑動也會捲動（原本每一小步各自四捨五入）
+- **預覽與閱讀模式**：翻過最後一頁、還在找或列出下一個資料夾時換到別的位置，照一般的位置開啟，不再當成下一個資料夾；閱讀模式結尾、開頭的區塊與預覽模式的游標，跟著在 Tsuzuku 中新增、改名、刪除或移動的資料夾更新；離開閱讀模式之後不再重設圖片資訊；按住按鍵逐格看動畫時，提示等每一格顯示之後才出現；預覽模式「指定比例」改了比例之後，重新預先讀取旁邊的頁；顯示中的圖片被同名的檔案取代時重新讀取
+- **動畫**：依序解碼的動畫播放中記憶體不足時，停在原處，不再標成損毀；雙頁「照閱讀順序播放」時，輪到的不能播放，就由另一個接著；同一次開啟已經判斷過能否播放的不再判斷，判斷被暫停打斷的會判斷完；已知損毀的動畫重新開啟時，格數維持到損毀之前
+- **瀏覽與壓縮檔**：刪除、移動或改名壓縮檔時，也等離開開著的清單、還在讀的壓縮檔；以路徑開啟上一層的檔案（命令列、拖放、「開啟檔案」）時選取那個檔案；壓縮檔中以幾個磁碟代號開頭的路徑放在最上層；為了再開啟而保留的壓縮檔目錄，除了 32 個，也限制在 64 MB（記憶體不足時 4 MB）；名稱讀不出來的項目以它在壓縮檔中的位置列出（「� 3」），也列進錯誤清單，不再被略過；ZIP 因為記憶體不足開不了時如實說明，封面之後會再試
+- **圖片與封面**：無損 WebP 縮小解碼時，記憶體算進 libwebp 保留的整張圖（原本可能不知不覺超過上限）；邊長超過 32,768 像素的 AVIF 打得開，超過 libavif 能解的大小時說明「不支援」（原本說損毀）；副檔名是圖片、內容不是的大檔案，不再為了判斷格式而整個讀進來；資料夾的封面取自下一、兩層的圖片時，跟著在 Tsuzuku 中刪除或移走的圖片更新
+- **檔案操作**：復原「複製」「新增資料夾」時，那個位置換成了別的項目就不送進資源回收筒（「現在那裡是另一個項目」）；Linux、macOS 複製到一半磁碟滿時如實說明（原本是「Unknown error」）；副本保留「隱藏」「系統」屬性（Windows：複製的 `desktop.ini`、`Folder.jpg` 原本會顯示出來）；Linux、macOS 複製的資料夾中，目標不在的連結照樣建立成連結（原本跨磁碟的移動因此失敗），管道、socket 與裝置不複製並說明原因（原本遇到管道會一直等，Tsuzuku 也關不掉）；什麼都沒選時「在檔案總管中顯示」開啟目前的資料夾；外部程式啟動不了時如實說明，選程式時也列出所有檔案（Windows）；匯出快速鍵與書籤時沒打 `.json` 會補上（Linux）
+- **啟動**：Linux、macOS 的 `--help`、`--version` 與錯誤的命令列印在終端機上，而且不再取走上次當機的提示、改名損毀的設定或開始新的記錄檔；Linux 上登出、關機或結束 Tsuzuku（`kill`、Ctrl+C）時，同關閉視窗一樣儲存視窗、位置、模式與頁；可攜版從其他寫法的路徑啟動（連結點、`subst`、網路磁碟機、短檔名）時照樣只開一個視窗；Linux 上「只開一個視窗」用的檔案放在自己的執行期資料夾（不再被別的使用者或不同的 `TMPDIR` 影響），Windows 不再把路徑交給別的工作階段中的 Tsuzuku
+- **診斷**：Windows 上 Qt 內部的致命錯誤會留下傾印檔，下次啟動時提示；有換行的訊息在記錄檔中只佔一行
+- **Linux**：有記憶體上限時（容器、cgroup），讀過的檔案不再算成用掉的記憶體（原本看一陣子之後一直顯示記憶體不足）；記憶體頁的「這台電腦」是安裝的大小（32 GB 原本顯示 31），在容器中照它的上限；在沒有桌面設定服務的 Wayland 上（weston），視窗外框有最小化、最大化、關閉
+- **安裝檔與發布的檔案**：Tsuzuku 開著時解除安裝，會請你先關閉（原本照樣進行，使用中的檔案留了下來）；升級時先清除 Qt 的外掛資料夾，不再載入舊版留下的外掛；AppImage 的第三方授權說明列出它的 runtime 與其中的函式庫。從原始碼建置需要 Qt 6.12（文件原本寫 6.8）
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.6.2-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.6.2-windows-x64-portable.zip`（可攜版）。安裝在 1.6.1 或更早的版本上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.6.2-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+- 可攜版解壓縮到舊版的資料夾時，不再需要的 Qt 外掛會留著：刪掉 `imageformats` 資料夾中 `qgif.dll`、`qtiff.dll` 以外的檔案
+- 剛升級可攜版（Windows）或 AppImage 時，1.6.2 看不到還開著的舊版，會開出第二個視窗（只有那一次）
+- 降回 1.5.0 或更早的版本時，閱讀歷史只保留最新的 10 本
+
 ## 1.6.1
 
 Fixes for 1.6.0. / 1.6.0 的修正。

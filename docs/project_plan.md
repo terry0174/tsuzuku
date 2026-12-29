@@ -837,8 +837,10 @@ tsuzuku/
 ├── CMakePresets.json                     # 建置設定（產生器、建置資料夾、vcpkg toolchain、CI 用的設定）
 ├── vcpkg.json                            # 相依套件清單（vcpkg manifest）
 ├── vcpkg-ports/                          # vcpkg overlay port
-│   ├── dav1d/                            # 暫時套用上游修正（MSVC 19.52），vcpkg 更新後移除
-│   ├── libarchive/                       # 以 patch 限制 7z、xz 的字典大小（M17），有不必修改套件的方案時改掉（待處理清單 M17-R1）
+│   ├── dav1d/                            # vcpkg 的 port 換成 dav1d 1.6.0（M31），版本基準收錄後移除
+│   ├── libarchive/                       # 更新到 3.8.12，以 patch 限制 7z、xz 的字典大小（M17）、7z 的檔頭（M22）與 BCJ2（M31），檢查 RAR 不壓縮的項目的 CRC（M22）
+│   ├── libavif/                          # 以 patch 接著找影格的時間（M24），限制項目的數量與格子的大小（M31）
+│   ├── liblzma/                          # vcpkg 的 port 換成 liblzma 5.8.5（M29.5），版本基準收錄後移除
 │   └── libzip/                           # 更新到 1.12.1 並限制 LZMA 的視窗（M9），vcpkg 更新後改以其他方式設定上限
 ├── vcpkg-triplets/                       # CI 用的 vcpkg triplet：相依套件只編譯 Release 版
 ├── README.md                             # 專案說明
@@ -2445,13 +2447,13 @@ class TaskScheduler {
 
 | port | features | 說明 |
 |------|----------|------|
-| libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼。以 overlay（`vcpkg-ports/libavif`）加上 patch：查詢影格的時間時，從上一次查到的位置接著找，依序播放時每格一步（M24） |
+| libavif | dav1d | libavif 本身不含 AV1 解碼器，以 dav1d 解碼。以 overlay（`vcpkg-ports/libavif`）加上 patch：查詢影格的時間時，從上一次查到的位置接著找，依序播放時每格一步（M24）；項目最多 8,192 個，grid 的每一格以宣稱的大小為上限（M31） |
 | libjpeg-turbo | turbojpeg | JPEG 解碼器用的 TurboJPEG API；vcpkg 的 port 從 2026-11 起沒有預設的 feature，要明確指定（M18.4） |
 | libpng、libwebp、libjxl | 預設 | libwebp 的動畫解碼（demux）包含在基本功能中 |
 | libzip | bzip2、liblzma、zstd（關閉預設 features） | 支援 ZIP 的 bzip2、xz、zstd 壓縮方式。不編入 AES（M18.4）：M17 決定不支援有密碼的 ZIP，有密碼的項目在讀取目錄時就說明有密碼、從不解密；Linux 上預設的 AES 還要編譯 OpenSSL。以 overlay（`vcpkg-ports/libzip`）更新到 1.12.1，建置時以 `LIMIT_LZMA_WINDOW` 把 LZMA、XZ 的視窗限制在 256 MiB（這個上限比較的是整個解壓縮器，設為 257 MiB 才容得下 7-Zip 最大壓縮的 256 MiB 視窗，M17 調整）：沒有上限時，惡意的壓縮檔可以讓 liblzma 配置到 4 GiB（M9 的模糊測試發現；vcpkg 的 port 停在 1.11.4，1.12 才有這個選項，並修正了安全公告 GHSA-m3wq-j48p-jxwh） |
-| libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯。以 overlay（`vcpkg-ports/libarchive`）更新到 3.8.11（M18.4：3.8.10、3.8.11 修正許多 RAR、RAR5、7z、ISO 讀取的問題，vcpkg 的 port 停在 3.8.9），並加上 patch：7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的字典限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 libarchive 配置到約 4 GiB，壓縮檔開著時一直留著（M17 發現，負責人同意；記憶體的優化在 M17 之後討論，有不必修改套件的方案時優先改掉） |
+| libarchive | bzip2、lzma、zstd（關閉預設 features） | 7z、TAR 常見的壓縮方式；RAR 的解壓縮是 libarchive 內建的。用不到的 crypto（OpenSSL）、xar、lz4 不編譯。以 overlay（`vcpkg-ports/libarchive`）更新到 3.8.12（M29.5；M18.4 更新到 3.8.11：3.8.10、3.8.11 修正許多 RAR、RAR5、7z、ISO 讀取的問題，vcpkg 的 port 停在 3.8.9），並加上 patch：7z 的 LZMA、LZMA2 的字典與 PPMd 的記憶體、xz 與 lzma 的字典限制在 256 MiB：沒有上限時，惡意的壓縮檔可以讓 libarchive 配置到約 4 GiB，壓縮檔開著時一直留著（M17 發現，負責人同意；記憶體的優化在 M17 之後討論，有不必修改套件的方案時優先改掉）；RAR、RAR 5 不壓縮的項目讀完時檢查 CRC，7z 的項目數最多 10 萬、檔頭最多 64 MiB（M22）；7z 的 BCJ2 的子串流各最多 256 MiB（M31） |
 
-除了 libzip、libarchive、libavif（見上表），所有 port 都是 vcpkg 官方的版本。dav1d 原本也以 overlay 套用 MSVC 19.52（Build Tools 2026）需要的修正，M18.4 更新到含修正的 1.5.5 後拿掉。更新 `builtin-baseline` 後，以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同（步驟見 BUILD.md 的「更新相依套件」；M18.4 的比對：613 個檔案、1135 張 PNG 完全相同）。
+除了 libzip、libarchive、libavif（見上表）與 liblzma、dav1d，所有 port 都是 vcpkg 官方的版本。liblzma（5.8.5，M29.5）與 dav1d（1.6.0，M31）的 overlay 是 vcpkg 的 port 換成版本基準還沒有的新版，版本基準收錄之後拿掉；dav1d 在 M18.4 之前也以 overlay 套用 MSVC 19.52（Build Tools 2026）需要的修正，更新到含修正的 1.5.5 後拿掉。更新 `builtin-baseline` 後，以解碼檢查工具比對更新前後的解碼結果：測試的參考圖有容許誤差，通過不代表結果相同（步驟見 BUILD.md 的「更新相依套件」；M18.4 的比對：613 個檔案、1135 張 PNG 完全相同）。
 
 ### 共通 CMake 設定
 
@@ -3051,13 +3053,16 @@ class TaskScheduler {
 
 ---
 
-**文件版本**：4.00
-**最後更新**：2026-12-28
+**文件版本**：4.01
+**最後更新**：2026-12-29
 **狀態**：1.6.1 已發布（2026-12-28，修正一，M31）；v1 的後續接著是 M31.5～M35，進度見 [roadmap.md](roadmap.md)；v2 另行規劃
 
 **更新說明**：
 
-**v4.00（本次更新）**：
+**v4.01（本次更新）**：
+- M31.5（修正二）的規則：選單與右鍵選單的字母不重複、重做的預設按鍵 Ctrl+Y 在前、方向鍵的名稱；最低的 Qt 改為 6.12，Linux 的編譯器 GCC 12、Clang 18；解除安裝時 Tsuzuku 開著請使用者先關閉，升級時先清除 Qt 的外掛資料夾；AVIF 的裁切（`clap`）不套用（已知的限制）；韓文名稱的判斷；overlay 的說明照目前的版本與 patch（dav1d 1.6.0、liblzma 5.8.5、libarchive 3.8.12）
+
+**v4.00**：
 - 1.6.1 已發布（2026-12-28），狀態更新
 
 **v3.99**：
