@@ -114,6 +114,13 @@ extern "C" __declspec(dllimport) int __stdcall SetFileAttributesW(const wchar_t*
                                                                   unsigned long attributes);
 #endif
 
+// Qt's switch for the menus' letters (Alt+F): on by default but on Apple's
+// systems, where Qt's menus have none (qkeysequence.cpp, Qt 6.12.1). Not in
+// Qt's headers: declared as its documentation says.
+QT_BEGIN_NAMESPACE
+Q_GUI_EXPORT void qt_set_sequence_auto_mnemonic(bool b);
+QT_END_NAMESPACE
+
 namespace tsuzuku {
 
 namespace {
@@ -122,6 +129,21 @@ namespace {
 // not to be seen long enough (M30-08): longer than any test, as quick or slow
 // as the window is (its own a tenth of a second, M30-17).
 constexpr int kNotWithinTheTestMs = 600000;
+
+// The menus with their letters while the guard lasts, as on Windows and
+// Linux, also on macOS (M31.5-02): Qt's own default there is none, Alt and a
+// letter then opening no menu. Back to Qt's default after.
+[[nodiscard]] auto MenuLettersOn()
+{
+    qt_set_sequence_auto_mnemonic(true);
+    return qScopeGuard([] {
+#ifdef Q_OS_APPLE
+        qt_set_sequence_auto_mnemonic(false);
+#else
+        qt_set_sequence_auto_mnemonic(true);
+#endif
+    });
+}
 
 #ifdef Q_OS_WIN
 // Another module's filter for the unhandled exceptions (M10-02); never called.
@@ -9306,7 +9328,9 @@ void TestMainWindow::controlBars_altAlone_menuBarHasTheKeys()
 void TestMainWindow::controlBars_altAndAMenuLetter_opensItsMenuWithTheBar()
 {
     // R2-U100 (M31.5): with Alt and a menu's letter the bar floats at once,
-    // for the menu to open (Alt+F, the File menu), as before.
+    // for the menu to open (Alt+F, the File menu), as before. The menus with
+    // their letters on macOS too, where Qt gives them none (M31.5-02).
+    const auto letters = MenuLettersOn();
     settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
