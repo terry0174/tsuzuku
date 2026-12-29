@@ -26,8 +26,11 @@ public:
     bool IsHeld() const { return local_ != nullptr; }
 
 private:
-    void* local_ = nullptr;   // HANDLE
+    void* local_ = nullptr;  // HANDLE; null elsewhere
+#ifdef Q_OS_WIN
+    // Windows only: elsewhere unused, which Clang tells of (M31.5-01).
     void* global_ = nullptr;  // HANDLE
+#endif
 };
 
 }  // namespace tsuzuku
