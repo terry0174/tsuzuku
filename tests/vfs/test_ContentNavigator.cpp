@@ -51,6 +51,7 @@ private slots:
     void setSortOptions_manyItemsSortedAgainMeanwhile_onlyTheLastOrderArrives();
     void setSortOptions_manyItemsListedAgainMeanwhile_onlyTheListingArrives();
     void setSortOptions_manyItemsWhileListing_arriveInTheNewOrder();
+    void setSortOptions_manyItemsWhileLookingBeside_notWaitingForIt();
     void moveSelection_whileSorting_selectedOnceSorted();
     void moveSelection_notSorting_keepsTheSelection();
     void getImages_mixedItems_returnsOnlyImages();
@@ -583,6 +584,25 @@ void TestContentNavigator::setSortOptions_manyItemsWhileListing_arriveInTheNewOr
     QCOMPARE(ready.count(), 1);
     QCOMPARE(navigator_->GetItems().constFirst().name, QStringLiteral("0999.jpg"));
     QCOMPARE(backend_->GetListCount(), listed + 1);
+}
+
+void TestContentNavigator::setSortOptions_manyItemsWhileLookingBeside_notWaitingForIt()
+{
+    // Sorting again has a thread of its own (the code review of the first
+    // delivery, docs/milestones/M32-performance-settings.md): the folders
+    // beside looked for on the listing threads (FindSibling(), the panels at
+    // the last page; a slow parent on a network) do not hold it up.
+    const QString folder = AddManyPages();
+    NavigateAndWait(Host(folder));
+    backend_->Block(manga_);  // the parent: looking beside waits
+    const auto unblock = qScopeGuard([this] { backend_->Unblock(manga_); });
+    for (int i = 0; i < 4; ++i) {  // each listing thread (kListingThreads)
+        navigator_->FindSibling(1);
+    }
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true});
+    QTRY_COMPARE(ready.count(), 1);
+    QCOMPARE(navigator_->GetItems().constFirst().name, QStringLiteral("0999.jpg"));
 }
 
 void TestContentNavigator::moveSelection_whileSorting_selectedOnceSorted()

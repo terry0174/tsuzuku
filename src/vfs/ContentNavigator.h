@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QThreadPool>
 
+#include <atomic>
 #include <optional>
 
 #include "vfs/Vfs.h"
@@ -174,9 +175,9 @@ public:
     // Emits LocationChanged() with an empty location.
     void Clear();
 
-    // For tests: waits until the listings (and folder searches) running in
-    // the background have finished. Their results arrive with the next pass
-    // of the event loop.
+    // For tests: waits until the listings, folder searches and sorts running
+    // in the background have finished. Their results arrive with the next
+    // pass of the event loop.
     void WaitForBackgroundListing();
 
 signals:
@@ -266,7 +267,9 @@ private:
     bool listing_ = false;
     quint64 request_ = 0;  // the listing whose result is wanted
     bool sorting_ = false;
-    quint64 sorting_request_ = 0;  // the sort whose result is wanted
+    // The sort whose result is wanted; read by the sorting thread too, which
+    // skips one no longer wanted before it starts.
+    std::atomic<quint64> sorting_request_{0};
     bool finding_ = false;
     // The folder found gone to, its listing not ready yet (RD-03, PV-01).
     bool arriving_ = false;
@@ -280,6 +283,11 @@ private:
     // Browsing as told last: the place among the results, and how many.
     std::pair<int, int> browsing_{-1, 0};
     QThreadPool pool_;
+    // Sorting again (StartSorting()): a thread of its own, not after the
+    // listings and the looks beside (FindSibling()) on pool_ (the code review
+    // of M32's first delivery). Last: gone first, its task with it, before
+    // what the task reads.
+    QThreadPool sort_pool_;
 };
 
 }  // namespace tsuzuku

@@ -88,6 +88,7 @@ SiblingResult FindSiblingCaught(Vfs* vfs, const VfsPath& location, const SortOpt
 ContentNavigator::ContentNavigator(Vfs& vfs, QObject* parent) : QObject(parent), vfs_(vfs)
 {
     pool_.setMaxThreadCount(kListingThreads);
+    sort_pool_.setMaxThreadCount(1);
 }
 
 ContentNavigator::~ContentNavigator()
@@ -277,7 +278,10 @@ void ContentNavigator::StartSorting()
     const quint64 sorting = ++sorting_request_;
     sorting_ = true;
     UpdateBusy();
-    pool_.start([this, sorting, sort = sort_, nodes = items_]() mutable {
+    sort_pool_.start([this, sorting, sort = sort_, nodes = items_]() mutable {
+        if (sorting != sorting_request_) {
+            return;  // sorted again, or listed, before it started
+        }
         SortNodes(nodes, sort);
         QMetaObject::invokeMethod(
             this,
@@ -548,6 +552,7 @@ void ContentNavigator::Clear()
 void ContentNavigator::WaitForBackgroundListing()
 {
     pool_.waitForDone();
+    sort_pool_.waitForDone();
 }
 
 void ContentNavigator::EnterHistoryEntry(qsizetype index, bool selection_asked)
@@ -607,7 +612,7 @@ void ContentNavigator::OnListed(quint64 request, const SortOptions& sort, VfsLis
         // The order changed while listing, and sorting again takes long
         // (StartSorting()): sorted on a listing thread, then handed over as
         // listed in that order. Still listing meanwhile.
-        pool_.start([this, request, sort = sort_, listing = std::move(listing)]() mutable {
+        sort_pool_.start([this, request, sort = sort_, listing = std::move(listing)]() mutable {
             SortNodes(listing.nodes, sort);
             QMetaObject::invokeMethod(
                 this,
