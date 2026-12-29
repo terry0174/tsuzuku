@@ -251,9 +251,58 @@ void ContentNavigator::SetSortOptions(const SortOptions& sort, const std::option
     if (listing_) {
         return;  // the result is sorted with the new order when it arrives
     }
-    SortNodes(items_, sort_);
     selection_ = select;
+    if (items_.size() >= kBackgroundSortItems) {
+        StartSorting();
+        return;
+    }
+    DropSorting();
+    SortNodes(items_, sort_);
+    UpdateBusy();
     emit ItemsReady();
+}
+
+void ContentNavigator::MoveSelection(const VfsPath& path)
+{
+    if (sorting_) {
+        selection_ = path;
+    }
+}
+
+void ContentNavigator::StartSorting()
+{
+    // Many items: sorting them takes a frame or more, on the main thread a
+    // window stopped meanwhile (docs/milestones/M32-performance-settings.md,
+    // VFS-09). A copy, shared until sorted: on the listing thread.
+    const quint64 sorting = ++sorting_request_;
+    sorting_ = true;
+    UpdateBusy();
+    pool_.start([this, sorting, sort = sort_, nodes = items_]() mutable {
+        SortNodes(nodes, sort);
+        QMetaObject::invokeMethod(
+            this,
+            [this, sorting, nodes = std::move(nodes)]() mutable {
+                OnSorted(sorting, std::move(nodes));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void ContentNavigator::OnSorted(quint64 sorting, QList<VfsNode> nodes)
+{
+    if (sorting != sorting_request_) {
+        return;  // sorted again, or listed, meanwhile
+    }
+    sorting_ = false;
+    items_ = std::move(nodes);
+    UpdateBusy();
+    emit ItemsReady();
+}
+
+void ContentNavigator::DropSorting()
+{
+    ++sorting_request_;
+    sorting_ = false;
 }
 
 void ContentNavigator::Refresh(const std::optional<VfsPath>& select)
@@ -490,6 +539,7 @@ void ContentNavigator::Clear()
     selection_.reset();
     listing_ = false;
     ++request_;  // drops the result of a listing still running
+    DropSorting();
     UpdateBusy();
     emit LocationChanged(VfsPath{});
     StopBrowsingResults();
@@ -530,6 +580,7 @@ void ContentNavigator::StartListing(const std::optional<VfsPath>& select)
     const quint64 request = ++request_;
     const VfsPath location = GetLocation();
     const SortOptions sort = sort_;
+    DropSorting();  // the listing's result has the order
     listing_ = true;
     selection_ = select;
     UpdateBusy();
@@ -551,6 +602,21 @@ void ContentNavigator::OnListed(quint64 request, const SortOptions& sort, VfsLis
 {
     if (request != request_) {
         return;  // a newer listing is on its way
+    }
+    if (!(sort == sort_) && listing.nodes.size() >= kBackgroundSortItems) {
+        // The order changed while listing, and sorting again takes long
+        // (StartSorting()): sorted on a listing thread, then handed over as
+        // listed in that order. Still listing meanwhile.
+        pool_.start([this, request, sort = sort_, listing = std::move(listing)]() mutable {
+            SortNodes(listing.nodes, sort);
+            QMetaObject::invokeMethod(
+                this,
+                [this, request, sort, listing = std::move(listing)]() mutable {
+                    OnListed(request, sort, std::move(listing));
+                },
+                Qt::QueuedConnection);
+        });
+        return;
     }
     listing_ = false;
     const VfsPath location = GetLocation();

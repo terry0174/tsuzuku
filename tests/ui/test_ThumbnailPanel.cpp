@@ -204,6 +204,7 @@ private slots:
     void boxFor_screenScale_isThePhysicalSize();
     void wantedNodes_scrolled_areTheVisibleThenTheNextAndPreviousPages();
     void thumbnails_cacheSmallerThanTheScreen_keepsThoseInView();
+    void currentItem_movedWhileSorting_keptOnceSorted();
     void thumbnails_firstScreen_areDrawnAndSignalled();
     void thumbnails_shownAfterBeingHidden_areMadeForTheItemsInView();
     void thumbnails_heldOff_areAskedForAgainUntilMade();
@@ -3052,6 +3053,27 @@ void TestThumbnailPanel::thumbnails_cacheSmallerThanTheScreen_keepsThoseInView()
         QTRY_VERIFY2(StateOf(row) != int(ThumbnailModel::ThumbnailState::Loading),
                      qPrintable(QString::number(row)));
     }
+}
+
+void TestThumbnailPanel::currentItem_movedWhileSorting_keptOnceSorted()
+{
+    // Sorted again in the background (docs/milestones/
+    // M32-performance-settings.md, VFS-09): the item made current meanwhile
+    // stays current, not the one current when the order changed.
+    QList<FakeBackend::Entry> pages;
+    for (int i = 0; i < ContentNavigator::kBackgroundSortItems; ++i) {
+        pages.append({QStringLiteral("%1.jpg").arg(i, 4, 10, QLatin1Char('0'))});
+    }
+    const QString folder = root_ + QStringLiteral("thousand");
+    backend_->AddFolder(folder, pages);
+    NavigateAndWait(folder);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    // As the window does: the current item to select once sorted.
+    navigator_->SetSortOptions(SortOptions{SortKey::Name, true}, Model()->GetNode(0)->path);
+    List()->setCurrentIndex(Model()->index(3));
+    const VfsPath moved = Model()->GetNode(3)->path;
+    QVERIFY(ready.wait());
+    QCOMPARE(Model()->GetNode(List()->currentIndex().row())->path, moved);
 }
 
 void TestThumbnailPanel::thumbnails_firstScreen_areDrawnAndSignalled()

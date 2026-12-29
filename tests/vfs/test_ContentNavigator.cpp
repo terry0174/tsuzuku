@@ -47,6 +47,12 @@ private slots:
     void navigate_quickly_onlyLastResultIsUsed();
     void navigate_toldBeforeTheBackendIsAsked();
     void setSortOptions_afterListing_resortsWithoutListingAgain();
+    void setSortOptions_manyItems_sortsInTheBackground();
+    void setSortOptions_manyItemsSortedAgainMeanwhile_onlyTheLastOrderArrives();
+    void setSortOptions_manyItemsListedAgainMeanwhile_onlyTheListingArrives();
+    void setSortOptions_manyItemsWhileListing_arriveInTheNewOrder();
+    void moveSelection_whileSorting_selectedOnceSorted();
+    void moveSelection_notSorting_keepsTheSelection();
     void getImages_mixedItems_returnsOnlyImages();
     void clear_whileListing_forgetsLocationAndHistory();
     void setSortOptions_noLocation_onlyStoresTheOrder();
@@ -94,6 +100,9 @@ private:
     // volume2_: not in their folder's order) and waits until it is listed.
     void OpenResultAndWait(const QList<VfsPath>& results, const VfsPath& result);
     // Lists location and waits until it is ready.
+    // A folder of ContentNavigator::kBackgroundSortItems pages, 0000.jpg on,
+    // each larger than the one before.
+    QString AddManyPages();
     void NavigateAndWait(const VfsPath& location,
                          const std::optional<VfsPath>& select = std::nullopt);
 
@@ -488,6 +497,114 @@ void TestContentNavigator::navigate_quickly_onlyLastResultIsUsed()
     QCOMPARE(navigator_->GetLocation(), Host(volume3_));
     QCOMPARE(Names(navigator_->GetItems()),
              (QStringList{QStringLiteral("001.jpg"), QStringLiteral("002.jpg")}));
+}
+
+QString TestContentNavigator::AddManyPages()
+{
+    const QString folder = manga_ + QStringLiteral("/many");
+    QList<FakeBackend::Entry> pages;
+    for (int i = 0; i < ContentNavigator::kBackgroundSortItems; ++i) {
+        pages.append(
+            {QStringLiteral("%1.jpg").arg(i, 4, 10, QLatin1Char('0')), NodeKind::Image, i + 1});
+    }
+    backend_->AddFolder(folder, pages);
+    return folder;
+}
+
+void TestContentNavigator::setSortOptions_manyItems_sortsInTheBackground()
+{
+    // As many items as take long to sort (docs/milestones/
+    // M32-performance-settings.md, VFS-09): sorted on a listing thread, the
+    // window not stopped meanwhile; the items as they were until then.
+    const QString folder = AddManyPages();
+    NavigateAndWait(Host(folder));
+    const QStringList before = Names(navigator_->GetItems());
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    QSignalSpy busy(navigator_.get(), &ContentNavigator::BusyChanged);
+
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true});
+
+    QCOMPARE(ready.count(), 0);
+    QVERIFY(navigator_->IsSorting());
+    QVERIFY(navigator_->IsBusy());
+    QCOMPARE(Names(navigator_->GetItems()), before);
+    QVERIFY(ready.wait());
+    QVERIFY(!navigator_->IsSorting());
+    QVERIFY(!navigator_->IsBusy());
+    QCOMPARE(busy.count(), 2);
+    QCOMPARE(navigator_->GetItems().constFirst().name, before.constLast());  // the largest first
+    QCOMPARE(navigator_->GetItems().constLast().name, before.constFirst());
+}
+
+void TestContentNavigator::setSortOptions_manyItemsSortedAgainMeanwhile_onlyTheLastOrderArrives()
+{
+    const QString folder = AddManyPages();
+    NavigateAndWait(Host(folder));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true});
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, false});
+    QTRY_COMPARE(ready.count(), 1);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 1);
+    QCOMPARE(navigator_->GetItems().constFirst().name, QStringLiteral("0000.jpg"));
+}
+
+void TestContentNavigator::setSortOptions_manyItemsListedAgainMeanwhile_onlyTheListingArrives()
+{
+    // The listing has the new order: the sort's result is not waited for.
+    const QString folder = AddManyPages();
+    NavigateAndWait(Host(folder));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true});
+    navigator_->Refresh();
+    QVERIFY(!navigator_->IsSorting());
+    QTRY_COMPARE(ready.count(), 1);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 1);
+    QCOMPARE(navigator_->GetItems().constFirst().name, QStringLiteral("0999.jpg"));
+}
+
+void TestContentNavigator::setSortOptions_manyItemsWhileListing_arriveInTheNewOrder()
+{
+    // The order changed while listing: the result sorted again in the
+    // background, not on the main thread, nor listed again.
+    const QString folder = AddManyPages();
+    const int listed = backend_->GetListCount();
+    backend_->Block(folder);
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->Navigate(Host(folder));
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true});
+    backend_->Unblock(folder);
+    QTRY_COMPARE(ready.count(), 1);
+    navigator_->WaitForBackgroundListing();
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 1);
+    QCOMPARE(navigator_->GetItems().constFirst().name, QStringLiteral("0999.jpg"));
+    QCOMPARE(backend_->GetListCount(), listed + 1);
+}
+
+void TestContentNavigator::moveSelection_whileSorting_selectedOnceSorted()
+{
+    // The current item moved while sorting (the thumbnails view tells): that
+    // one is selected once sorted, not the one current when it started.
+    const QString folder = AddManyPages();
+    NavigateAndWait(Host(folder));
+    QSignalSpy ready(navigator_.get(), &ContentNavigator::ItemsReady);
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true},
+                               Host(folder + QStringLiteral("/0001.jpg")));
+    navigator_->MoveSelection(Host(folder + QStringLiteral("/0002.jpg")));
+    QTRY_COMPARE(ready.count(), 1);
+    QCOMPARE(navigator_->GetSelection(), Host(folder + QStringLiteral("/0002.jpg")));
+}
+
+void TestContentNavigator::moveSelection_notSorting_keepsTheSelection()
+{
+    NavigateAndWait(Host(work_));
+    navigator_->SetSortOptions(SortOptions{SortKey::Size, true}, Host(volume3_));
+    navigator_->MoveSelection(Host(volume1_));
+    QCOMPARE(navigator_->GetSelection(), Host(volume3_));
 }
 
 void TestContentNavigator::setSortOptions_afterListing_resortsWithoutListingAgain()

@@ -45,10 +45,11 @@ public:
 
     // Between LocationChanged() (or Refresh()) and ItemsReady().
     bool IsListing() const { return listing_; }
-    // Listing, or finding the folder to go to (GoToNextSibling()): what the
-    // user waits for (docs/milestones/M16.5-loading-and-reading-animation.md,
-    // 載入提示). FindSibling() looks in the background: not busy.
-    bool IsBusy() const { return listing_ || finding_; }
+    // Listing, finding the folder to go to (GoToNextSibling()) or sorting
+    // again in the background (IsSorting()): what the user waits for
+    // (docs/milestones/M16.5-loading-and-reading-animation.md, 載入提示).
+    // FindSibling() looks in the background: not busy.
+    bool IsBusy() const { return listing_ || finding_ || sorting_; }
 
     // The item to select when ItemsReady() arrives: the folder just left after
     // going up or back, or the one given to Navigate(), Refresh() or
@@ -57,10 +58,23 @@ public:
 
     SortOptions GetSortOptions() const { return sort_; }
 
-    // Sorts the current items again, in memory, and emits ItemsReady() at once.
+    // From as many items as sorting again takes long for, a frame or more
+    // (docs/milestones/M32-performance-settings.md, VFS-09).
+    static constexpr qsizetype kBackgroundSortItems = 1000;
+
+    // Sorts the current items again, in memory, and emits ItemsReady(): at
+    // once below kBackgroundSortItems items; from that many on a listing
+    // thread, the items as they were until then (IsSorting()). A listing
+    // started meanwhile drops the sort: its result has the new order. While
+    // listing, the result is sorted with the new order when it arrives.
     // Without a location, only the order is kept for the next one.
     void SetSortOptions(const SortOptions& sort,
                         const std::optional<VfsPath>& select = std::nullopt);
+    // Sorting again in the background (SetSortOptions()).
+    bool IsSorting() const { return sorting_; }
+    // While IsSorting(): path is the item to select once sorted, the current
+    // item moved meanwhile (the thumbnails view tells). Nothing otherwise.
+    void MoveSelection(const VfsPath& path);
 
     // Lists the current location again, keeping the current items until the
     // new ones are ready (no LocationChanged()).
@@ -227,6 +241,11 @@ private:
     // ResultsBrowsingChanged() when browsing is not as told last.
     void UpdateBrowsing();
     void StartListing(const std::optional<VfsPath>& select);
+    // Sorts a copy of the items on a listing thread (SetSortOptions()).
+    void StartSorting();
+    void OnSorted(quint64 sorting, QList<VfsNode> nodes);
+    // Drops a sort in the background: its result is not wanted.
+    void DropSorting();
     void OnListed(quint64 request, const SortOptions& sort, VfsListing listing);
     bool GoToSibling(int step);
     void OnFolderFound(quint64 search, int step, const SiblingResult& result);
@@ -246,6 +265,8 @@ private:
     std::optional<VfsPath> selection_;
     bool listing_ = false;
     quint64 request_ = 0;  // the listing whose result is wanted
+    bool sorting_ = false;
+    quint64 sorting_request_ = 0;  // the sort whose result is wanted
     bool finding_ = false;
     // The folder found gone to, its listing not ready yet (RD-03, PV-01).
     bool arriving_ = false;

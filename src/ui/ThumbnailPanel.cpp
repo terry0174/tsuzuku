@@ -599,6 +599,18 @@ ThumbnailPanel::ThumbnailPanel(ContentNavigator& navigator, int thumbnail_size, 
     });
     connect(list_->selectionModel(), &QItemSelectionModel::currentChanged, this,
             &ThumbnailPanel::SelectionChanged);
+    // Sorted again in the background (docs/milestones/
+    // M32-performance-settings.md, VFS-09): the item made current meanwhile is
+    // the one to select once sorted, not the one current when it started.
+    connect(list_->selectionModel(), &QItemSelectionModel::currentChanged, this,
+            [this](const QModelIndex& current) {
+                if (!navigator_.IsSorting() || !current.isValid()) {
+                    return;
+                }
+                if (const VfsNode* node = model_->GetNode(current.row())) {
+                    navigator_.MoveSelection(node->path);
+                }
+            });
     connect(list_->verticalScrollBar(), &QScrollBar::valueChanged, this,
             &ThumbnailPanel::ScheduleRequests);
     drag_scroll_timer_.setInterval(kDragScrollInterval);
