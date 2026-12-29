@@ -5,6 +5,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMargins>
 #include <QResizeEvent>
 #include <QStyle>
 #include <QStyleOptionFrame>
@@ -203,14 +204,18 @@ void TreeFindBar::PlaceCount()
     count_under_->setText(shown);
     count_under_->setVisible(!one_row_ && !shown.isEmpty());
     count_->setVisible(one_row_ && !shown.isEmpty());
+    QMargins margins;
     if (one_row_ && !shown.isEmpty()) {
         count_->setText(shown);
         count_->adjustSize();
-        field_->setTextMargins(0, 0, count_->width() + kCountInside, 0);
+        margins.setRight(count_->width() + kCountInside);
         count_->move(field_->width() - count_->width() - kCountInside,
                      (field_->height() - count_->height()) / 2);
-    } else {
-        field_->setTextMargins(0, 0, 0, 0);
+    }
+    // Only when they change: setting them asks the bar to be laid out again
+    // (event()), which places the count again.
+    if (field_->textMargins() != margins) {
+        field_->setTextMargins(margins);
     }
     // A count longer than kept, or back: the panel as wide as it needs.
     const int minimum = MinimumWidth();
@@ -460,6 +465,19 @@ bool TreeFindBar::eventFilter(QObject* watched, QEvent* event)
         }
     }
     return QWidget::eventFilter(watched, event);
+}
+
+bool TreeFindBar::event(QEvent* event)
+{
+    // As a layout would (code review): a part's size changed apart from the
+    // bar (the style sheet restyles the widgets in no order when the font
+    // size changes), or the bar shown after its parts changed while it was
+    // closed: its parts placed again, the panel told its height.
+    if (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Show) {
+        updateGeometry();
+        LayOut();
+    }
+    return QWidget::event(event);
 }
 
 void TreeFindBar::resizeEvent(QResizeEvent* event)

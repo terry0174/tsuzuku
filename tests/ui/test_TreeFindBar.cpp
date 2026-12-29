@@ -74,6 +74,9 @@ private slots:
     void minimumSizeHint_twoRowsCountKeptALongerOneTold();
     void iconsOrFont_larger_oneRowFromWider();
     void inSidePanel_widthChanged_rowsAndHeightFollow();
+    void partResized_placedAgainThePanelTold();
+    void closedWhilePartsChanged_openedPlacedAgain();
+    void layOut_placed_asksForNoMoreLayouts();
 
 private:
     QLineEdit* Field() const { return bar_->GetField(); }
@@ -667,6 +670,80 @@ void TestTreeFindBar::inSidePanel_widthChanged_rowsAndHeightFollow()
         QTRY_COMPARE(bar->height(), bar->heightForWidth(width));
         QCOMPARE(bar->IsOnOneRow(), width >= one_row);
         QVERIFY(content->geometry().top() > bar->geometry().bottom());
+    }
+}
+
+void TestTreeFindBar::partResized_placedAgainThePanelTold()
+{
+    // Code review: a part's size changed apart from the bar (the style sheet
+    // restyles the widgets in no order when the font size changes): placed
+    // again and the panel told, as a layout would.
+    SidePanel panel(QStringLiteral("Folders"));
+    panel.SetContent(new QWidget);
+    auto* bar = new TreeFindBar;
+    panel.SetFindBar(bar);
+    bar->Open();
+    panel.resize(600, 400);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    QLineEdit* field = bar->GetField();
+    QTRY_COMPARE(field->height(), field->sizeHint().height());
+    const int height = bar->height();
+    QFont font = field->font();
+    font.setPointSizeF(font.pointSizeF() * 2);
+    field->setFont(font);  // the bar itself not told
+    QTRY_COMPARE(field->height(), field->sizeHint().height());
+    QTRY_COMPARE(bar->height(), bar->heightForWidth(bar->width()));
+    QVERIFY(bar->height() > height);
+}
+
+void TestTreeFindBar::closedWhilePartsChanged_openedPlacedAgain()
+{
+    // Closed while its parts changed (no layout request reaches a hidden
+    // bar): placed again when opened, though given the same size.
+    bar_->Open();
+    bar_->Close();
+    QFont font = Field()->font();
+    font.setPointSizeF(font.pointSizeF() * 2);
+    Field()->setFont(font);
+    bar_->Open();
+    QTRY_COMPARE(Field()->height(), Field()->sizeHint().height());
+}
+
+void TestTreeFindBar::layOut_placed_asksForNoMoreLayouts()
+{
+    // Placing the parts asks for no layout again once they are placed (the
+    // field's text margins set only when they change): no endless layout
+    // requests, on one row with the count in the field nor on two.
+    struct Counter : QObject {
+        int requests = 0;
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (event->type() == QEvent::LayoutRequest) {
+                ++requests;
+            }
+            return QObject::eventFilter(watched, event);
+        }
+    } counter;
+    const auto settle = [] {
+        for (int i = 0; i < 10; ++i) {
+            QCoreApplication::sendPostedEvents();
+            QCoreApplication::processEvents();
+        }
+    };
+    bar_->installEventFilter(&counter);
+    bar_->Open();
+    for (const int width : {bar_->GetOneRowWidth(), bar_->GetOneRowWidth() - 1}) {
+        SizeBar(width);
+        if (Field()->text().isEmpty()) {
+            QTest::keyClicks(Field(), QStringLiteral("ab"));
+            bar_->SetCount(2, 8);
+        }
+        QTRY_VERIFY(bar_->IsOnOneRow() ? ButtonsBesideTheField() : ButtonsUnderTheField());
+        settle();
+        counter.requests = 0;
+        settle();
+        QCOMPARE(counter.requests, 0);
     }
 }
 
