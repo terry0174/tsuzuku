@@ -1,6 +1,6 @@
 # M32 效能設定（1.7.0）
 
-- 狀態：進行中（2026-12-29 開始，2026-12-30 計畫定案）
+- 狀態：進行中（2026-12-29 開始，2026-12-30 計畫定案、第一次交付）
 - 分支：`m32-performance-settings`
 - 對應的工作項目：project_plan.md「1.0 之後的維護」；v1 必做的效能設定的組合、進階的效能設定收起；第二次程式碼分析（2026-12-25，M29、M29.5 的程式）排到 M32 的項目（roadmap 的 M32）
 
@@ -231,7 +231,31 @@ development_process「發布之後」，2026-12-29：
 
 ## 驗收說明
 
-（交付時記下）
+**第一次交付（2026-12-30）**：
+
+- **完成**：工作項目 1～4 與程式碼審查的 1 項；交付前的本機檢查（CI 與發布流程的試跑在介面定稿之後）。工作項目 5～8（Linux 的優先權、發布的編譯旗標、緩解措施與打包時的檢查、文件）接著做
+- **要驗收的檔案**：本機的 `build\dev-release\tsuzuku.exe`（`d7917b9` 的程式）；測試資料 `build\scratch\m32-acceptance`：
+  - `1 效能的組合`：可攜版，設定檔中頁面快取的記憶體是 512 MB（不是任何一組的值）
+  - `4 縮圖\一千張圖`：1,053 張圖（351 頁各三份）
+  - `5 排序\十萬個項目`：10 萬個名稱有文字的檔案（不是圖片，只看排序）
+- **要驗收的**（驗收清單第 1～5 項）：
+  1. 「設定 → 效能」：預設是「標準」、詳細設定收起；選「高效能」，用量圖與詳細設定的值跟著改；改了一個值（例如頁面快取）顯示「自訂」，改回原本的值顯示「標準」；選「自訂」展開詳細設定。執行 `1 效能的組合\tsuzuku.exe` 開設定：顯示「自訂」、詳細設定展開，對話框與收起時一樣大
+  2. 詳細設定的收起與展開：點箭頭、點「詳細設定」或按 Alt+L；按 Alt+S 到選的那一組、不會改；32 點與英文（英文的頁簽照舊 Memory，實作時的決定 4）
+  3. 新的名稱（詳細設定、用量圖）；F12 不再顯示效能資訊（快速鍵頁可以指定）；進階頁的「顯示效能資訊」與「儲存診斷資料（傾印檔）」
+  4. 縮圖：詳細設定的縮圖快取調到最小（64 MB），縮圖模式的縮圖調到最大，視窗放到最大，開 `4 縮圖\一千張圖` 來回捲動：畫面上的縮圖不會變回讀取中
+  5. 排序：開 `5 排序\十萬個項目` 改排序方式（例如反向）：畫面不停住，排好之前照舊的順序（約 1～3 秒，超過一點時間顯示讀取中）；排序中移動選取，排好之後選的是移到的那一個
+- **測試與檢查**（`d7917b9`）：Windows 全部 129 個測試通過，Debug、Release 建置沒有警告，格式與 clang-check（292 個檔案）通過；WSL 的 Debug、Release 建置沒有警告，各 128 個測試通過
+- **程式碼審查**（high，`main...c7993d5`）：1 項確認成立並修正（實作時的決定 3），先寫了修正前會失敗的測試
+- **改了的既有測試**（照新的規則改，不放寬；細節在各工作項目的工作紀錄）：
+  - 工作項目 1：`test_ThumbnailService` 的 `forgetFailures_others_keepTheirOrderInTheCache`（先要求空的，沒有畫面上的再淘汰）
+  - 工作項目 3：`test_SettingsDialog` 的 11 個（效能頁的組與列、搬走的列、滑桿對齊的清單、還原預設值；`memory_pixelLimit_isInTheMemorySection` 改為 `performance_imageSizeLimit_lastInAGroupOfItsOwn`）與比對標籤對齊的輔助函式
+  - 工作項目 4：`test_SettingsDialog` 的 4 個（效能資訊的名稱、沒有按鍵、說明）；`test_MainWindow` 的 `debugOverlay_f12_showsItInThePreviewModeAndIsSaved` 改為 `debugOverlay_keyGiven_showsItInThePreviewModeAndIsSaved`
+- **README 的截圖**：主視窗沒有改，不重新產生
+- **請負責人確認**：
+  - 實作時的決定 4：英文的頁簽照舊「Memory」（中文改為「效能」），M32.5 整理分類時再定
+  - 排序本身加快（先算好每個名稱的比較鍵；名稱有文字時 10 萬個約 3 秒，背景排序之後畫面不停，但要等）：建議記到待處理清單（日常試用後評估：漫畫的頁名多是數字，數字的比較快；改的是自然排序的比較，要先量）
+- **已知的限制**：
+  - 背景排序讓畫面不停住，排序本身的時間不變（名稱有文字時 10 萬個約 3 秒）
 
 ## 結果
 
@@ -254,6 +278,7 @@ development_process「發布之後」，2026-12-29：
 - 工作項目 3：組合的核心（`core/PerformancePreset`）新的測試先寫，以代用品（沒有任何值、一律「自訂」）確認在修改前失敗（`test_PerformancePreset` 8 個；「自訂沒有值」代用品也通過）。代用品回傳空的值時，測試起初直接取用，Debug 的 C++ 執行階段跳出斷言視窗（01:55～01:57，負責人的桌面，約 2 分鐘後隨逾時結束）；測試改成先檢查有沒有值，設定對話框的測試以 `PresetValues()` 取用。設定對話框新的測試 9 個（組合與說明、選了組合一次套用、改了值顯示的組合、收起與展開時對話框一樣高、自訂展開、標題的點與字母、組合的標籤的字母、動畫的自動、名稱）。照新規則改的既有測試：`groups_eachTab_theSettingsOfTable1InOrder`（效能頁的三組與搬來的列，動畫頁、進階頁少了那幾列，先展開詳細設定）、`tabs_eachSettingIsOnTheTabOfWhatItIsFor`、`animation_tab_hasTheAnimationSettingsAndAppliesThem`（同時解碼的格數搬走，改變的次數 7 → 5）、`advanced_sliders_valuesLinedUp`（只剩搜尋的層數與記錄檔）、`sliders_eachPage_lineUpAlsoAfterTheFontChanges`、`memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheTheme`、`slider_aloneOnItsPage_keepsItsWidthWhileDragged`（動畫的格數改用通用頁的閱讀歷史）、`restoreDefaults_eachTab_resetsOnlyItsSettings`（效能頁的還原也還原執行緒與格數，進階頁的不再）、`memory_mostOverTheComputersMemory_warns`、`page_rowGrows_everyRowAsTallAsItNeeds`（先展開詳細設定，等排版做完）、`memory_pixelLimit_isInTheMemorySection` 改為 `performance_imageSizeLimit_lastInAGroupOfItsOwn`；比對標籤與控制項的輔助函式：一組選項按鈕的標籤與第一個按鈕比。建置時兩次連結出損毀的 `tsuzuku_core.lib`（LNK1236，`ThumbnailService.cpp.obj`），刪掉那個物件檔與程式庫、以 -j 2 重新建置後正常。截圖（系統的字體、32 點、英文、淺色，展開與收起：`build\scratch\m32-shots\item3`、`item3b`）。Windows 建置沒有警告，129 個測試全部通過
 - 工作項目 4：新的測試先寫，確認在修改前失敗（`test_KeyboardShortcutManager` 1 個：預設沒有按鍵；`test_SettingsDialog` 1 個：進階頁的兩個名稱）。照新規則改的既有測試：`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`、`shortcuts_showAll_theBasicActionsOrAllInOrder`（名稱「效能資訊（除錯用）」，沒有按鍵）、`notes_cachesAndOverlay_sayWhatTheyAreFor`、`notes_overlayKeyChangedOnItsTab_sayTheNewKey`（沒有按鍵時的說明，預覽、閱讀模式）；`test_MainWindow` 的 `debugOverlay_f12_showsItInThePreviewModeAndIsSaved` 改為 `debugOverlay_keyGiven_showsItInThePreviewModeAndIsSaved`（先確認 F12 沒有作用，再像在快速鍵頁一樣指定按鍵）。Windows 建置沒有警告，129 個測試中 `test_MainWindow` 以外全部通過；`test_MainWindow` 只有這個測試照新規則失敗，改了之後再跑通過
 - 第一次交付前的程式碼審查（high，`main...c7993d5`）：1 項確認成立：背景排序與列出、找旁邊的資料夾共用 4 個執行緒，被新的排序取代的仍然做完，排序可能排在慢的網路上找旁邊的資料夾（面板在最後一頁）之後，讀取中的提示一直在。先寫修改前會失敗的測試（`test_ContentNavigator` 1 個：找旁邊的資料夾佔住全部列出的執行緒時，排序照樣完成），再修正（實作時的決定 3）。Windows 建置沒有警告，129 個測試全部通過，clang-check（292 個檔案）通過；WSL（`c7993d5`）的 Debug、Release 建置沒有警告，各 128 個測試通過
+- 第一次交付：`build\dev-release\tsuzuku.exe`（`d7917b9`，Release 建置沒有警告），測試資料 `build\scratch\m32-acceptance`（驗收說明；可攜版以 `--screenshot` 開過一次，讀到 512 MB 的設定、沒有警告）；交付前的本機檢查：WSL（`d7917b9`）的 Debug、Release 建置沒有警告，各 128 個測試通過。停在工作項目 5（Linux 的優先權，先量）
 
 ## 驗收紀錄
 
