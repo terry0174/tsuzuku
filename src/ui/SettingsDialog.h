@@ -12,8 +12,10 @@
 #include "core/KeyAction.h"
 
 class QCheckBox;
+class QFormLayout;
 class QLabel;
 class QScreen;
+class QToolButton;
 class QTreeWidget;
 class QTabWidget;
 
@@ -113,7 +115,7 @@ private:
     QWidget* CreateReadingPage();
     QWidget* CreateFileOperationsPage();
     QWidget* CreateMousePage();
-    QWidget* CreateMemoryPage();
+    QWidget* CreatePerformancePage();
     QWidget* CreateAdvancedPage();
     // Logs the change of key, with its value as settings.json has it (M15,
     // 待處理清單 M11-R1: not the words of the interface), and emits
@@ -121,6 +123,10 @@ private:
     void Changed(const char* key);
     // The same for settings changed together, SettingsChanged() once.
     void Changed(std::initializer_list<const char*> keys);
+    void Changed(const QList<const char*>& keys);
+    // The Performance page's details folded or open (M32): their rows
+    // hidden, the arrow before their title right or down.
+    void SetDetailsOpen(bool open);
     // The external programs' list from the settings, row current chosen.
     void ShowPrograms(int current);
     // The list's programs written to the settings, as shown.
@@ -152,6 +158,10 @@ private:
     QLabel* reading_width_note_ = nullptr;
     QLabel* debug_overlay_note_ = nullptr;
     QCheckBox* confirm_trash_ = nullptr;
+    // The Performance page's form, its details' arrow and their fields (M32).
+    QFormLayout* performance_form_ = nullptr;
+    QToolButton* details_button_ = nullptr;
+    QList<QWidget*> details_;
     QTreeWidget* external_programs_ = nullptr;
     QPushButton* remove_program_ = nullptr;
     QPushButton* move_program_up_ = nullptr;

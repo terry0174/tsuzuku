@@ -55,6 +55,8 @@ qt_add_library(tsuzuku_core STATIC
     core/PageGeometry.h
     core/PagePairing.cpp
     core/PagePairing.h
+    core/PerformancePreset.cpp
+    core/PerformancePreset.h
     core/PullMeter.cpp
     core/PullMeter.h
     core/QtPlatform.cpp

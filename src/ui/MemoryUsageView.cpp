@@ -352,9 +352,10 @@ MemoryUsageView::MemoryUsageView(QWidget* parent) : QWidget(parent)
     }
     layout->addLayout(legend);
 
-    auto* note = Dimmed(new QLabel(tr("The hatched parts are used only when reading solid "
-                                      "archives, large images or archives with large "
-                                      "dictionaries: At most counts them, Usually does not."),
+    // In plainer words (R2-U23, docs/milestones/M32-performance-settings.md).
+    auto* note = Dimmed(new QLabel(tr("The hatched parts are taken only for a while, mostly "
+                                      "when reading archives or large images: At most counts "
+                                      "them, Usually does not."),
                                    this));
     note->setWordWrap(true);
     note->setAlignment(Qt::AlignLeft | Qt::AlignTop);  // as the settings' notes
@@ -430,7 +431,7 @@ QString MemoryUsageView::PartName(MemoryEstimate::Part part)
         case Part::ArchiveCache:
             return tr("Solid archive cache");
         case Part::Decoding:
-            return tr("Decoding");
+            return tr("Preparing images");
         case Part::Decompression:
             return tr("Decompression");
         case Part::LargeImages:
@@ -458,16 +459,16 @@ QString MemoryUsageView::PartDescription(MemoryEstimate::Part part)
                 "are read: Solid archive memory.");
         case Part::Decoding:
             return tr(
-                "The images being decoded at once and the files waiting for it: Decoding "
-                "budget.");
+                "The images being prepared at once and the files waiting for them: Memory for "
+                "images being prepared.");
         case Part::Decompression:
             return tr(
                 "Reading a RAR or 7z archive: up to 256 MB, for the largest dictionaries. "
                 "Not a setting.");
         case Part::LargeImages:
             return tr(
-                "One image as large as the pixel limit allows: what it takes beyond the "
-                "Decoding budget and Page memory.");
+                "One image as large as the image size limit allows: what it takes beyond the "
+                "memory for images being prepared and Page memory.");
     }
     return QString();
 }

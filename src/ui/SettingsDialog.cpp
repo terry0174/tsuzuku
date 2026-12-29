@@ -2,6 +2,7 @@
 #include "ui/PlainText.h"
 
 #include <QApplication>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -23,8 +24,10 @@
 #include <QLineEdit>
 #include <QMargins>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QRect>
 #include <QRegularExpression>
 #include <QScreen>
@@ -67,6 +70,7 @@
 #include "core/MemoryEstimate.h"
 #include "core/MouseInput.h"
 #include "core/PageBackground.h"
+#include "core/PerformancePreset.h"
 #include "core/ReadingDirection.h"
 #include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
@@ -171,6 +175,21 @@ public:
         label_->setText(text_(value_));
         changed_(value_);
     }
+
+    // Shows value as SetValue() does, without applying it: the caller
+    // applies it with others (a preset, docs/milestones/
+    // M32-performance-settings.md).
+    void ShowValue(int value)
+    {
+        value_ = value;
+        const QSignalBlocker blocker(slider_);
+        slider_->setValue(NearestStepIndex(steps_, value));
+        label_->setText(text_(value_));
+    }
+
+    // The value's text again, which another setting decides too (the
+    // frames at once, by the decoding threads).
+    void UpdateText() { label_->setText(text_(value_)); }
 
     // The width the value takes at most, in the current font: the widest
     // step, or the value shown when it is between the steps. Measured as
@@ -756,6 +775,98 @@ private:
     bool first_;
 };
 
+// The presets (docs/milestones/M32-performance-settings.md, 實作時的決定
+// 1): a button each, what it is for beside it, a row each. The buttons as
+// wide as the widest, so that the texts make a column a line's height away
+// (at 32 points, closer, the two read as one); again in a new font,
+// which the style sheet gives after the dialog is made (the children have it
+// before their parent's change). The rows as tall as they need at the width
+// they have, as the stacks of the other settings (StackWidget).
+class PresetChoices : public QWidget {
+public:
+    explicit PresetChoices(QWidget* parent) : QWidget(parent)
+    {
+        auto* layout = new QVBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+    }
+
+    void Add(QRadioButton* button, QLabel* note)
+    {
+        auto* row = new QHBoxLayout;
+        rows_ << row;
+        row->addWidget(button, 0, Qt::AlignTop);
+        // At the top: as tall as its lines (Note()), not as the row.
+        row->addWidget(note, 1, Qt::AlignTop);
+        static_cast<QVBoxLayout*>(layout())->addLayout(row);
+        buttons_ << button;
+        LineUp();
+    }
+
+protected:
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange) {
+            LineUp();
+        }
+    }
+
+private:
+    void LineUp()
+    {
+        int widest = 0;
+        for (QRadioButton* button : std::as_const(buttons_)) {
+            button->setMinimumWidth(0);
+            widest = std::max(widest, button->sizeHint().width());
+        }
+        for (QRadioButton* button : std::as_const(buttons_)) {
+            button->setMinimumWidth(widest);
+        }
+        for (QHBoxLayout* row : std::as_const(rows_)) {
+            row->setSpacing(fontMetrics().height());
+        }
+    }
+
+    QList<QRadioButton*> buttons_;
+    QList<QHBoxLayout*> rows_;
+};
+
+// The title of a group of settings that fold under it (docs/milestones/
+// M32-performance-settings.md, the Performance page's details): an arrow
+// before the title, right while they are folded, down while open, pressed to
+// fold or open them. The title's key presses it (a label's key presses the
+// button it goes to), and so does a click on the title.
+class FoldingHeading : public SectionHeading {
+public:
+    FoldingHeading(const QString& title, bool first) : SectionHeading(title, first)
+    {
+        button_ = new QToolButton(this);
+        button_->setAutoRaise(true);
+        button_->setArrowType(Qt::RightArrow);
+        button_->setAccessibleName(QString(title).remove(u'&'));
+        auto* label = findChild<QLabel*>(QStringLiteral("settingsSectionTitle"));
+        label->setBuddy(button_);
+        label->installEventFilter(this);
+        static_cast<QBoxLayout*>(layout())->insertWidget(0, button_);
+    }
+
+    QToolButton* GetButton() const { return button_; }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::MouseButtonRelease &&
+            static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+            button_->click();
+            return true;
+        }
+        return SectionHeading::eventFilter(watched, event);
+    }
+
+private:
+    QToolButton* button_ = nullptr;
+};
+
 void AddSection(QFormLayout* form, const QString& title)
 {
     form->addRow(new SectionHeading(title, form->rowCount() == 0));
@@ -1277,7 +1388,12 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     // M26 (待確認問題 2): after the shortcuts'; its own lists of the actions.
     // M is its letter, Y the memory's since (實作時的決定 29).
     tabs_->addTab(CreateMousePage(), tr("&Mouse"));
-    tabs_->addTab(CreateMemoryPage(), tr("Memor&y"));  // M18.5-03: on Advanced before
+    // The memory's tab (M18.5-03) with the presets and the performance
+    // settings of Advanced and Animation (M32): 效能 in Chinese. Its name in
+    // English stays: each letter of Performance is another tab's or on some
+    // page, Y of Memory on none (docs/milestones/M32-performance-settings.md,
+    // 實作時的決定 4).
+    tabs_->addTab(CreatePerformancePage(), tr("Memor&y"));
     tabs_->addTab(CreateAdvancedPage(), tr("A&dvanced"));
     // The notes that say keys follow them: changed on the shortcuts' tab,
     // reset, imported (M23).
@@ -2048,40 +2164,12 @@ QWidget* SettingsDialog::CreateAnimationPage()
                           "plays a round in turn, starting with the first page."),
                        page)}));
 
-    // 同時解碼: automatic for this computer's processors; the note says the
-    // decoding threads limit it (code review: not worked out here again).
-    AddSection(form, tr("Decoding"));
-    auto* frames = new StepSlider(
-        QStringLiteral("framesAtOnce"), kAnimationFramesAtOnceSteps,
-        settings_.GetPreviewAnimationFramesAtOnce(),
-        [](int count) {
-            const int processors = std::max(QThread::idealThreadCount(), 1);
-            return count > 0
-                       ? QString::number(count)
-                       : tr("Automatic (%1)")
-                             .arg(AnimationPlayer::FramesAtOnceFor(0, processors, processors));
-        },
-        [this](int count) {
-            settings_.SetPreviewAnimationFramesAtOnce(count);
-            Changed("viewer.preview_mode.animation_frames_at_once");
-        },
-        page);
-    AddRow(form, tr("Frames decoded at &once:"), frames,
-           Stack({frames,
-                  Note(tr("For WebP animations of whole frames, at most as many as the decoding "
-                          "threads; the others decode one frame at a time."),
-                       page),
-                  Note(tr("The frames are kept in the page cache: Page memory, on the Memory "
-                          "tab."),
-                       page)}));
-
     connect(AddRestoreButton(page, QStringLiteral("animationDefaults")), &QPushButton::clicked,
-            this, [autoplay, loop, speed, frames, too_slow, double_page] {
+            this, [autoplay, loop, speed, too_slow, double_page] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 autoplay->setChecked(defaults.GetPreviewAnimationAutoplay());
                 loop->setChecked(defaults.GetPreviewAnimationLoop());
                 speed->setCurrentIndex(speed->findData(defaults.GetPreviewAnimationSpeed()));
-                frames->SetValue(defaults.GetPreviewAnimationFramesAtOnce());
                 too_slow->setCurrentIndex(
                     too_slow->findData(defaults.GetPreviewAnimationStopWhenTooSlow()));
                 double_page->setCurrentIndex(double_page->findData(
@@ -2637,85 +2725,205 @@ QWidget* SettingsDialog::CreateMousePage()
     return page;
 }
 
-QWidget* SettingsDialog::CreateMemoryPage()
+QWidget* SettingsDialog::CreatePerformancePage()
 {
+    // docs/milestones/M32-performance-settings.md, 實作時的決定 1 (the owner
+    // chose the mock-up B): the presets first, what they make the program
+    // take under them (docs/milestones/M18.5-memory.md, 設定畫面), the
+    // settings they set in the details, folded unless the values are no
+    // preset's, and last the image size limit, which no preset sets. The
+    // memory's tab before (M18.5-03), with the threads on Advanced and the
+    // frames at once on Animation.
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
+    performance_form_ = form;
+    const auto megabytes = [](int value) {
+        return tr("%1 MB").arg(value);
+    };
+    const auto number = [](int value) {
+        return QString::number(value);
+    };
 
-    // The caches (docs/milestones/M8-cache-and-timing.md, 圖 2) and the
-    // preloading, together (M15: on the thumbnails' and the preview's tabs
-    // before; the reading mode has the page cache and the preloading too).
-    // Above them, what they make the program take, as they are moved
-    // (docs/milestones/M18.5-memory.md, 設定畫面, 圖 1). On Advanced until
-    // M18.5-03: with the expected use, that page was taller than the screen,
-    // and the dialog, as tall as its tallest page, as tall as the screen.
-    AddSection(form, tr("Memory"));
+    AddSection(form, tr("Preset"));
+    auto* presets = new PresetChoices(page);
+    auto* group = new QButtonGroup(presets);
+    const struct {
+        PerformancePreset preset;
+        QString name;
+        QString text;
+        QString note;
+    } choices[] = {
+        {PerformancePreset::SaveMemory, QStringLiteral("presetSaveMemoryRadio"), tr("Save Memory"),
+         tr("For a computer with little memory, or with other large programs open.")},
+        {PerformancePreset::Standard, QStringLiteral("presetStandardRadio"), tr("Standard"),
+         tr("Right for most computers (the default).")},
+        {PerformancePreset::HighPerformance, QStringLiteral("presetHighPerformanceRadio"),
+         tr("High Performance"),
+         tr("For a computer with plenty of memory: more pages and thumbnails kept, turning "
+            "back and forth faster.")},
+        {PerformancePreset::Custom, QStringLiteral("presetCustomRadio"), tr("Custom"),
+         tr("As set in the details below.")},
+    };
+    for (const auto& choice : choices) {
+        auto* button = new QRadioButton(choice.text, presets);
+        button->setObjectName(choice.name);
+        group->addButton(button, static_cast<int>(choice.preset));
+        presets->Add(button, Note(choice.note, presets));
+    }
+    // The row's letter goes to the preset checked without pressing it (a
+    // label's letter presses the button it goes to): to the box around them,
+    // which passes the focus on, taking it as the buttons do (the key of a
+    // label gives the focus only to a control that takes it).
+    connect(group, &QButtonGroup::idToggled, presets, [group, presets](int id, bool checked) {
+        if (checked) {
+            presets->setFocusProxy(group->button(id));
+        }
+    });
+    presets->setFocusPolicy(group->buttons().constFirst()->focusPolicy());
+    group->button(static_cast<int>(PresetOf(settings_)))->setChecked(true);
+    auto* preset_label = new RowLabel(tr("Pre&set:"), group->buttons().constFirst());
+    preset_label->setBuddy(presets);
+    form->addRow(preset_label, presets);
+
     auto* usage = new MemoryUsageView(page);
     usage->SetEstimate(MemoryEstimate::Of(settings_));
     form->addRow(usage);
     const auto update_usage = [this, usage] {
         usage->SetEstimate(MemoryEstimate::Of(settings_));
     };
-    auto* memory = new StepSlider(
+    // The preset of the values as they are, Custom for none (the owner
+    // 2026-12-04: a value changed shows Custom).
+    const auto show_preset = [this, group] {
+        group->button(static_cast<int>(PresetOf(settings_)))->setChecked(true);
+    };
+    // A setting of the details changed: applied, then what the program takes
+    // and the preset shown again.
+    const auto changed = [this, update_usage, show_preset](const char* key) {
+        Changed(key);
+        update_usage();
+        show_preset();
+    };
+
+    auto* thumbnails = new StepSlider(
         QStringLiteral("thumbnailMemory"), kThumbnailMemoryLimitMbSteps,
-        settings_.GetThumbnailMemoryLimitMb(),
-        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this, update_usage](int megabytes) {
-            settings_.SetThumbnailMemoryLimitMb(megabytes);
-            Changed("cache.thumbnail_memory_limit_mb");
-            update_usage();
+        settings_.GetThumbnailMemoryLimitMb(), megabytes,
+        [this, changed](int value) {
+            settings_.SetThumbnailMemoryLimitMb(value);
+            changed("cache.thumbnail_memory_limit_mb");
         },
         page);
-    // Not "&memory": the tab's letter (M18.5-03).
-    AddRow(form, tr("T&humbnail memory:"), memory,
-           Stack({memory,
-                  Note(tr("Thumbnails in the thumbnail mode and on the page slider."), page)}));
-    auto* page_memory = new StepSlider(
+    auto* pages = new StepSlider(
         QStringLiteral("pageMemory"), kPageMemoryLimitMbSteps, settings_.GetPageMemoryLimitMb(),
-        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this, update_usage](int megabytes) {
-            settings_.SetPageMemoryLimitMb(megabytes);
-            Changed("cache.memory_limit_mb");
-            update_usage();
+        megabytes,
+        [this, changed](int value) {
+            settings_.SetPageMemoryLimitMb(value);
+            changed("cache.memory_limit_mb");
         },
         page);
-    AddRow(form, tr("P&age memory:"), page_memory,
-           Stack({page_memory,
-                  Note(tr("Pages and animation frames kept in the preview and the reading modes."),
-                       page)}));
     // M18.5: a setting, 256 MB before.
-    auto* archive_memory = new StepSlider(
+    auto* archives = new StepSlider(
         QStringLiteral("archiveMemory"), kArchiveMemoryLimitMbSteps,
-        settings_.GetArchiveMemoryLimitMb(),
-        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this, update_usage](int megabytes) {
-            settings_.SetArchiveMemoryLimitMb(megabytes);
-            Changed("cache.archive_memory_limit_mb");
-            update_usage();
+        settings_.GetArchiveMemoryLimitMb(), megabytes,
+        [this, changed](int value) {
+            settings_.SetArchiveMemoryLimitMb(value);
+            changed("cache.archive_memory_limit_mb");
         },
         page);
-    AddRow(form, tr("&Solid archive memory:"), archive_memory,  // Y the tab's (M26)
-           Stack({archive_memory, Note(tr("Pages solid 7z and RAR archives decompressed on the "
-                                          "way: turning back needs no decompressing again."),
-                                       page)}));
     auto* decode_memory = new StepSlider(
         QStringLiteral("decodeMemory"), kDecodeMemoryLimitMbSteps,
-        settings_.GetDecodeMemoryLimitMb(),
-        [](int megabytes) { return tr("%1 MB").arg(megabytes); },
-        [this, update_usage](int megabytes) {
-            settings_.SetDecodeMemoryLimitMb(megabytes);
-            Changed("performance.decode_memory_limit_mb");
-            update_usage();
+        settings_.GetDecodeMemoryLimitMb(), megabytes,
+        [this, changed](int value) {
+            settings_.SetDecodeMemoryLimitMb(value);
+            changed("performance.decode_memory_limit_mb");
         },
         page);
-    AddRow(form, tr("Decoding &budget:"), decode_memory,
-           Stack({decode_memory,
-                  Note(tr("The images decoded at once, together; a larger image is decoded "
-                          "alone."),
-                       page)}));
-    // For every image decoded (thumbnails, pages, copies): here, not on the
-    // thumbnails' tab (M9.5-04); with the memory since M18.5 (待確認問題 14):
-    // it decides how much a large image takes.
+    auto* preload = new StepSlider(
+        QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(), number,
+        [this, changed](int value) {
+            settings_.SetPreloadPages(value);
+            changed("cache.preload_pages");
+        },
+        page);
+    auto* read = new StepSlider(
+        QStringLiteral("readThreads"), kReadThreadCountSteps, settings_.GetReadThreadCount(),
+        number,
+        [this, changed](int value) {
+            settings_.SetReadThreadCount(value);
+            changed("performance.read_thread_count");
+        },
+        page);
+    // 同時解碼 (docs/milestones/M12-animation.md): automatic, by this
+    // computer's processors and the decoding threads (M32: it said the
+    // processors' count alone, more than there were threads at times).
+    auto* frames = new StepSlider(
+        QStringLiteral("framesAtOnce"), kAnimationFramesAtOnceSteps,
+        settings_.GetPreviewAnimationFramesAtOnce(),
+        [this](int count) {
+            const int processors = std::max(QThread::idealThreadCount(), 1);
+            const int threads =
+                settings_.GetThreadCount() > 0 ? settings_.GetThreadCount() : processors;
+            return count > 0 ? QString::number(count)
+                             : tr("Automatic (%1)")
+                                   .arg(AnimationPlayer::FramesAtOnceFor(0, processors, threads));
+        },
+        [this, changed](int value) {
+            settings_.SetPreviewAnimationFramesAtOnce(value);
+            changed("viewer.preview_mode.animation_frames_at_once");
+        },
+        page);
+    auto* decode = new StepSlider(
+        QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
+        [](int count) {
+            return count > 0 ? QString::number(count)
+                             : tr("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1));
+        },
+        [this, changed, frames](int value) {
+            settings_.SetThreadCount(value);
+            frames->UpdateText();
+            changed("performance.thread_count");
+        },
+        page);
+
+    auto* heading = new FoldingHeading(tr("Detai&ls"), false);
+    details_button_ = heading->GetButton();
+    details_button_->setObjectName(QStringLiteral("performanceDetailsButton"));
+    form->addRow(heading);
+    connect(details_button_, &QToolButton::clicked, this,
+            [this] { SetDetailsOpen(details_button_->arrowType() != Qt::DownArrow); });
+    const auto add_detail = [this, form](const QString& text, StepSlider* slider, QWidget* field) {
+        AddRow(form, text, slider, field);
+        details_ << field;
+    };
+    add_detail(tr("T&humbnail memory:"), thumbnails,
+               Stack({thumbnails,
+                      Note(tr("Thumbnails in the thumbnail mode and on the page slider."), page)}));
+    add_detail(tr("Page mem&ory:"), pages,
+               Stack({pages, Note(tr("Pages and animation frames kept in the preview and the "
+                                     "reading modes."),
+                                  page)}));
+    add_detail(tr("Solid archi&ve memory:"), archives,
+               Stack({archives, Note(tr("Pages solid 7z and RAR archives decompressed on the "
+                                        "way: turning back needs no decompressing again."),
+                                     page)}));
+    add_detail(tr("Memory for images &being prepared:"), decode_memory,
+               Stack({decode_memory, Note(tr("The images prepared at once, together; a larger "
+                                             "image is prepared alone."),
+                                          page)}));
+    add_detail(tr("Pages read ah&ead:"), preload,
+               Stack({preload, Note(tr("On each side of the page shown; 0 for none."), page)}));
+    add_detail(tr("Files read at on&ce:"), read,
+               Stack({read, Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."),
+                                 page)}));
+    add_detail(tr("&Images prepared at once:"), decode, decode);
+    add_detail(tr("&Animation frames prepared at once:"), frames,
+               Stack({frames, Note(tr("For WebP animations of whole frames, at most as many as the "
+                                      "images prepared at once; the others prepare one frame at a "
+                                      "time. The frames are kept with the pages (Page memory)."),
+                                   page)}));
+
+    // Every image (thumbnails, pages, copies): with the memory since M18.5
+    // (待確認問題 14), it decides how much a large image takes. No preset's.
+    AddSection(form, tr("Images"));
     auto* pixels = new StepSlider(
         QStringLiteral("maxMegapixels"), kMaxImageMegapixelsSteps,
         settings_.GetMaxImageMegapixels(),
@@ -2726,34 +2934,77 @@ QWidget* SettingsDialog::CreateMemoryPage()
             update_usage();
         },
         page);
-    AddRow(form, tr("Pi&xel limit:"), pixels,
+    AddRow(form, tr("Image si&ze limit:"), pixels,
            Stack({pixels, Note(tr("Larger images are not opened; also how much memory a large "
                                   "image may take."),
                                page)}));
-    auto* preload = new StepSlider(
-        QStringLiteral("preloadPages"), kPreloadPagesSteps, settings_.GetPreloadPages(),
-        [](int pages) { return QString::number(pages); },
-        [this](int pages) {
-            settings_.SetPreloadPages(pages);
-            Changed("cache.preload_pages");
-        },
-        page);
-    AddRow(form, tr("Pages pr&eloaded:"), preload,
-           Stack({preload, Note(tr("On each side of the page shown; 0 for none."), page)}));
 
-    align_values_ << LineUp({memory, page_memory, archive_memory, decode_memory, pixels, preload});
+    align_values_ << LineUp(
+        {thumbnails, pages, archives, decode_memory, preload, read, decode, frames, pixels});
 
-    connect(AddRestoreButton(page, QStringLiteral("memoryDefaults")), &QPushButton::clicked, this,
-            [memory, page_memory, archive_memory, decode_memory, pixels, preload] {
+    // A preset chosen: its values shown and applied together (the pages'
+    // cache emptied once, not for each); Custom opens the details, its
+    // values theirs.
+    connect(
+        group, &QButtonGroup::idClicked, this,
+        [this, update_usage, thumbnails, pages, archives, decode_memory, preload, read, decode,
+         frames](int id) {
+            const std::optional<PerformanceValues> values =
+                ValuesOf(static_cast<PerformancePreset>(id));
+            if (!values) {
+                SetDetailsOpen(true);
+                return;
+            }
+            const PerformanceValues before = ValuesOf(settings_);
+            SetValues(settings_, *values);
+            QList<const char*> keys;
+            const auto show = [&keys](StepSlider* slider, int was, int now, const char* key) {
+                if (now != was) {
+                    slider->ShowValue(now);
+                    keys << key;
+                }
+            };
+            show(thumbnails, before.thumbnail_memory_mb, values->thumbnail_memory_mb,
+                 "cache.thumbnail_memory_limit_mb");
+            show(pages, before.page_memory_mb, values->page_memory_mb, "cache.memory_limit_mb");
+            show(archives, before.archive_memory_mb, values->archive_memory_mb,
+                 "cache.archive_memory_limit_mb");
+            show(decode_memory, before.decode_memory_mb, values->decode_memory_mb,
+                 "performance.decode_memory_limit_mb");
+            show(preload, before.preload_pages, values->preload_pages, "cache.preload_pages");
+            show(read, before.read_threads, values->read_threads, "performance.read_thread_count");
+            show(decode, before.decode_threads, values->decode_threads, "performance.thread_count");
+            show(frames, before.animation_frames_at_once, values->animation_frames_at_once,
+                 "viewer.preview_mode.animation_frames_at_once");
+            frames->UpdateText();  // by the decoding threads too
+            if (!keys.isEmpty()) {
+                Changed(keys);
+                update_usage();
+            }
+        });
+
+    // Standard, the defaults, and the image size limit's.
+    connect(AddRestoreButton(page, QStringLiteral("performanceDefaults")), &QPushButton::clicked,
+            this, [group, pixels] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
-                memory->SetValue(defaults.GetThumbnailMemoryLimitMb());
-                page_memory->SetValue(defaults.GetPageMemoryLimitMb());
-                archive_memory->SetValue(defaults.GetArchiveMemoryLimitMb());
-                decode_memory->SetValue(defaults.GetDecodeMemoryLimitMb());
+                group->button(static_cast<int>(PerformancePreset::Standard))->click();
                 pixels->SetValue(defaults.GetMaxImageMegapixels());
-                preload->SetValue(defaults.GetPreloadPages());
             });
+    SetDetailsOpen(false);  // until fitted (showEvent())
     return page;
+}
+
+void SettingsDialog::SetDetailsOpen(bool open)
+{
+    details_button_->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+    for (QWidget* field : std::as_const(details_)) {
+        int row = -1;
+        QFormLayout::ItemRole role{};
+        performance_form_->getWidgetPosition(field, &row, &role);
+        if (row >= 0) {
+            performance_form_->setRowVisible(row, open);
+        }
+    }
 }
 
 QWidget* SettingsDialog::CreateAdvancedPage()
@@ -2765,31 +3016,6 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     const auto number = [](int value) {
         return QString::number(value);
     };
-
-    AddSection(form, tr("Performance"));
-    auto* read = new StepSlider(
-        QStringLiteral("readThreads"), kReadThreadCountSteps, settings_.GetReadThreadCount(),
-        number,
-        [this](int count) {
-            settings_.SetReadThreadCount(count);
-            Changed("performance.read_thread_count");
-        },
-        page);
-    AddRow(form, tr("Reading t&hreads:"), read,
-           Stack({read,
-                  Note(tr("Files are read in order; on a hard disk, 1 or 2 is faster."), page)}));
-    auto* decode = new StepSlider(
-        QStringLiteral("decodeThreads"), kThreadCountSteps, settings_.GetThreadCount(),
-        [](int count) {
-            return count > 0 ? QString::number(count)
-                             : tr("Automatic (%1)").arg(std::max(QThread::idealThreadCount(), 1));
-        },
-        [this](int count) {
-            settings_.SetThreadCount(count);
-            Changed("performance.thread_count");
-        },
-        page);
-    AddRow(form, tr("Decod&ing threads:"), decode, decode);
 
     // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md,
     // 檔名的編碼): detected first, the encoding chosen when that cannot tell.
@@ -2911,14 +3137,12 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     debug_overlay_note_->setObjectName(QStringLiteral("debugOverlayNote"));
     AddRow(form, tr("Debugging:"), overlay, Stack({overlay, debug_overlay_note_}));
 
-    align_values_ << LineUp({read, decode, search_levels, logs});  // levels: M31.5
+    align_values_ << LineUp({search_levels, logs});  // levels: M31.5
 
     // The names in archives too (M15: left out since M9).
     connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [read, decode, detect, encoding, search_levels, level, logs, dumps, overlay] {
+            [detect, encoding, search_levels, level, logs, dumps, overlay] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
-                read->SetValue(defaults.GetReadThreadCount());
-                decode->SetValue(defaults.GetThreadCount());
                 detect->setChecked(defaults.GetDetectFilenameEncoding());
                 encoding->setCurrentIndex(
                     std::max(encoding->findData(int(defaults.GetFallbackFilenameEncoding())), 0));
@@ -2946,6 +3170,11 @@ void SettingsDialog::showEvent(QShowEvent* event)
         fitted_ = true;
         FitTheScreensWidth();  // first: the pages are measured at the width
         FitTheTallestPage();
+        // The dialog as tall as with the details folded: open, the page
+        // scrolls (docs/milestones/M32-performance-settings.md, 實作時的決定 1).
+        if (PresetOf(settings_) == PerformancePreset::Custom) {
+            SetDetailsOpen(true);
+        }
     }
     QDialog::showEvent(event);  // placed on the screen as it is now
 }
@@ -3045,6 +3274,11 @@ void SettingsDialog::Changed(const char* key)
 }
 
 void SettingsDialog::Changed(std::initializer_list<const char*> keys)
+{
+    Changed(QList<const char*>(keys));
+}
+
+void SettingsDialog::Changed(const QList<const char*>& keys)
 {
     for (const char* key : keys) {
         qCInfo(lcUi).noquote() << "Setting changed:" << key << "="

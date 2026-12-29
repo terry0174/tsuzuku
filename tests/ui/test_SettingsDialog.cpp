@@ -21,6 +21,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QScrollArea>
@@ -51,6 +52,7 @@
 #include <utility>
 
 #include "core/KeyboardShortcutManager.h"
+#include "core/PerformancePreset.h"
 #include "core/QtPlatform.h"
 #include "core/Settings.h"
 #include "core/ShortcutFile.h"
@@ -67,6 +69,13 @@
 namespace tsuzuku {
 
 namespace {
+
+// A preset's values: none would be empty values, a failed comparison, not an
+// assert stopping the test (a Debug build's dialog).
+PerformanceValues PresetValues(PerformancePreset preset)
+{
+    return ValuesOf(preset).value_or(PerformanceValues{});
+}
 
 // A note whose line is as long as a page is wide: beside a scroll bar, it
 // wraps to a second line. The notes of the dialog wrap where their fonts
@@ -138,7 +147,16 @@ private slots:
     void memory_estimate_followsTheSliders();
     void memory_mostOverTheComputersMemory_warns();
     void memory_newSliders_writeTheSettings();
-    void memory_pixelLimit_isInTheMemorySection();
+    void performance_imageSizeLimit_lastInAGroupOfItsOwn();
+    void performance_presets_fourWithTheirNotesTheValuesOneChecked();
+    void performance_presetChosen_itsValuesShownAndAppliedTogether();
+    void performance_valueChanged_showsThePresetOfTheValues();
+    void performance_details_foldedUnlessCustomTheDialogAsTall();
+    void performance_custom_opensTheDetails();
+    void performance_detailsTitle_clickedOrItsKey_foldsAndOpens();
+    void performance_presetsLabel_itsKeyGoesToTheCheckedWithoutChoosing();
+    void performance_framesAtOnce_automaticByTheDecodingThreads();
+    void performance_details_namedForWhatTheyDo();
     void page_rowGrows_everyRowAsTallAsItNeeds();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
     void notes_overlayKeyChangedOnItsTab_sayTheNewKey();
@@ -621,6 +639,17 @@ private:
         return label->wordWrap();
     }
 
+    // The Performance page's details open (M32): their sliders shown.
+    static void OpenDetails(const SettingsDialog& dialog)
+    {
+        auto* button = dialog.findChild<QToolButton*>(QStringLiteral("performanceDetailsButton"));
+        if (button != nullptr && button->arrowType() != Qt::DownArrow) {
+            button->click();
+            // Laid out again, as the event loop would: the rows shown.
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        }
+    }
+
     // The dialog shown on a tab: its page laid out.
     static void ShowOnTab(SettingsDialog& dialog, const QString& text)
     {
@@ -1075,20 +1104,27 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
              {{QStringLiteral("Playback"),
                {"animationAutoplayCheck", "animationLoopCheck", "animationTooSlowCombo",
                 "animationSpeedCombo"}},
-              {QStringLiteral("Double Page"), {"animationDoublePageCombo"}},
-              {QStringLiteral("Decoding"), {"framesAtOnceSlider"}}}},
+              // The frames at once on the Performance page since M32.
+              {QStringLiteral("Double Page"), {"animationDoublePageCombo"}}}},
             {QStringLiteral("&File Operations"),
              {{QStringLiteral("Deleting"), {"deleteMethodCombo", "confirmTrashCheck"}},
               {QStringLiteral("Opening"), {"externalProgramsList"}}}},  // M30: a list
-            // The pixel limit with the memory since M18.5 (待確認問題 14); the
-            // memory on its own tab since M18.5-03.
+            // The memory on its own tab since M18.5-03; the Performance page
+            // since M32 (docs/milestones/M32-performance-settings.md, 實作時的
+            // 決定 1): the presets, the settings they set in the details (the
+            // threads of Advanced, the frames at once of Animation), the image
+            // size limit, no preset's, last.
             {QStringLiteral("Memor&y"),
-             {{QStringLiteral("Memory"),
+             {{QStringLiteral("Preset"),
+               {"presetSaveMemoryRadio", "presetStandardRadio", "presetHighPerformanceRadio",
+                "presetCustomRadio"}},
+              {QStringLiteral("Detai&ls"),
                {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider",
-                "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}}}},
+                "decodeMemorySlider", "preloadPagesSlider", "readThreadsSlider",
+                "decodeThreadsSlider", "framesAtOnceSlider"}},
+              {QStringLiteral("Images"), {"maxMegapixelsSlider"}}}},
             {QStringLiteral("A&dvanced"),
-             {{QStringLiteral("Performance"), {"readThreadsSlider", "decodeThreadsSlider"}},
-              {QStringLiteral("Archives"), {"detectEncodingCheck", "filenameEncodingCombo"}},
+             {{QStringLiteral("Archives"), {"detectEncodingCheck", "filenameEncodingCombo"}},
               {QStringLiteral("Search"), {"searchLevelsSlider"}},
               {QStringLiteral("Diagnostics"),
 #ifdef Q_OS_WIN
@@ -1105,6 +1141,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
         }
         QCOMPARE(Groups(dialog, tab), titles);
         ShowOnTab(dialog, tab);
+        OpenDetails(dialog);
         const QWidget* content =
             TabPage(dialog, tab)->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
         int above = -1;  // the top of the setting before
@@ -1358,9 +1395,10 @@ void TestSettingsDialog::advanced_sliders_valuesLinedUp()
     // as the widest, so that the sliders line up (M15); the subfolders'
     // levels (M29) were left out.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    // The threads on the Performance page since M32.
     ShowOnTab(dialog, QStringLiteral("A&dvanced"));
-    const int width = Find<QLabel>(dialog, "readThreadsValue")->width();
-    for (const char* name : {"decodeThreadsValue", "searchLevelsValue", "maxLogFilesValue"}) {
+    const int width = Find<QLabel>(dialog, "searchLevelsValue")->width();
+    for (const char* name : {"maxLogFilesValue"}) {
         QVERIFY2(Find<QLabel>(dialog, name)->width() == width,
                  qPrintable(QStringLiteral("%1: %2, not %3")
                                 .arg(QLatin1String(name))
@@ -1580,6 +1618,12 @@ void TestSettingsDialog::CheckLabelsLevelWithTheirControls(const SettingsDialog&
                 continue;
             }
             const QWidget* control = label->buddy();
+            // A choice of buttons (the presets, M32): its key goes to the one
+            // checked, the label level with the first.
+            if (const auto* first = control->findChild<QRadioButton*>();
+                first != nullptr && control->focusProxy() != nullptr) {
+                control = first;
+            }
             const int label_middle = label->mapTo(content, label->rect().center()).y();
             const int control_middle = control->mapTo(content, control->rect().center()).y();
             if (std::abs(label_middle - control_middle) > 1) {
@@ -3293,9 +3337,12 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     // page modes share on General. The memory on its own tab since M18.5-03
     // (Advanced, with its expected use, was taller than the screen), the
     // pixel limit with it (M18.5, 待確認問題 14).
+    // The Performance page since M32: the presets, with the threads of
+    // Advanced and the frames at once of Animation.
     for (const char* name :
-         {"memoryBar", "thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider",
-          "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider"}) {
+         {"presetStandardRadio", "memoryBar", "thumbnailMemorySlider", "pageMemorySlider",
+          "archiveMemorySlider", "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider",
+          "readThreadsSlider", "decodeThreadsSlider", "framesAtOnceSlider"}) {
         QVERIFY2(on(name, QStringLiteral("Memor&y")), name);
     }
     for (const char* name :
@@ -3305,9 +3352,8 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     }
     QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
     // The animations' own tab (M12-06).
-    for (const char* name :
-         {"animationAutoplayCheck", "animationLoopCheck", "animationSpeedCombo",
-          "framesAtOnceSlider", "animationTooSlowCombo", "animationDoublePageCombo"}) {
+    for (const char* name : {"animationAutoplayCheck", "animationLoopCheck", "animationSpeedCombo",
+                             "animationTooSlowCombo", "animationDoublePageCombo"}) {
         QVERIFY2(on(name, QStringLiteral("A&nimation")), name);
     }
     // The double page's (M13, 圖 6).
@@ -3336,9 +3382,8 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     for (const MouseList& list : MouseLists()) {
         QVERIFY2(on(list.name, QStringLiteral("&Mouse")), list.name);
     }
-    for (const char* name :
-         {"readThreadsSlider", "decodeThreadsSlider", "filenameEncodingCombo",
-          "detectEncodingCheck", "logLevelCombo", "maxLogFilesSlider", "debugOverlayCheck"}) {
+    for (const char* name : {"filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
+                             "maxLogFilesSlider", "debugOverlayCheck"}) {
         QVERIFY2(on(name, QStringLiteral("A&dvanced")), name);
     }
 }
@@ -4076,18 +4121,17 @@ void TestSettingsDialog::general_previousFolderPage_chineseWords_asTheOwnerNamed
 
 void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
 {
-    // docs/milestones/M12-animation.md, 圖 4: autoplay and looping, the
-    // speeds as the menu names them, and the frames decoded at once, on a tab
-    // of their own (M12-06; the first three were on the preview's).
+    // docs/milestones/M12-animation.md, 圖 4: autoplay and looping and the
+    // speeds as the menu names them, on a tab of their own (M12-06; they were
+    // on the preview's). The frames decoded at once on the Performance page
+    // since M32 (performance_framesAtOnce_automaticByTheDecodingThreads()).
     settings_->SetPreviewAnimationLoop(false);
     settings_->SetPreviewAnimationSpeed(1.5);
-    settings_->SetPreviewAnimationFramesAtOnce(3);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     QCheckBox* autoplay = Find<QCheckBox>(dialog, "animationAutoplayCheck");
     QCheckBox* loop = Find<QCheckBox>(dialog, "animationLoopCheck");
     QComboBox* speed = Find<QComboBox>(dialog, "animationSpeedCombo");
-    QSlider* frames = Find<QSlider>(dialog, "framesAtOnceSlider");
     QComboBox* too_slow = Find<QComboBox>(dialog, "animationTooSlowCombo");
     QVERIFY(autoplay->isChecked());
     QVERIFY(!loop->isChecked());
@@ -4097,7 +4141,6 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QCOMPARE(speed->itemText(4), QStringLiteral("1.25×"));
     QCOMPARE(speed->itemText(9), QStringLiteral("2.5×"));
     QCOMPARE(speed->currentData().toDouble(), 1.5);
-    QCOMPARE(Find<QLabel>(dialog, "framesAtOnceValue")->text(), QStringLiteral("3"));
     // Too slow to decode (M12-08): by default, not played by itself.
     QCOMPARE(too_slow->count(), 2);
     QCOMPARE(too_slow->itemText(0), QStringLiteral("Do Not Play by Itself, and Say So"));
@@ -4106,10 +4149,9 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QVERIFY(too_slow->isEnabled());
     // Playing first (M15): autoplay and looping in a row, then what to do when
     // the decoding cannot keep up (autoplay decides it), the speed; the
-    // double page's and the decoding's after (M12-07, M12-08).
+    // double page's after (M12-07, M12-08).
     QCOMPARE(Groups(dialog, QStringLiteral("A&nimation")),
-             (QStringList{QStringLiteral("Playback"), QStringLiteral("Double Page"),
-                          QStringLiteral("Decoding")}));
+             (QStringList{QStringLiteral("Playback"), QStringLiteral("Double Page")}));
     const QFormLayout* form = FormOf(speed);
     QVERIFY(form != nullptr);
     QCOMPARE(GroupOf(autoplay), QStringLiteral("Playback"));
@@ -4119,20 +4161,15 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QCOMPARE(FormRow(form, speed), FormRow(form, too_slow) + 1);
     QCOMPARE(GroupOf(Find<QComboBox>(dialog, "animationDoublePageCombo")),
              QStringLiteral("Double Page"));  // M13
-    QCOMPARE(GroupOf(frames), QStringLiteral("Decoding"));
     QStringList notes;
     for (const QLabel* label :
          TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
         notes << label->text();
     }
-    QVERIFY2(notes.contains(QStringLiteral("For WebP animations of whole frames, at most as many "
-                                           "as the decoding threads; the others decode one frame "
-                                           "at a time.")),
-             qPrintable(notes.join(u'\n')));
-    QVERIFY(notes.contains(
-        QStringLiteral("The frames are kept in the page cache: Page memory, on the Memory tab.")));
-    QVERIFY(notes.contains(QStringLiteral(
-        "Animations whose frames do not all fit, when they decode slower than they play.")));
+    QVERIFY2(
+        notes.contains(QStringLiteral(
+            "Animations whose frames do not all fit, when they decode slower than they play.")),
+        qPrintable(notes.join(u'\n')));
     // Nothing of them left on the preview's tab.
     const QWidget* preview = TabPage(dialog, QStringLiteral("&Preview Mode"));
     QVERIFY(!preview->isAncestorOf(speed));
@@ -4149,17 +4186,9 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QVERIFY(settings_->GetPreviewAnimationLoop());
     speed->setCurrentIndex(speed->findData(2.5));
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.5);
-    QTest::keyClick(frames, Qt::Key_Right);  // 3, then 4
-    QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(), 4);
-    QTest::keyClick(frames, Qt::Key_Home);
-    QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(), 0);
-    QCOMPARE(Find<QLabel>(dialog, "framesAtOnceValue")->text(),
-             QStringLiteral("Automatic (%1)")
-                 .arg(AnimationPlayer::FramesAtOnceFor(0, QThread::idealThreadCount(),
-                                                       QThread::idealThreadCount())));
     autoplay->setChecked(true);
     QVERIFY(too_slow->isEnabled());
-    QCOMPARE(changed.count(), 7);
+    QCOMPARE(changed.count(), 5);
 }
 
 void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheReadingDirection()
@@ -4845,6 +4874,7 @@ void TestSettingsDialog::memory_mostOverTheComputersMemory_warns()
     // Only when at most is more than the computer has (待確認問題 15).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    OpenDetails(dialog);
     auto* view = dialog.findChild<MemoryUsageView*>();
     QVERIFY(view != nullptr);
     view->SetComputerMemory(qint64(2) << 30);
@@ -4880,20 +4910,245 @@ void TestSettingsDialog::memory_newSliders_writeTheSettings()
     QCOMPARE(changed.count(), 2);
 }
 
-void TestSettingsDialog::memory_pixelLimit_isInTheMemorySection()
+void TestSettingsDialog::performance_imageSizeLimit_lastInAGroupOfItsOwn()
 {
-    // With the other memory settings (待確認問題 14): it decides the large
-    // images' part of the statistics. Under the expected use, on the
-    // memory's own tab since M18.5-03 (the performance, above it before, on
-    // Advanced: tabs_eachSettingIsOnTheTabOfWhatItIsFor()).
+    // With the memory settings since M18.5 (待確認問題 14): it decides the
+    // large images' part of the statistics. Under the details since M32, in
+    // a group of its own: no preset sets it (docs/milestones/
+    // M32-performance-settings.md, 待確認問題 2 的 (3)).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    OpenDetails(dialog);
     const auto top = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).y();
     };
+    QVERIFY(top("presetCustomRadio") < top("memoryBar"));
     QVERIFY(top("memoryBar") < top("thumbnailMemorySlider"));
-    QVERIFY(top("decodeMemorySlider") < top("maxMegapixelsSlider"));
-    QVERIFY(top("maxMegapixelsSlider") < top("preloadPagesSlider"));
+    QVERIFY(top("framesAtOnceSlider") < top("maxMegapixelsSlider"));
+    QCOMPARE(GroupOf(Find<QWidget>(dialog, "maxMegapixelsSlider")), QStringLiteral("Images"));
+}
+
+void TestSettingsDialog::performance_presets_fourWithTheirNotesTheValuesOneChecked()
+{
+    // docs/milestones/M32-performance-settings.md, 待確認問題 2, 實作時的決定
+    // 1 (the mock-up B): four buttons, what each is for beside it; checked,
+    // the one the values are (not kept: an older version's file, or values
+    // changed by hand, show what they are).
+    const QList<const char*> names{"presetSaveMemoryRadio", "presetStandardRadio",
+                                   "presetHighPerformanceRadio", "presetCustomRadio"};
+    {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        QStringList texts;
+        for (const char* name : names) {
+            texts << Find<QRadioButton>(dialog, name)->text();
+        }
+        QCOMPARE(texts,
+                 (QStringList{QStringLiteral("Save Memory"), QStringLiteral("Standard"),
+                              QStringLiteral("High Performance"), QStringLiteral("Custom")}));
+        QVERIFY(Find<QRadioButton>(dialog, "presetStandardRadio")->isChecked());
+        QCOMPARE(LabelOf(Find<QWidget>(dialog, "presetSaveMemoryRadio")),
+                 QStringLiteral("Pre&set:"));
+        ShowOnTab(dialog, QStringLiteral("Memor&y"));
+        // Each note beside its button, at the top of its row; the notes in a
+        // column.
+        QStringList notes;
+        QSet<int> lefts;
+        for (const QLabel* note :
+             Find<QRadioButton>(dialog, names.first())->parentWidget()->findChildren<QLabel*>()) {
+            QVERIFY(IsNote(note));
+            notes << note->text();
+            lefts << note->x();
+        }
+        QCOMPARE(notes.size(), names.size());
+        QCOMPARE(lefts.size(), 1);
+        for (const char* name : names) {
+            const QRadioButton* button = Find<QRadioButton>(dialog, name);
+            QVERIFY2(button->x() + button->width() <= *lefts.cbegin(), name);
+        }
+        QCOMPARE(notes.first(), QStringLiteral("For a computer with little memory, or with other "
+                                               "large programs open."));
+        QCOMPARE(notes.last(), QStringLiteral("As set in the details below."));
+    }
+    SetValues(*settings_, PresetValues(PerformancePreset::HighPerformance));
+    {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        QVERIFY(Find<QRadioButton>(dialog, "presetHighPerformanceRadio")->isChecked());
+    }
+    settings_->SetPageMemoryLimitMb(2048);  // no preset's
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QVERIFY(Find<QRadioButton>(dialog, "presetCustomRadio")->isChecked());
+}
+
+void TestSettingsDialog::performance_presetChosen_itsValuesShownAndAppliedTogether()
+{
+    // Applied together (SettingsChanged() once): the pages' cache emptied
+    // once, not for each value.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    Find<QRadioButton>(dialog, "presetHighPerformanceRadio")->click();
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(ValuesOf(*settings_), PresetValues(PerformancePreset::HighPerformance));
+    QCOMPARE(Find<QLabel>(dialog, "thumbnailMemoryValue")->text(), QStringLiteral("512 MB"));
+    QCOMPARE(Find<QLabel>(dialog, "pageMemoryValue")->text(), QStringLiteral("1024 MB"));
+    QCOMPARE(Find<QLabel>(dialog, "preloadPagesValue")->text(), QStringLiteral("6"));
+    QCOMPARE(Find<QLabel>(dialog, "readThreadsValue")->text(), QStringLiteral("4"));
+    QCOMPARE(Find<QSlider>(dialog, "pageMemorySlider")->value(), 4);  // the step of 1024
+    // What it makes the program take, at once.
+    QCOMPARE(Find<QLabel>(dialog, "memoryUsualNumber")->text(), QStringLiteral("1.6"));
+    QCOMPARE(Find<QLabel>(dialog, "memoryUsualUnit")->text(), QStringLiteral("GB"));
+    QVERIFY(Find<QRadioButton>(dialog, "presetHighPerformanceRadio")->isChecked());
+    // Again: nothing changes.
+    Find<QRadioButton>(dialog, "presetHighPerformanceRadio")->click();
+    QCOMPARE(changed.count(), 1);
+    Find<QRadioButton>(dialog, "presetSaveMemoryRadio")->click();
+    QCOMPARE(changed.count(), 2);
+    QCOMPARE(ValuesOf(*settings_), PresetValues(PerformancePreset::SaveMemory));
+    QCOMPARE(Find<QLabel>(dialog, "framesAtOnceValue")->text(), QStringLiteral("1"));
+    QCOMPARE(settings_->GetMaxImageMegapixels(), 100);  // no preset's
+}
+
+void TestSettingsDialog::performance_valueChanged_showsThePresetOfTheValues()
+{
+    // The owner 2026-12-04: a value changed shows Custom; back to a preset's
+    // values, that preset.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QSlider* pages = Find<QSlider>(dialog, "pageMemorySlider");
+    pages->setValue(3);  // 512
+    QVERIFY(Find<QRadioButton>(dialog, "presetCustomRadio")->isChecked());
+    pages->setValue(2);  // 256, Standard's
+    QVERIFY(Find<QRadioButton>(dialog, "presetStandardRadio")->isChecked());
+    Find<QSlider>(dialog, "maxMegapixelsSlider")->setValue(4);  // 200: no preset's
+    QVERIFY(Find<QRadioButton>(dialog, "presetStandardRadio")->isChecked());
+}
+
+void TestSettingsDialog::performance_details_foldedUnlessCustomTheDialogAsTall()
+{
+    // 實作時的決定 1: folded; open when the values are no preset's, once the
+    // dialog is fitted: as tall either way, the page scrolls.
+    SettingsDialog folded(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(folded, QStringLiteral("Memor&y"));
+    QVERIFY(!Find<QSlider>(folded, "thumbnailMemorySlider")->isVisible());
+    QVERIFY(Find<QSlider>(folded, "maxMegapixelsSlider")->isVisible());
+    QCOMPARE(Find<QToolButton>(folded, "performanceDetailsButton")->arrowType(), Qt::RightArrow);
+    const QSize size = folded.size();
+    folded.hide();
+
+    settings_->SetPageMemoryLimitMb(512);
+    SettingsDialog open(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(open, QStringLiteral("Memor&y"));
+    QVERIFY(Find<QSlider>(open, "thumbnailMemorySlider")->isVisible());
+    QCOMPARE(Find<QToolButton>(open, "performanceDetailsButton")->arrowType(), Qt::DownArrow);
+    QCOMPARE(open.size(), size);
+}
+
+void TestSettingsDialog::performance_custom_opensTheDetails()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    Find<QRadioButton>(dialog, "presetCustomRadio")->click();
+    QVERIFY(Find<QSlider>(dialog, "thumbnailMemorySlider")->isVisible());
+    QCOMPARE(changed.count(), 0);  // its values are as they are
+}
+
+void TestSettingsDialog::performance_detailsTitle_clickedOrItsKey_foldsAndOpens()
+{
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    auto* button = Find<QToolButton>(dialog, "performanceDetailsButton");
+    auto* title =
+        button->parentWidget()->findChild<QLabel*>(QStringLiteral("settingsSectionTitle"));
+    QVERIFY(title != nullptr);
+    QCOMPARE(title->text(), QStringLiteral("Detai&ls"));
+    QTest::mouseClick(title, Qt::LeftButton);
+    QCOMPARE(button->arrowType(), Qt::DownArrow);
+    QVERIFY(Find<QSlider>(dialog, "thumbnailMemorySlider")->isVisible());
+    QTest::mouseClick(button, Qt::LeftButton);
+    QCOMPARE(button->arrowType(), Qt::RightArrow);
+    QVERIFY(!Find<QSlider>(dialog, "thumbnailMemorySlider")->isVisible());
+#ifdef Q_OS_APPLE
+    // No letters on Apple's platforms (qkeysequence.cpp, qt_sequence_no_mnemonics).
+    QVERIFY(QKeySequence::mnemonic(title->text()).isEmpty());
+#else
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    QTest::keyClick(&dialog, Qt::Key_L, Qt::AltModifier);
+    QTRY_COMPARE(button->arrowType(), Qt::DownArrow);  // a label's key presses its button
+#endif
+}
+
+void TestSettingsDialog::performance_presetsLabel_itsKeyGoesToTheCheckedWithoutChoosing()
+{
+    // A label's key presses the button it goes to: to the box around the
+    // presets, which passes the focus to the one checked, none pressed.
+#ifdef Q_OS_APPLE
+    QVERIFY(QKeySequence::mnemonic(QStringLiteral("Pre&set:")).isEmpty());
+#else
+    SetValues(*settings_, PresetValues(PerformancePreset::HighPerformance));
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
+    QSignalSpy pressed(Find<QRadioButton>(dialog, "presetSaveMemoryRadio"),
+                       &QAbstractButton::clicked);
+    Find<QTabWidget>(dialog, "settingsTabs")->tabBar()->setFocus();
+    QTest::keyClick(&dialog, Qt::Key_S, Qt::AltModifier);
+    QTRY_COMPARE(QApplication::focusWidget(),
+                 static_cast<QWidget*>(Find<QRadioButton>(dialog, "presetHighPerformanceRadio")));
+    QVERIFY(!pressed.wait(300));  // a press would come after a moment (animateClick())
+    QCOMPARE(changed.count(), 0);
+    QVERIFY(Find<QRadioButton>(dialog, "presetHighPerformanceRadio")->isChecked());
+#endif
+}
+
+void TestSettingsDialog::performance_framesAtOnce_automaticByTheDecodingThreads()
+{
+    // 同時解碼, automatic: a third of the processors, 1 to 4, no more than the
+    // decoding threads (AnimationPlayer::FramesAtOnceFor()); the dialog said
+    // the processors' count alone (docs/milestones/
+    // M32-performance-settings.md, 現況 7).
+    settings_->SetThreadCount(1);
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    const int processors = std::max(QThread::idealThreadCount(), 1);
+    QCOMPARE(
+        Find<QLabel>(dialog, "framesAtOnceValue")->text(),
+        QStringLiteral("Automatic (%1)").arg(AnimationPlayer::FramesAtOnceFor(0, processors, 1)));
+    Find<QSlider>(dialog, "decodeThreadsSlider")->setValue(0);  // automatic: the processors
+    QCOMPARE(Find<QLabel>(dialog, "framesAtOnceValue")->text(),
+             QStringLiteral("Automatic (%1)")
+                 .arg(AnimationPlayer::FramesAtOnceFor(0, processors, processors)));
+}
+
+void TestSettingsDialog::performance_details_namedForWhatTheyDo()
+{
+    // R2-U22 (docs/milestones/M32-performance-settings.md, 現況 2): named for
+    // what they do, not for how; the letters, each once on the page with the
+    // tabs' (mnemonics_eachTab_eachLetterOnce()).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    const QList<std::pair<const char*, QString>> labels{
+        {"thumbnailMemorySlider", QStringLiteral("T&humbnail memory:")},
+        {"pageMemorySlider", QStringLiteral("Page mem&ory:")},
+        {"archiveMemorySlider", QStringLiteral("Solid archi&ve memory:")},
+        {"decodeMemorySlider", QStringLiteral("Memory for images &being prepared:")},
+        {"preloadPagesSlider", QStringLiteral("Pages read ah&ead:")},
+        {"readThreadsSlider", QStringLiteral("Files read at on&ce:")},
+        {"decodeThreadsSlider", QStringLiteral("&Images prepared at once:")},
+        {"framesAtOnceSlider", QStringLiteral("&Animation frames prepared at once:")},
+        {"maxMegapixelsSlider", QStringLiteral("Image si&ze limit:")},
+    };
+    for (const auto& [name, label] : labels) {
+        QCOMPARE(LabelOf(Find<QWidget>(dialog, name)), label);
+    }
+    // R2-U23: the expected use's note in plainer words.
+    QStringList notes;
+    for (const QLabel* note : TabPage(dialog, QStringLiteral("Memor&y"))->findChildren<QLabel*>()) {
+        notes << note->text();
+    }
+    QVERIFY2(notes.contains(QStringLiteral("The hatched parts are taken only for a while, mostly "
+                                           "when reading archives or large images: At most "
+                                           "counts them, Usually does not.")),
+             qPrintable(notes.join(u'\n')));
 }
 
 void TestSettingsDialog::page_roomForTheScrollBar_besideTheSettingsOnBothSides()
@@ -4985,7 +5240,9 @@ void TestSettingsDialog::page_rowGrows_everyRowAsTallAsItNeeds()
     // below it too tall (M18.5, Qt 6.12). The page is not as wide as its
     // form would be (the dialog is wider or narrower): the two widths differ.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));  // on Advanced until M18.5-03
+    // On Advanced until M18.5-03, Memory until M32; the details open.
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    OpenDetails(dialog);
     QWidget* content =
         TabPage(dialog, QStringLiteral("Memor&y"))->findChild<QScrollArea*>()->widget();
     const auto* form = qobject_cast<const QFormLayout*>(content->layout()->itemAt(0)->layout());
@@ -5228,17 +5485,18 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
     // sliders lines up its own (M9.5-04).
     const QList<std::pair<QString, QList<const char*>>> pages{
         {QStringLiteral("&Thumbnail Mode"), {"thumbnailSize"}},
-        {QStringLiteral("A&nimation"), {"framesAtOnce"}},
         // The memory's on Advanced since M15, two more in M18.5, on their own
-        // tab since M18.5-03.
+        // tab since M18.5-03; with the threads and the frames at once on the
+        // Performance page since M32.
         {QStringLiteral("Memor&y"),
-         {"thumbnailMemory", "pageMemory", "archiveMemory", "decodeMemory", "maxMegapixels",
-          "preloadPages"}},
-        {QStringLiteral("A&dvanced"), {"readThreads", "decodeThreads", "maxLogFiles"}},
+         {"thumbnailMemory", "pageMemory", "archiveMemory", "decodeMemory", "preloadPages",
+          "readThreads", "decodeThreads", "framesAtOnce", "maxMegapixels"}},
+        {QStringLiteral("A&dvanced"), {"searchLevels", "maxLogFiles"}},
     };
     for (const auto& [tab, names] : pages) {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
         ShowOnTab(dialog, tab);
+        OpenDetails(dialog);
         const auto ends = [&dialog, &names] {
             QSet<int> ends;
             for (const char* name : names) {
@@ -5276,13 +5534,14 @@ void TestSettingsDialog::memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheThem
     const QList<std::pair<QString, QList<const char*>>> pages{
         {QStringLiteral("Memor&y"),
          {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider", "decodeMemorySlider",
-          "maxMegapixelsSlider", "preloadPagesSlider"}},
-        {QStringLiteral("A&dvanced"),
-         {"readThreadsSlider", "decodeThreadsSlider", "maxLogFilesSlider"}},
+          "preloadPagesSlider", "readThreadsSlider", "decodeThreadsSlider", "framesAtOnceSlider",
+          "maxMegapixelsSlider"}},
+        {QStringLiteral("A&dvanced"), {"searchLevelsSlider", "maxLogFilesSlider"}},
     };
     for (const auto& [tab, names] : pages) {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
         ShowOnTab(dialog, tab);
+        OpenDetails(dialog);
         QSet<int> ends;
         for (const char* name : names) {
             const QSlider* slider = Find<QSlider>(dialog, name);
@@ -5296,16 +5555,16 @@ void TestSettingsDialog::memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheThem
 void TestSettingsDialog::slider_aloneOnItsPage_keepsItsWidthWhileDragged()
 {
     // A slider not lined up with others (the thumbnails' size since M15, the
-    // animation's frames) keeps the room of its widest value in the
-    // interface's font, which the style sheet gives its value after the
-    // slider: dragged, it does not grow and shrink under the pointer.
+    // reading history's since M30; the animation's frames until M32) keeps the room of its widest
+    // value in the interface's font, which the style sheet gives its value after the slider:
+    // dragged, it does not grow and shrink under the pointer.
     QVERIFY(QApplication::font().pointSize() < 16);
     ApplyFontSize(16);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     for (const auto& [tab, name] :
          {std::pair{QStringLiteral("&Thumbnail Mode"), "thumbnailSizeSlider"},
-          std::pair{QStringLiteral("A&nimation"), "framesAtOnceSlider"}}) {
+          std::pair{QStringLiteral("&General"), "readingHistoryLimitSlider"}}) {
         ShowOnTab(dialog, tab);
         auto* slider = Find<QSlider>(dialog, name);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
@@ -5659,8 +5918,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewAnimationAutoplay(), defaults.GetPreviewAnimationAutoplay());
     QCOMPARE(settings_->GetPreviewAnimationLoop(), defaults.GetPreviewAnimationLoop());
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), defaults.GetPreviewAnimationSpeed());
-    QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(),
-             defaults.GetPreviewAnimationFramesAtOnce());
+    QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(), 6);  // the Performance page's (M32)
     QCOMPARE(settings_->GetPreviewAnimationStopWhenTooSlow(),
              defaults.GetPreviewAnimationStopWhenTooSlow());
     QCOMPARE(settings_->GetPreviewAnimationDoublePage(), defaults.GetPreviewAnimationDoublePage());
@@ -5699,20 +5957,22 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreloadPages(), 7);
 
     // The memory's own tab since M18.5-03 (Advanced's before), the pixel
-    // limit with it (M18.5).
-    Find<QPushButton>(dialog, "memoryDefaults")->click();
+    // limit with it (M18.5); the Performance page since M32, with the
+    // threads (Advanced's before) and the frames at once (Animation's).
+    Find<QPushButton>(dialog, "performanceDefaults")->click();
     QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), defaults.GetThumbnailMemoryLimitMb());
     QCOMPARE(settings_->GetPageMemoryLimitMb(), defaults.GetPageMemoryLimitMb());
     QCOMPARE(settings_->GetArchiveMemoryLimitMb(), defaults.GetArchiveMemoryLimitMb());
     QCOMPARE(settings_->GetDecodeMemoryLimitMb(), defaults.GetDecodeMemoryLimitMb());
     QCOMPARE(settings_->GetMaxImageMegapixels(), defaults.GetMaxImageMegapixels());
     QCOMPARE(settings_->GetPreloadPages(), defaults.GetPreloadPages());
-    QCOMPARE(settings_->GetReadThreadCount(), 4);  // Advanced's
-    QCOMPARE(settings_->GetLogLevel(), LogLevel::Debug);
-
-    Find<QPushButton>(dialog, "advancedDefaults")->click();
     QCOMPARE(settings_->GetReadThreadCount(), defaults.GetReadThreadCount());
     QCOMPARE(settings_->GetThreadCount(), defaults.GetThreadCount());
+    QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(),
+             defaults.GetPreviewAnimationFramesAtOnce());
+    QCOMPARE(settings_->GetLogLevel(), LogLevel::Debug);  // Advanced's
+
+    Find<QPushButton>(dialog, "advancedDefaults")->click();
     // The names in archives too (M15: left out since M9).
     QCOMPARE(settings_->GetDetectFilenameEncoding(), defaults.GetDetectFilenameEncoding());
     QCOMPARE(settings_->GetFallbackFilenameEncoding(), defaults.GetFallbackFilenameEncoding());
@@ -5728,7 +5988,7 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     changed.clear();
     for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",
                              "animationDefaults", "readingDefaults", "fileOperationsDefaults",
-                             "mouseDefaults", "memoryDefaults", "advancedDefaults"}) {
+                             "mouseDefaults", "performanceDefaults", "advancedDefaults"}) {
         Find<QPushButton>(dialog, name)->click();
     }
     QCOMPARE(changed.count(), 0);
