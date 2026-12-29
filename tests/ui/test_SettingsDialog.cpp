@@ -160,6 +160,7 @@ private slots:
     void page_rowGrows_everyRowAsTallAsItNeeds();
     void notes_cachesAndOverlay_sayWhatTheyAreFor();
     void notes_overlayKeyChangedOnItsTab_sayTheNewKey();
+    void advanced_diagnostics_namedForWhatTheyDo();
     void notes_readingKeysChanged_sayTheNewKeys();
     void notes_arrowKeysChanged_sayTheFirstKeysOfTheirActions();
     void slider_dragging_appliesOnlyOnRelease();
@@ -1797,9 +1798,10 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Toggle Full Screen"))->text(1),
              QStringLiteral("%1, %2").arg(Native(QKeySequence(Qt::Key_F11)),
                                           Native(QKeySequence(Qt::ALT | Qt::Key_Return))));
-    // M8: the debug overlay of the preview mode.
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Debug Overlay"))->text(1),
-             Native(QKeySequence(Qt::Key_F12)));
+    // M8: the debug overlay, named for what it shows since M32 (R2-U24); no
+    // key (R2-U90).
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Performance Information (Debugging)"))->text(1),
+             QString());
     // The preview mode's (docs/milestones/M7-preview-mode.md, 快速鍵), named
     // as in the menus where they are there too; by kind (M26-07): turning
     // pages, scrolling, zooming, double pages, the others. The folders and
@@ -1960,7 +1962,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                          "All Reading History",  // M30
                                          "Image Information",
                                          "Error List",
-                                         "Debug Overlay",
+                                         "Performance Information (Debugging)",
                                          "Settings",
                                          "User Guide",  // M30-09
                                          "Exit"}),
@@ -5317,12 +5319,9 @@ void TestSettingsDialog::notes_cachesAndOverlay_sayWhatTheyAreFor()
     QVERIFY(notes.contains(
         QStringLiteral("Pages and animation frames kept in the preview and the reading modes.")));
     QVERIFY(notes.contains(QStringLiteral("On each side of the page shown; 0 for none.")));
-    const QString key = KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global,
-                                                                     KeyAction::ToggleDebugOverlay)
-                            .value(0)
-                            .toString(QKeySequence::NativeText);
+    // No key by default since M32 (R2-U90); the reading mode shows it too.
     QVERIFY2(
-        notes.contains(QStringLiteral("%1: what each page takes, in the preview mode.").arg(key)),
+        notes.contains(QStringLiteral("What each page takes, in the preview and reading modes.")),
         qPrintable(notes.join(u'\n')));
     QVERIFY(!Find<QCheckBox>(dialog, "debugOverlayCheck")->isChecked());
 }
@@ -5334,14 +5333,30 @@ void TestSettingsDialog::notes_overlayKeyChangedOnItsTab_sayTheNewKey()
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QLabel* note = Find<QLabel>(dialog, "debugOverlayNote");
     QVERIFY(note != nullptr);
-    SelectShortcut(dialog, QStringLiteral("Debug Overlay"));
+    SelectShortcut(dialog, QStringLiteral("Performance Information (Debugging)"));
     const QKeySequence key(Qt::CTRL | Qt::ALT | Qt::Key_F9);
     Record(dialog, key);
     QCOMPARE(shortcuts_->GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay), key);
     QCOMPARE(note->text(),
-             QStringLiteral("%1: what each page takes, in the preview mode.").arg(Native(key)));
+             QStringLiteral("%1: what each page takes, in the preview and reading modes.")
+                 .arg(Native(key)));
     ClearButton(dialog, 1)->click();
-    QCOMPARE(note->text(), QStringLiteral("What each page takes, in the preview mode."));
+    QCOMPARE(note->text(),
+             QStringLiteral("What each page takes, in the preview and reading modes."));
+}
+
+void TestSettingsDialog::advanced_diagnostics_namedForWhatTheyDo()
+{
+    // R2-U24, R2-U25 (docs/milestones/M32-performance-settings.md): in words,
+    // not the tools' names (the debug overlay, a crash dump).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QCOMPARE(Find<QCheckBox>(dialog, "debugOverlayCheck")->text(),
+             QStringLiteral("Show performance &information"));
+    QCOMPARE(LabelOf(Find<QWidget>(dialog, "debugOverlayCheck")), QStringLiteral("Debugging:"));
+#ifdef Q_OS_WIN
+    QCOMPARE(Find<QCheckBox>(dialog, "crashDumpCheck")->text(),
+             QStringLiteral("&Write diagnostic data (a crash dump)"));
+#endif
 }
 
 void TestSettingsDialog::notes_readingKeysChanged_sayTheNewKeys()

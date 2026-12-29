@@ -68,7 +68,8 @@ constexpr DefaultShortcut kDefaults[] = {
     {KeyContext::Global, KeyAction::ShowErrorList, "Ctrl+E"},
     {KeyContext::Global, KeyAction::AllReadingHistory, "Ctrl+H"},  // as the browsers' (M30)
     {KeyContext::Global, KeyAction::UserGuide, "F1"},              // as Windows programs' (M30-09)
-    {KeyContext::Global, KeyAction::ToggleDebugOverlay, "F12"},
+    // None since M32 (R2-U90): F12 pressed by mistake showed it, kept on.
+    {KeyContext::Global, KeyAction::ToggleDebugOverlay, ""},
     {KeyContext::Global, KeyAction::CopyImage, "Ctrl+Shift+C"},
     {KeyContext::Global, KeyAction::Cut, "Ctrl+X"},
     {KeyContext::Global, KeyAction::Copy, "Ctrl+C"},

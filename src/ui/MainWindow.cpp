@@ -1674,7 +1674,9 @@ void MainWindow::CreateActions()
     connect(immersive_mode_, &QAction::triggered, this, &MainWindow::SetImmersive);
     // Kept for the next start; shown only in the preview mode, over the page
     // (docs/milestones/M8-cache-and-timing.md, 效能計時與除錯覆蓋層).
-    debug_overlay_ = make(KeyAction::ToggleDebugOverlay, tr("&Debug Overlay"));
+    // Named for what it shows (R2-U24, M32): the debug overlay before.
+    debug_overlay_ =
+        make(KeyAction::ToggleDebugOverlay, tr("Performance &Information (Debugging)"));
     debug_overlay_->setCheckable(true);
     debug_overlay_->setChecked(settings_.GetShowDebugOverlay());
     connect(debug_overlay_, &QAction::toggled, this, [this](bool show) {

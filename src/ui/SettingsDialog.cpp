@@ -3112,7 +3112,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     // M10-progress-diagnostics.md, 當機傾印): written on Windows only.
     QCheckBox* dumps = nullptr;
 #ifdef Q_OS_WIN
-    dumps = new QCheckBox(tr("&Write a crash dump"), page);
+    dumps = new QCheckBox(tr("&Write diagnostic data (a crash dump)"), page);  // R2-U25, M32
     dumps->setObjectName(QStringLiteral("crashDumpCheck"));
     dumps->setChecked(settings_.GetWriteCrashDump());
     connect(dumps, &QCheckBox::toggled, this, [this](bool write) {
@@ -3126,7 +3126,7 @@ QWidget* SettingsDialog::CreateAdvancedPage()
 #endif
 
     // The debug overlay (M8), also shown and hidden with its key.
-    auto* overlay = new QCheckBox(tr("Show the debug o&verlay"), page);
+    auto* overlay = new QCheckBox(tr("Show performance &information"), page);  // R2-U24, M32
     overlay->setObjectName(QStringLiteral("debugOverlayCheck"));
     overlay->setChecked(settings_.GetShowDebugOverlay());
     connect(overlay, &QCheckBox::toggled, this, [this](bool show) {
@@ -3443,8 +3443,10 @@ QString SettingsDialog::GetReadingWidthNote() const
 QString SettingsDialog::GetDebugOverlayNote() const
 {
     const QKeySequence key = GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay);
-    return key.isEmpty() ? tr("What each page takes, in the preview mode.")
-                         : tr("%1: what each page takes, in the preview mode.")
+    // Shown in the reading mode too (M14; it said the preview mode only).
+    // No key by default since M32 (R2-U90).
+    return key.isEmpty() ? tr("What each page takes, in the preview and reading modes.")
+                         : tr("%1: what each page takes, in the preview and reading modes.")
                                .arg(key.toString(QKeySequence::NativeText));
 }
 

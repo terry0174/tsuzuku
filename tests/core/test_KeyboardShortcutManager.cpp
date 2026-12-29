@@ -23,6 +23,7 @@ private slots:
     void defaults_animation_playStepAndSpeed();
     void defaults_keysFormerlyFixedAndNew_followTableOne();
     void defaults_groups_haveTheirActionsAndKeys();
+    void defaults_performanceInformation_noKey();
     void defaults_flip_hAndVInThePreviewModeOnly();
     void defaults_everyContext_haveNoConflicts();
     void names_toAndFromText_roundTrip();
@@ -299,6 +300,19 @@ void TestKeyboardShortcutManager::defaults_keysFormerlyFixedAndNew_followTableOn
         QVERIFY(!manager.GetAction(context, Keys("-")).has_value());
     }
     QVERIFY(!manager.GetAllShortcuts(KeyContext::ThumbnailMode).contains(KeyAction::LeaveMode));
+}
+
+void TestKeyboardShortcutManager::defaults_performanceInformation_noKey()
+{
+    // R2-U90 (docs/milestones/M32-performance-settings.md, 待確認問題 4 的
+    // (2)): a tool for finding what is slow, shown by F12 pressed by mistake
+    // and kept on (its setting); no key by default, one can be given.
+    QVERIFY(KeyboardShortcutManager::GetDefaultShortcuts(KeyContext::Global,
+                                                         KeyAction::ToggleDebugOverlay)
+                .isEmpty());
+    KeyboardShortcutManager manager;
+    QVERIFY(manager.GetShortcut(KeyContext::Global, KeyAction::ToggleDebugOverlay).isEmpty());
+    QCOMPARE(manager.GetAction(KeyContext::Global, Keys("F12")), std::nullopt);
 }
 
 void TestKeyboardShortcutManager::defaults_groups_haveTheirActionsAndKeys()

@@ -132,7 +132,7 @@ development_process「發布之後」，2026-12-29：
 - [x] 1. 縮圖的快取不淘汰畫面上的縮圖（IMP 的觀察 1）
 - [x] 2. 項目很多的位置在背景排序（VFS-09）
 - [x] 3. 效能的組合與效能頁（R2-U135、R2-U91、R2-U134 的解碼；先給模擬圖）
-- [ ] 4. 除錯覆蓋層與傾印檔的用詞、F12、規劃時找到的 2、3（R2-U24、R2-U25、R2-U90，現況 7；R2-U22、U23 與現況 7 的 1 隨工作項目 3）
+- [x] 4. 除錯覆蓋層與傾印檔的用詞、F12、規劃時找到的 2、3（R2-U24、R2-U25、R2-U90，現況 7；R2-U22、U23 與現況 7 的 1 隨工作項目 3）
 - [ ] 5. Linux 背景執行緒的優先權（R2-P26，先量）
 - [ ] 6. 發布的編譯旗標（R2-P19）
 - [ ] 7. 緩解措施與打包時的檢查（R2-P11）
@@ -223,6 +223,11 @@ development_process「發布之後」，2026-12-29：
    - 動畫的「自動 (N)」照解碼的執行緒數算（現況 7 的 1），解碼的執行緒改了跟著改
    - 「還原預設值」：標準的數值與圖片尺寸上限的預設
    - 大小：中文、系統的字體 776×773（之前 788×773：頁簽「效能」比「記憶體」短），英文 972×791（不變），展開時一樣大
+5. **除錯覆蓋層與傾印檔**（工作項目 4，待確認問題 4 的 (1)、(2) A）：
+   - 名稱（R2-U24、U25）：「除錯覆蓋層」改為「效能資訊（除錯用）」（快速鍵頁與動作的名稱），進階頁的勾選「顯示效能資訊」（列的標籤照舊「除錯：」）；「寫出傾印檔」改為「儲存診斷資料（傾印檔）」（列的標籤照舊「當機時：」）
+   - F12（R2-U90）：預設不指定按鍵，快速鍵頁照常可以指定。設定檔只存改過的按鍵，沒改過的人升級後就沒有 F12
+   - 說明（現況 7 的 2）：閱讀模式也會顯示，改為「預覽、閱讀模式中顯示每一頁的耗時」
+   - project_plan 第 149 行（現況 7 的 3）照 M31.5 改正；project_plan 其他提到 F12 與除錯覆蓋層的地方在工作項目 8 一起改
 
 ## 驗收說明
 
@@ -247,6 +252,7 @@ development_process「發布之後」，2026-12-29：
 - 工作項目 1：新的測試先寫，以什麼都不做的代用品（`Request()` 多了畫面上的個數，但不使用）確認在修改前失敗（`test_ThumbnailService` 4 個：畫面上的留著、放不下的不做、最遠的先淘汰、上限比畫面上的小時留著；`test_ThumbnailPanel` 1 個：快取比一個畫面小，修改前第 0 列一直是讀取中）。另 1 個（沒有要求的先於畫面外的）修改前也通過，記下淘汰的順序。既有的 `cache_overTheLimit_dropsTheLeastRecentlyUsed`、`setMaxCacheBytes_smaller_dropsTheLeastRecentlyUsed` 照新的規則仍成立，不改。照新的規則改的既有測試：`forgetFailures_others_keepTheirOrderInTheCache` 逐一要求五個之後，最後一個在畫面上不會淘汰，先要求空的（沒有畫面上的）再逐一縮小上限，五個照使用的次序淘汰（檢查的內容不變：忘記失敗的不改變次序）。Windows 建置沒有警告，128 個測試全部通過（`test_ThumbnailService` 改了之後單獨再跑，61 個通過）
 - 工作項目 2：先量排序的時間決定門檻（實作時的決定 3）。新的測試先寫，以代用品（常數、`IsSorting()` 一律 false、`MoveSelection()` 什麼都不做）確認在修改前失敗（`test_ContentNavigator` 4 個：在背景排、只交出最後一次的、重新列出時丟掉、排序中移動的選取）；另 2 個（列出中改了排序、不在排序時不改選取）修改前也通過。`test_ThumbnailPanel` 1 個（排序中移動的目前項目）在導覽改好、面板還沒改時失敗（選取跳回排序開始時的項目）。Windows 建置沒有警告，128 個測試全部通過
 - 工作項目 3：組合的核心（`core/PerformancePreset`）新的測試先寫，以代用品（沒有任何值、一律「自訂」）確認在修改前失敗（`test_PerformancePreset` 8 個；「自訂沒有值」代用品也通過）。代用品回傳空的值時，測試起初直接取用，Debug 的 C++ 執行階段跳出斷言視窗（01:55～01:57，負責人的桌面，約 2 分鐘後隨逾時結束）；測試改成先檢查有沒有值，設定對話框的測試以 `PresetValues()` 取用。設定對話框新的測試 9 個（組合與說明、選了組合一次套用、改了值顯示的組合、收起與展開時對話框一樣高、自訂展開、標題的點與字母、組合的標籤的字母、動畫的自動、名稱）。照新規則改的既有測試：`groups_eachTab_theSettingsOfTable1InOrder`（效能頁的三組與搬來的列，動畫頁、進階頁少了那幾列，先展開詳細設定）、`tabs_eachSettingIsOnTheTabOfWhatItIsFor`、`animation_tab_hasTheAnimationSettingsAndAppliesThem`（同時解碼的格數搬走，改變的次數 7 → 5）、`advanced_sliders_valuesLinedUp`（只剩搜尋的層數與記錄檔）、`sliders_eachPage_lineUpAlsoAfterTheFontChanges`、`memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheTheme`、`slider_aloneOnItsPage_keepsItsWidthWhileDragged`（動畫的格數改用通用頁的閱讀歷史）、`restoreDefaults_eachTab_resetsOnlyItsSettings`（效能頁的還原也還原執行緒與格數，進階頁的不再）、`memory_mostOverTheComputersMemory_warns`、`page_rowGrows_everyRowAsTallAsItNeeds`（先展開詳細設定，等排版做完）、`memory_pixelLimit_isInTheMemorySection` 改為 `performance_imageSizeLimit_lastInAGroupOfItsOwn`；比對標籤與控制項的輔助函式：一組選項按鈕的標籤與第一個按鈕比。建置時兩次連結出損毀的 `tsuzuku_core.lib`（LNK1236，`ThumbnailService.cpp.obj`），刪掉那個物件檔與程式庫、以 -j 2 重新建置後正常。截圖（系統的字體、32 點、英文、淺色，展開與收起：`build\scratch\m32-shots\item3`、`item3b`）。Windows 建置沒有警告，129 個測試全部通過
+- 工作項目 4：新的測試先寫，確認在修改前失敗（`test_KeyboardShortcutManager` 1 個：預設沒有按鍵；`test_SettingsDialog` 1 個：進階頁的兩個名稱）。照新規則改的既有測試：`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`、`shortcuts_showAll_theBasicActionsOrAllInOrder`（名稱「效能資訊（除錯用）」，沒有按鍵）、`notes_cachesAndOverlay_sayWhatTheyAreFor`、`notes_overlayKeyChangedOnItsTab_sayTheNewKey`（沒有按鍵時的說明，預覽、閱讀模式）；`test_MainWindow` 的 `debugOverlay_f12_showsItInThePreviewModeAndIsSaved` 改為 `debugOverlay_keyGiven_showsItInThePreviewModeAndIsSaved`（先確認 F12 沒有作用，再像在快速鍵頁一樣指定按鍵）。Windows 建置沒有警告，129 個測試中 `test_MainWindow` 以外全部通過；`test_MainWindow` 只有這個測試照新規則失敗，改了之後再跑通過
 
 ## 驗收紀錄
 

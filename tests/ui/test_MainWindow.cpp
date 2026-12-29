@@ -692,7 +692,7 @@ private slots:
     void isLoading_untilTheFirstScreenIsShown();
     void isLoading_openedImage_untilItsPageIsShown();
     void isLoading_previewLeftWhileOpening_finishesWithTheThumbnails();
-    void debugOverlay_f12_showsItInThePreviewModeAndIsSaved();
+    void debugOverlay_keyGiven_showsItInThePreviewModeAndIsSaved();
     void debugOverlay_onInSettings_isShownInThePreviewMode();
     void cacheSettings_areAppliedAtStartAndWhileRunning();
     void pixelLimit_changed_letsThePagesKeptGo();
@@ -12830,10 +12830,12 @@ void TestMainWindow::isLoading_previewLeftWhileOpening_finishesWithTheThumbnails
     QVERIFY(!window.IsLoading());
 }
 
-void TestMainWindow::debugOverlay_f12_showsItInThePreviewModeAndIsSaved()
+void TestMainWindow::debugOverlay_keyGiven_showsItInThePreviewModeAndIsSaved()
 {
-    // docs/milestones/M8-cache-and-timing.md, 效能計時與除錯覆蓋層: F12, kept
-    // for the next start, shown only in the preview mode.
+    // docs/milestones/M8-cache-and-timing.md, 效能計時與除錯覆蓋層: its key,
+    // kept for the next start, shown only in the preview mode. No key by
+    // default since M32 (R2-U90: F12 pressed by mistake showed it): given
+    // one, as on the shortcuts' tab.
     const QString album = Data(QStringLiteral("畫冊"));
     CreateImages(album, {QStringLiteral("001.png"), QStringLiteral("002.png")});
     MainWindow window(*settings_, paths_);
@@ -12844,6 +12846,10 @@ void TestMainWindow::debugOverlay_f12_showsItInThePreviewModeAndIsSaved()
     QAction* toggle = Action(window, "action_global_toggle_debug_overlay");
     QVERIFY(toggle != nullptr);
     QVERIFY(!toggle->isChecked());
+    QTest::keyClick(Preview(window), Qt::Key_F12);
+    QVERIFY(!toggle->isChecked());  // no key by default
+    QVERIFY(window.GetShortcuts().SetShortcuts(KeyContext::Global, KeyAction::ToggleDebugOverlay,
+                                               {QKeySequence(Qt::Key_F12)}));
     QTest::keyClick(Preview(window), Qt::Key_F12);
     QVERIFY(toggle->isChecked());
     QVERIFY(overlay->isVisible());

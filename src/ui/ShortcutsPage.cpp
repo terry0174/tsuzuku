@@ -621,7 +621,7 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::UserGuide:
             return tr("User Guide");
         case KeyAction::ToggleDebugOverlay:
-            return tr("Debug Overlay");
+            return tr("Performance Information (Debugging)");  // R2-U24, M32
         case KeyAction::CopyImage:
             return tr("Copy to Clipboard");
         case KeyAction::Cut:
