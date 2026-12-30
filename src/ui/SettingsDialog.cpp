@@ -2783,7 +2783,18 @@ QWidget* SettingsDialog::CreatePerformancePage()
     group->button(static_cast<int>(PresetOf(settings_)))->setChecked(true);
     auto* preset_label = new RowLabel(tr("Pre&set:"), group->buttons().constFirst());
     preset_label->setBuddy(presets);
-    form->addRow(preset_label, presets);
+    // A row of its own: the presets right after their label, not at the
+    // labels' column, which the details' long labels widen (M32-03: with the
+    // column as wide as the widest label, M32-01, a wide gap was left); and
+    // as wide as the column changes, it does not move.
+    auto* preset_row = new QWidget(page);
+    preset_row->setObjectName(QStringLiteral("performancePresetRow"));
+    auto* preset_layout = new QHBoxLayout(preset_row);
+    preset_layout->setContentsMargins(0, 0, 0, 0);
+    preset_layout->setSpacing(form->horizontalSpacing());
+    preset_layout->addWidget(preset_label, 0, Qt::AlignTop);
+    preset_layout->addWidget(presets, 1);
+    form->addRow(preset_row);
 
     auto* usage = new MemoryUsageView(page);
     usage->SetEstimate(MemoryEstimate::Of(settings_));
@@ -2942,9 +2953,9 @@ QWidget* SettingsDialog::CreatePerformancePage()
     align_values_ << LineUp(
         {thumbnails, pages, archives, decode_memory, preload, read, decode, frames, pixels});
     // The labels' column as wide as the widest label of the page, the folded
-    // ones too: the presets and the image size limit stay where they are as
-    // the details fold and open (M32-01; it was the widest shown). Again in a
-    // new font.
+    // ones too: the image size limit stays where it is as the details fold
+    // and open (M32-01; it was the widest shown), as the presets, in a row of
+    // their own (M32-03). Again in a new font.
     const auto align_labels = [form] {
         QList<QLabel*> labels;
         int widest = 0;

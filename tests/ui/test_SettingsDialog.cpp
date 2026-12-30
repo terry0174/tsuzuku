@@ -154,6 +154,7 @@ private slots:
     void performance_details_foldedUnlessCustomTheDialogAsTall();
     void performance_custom_opensTheDetails();
     void performance_detailsFoldedOrOpen_theOtherRowsStayInPlace();
+    void performance_presets_rightAfterTheirLabel();
     void performance_detailsTitle_clickedOrItsKey_foldsAndOpens();
     void performance_presetsLabel_itsKeyGoesToTheCheckedWithoutChoosing();
     void performance_framesAtOnce_automaticByTheDecodingThreads();
@@ -420,14 +421,30 @@ private:
         }
         return -1;
     }
-    // The text of the label of widget's row; empty for none.
+    // The text of the label of widget's row; empty for none. Also of a row
+    // of its own that holds its label (the presets, M32-03): the label there
+    // whose buddy is widget or holds it.
     static QString LabelOf(QWidget* widget)
     {
         const QFormLayout* form = FormOf(widget);
-        const QLayoutItem* item =
-            form != nullptr ? form->itemAt(FormRow(form, widget), QFormLayout::LabelRole) : nullptr;
-        const auto* label = item != nullptr ? qobject_cast<QLabel*>(item->widget()) : nullptr;
-        return label != nullptr ? label->text() : QString();
+        if (form == nullptr) {
+            return {};
+        }
+        const int row = FormRow(form, widget);
+        const QLayoutItem* item = form->itemAt(row, QFormLayout::LabelRole);
+        if (const auto* label = item != nullptr ? qobject_cast<QLabel*>(item->widget()) : nullptr) {
+            return label->text();
+        }
+        const QLayoutItem* spanning = form->itemAt(row, QFormLayout::SpanningRole);
+        if (spanning != nullptr && spanning->widget() != nullptr) {
+            for (const QLabel* label : spanning->widget()->findChildren<QLabel*>()) {
+                const QWidget* buddy = label->buddy();
+                if (buddy != nullptr && (buddy == widget || buddy->isAncestorOf(widget))) {
+                    return label->text();
+                }
+            }
+        }
+        return {};
     }
     // The title of the group widget is in (M15): the nearest above its row.
     static QString GroupOf(QWidget* widget)
@@ -1612,10 +1629,23 @@ void TestSettingsDialog::CheckLabelsLevelWithTheirControls(const SettingsDialog&
         }
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         const QFormLayout* form = FormOf(content->findChild<QLabel*>());
+        // The labels of the form's rows, and of the rows of their own that
+        // hold their label (the presets, M32-03), not the groups' titles.
+        QList<const QLabel*> labels;
         for (int row = 0; row < form->rowCount(); ++row) {
-            const QLayoutItem* item = form->itemAt(row, QFormLayout::LabelRole);
-            const auto* label =
-                item != nullptr ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
+            if (const QLayoutItem* item = form->itemAt(row, QFormLayout::LabelRole)) {
+                labels << qobject_cast<const QLabel*>(item->widget());
+            }
+            const QLayoutItem* spanning = form->itemAt(row, QFormLayout::SpanningRole);
+            if (spanning != nullptr && spanning->widget() != nullptr &&
+                spanning->widget()->objectName() != QLatin1String("settingsSection")) {
+                for (const QLabel* label : spanning->widget()->findChildren<const QLabel*>(
+                         QString(), Qt::FindDirectChildrenOnly)) {
+                    labels << label;
+                }
+            }
+        }
+        for (const QLabel* label : std::as_const(labels)) {
             if (label == nullptr || label->buddy() == nullptr || !label->buddy()->isVisible()) {
                 continue;
             }
@@ -5061,6 +5091,33 @@ void TestSettingsDialog::performance_detailsFoldedOrOpen_theOtherRowsStayInPlace
     QCOMPARE(left("presetStandardRadio"), preset);
     QCOMPARE(left("maxMegapixelsSlider"), pixels);
     QCOMPARE(left("thumbnailMemorySlider"), pixels);  // the details' with them
+}
+
+void TestSettingsDialog::performance_presets_rightAfterTheirLabel()
+{
+    // M32-03 (the owner, the third delivery): the presets right after their
+    // label, a row of their own, not at the labels' column, which the
+    // details' long labels make wide (M32-01 left a wide gap after it).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    auto* first = Find<QRadioButton>(dialog, "presetSaveMemoryRadio");
+    QVERIFY(first != nullptr);
+    const QLabel* label = nullptr;
+    for (const QLabel* each : dialog.findChildren<QLabel*>()) {
+        if (each->buddy() != nullptr && each->buddy()->isAncestorOf(first)) {
+            label = each;
+        }
+    }
+    QVERIFY(label != nullptr);
+    QCOMPARE(label->text(), QStringLiteral("Pre&set:"));
+    const int label_text_right = label->mapTo(&dialog, QPoint(label->sizeHint().width(), 0)).x();
+    const int first_left = first->mapTo(&dialog, QPoint()).x();
+    QVERIFY2(first_left - label_text_right < dialog.fontMetrics().height(),
+             qPrintable(QStringLiteral("%1, %2").arg(label_text_right).arg(first_left)));
+    // Level with the first, as the other rows' labels with their controls.
+    QVERIFY(std::abs(label->mapTo(&dialog, label->rect().center()).y() -
+                     first->mapTo(&dialog, first->rect().center()).y()) <= 1);
 }
 
 void TestSettingsDialog::performance_custom_opensTheDetails()
