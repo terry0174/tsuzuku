@@ -280,7 +280,10 @@ private:
     void OnItemActivated(const VfsNode& node);
     // Esc and back in the modes of pages: to the thumbnails; to the results
     // of a search of the subfolders, for an image opened from them in its
-    // folder (docs/milestones/M29-search-covers-sort.md, 設計重點 2.8).
+    // folder (docs/milestones/M29-search-covers-sort.md, 設計重點 2.8). The
+    // thumbnail mode's action too (its key 1, the toolbar's button) and Back
+    // to Thumbnails of the context menus (M32.5). Nothing in the thumbnail
+    // mode.
     void LeaveViewerBack();
     // Browsing the results of a search (docs/milestones/
     // M29-search-covers-sort.md, M29-02): the tag at the location field

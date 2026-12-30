@@ -1669,7 +1669,10 @@ void MainWindow::CreateActions()
     thumbnail_mode_ = make(KeyAction::ToggleThumbnailMode, tr("&Thumbnail Mode"));
     thumbnail_mode_->setCheckable(true);
     modes_->addAction(thumbnail_mode_);
-    connect(thumbnail_mode_, &QAction::triggered, this, &MainWindow::LeaveViewer);
+    // As Esc: to the results of a search, for an image opened from them (its
+    // key 1 and the toolbar's button too, docs/milestones/
+    // M32.5-interface-structure.md, 規劃時找到的 2).
+    connect(thumbnail_mode_, &QAction::triggered, this, &MainWindow::LeaveViewerBack);
     full_screen_ = make(KeyAction::ToggleFullscreen, tr("F&ull Screen"));
     full_screen_->setCheckable(true);  // checked while it is (changeEvent())
     connect(full_screen_, &QAction::triggered, this, &MainWindow::ToggleFullScreen);
@@ -4145,6 +4148,9 @@ void MainWindow::EnterThumbnailImage(const VfsPath& path,
 
 void MainWindow::LeaveViewerBack()
 {
+    if (!IsViewerMode()) {
+        return;  // the thumbnail mode's 1, as LeaveViewer()
+    }
     const bool to_results = results_viewer_folder_ &&
                             IsSameLocation(*results_viewer_folder_, navigator_.GetLocation()) &&
                             navigator_.CanGoBack();
