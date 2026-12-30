@@ -1701,7 +1701,10 @@ void MainWindow::CreateActions()
     connect(user_guide_action_, &QAction::triggered, this, &MainWindow::OpenUserGuide);
     back_to_thumbnails_ = new QAction(tr("Back to &Thumbnails"), this);  // ShowKeyOfLeaving()
     back_to_thumbnails_->setObjectName(QStringLiteral("actionBackToThumbnails"));
-    connect(back_to_thumbnails_, &QAction::triggered, this, &MainWindow::LeaveViewer);
+    // As the key it says, Esc: to the results of a search, for an image
+    // opened from them (docs/milestones/M32.5-interface-structure.md, 規劃時
+    // 找到的 2).
+    connect(back_to_thumbnails_, &QAction::triggered, this, &MainWindow::LeaveViewerBack);
 
     sort_keys_ = new QActionGroup(this);
     const auto make_sort = [this](const char* name, const QString& text) {

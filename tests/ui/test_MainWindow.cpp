@@ -594,6 +594,7 @@ private slots:
     void partlySearched_driveFolderOrArchive_namesWhatItIs();
     void subfolderSearch_folderOpened_backShowsTheResults();
     void subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResults();
+    void subfolderSearch_imageOpened_backToThumbnailsOfTheMenusToTheResults();
     void subfolderSearch_imageOpened_backAndUpInThePageModes();
     void subfolderSearch_imageOpenedThenAnotherFolder_escToItsThumbnails();
     void subfolderSearch_imageInTheLocation_shownWithoutLeaving();
@@ -10302,6 +10303,38 @@ void TestMainWindow::subfolderSearch_imageOpened_itsFoldersPagesEscBackToTheResu
              (VfsPath{Data(QStringLiteral("作品A")), QString()}));
     QVERIFY(panel->IsShowingSubfolderResults());
     QCOMPARE(panel->GetCurrentNode()->path, image);
+}
+
+void TestMainWindow::subfolderSearch_imageOpened_backToThumbnailsOfTheMenusToTheResults()
+{
+    // docs/milestones/M32.5-interface-structure.md, 規劃時找到的 2: Back to
+    // Thumbnails of the context menus, which says Esc, as Esc: back to the
+    // results, the image selected (its folder's thumbnails before).
+    CreateImages(Data(QStringLiteral("作品A/第2話")),
+                 {QStringLiteral("特典.png"), QStringLiteral("002.png")});
+    settings_->SetSearchOptions(SearchOptions{true, SearchKind::All});
+    MainWindow window(*settings_, paths_);
+    NavigateAndWait(window, Data(QStringLiteral("作品A")));
+    auto* panel = window.findChild<ThumbnailPanel*>();
+    QSignalSpy finished(&window.GetSubfolderSearch(), &SubfolderSearch::Finished);
+    Action(window, "action_thumbnail_mode_search")->trigger();
+    panel->SetFilterText(QStringLiteral("特典"));
+    QVERIFY(finished.wait());
+    const VfsPath image{Data(QStringLiteral("作品A/第2話/特典.png")), QString()};
+    panel->SelectItems(QList<VfsPath>{image});
+    panel->ActivateCurrent();
+    QVERIFY(window.IsPreviewMode());
+    QTRY_COMPARE(Preview(window)->GetPagePath(), image);
+    QSignalSpy ready(&window.GetNavigator(), &ContentNavigator::ItemsReady);
+    Action(window, "actionBackToThumbnails")->trigger();
+    QVERIFY(IsThumbnailMode(window));
+    QVERIFY(ready.wait());
+    QCOMPARE(window.GetNavigator().GetLocation(),
+             (VfsPath{Data(QStringLiteral("作品A")), QString()}));
+    QVERIFY(panel->IsShowingSubfolderResults());
+    const VfsNode* current = panel->GetCurrentNode();
+    QVERIFY(current != nullptr);
+    QCOMPARE(current->path, image);
 }
 
 void TestMainWindow::subfolderSearch_imageOpened_backAndUpInThePageModes()
