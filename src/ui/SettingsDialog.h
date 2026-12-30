@@ -114,13 +114,13 @@ private:
     QScreen* FittingScreen() const;
     QWidget* CreateGeneralPage();
     QWidget* CreateThumbnailsPage();
+    QWidget* CreateViewingPage();
     QWidget* CreatePreviewPage();
-    QWidget* CreateAnimationPage();
     QWidget* CreateReadingPage();
     QWidget* CreateFileOperationsPage();
     QWidget* CreateMousePage();
     QWidget* CreatePerformancePage();
-    QWidget* CreateAdvancedPage();
+    QWidget* CreateDiagnosticsPage();
     // Logs the change of key, with its value as settings.json has it (M15,
     // 待處理清單 M11-R1: not the words of the interface), and emits
     // SettingsChanged().

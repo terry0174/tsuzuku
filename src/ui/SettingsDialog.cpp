@@ -1345,14 +1345,16 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
         pages_->addWidget(page);
         categories_->AddCategory(name);
     };
-    // General: Appearance before (M14-06). The modes' named as the modes, the
-    // animations' after the reading mode's (M18.5-05, -06, the owner).
+    // General: Appearance before (M14-06). The modes' named as the modes
+    // (M18.5-05, -06, the owner). Since M32.5 (實作時的決定 1, the owner's
+    // mock-up): what both page modes share with the animations' after the
+    // thumbnail mode's, the names in archives with the files'.
     add_page(CreateGeneralPage(), tr("&General"));
     add_page(CreateThumbnailsPage(), tr("&Thumbnail Mode"));
+    add_page(CreateViewingPage(), tr("&Viewing"));
     add_page(CreatePreviewPage(), tr("&Preview Mode"));
     add_page(CreateReadingPage(), tr("&Reading Mode"));
-    add_page(CreateAnimationPage(), tr("A&nimation"));
-    add_page(CreateFileOperationsPage(), tr("&File Operations"));
+    add_page(CreateFileOperationsPage(), tr("&Files and Archives"));
     if (shortcuts != nullptr) {
         // Scrolled as a whole when the dialog is shorter than it, as the
         // other pages (Page()): at the largest fonts on a short screen its
@@ -1395,12 +1397,12 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     // The settings few change below a line (實作時的決定 1).
     categories_->AddSeparator();
     // The memory's tab (M18.5-03) with the presets and the performance
-    // settings of Advanced and Animation (M32): 效能 in Chinese. Its name in
-    // English stays: each letter of Performance is another tab's or on some
-    // page, Y of Memory on none (docs/milestones/M32-performance-settings.md,
-    // 實作時的決定 4).
-    add_page(CreatePerformancePage(), tr("Memor&y"));
-    add_page(CreateAdvancedPage(), tr("A&dvanced"));
+    // settings of Advanced and Animation (M32): 效能 in Chinese, Performance
+    // in English since M32.5, its N Animation's before (docs/milestones/
+    // M32-performance-settings.md, 實作時的決定 4). The diagnostics,
+    // Advanced's, on their own.
+    add_page(CreatePerformancePage(), tr("Performa&nce"));
+    add_page(CreateDiagnosticsPage(), tr("&Diagnostics"));
     connect(categories_, &CategoryList::CategoryChanged, pages_, &QStackedWidget::setCurrentIndex);
     // The notes that say keys follow them: changed on the shortcuts' tab,
     // reset, imported (M23).
@@ -1477,8 +1479,10 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
 
 QWidget* SettingsDialog::CreateGeneralPage()
 {
-    // docs/milestones/M15-shortcuts-and-settings.md, 表 1: the interface,
-    // opening, and what both page modes share.
+    // docs/milestones/M15-shortcuts-and-settings.md, 表 1: the interface and
+    // opening; what both page modes share on the viewing page, the hidden
+    // items on the thumbnail mode's since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 實作時的決定 1).
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
 
@@ -1579,18 +1583,6 @@ QWidget* SettingsDialog::CreateGeneralPage()
         Changed("viewer.open_image_mode");
     });
     AddRow(form, tr("Open &images in:"), open_image, open_image);
-    // docs/milestones/M29-search-covers-sort.md, 設計重點 6 (圖 6).
-    auto* show_hidden = new QCheckBox(tr("Sho&w hidden files and folders"), page);
-    show_hidden->setObjectName(QStringLiteral("showHiddenItemsCheck"));
-    show_hidden->setChecked(settings_.GetShowHiddenItems());
-    connect(show_hidden, &QCheckBox::toggled, this, [this](bool shown) {
-        settings_.SetShowHiddenItems(shown);
-        Changed("viewer.show_hidden_items");
-    });
-    AddRow(form, tr("Hidden items:"), show_hidden,
-           Stack({show_hidden, Note(tr("Listed in the thumbnails, the folder tree and the pages, "
-                                       "drawn faint; the system's files stay unlisted"),
-                                    page)}));
     // How many books the reading history keeps (docs/milestones/
     // M30-startup-history.md, 設計重點 3.1): the window applies it when the
     // settings close, so that a lower count passed on the way drops nothing.
@@ -1610,227 +1602,23 @@ QWidget* SettingsDialog::CreateGeneralPage()
                           "forgotten when the settings close"),
                        page)}));
 
-    // What the preview and the reading modes share (M15: on the Preview tab
-    // before). The interpolation as the menu names them (docs/milestones/
-    // M11-interpolation.md, 圖 2).
-    AddSection(form, tr("Viewing (Preview and Reading Modes)"));
-    // First, the layout's bars (docs/milestones/M28-layout.md, 設計重點 7,
-    // 圖 1; M28-01): a check box for each, checked when it always shows, what
-    // unchecked is under them; the left bar third (docs/milestones/
-    // M28.5-left-bar.md, 設計重點 2.1, 圖 5). No letters: none of their words
-    // is left on the page.
-    const auto bar_box = [this, page](const char* name, const QString& text, LayoutBar bar,
-                                      const char* key) {
-        auto* box = new QCheckBox(text, page);
-        box->setObjectName(QLatin1String(name));
-        box->setChecked(settings_.GetBarMode(bar) == BarMode::Shown);
-        connect(box, &QCheckBox::toggled, this, [this, bar, key](bool shown) {
-            settings_.SetBarMode(bar, shown ? BarMode::Shown : BarMode::AutoHide);
-            Changed(key);
-        });
-        return box;
-    };
-    QCheckBox* top_bar =
-        bar_box("layoutTopBarCheck", TopBarText(), LayoutBar::Top, "ui.layout.top_bar");
-    QCheckBox* bottom_bar =
-        bar_box("layoutBottomBarCheck", tr("Bottom bar (page slider, status bar)"),
-                LayoutBar::Bottom, "ui.layout.bottom_bar");
-    QCheckBox* left_bar = bar_box("layoutLeftBarCheck", tr("Left bar (icon bar)"), LayoutBar::Left,
-                                  "ui.layout.left_bar");
-    QLabel* layout_note = Note(
-        tr("Unchecked, a bar hides automatically: it shows when the mouse goes to its edge"), page);
-    layout_note->setObjectName(QStringLiteral("layoutNote"));
-    AddRow(form, tr("Layout:"), top_bar,
-           Stack({RowOrColumn({top_bar, bottom_bar, left_bar}), layout_note}));
-    auto* interpolation = new QComboBox(page);
-    interpolation->setObjectName(QStringLiteral("interpolationCombo"));
-    for (const Interpolation each : kInterpolations) {
-        interpolation->addItem(InterpolationLabel(each), static_cast<int>(each));
-    }
-    interpolation->setCurrentIndex(
-        interpolation->findData(static_cast<int>(settings_.GetPreviewInterpolation())));
-    connect(interpolation, &QComboBox::currentIndexChanged, this, [this, interpolation] {
-        const auto chosen = static_cast<Interpolation>(interpolation->currentData().toInt());
-        settings_.SetPreviewInterpolation(chosen);
-        Changed("viewer.preview_mode.interpolation");
-    });
-    AddRow(form, tr("Int&erpolation:"), interpolation,
-           Stack({interpolation,
-                  Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page)}));
-
-    // Only shrinking (docs/milestones/M27-display-and-switching.md, 設計重點
-    // 1, 圖 8): the row says what, the box how. "Shrink Only" as the menus
-    // name it would have no letter of its own here (實作時的決定 1).
-    auto* shrink_only = new QCheckBox(tr("Shrink only, ne&ver enlarge"), page);
-    shrink_only->setObjectName(QStringLiteral("shrinkOnlyCheck"));
-    shrink_only->setChecked(settings_.GetShrinkOnly());
-    connect(shrink_only, &QCheckBox::toggled, this, [this](bool shrink) {
-        settings_.SetShrinkOnly(shrink);
-        Changed("viewer.shrink_only");
-    });
-    AddRow(
-        form, tr("Image size:"), shrink_only,
-        Stack({shrink_only,
-               Note(tr("Fit window, width and height, and the reading mode's page width"), page)}));
-
-    // The pages' background (設計重點 2, 圖 8): a colour of the list, or one
-    // picked from "Custom…" or the swatch beside it, which shows the colour.
-    // The row made first, before the list in the Tab order: made after it,
-    // the row came after the swatch, and Tab from the swatch went to the
-    // list again (the row's focus proxy).
-    using Kind = PageBackground::Kind;
-    auto* background_row = new QWidget(page);
-    auto* background = new QComboBox(background_row);
-    background->setObjectName(QStringLiteral("backgroundCombo"));
-    background->addItem(tr("Same as the Theme"), static_cast<int>(Kind::Theme));
-    background->addItem(tr("Black"), static_cast<int>(Kind::Black));
-    background->addItem(tr("White"), static_cast<int>(Kind::White));
-    background->addItem(tr("Gray"), static_cast<int>(Kind::Gray));
-    background->addItem(tr("Custom…"), static_cast<int>(Kind::Custom));
-    auto* swatch = new ColorSwatch(background_row);
-    swatch->setObjectName(QStringLiteral("backgroundSwatch"));
-    swatch->setToolTip(tr("Choose a colour"));
-    swatch->setAccessibleName(tr("Choose a colour"));
-    // The list (without applying it again) and the swatch as background is.
-    const auto show_background = [background, swatch](const PageBackground& value) {
-        const QSignalBlocker blocker(background);
-        background->setCurrentIndex(background->findData(static_cast<int>(value.kind)));
-        swatch->SetColor(value.GetColor());
-    };
-    show_background(settings_.GetPageBackground());
-    const auto set_background = [this, show_background](const PageBackground& value) {
-        show_background(value);
-        if (value != settings_.GetPageBackground()) {
-            settings_.SetPageBackground(value);
-            Changed("viewer.background");
-        }
-    };
-    // Custom… chosen again from the list, which then does not change, picks
-    // another colour (ST-07, M31.5); moved onto with the keys or the wheel,
-    // the list changes, then is activated: picked once, by the change.
-    auto picked_by_change = std::make_shared<bool>(false);
-    connect(background, &QComboBox::currentIndexChanged, this,
-            [this, background, show_background, set_background, picked_by_change] {
-                const auto kind = static_cast<Kind>(background->currentData().toInt());
-                if (kind != Kind::Custom) {
-                    set_background(PageBackground{.kind = kind});
-                    return;
-                }
-                *picked_by_change = true;
-                // Cancelled: the list back to the background as it is.
-                if (const std::optional<QColor> color = PickBackgroundColor()) {
-                    set_background(PageBackground{.kind = kind, .custom = *color});
-                } else {
-                    show_background(settings_.GetPageBackground());
-                }
-            });
-    connect(swatch, &QPushButton::clicked, this, [this, set_background] {
-        if (const std::optional<QColor> color = PickBackgroundColor()) {
-            set_background(PageBackground{.kind = Kind::Custom, .custom = *color});
-        }
-    });
-    connect(background, &QComboBox::activated, this,
-            [this, background, set_background, picked_by_change](int index) {
-                if (std::exchange(*picked_by_change, false) ||
-                    static_cast<Kind>(background->itemData(index).toInt()) != Kind::Custom) {
-                    return;
-                }
-                if (const std::optional<QColor> color = PickBackgroundColor()) {
-                    set_background(PageBackground{.kind = Kind::Custom, .custom = *color});
-                }
-            });
-    background_row->setFocusProxy(background);
-    auto* background_layout = new QHBoxLayout(background_row);
-    background_layout->setContentsMargins(0, 0, 0, 0);
-    background_layout->addWidget(background, 1);
-    background_layout->addWidget(swatch);
-    AddRow(form, tr("&Background:"), background, background_row);
-
-    auto* at_last_page = new QComboBox(page);
-    at_last_page->setObjectName(QStringLiteral("atLastPageCombo"));
-    at_last_page->addItem(tr("Go to the Next Folder"), static_cast<int>(AtLastPage::NextFolder));
-    at_last_page->addItem(tr("Back to the First Page"), static_cast<int>(AtLastPage::FirstPage));
-    at_last_page->addItem(tr("Stay on the Last Page"), static_cast<int>(AtLastPage::Stay));
-    at_last_page->setCurrentIndex(
-        at_last_page->findData(static_cast<int>(settings_.GetAtLastPage())));
-    connect(at_last_page, &QComboBox::currentIndexChanged, this, [this, at_last_page] {
-        settings_.SetAtLastPage(static_cast<AtLastPage>(at_last_page->currentData().toInt()));
-        Changed("viewer.preview_mode.at_last_page");
-    });
-    AddRow(form, tr("&After the last page:"), at_last_page, at_last_page);
-
-    // Where turning back from the first page opens the previous folder
-    // (docs/milestones/M27-display-and-switching.md, M27-01): only when the
-    // last page goes on to the next folder (turning back from the first
-    // page stays there otherwise), as the animations' when decoding cannot
-    // keep up is only with autoplay. "Before the first page", beside "After
-    // the last page", would have no letter of its own here.
-    auto* previous_folder_page = new QComboBox(page);
-    previous_folder_page->setObjectName(QStringLiteral("previousFolderPageCombo"));
-    previous_folder_page->addItem(tr("Previous Folder's First Page"),
-                                  static_cast<int>(PreviousFolderPage::FirstPage));
-    previous_folder_page->addItem(tr("Previous Folder's Last Page"),
-                                  static_cast<int>(PreviousFolderPage::LastPage));
-    previous_folder_page->setCurrentIndex(
-        previous_folder_page->findData(static_cast<int>(settings_.GetPreviousFolderPage())));
-    connect(previous_folder_page, &QComboBox::currentIndexChanged, this,
-            [this, previous_folder_page] {
-                settings_.SetPreviousFolderPage(
-                    static_cast<PreviousFolderPage>(previous_folder_page->currentData().toInt()));
-                Changed("viewer.preview_mode.previous_folder_page");
-            });
-    const auto enable_previous_folder_page = [at_last_page, previous_folder_page] {
-        previous_folder_page->setEnabled(at_last_page->currentData().toInt() ==
-                                         static_cast<int>(AtLastPage::NextFolder));
-    };
-    enable_previous_folder_page();
-    connect(at_last_page, &QComboBox::currentIndexChanged, this, enable_previous_folder_page);
-    AddRow(form, tr("Ba&ck from the first page:"), previous_folder_page, previous_folder_page);
-
-    // The page slider's thumbnails, when it is dragged and when the keys
-    // operate it (docs/milestones/M9.5-keyboard.md).
-    auto* thumbnails = new QCheckBox(tr("&Show thumbnails"), page);
-    thumbnails->setObjectName(QStringLiteral("sliderThumbnailsCheck"));
-    thumbnails->setChecked(settings_.GetSliderThumbnails());
-    connect(thumbnails, &QCheckBox::toggled, this, [this](bool show) {
-        settings_.SetSliderThumbnails(show);
-        Changed("viewer.preview_mode.slider_thumbnails");
-    });
-    AddRow(form, tr("Going to a page:"), thumbnails, thumbnails);
-
     // Through the controls, which apply and log each change.
-    connect(
-        AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked, this,
-        [theme, font, startup, open_folder, open_image, show_hidden, history_limit, top_bar,
-         bottom_bar, left_bar, interpolation, shrink_only, set_background, at_last_page,
-         previous_folder_page, thumbnails] {
-            const Settings defaults{QString()};  // never loaded: every value is the default
-            // Not the language (R2-U138, M31.5): its default, Traditional
-            // Chinese, may not be one the user reads, and it asked to restart
-            // in it.
-            theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
-            font->SetValue(defaults.GetFontSize());
-            startup->setCurrentIndex(
-                startup->findData(static_cast<int>(defaults.GetStartupOpen())));
-            open_folder->setCurrentIndex(
-                open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
-            open_image->setCurrentIndex(
-                open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
-            show_hidden->setChecked(defaults.GetShowHiddenItems());
-            history_limit->SetValue(defaults.GetReadingHistoryLimit());
-            top_bar->setChecked(defaults.GetBarMode(LayoutBar::Top) == BarMode::Shown);
-            bottom_bar->setChecked(defaults.GetBarMode(LayoutBar::Bottom) == BarMode::Shown);
-            left_bar->setChecked(defaults.GetBarMode(LayoutBar::Left) == BarMode::Shown);
-            interpolation->setCurrentIndex(
-                interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
-            shrink_only->setChecked(defaults.GetShrinkOnly());
-            set_background(defaults.GetPageBackground());
-            at_last_page->setCurrentIndex(
-                at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
-            previous_folder_page->setCurrentIndex(
-                previous_folder_page->findData(static_cast<int>(defaults.GetPreviousFolderPage())));
-            thumbnails->setChecked(defaults.GetSliderThumbnails());
-        });
+    connect(AddRestoreButton(page, QStringLiteral("appearanceDefaults")), &QPushButton::clicked,
+            this, [theme, font, startup, open_folder, open_image, history_limit] {
+                const Settings defaults{QString()};  // never loaded: every value is the default
+                // Not the language (R2-U138, M31.5): its default, Traditional
+                // Chinese, may not be one the user reads, and it asked to restart
+                // in it.
+                theme->setCurrentIndex(theme->findData(static_cast<int>(defaults.GetTheme())));
+                font->SetValue(defaults.GetFontSize());
+                startup->setCurrentIndex(
+                    startup->findData(static_cast<int>(defaults.GetStartupOpen())));
+                open_folder->setCurrentIndex(
+                    open_folder->findData(static_cast<int>(defaults.GetOpenFolderMode())));
+                open_image->setCurrentIndex(
+                    open_image->findData(static_cast<int>(defaults.GetOpenImageMode())));
+                history_limit->SetValue(defaults.GetReadingHistoryLimit());
+            });
     return page;
 }
 
@@ -1881,12 +1669,67 @@ QWidget* SettingsDialog::CreateThumbnailsPage()
     name_font_row->setEnabled(names->isChecked());
     connect(names, &QCheckBox::toggled, name_font_row, &QWidget::setEnabled);
 
+    // The hidden items (General's before) and the search (Advanced's), the
+    // thumbnail mode's since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 實作時的決定 1). H for the hidden items:
+    // W is the names'.
+    AddSection(form, tr("Listing"));
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 6 (圖 6).
+    auto* show_hidden = new QCheckBox(tr("Show &hidden files and folders"), page);
+    show_hidden->setObjectName(QStringLiteral("showHiddenItemsCheck"));
+    show_hidden->setChecked(settings_.GetShowHiddenItems());
+    connect(show_hidden, &QCheckBox::toggled, this, [this](bool shown) {
+        settings_.SetShowHiddenItems(shown);
+        Changed("viewer.show_hidden_items");
+    });
+    AddRow(form, tr("Hidden items:"), show_hidden,
+           Stack({show_hidden, Note(tr("Listed in the thumbnails, the folder tree and the pages, "
+                                       "drawn faint; the system's files stay unlisted"),
+                                    page)}));
+
+    // docs/milestones/M29-search-covers-sort.md, 設計重點 2.3 (圖 7).
+    AddSection(form, tr("Search"));
+    auto* search_levels = new StepSlider(
+        QStringLiteral("searchLevels"), kSearchLevelsSteps, settings_.GetSearchLevels(),
+        [](int levels) {
+            return levels == 1 ? SettingsDialog::tr("1 level")
+                               : SettingsDialog::tr("%1 levels").arg(levels);
+        },
+        [this](int levels) {
+            settings_.SetSearchLevels(levels);
+            Changed("viewer.search.levels");
+        },
+        page);
+    AddRow(form, tr("Search su&bfolders down:"), search_levels, search_levels);
+    // The texts searched for (設計重點 2.6): kept until cleared here.
+    clear_search_history_ = new QPushButton(tr("Cle&ar"), page);
+    clear_search_history_->setObjectName(QStringLiteral("clearSearchHistoryButton"));
+    clear_search_history_->setEnabled(false);  // SetSearchHistoryClear()
+    connect(clear_search_history_, &QPushButton::clicked, this, [this] {
+        if (clear_search_history_action_) {
+            clear_search_history_action_();
+        }
+        clear_search_history_->setEnabled(false);
+    });
+    auto* history_row = new QWidget(page);
+    history_row->setFocusProxy(clear_search_history_);
+    auto* history_layout = new QHBoxLayout(history_row);
+    history_layout->setContentsMargins(0, 0, 0, 0);
+    history_layout->addWidget(clear_search_history_);
+    history_layout->addStretch();
+    AddRow(form, tr("Search history:"), clear_search_history_, history_row);
+
+    // The values as wide as the widest, the sliders lined up (M15, R2-U145).
+    align_values_ << LineUp({size, search_levels});
+
     connect(AddRestoreButton(page, QStringLiteral("thumbnailsDefaults")), &QPushButton::clicked,
-            this, [size, names, name_font] {
+            this, [size, names, name_font, show_hidden, search_levels] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 size->SetValue(defaults.GetThumbnailSize());
                 names->setChecked(defaults.GetShowFilenames());
                 name_font->SetValue(defaults.GetFilenameFontSize());
+                show_hidden->setChecked(defaults.GetShowHiddenItems());
+                search_levels->SetValue(defaults.GetSearchLevels());
             });
     return page;
 }
@@ -2098,12 +1941,212 @@ QWidget* SettingsDialog::CreatePreviewPage()
     return page;
 }
 
-QWidget* SettingsDialog::CreateAnimationPage()
+QWidget* SettingsDialog::CreateViewingPage()
 {
-    // docs/milestones/M12-animation.md, 圖 4: a tab of their own (M12-06);
-    // autoplay and looping first, before what autoplay decides (M15).
+    // What the preview and the reading modes share (General's), then the
+    // animations' (a tab of their own since M12-06): one page since M32.5
+    // (docs/milestones/M32.5-interface-structure.md, 實作時的決定 1, the
+    // owner's mock-up). The letters taken twice then moved: the shrinking's
+    // to H (V is the page's), the animations' to O, W and Y (U is Restore
+    // Defaults').
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
+
+    // What the preview and the reading modes share (M15: on the Preview tab
+    // before, General's until M32.5). The interpolation as the menu names
+    // them (docs/milestones/M11-interpolation.md, 圖 2).
+    AddSection(form, tr("Display",
+                        "the first group of the viewing settings: the pages on the "
+                        "screen"));
+    // First, the layout's bars (docs/milestones/M28-layout.md, 設計重點 7,
+    // 圖 1; M28-01): a check box for each, checked when it always shows, what
+    // unchecked is under them; the left bar third (docs/milestones/
+    // M28.5-left-bar.md, 設計重點 2.1, 圖 5). No letters: none of their words
+    // is left on the page.
+    const auto bar_box = [this, page](const char* name, const QString& text, LayoutBar bar,
+                                      const char* key) {
+        auto* box = new QCheckBox(text, page);
+        box->setObjectName(QLatin1String(name));
+        box->setChecked(settings_.GetBarMode(bar) == BarMode::Shown);
+        connect(box, &QCheckBox::toggled, this, [this, bar, key](bool shown) {
+            settings_.SetBarMode(bar, shown ? BarMode::Shown : BarMode::AutoHide);
+            Changed(key);
+        });
+        return box;
+    };
+    QCheckBox* top_bar =
+        bar_box("layoutTopBarCheck", TopBarText(), LayoutBar::Top, "ui.layout.top_bar");
+    QCheckBox* bottom_bar =
+        bar_box("layoutBottomBarCheck", tr("Bottom bar (page slider, status bar)"),
+                LayoutBar::Bottom, "ui.layout.bottom_bar");
+    QCheckBox* left_bar = bar_box("layoutLeftBarCheck", tr("Left bar (icon bar)"), LayoutBar::Left,
+                                  "ui.layout.left_bar");
+    QLabel* layout_note = Note(
+        tr("Unchecked, a bar hides automatically: it shows when the mouse goes to its edge"), page);
+    layout_note->setObjectName(QStringLiteral("layoutNote"));
+    AddRow(form, tr("Layout:"), top_bar,
+           Stack({RowOrColumn({top_bar, bottom_bar, left_bar}), layout_note}));
+    auto* interpolation = new QComboBox(page);
+    interpolation->setObjectName(QStringLiteral("interpolationCombo"));
+    for (const Interpolation each : kInterpolations) {
+        interpolation->addItem(InterpolationLabel(each), static_cast<int>(each));
+    }
+    interpolation->setCurrentIndex(
+        interpolation->findData(static_cast<int>(settings_.GetPreviewInterpolation())));
+    connect(interpolation, &QComboBox::currentIndexChanged, this, [this, interpolation] {
+        const auto chosen = static_cast<Interpolation>(interpolation->currentData().toInt());
+        settings_.SetPreviewInterpolation(chosen);
+        Changed("viewer.preview_mode.interpolation");
+    });
+    AddRow(form, tr("Int&erpolation:"), interpolation,
+           Stack({interpolation,
+                  Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page)}));
+
+    // Only shrinking (docs/milestones/M27-display-and-switching.md, 設計重點
+    // 1, 圖 8): the row says what, the box how. "Shrink Only" as the menus
+    // name it would have no letter of its own here (實作時的決定 1).
+    auto* shrink_only = new QCheckBox(tr("S&hrink only, never enlarge"), page);
+    shrink_only->setObjectName(QStringLiteral("shrinkOnlyCheck"));
+    shrink_only->setChecked(settings_.GetShrinkOnly());
+    connect(shrink_only, &QCheckBox::toggled, this, [this](bool shrink) {
+        settings_.SetShrinkOnly(shrink);
+        Changed("viewer.shrink_only");
+    });
+    AddRow(
+        form, tr("Image size:"), shrink_only,
+        Stack({shrink_only,
+               Note(tr("Fit window, width and height, and the reading mode's page width"), page)}));
+
+    // The pages' background (設計重點 2, 圖 8): a colour of the list, or one
+    // picked from "Custom…" or the swatch beside it, which shows the colour.
+    // The row made first, before the list in the Tab order: made after it,
+    // the row came after the swatch, and Tab from the swatch went to the
+    // list again (the row's focus proxy).
+    using Kind = PageBackground::Kind;
+    auto* background_row = new QWidget(page);
+    auto* background = new QComboBox(background_row);
+    background->setObjectName(QStringLiteral("backgroundCombo"));
+    background->addItem(tr("Same as the Theme"), static_cast<int>(Kind::Theme));
+    background->addItem(tr("Black"), static_cast<int>(Kind::Black));
+    background->addItem(tr("White"), static_cast<int>(Kind::White));
+    background->addItem(tr("Gray"), static_cast<int>(Kind::Gray));
+    background->addItem(tr("Custom…"), static_cast<int>(Kind::Custom));
+    auto* swatch = new ColorSwatch(background_row);
+    swatch->setObjectName(QStringLiteral("backgroundSwatch"));
+    swatch->setToolTip(tr("Choose a colour"));
+    swatch->setAccessibleName(tr("Choose a colour"));
+    // The list (without applying it again) and the swatch as background is.
+    const auto show_background = [background, swatch](const PageBackground& value) {
+        const QSignalBlocker blocker(background);
+        background->setCurrentIndex(background->findData(static_cast<int>(value.kind)));
+        swatch->SetColor(value.GetColor());
+    };
+    show_background(settings_.GetPageBackground());
+    const auto set_background = [this, show_background](const PageBackground& value) {
+        show_background(value);
+        if (value != settings_.GetPageBackground()) {
+            settings_.SetPageBackground(value);
+            Changed("viewer.background");
+        }
+    };
+    // Custom… chosen again from the list, which then does not change, picks
+    // another colour (ST-07, M31.5); moved onto with the keys or the wheel,
+    // the list changes, then is activated: picked once, by the change.
+    auto picked_by_change = std::make_shared<bool>(false);
+    connect(background, &QComboBox::currentIndexChanged, this,
+            [this, background, show_background, set_background, picked_by_change] {
+                const auto kind = static_cast<Kind>(background->currentData().toInt());
+                if (kind != Kind::Custom) {
+                    set_background(PageBackground{.kind = kind});
+                    return;
+                }
+                *picked_by_change = true;
+                // Cancelled: the list back to the background as it is.
+                if (const std::optional<QColor> color = PickBackgroundColor()) {
+                    set_background(PageBackground{.kind = kind, .custom = *color});
+                } else {
+                    show_background(settings_.GetPageBackground());
+                }
+            });
+    connect(swatch, &QPushButton::clicked, this, [this, set_background] {
+        if (const std::optional<QColor> color = PickBackgroundColor()) {
+            set_background(PageBackground{.kind = Kind::Custom, .custom = *color});
+        }
+    });
+    connect(background, &QComboBox::activated, this,
+            [this, background, set_background, picked_by_change](int index) {
+                if (std::exchange(*picked_by_change, false) ||
+                    static_cast<Kind>(background->itemData(index).toInt()) != Kind::Custom) {
+                    return;
+                }
+                if (const std::optional<QColor> color = PickBackgroundColor()) {
+                    set_background(PageBackground{.kind = Kind::Custom, .custom = *color});
+                }
+            });
+    background_row->setFocusProxy(background);
+    auto* background_layout = new QHBoxLayout(background_row);
+    background_layout->setContentsMargins(0, 0, 0, 0);
+    background_layout->addWidget(background, 1);
+    background_layout->addWidget(swatch);
+    AddRow(form, tr("&Background:"), background, background_row);
+
+    // Past the first and the last pages, and going to a page: a group of
+    // their own since M32.5.
+    AddSection(form, tr("Turning Pages"));
+    auto* at_last_page = new QComboBox(page);
+    at_last_page->setObjectName(QStringLiteral("atLastPageCombo"));
+    at_last_page->addItem(tr("Go to the Next Folder"), static_cast<int>(AtLastPage::NextFolder));
+    at_last_page->addItem(tr("Back to the First Page"), static_cast<int>(AtLastPage::FirstPage));
+    at_last_page->addItem(tr("Stay on the Last Page"), static_cast<int>(AtLastPage::Stay));
+    at_last_page->setCurrentIndex(
+        at_last_page->findData(static_cast<int>(settings_.GetAtLastPage())));
+    connect(at_last_page, &QComboBox::currentIndexChanged, this, [this, at_last_page] {
+        settings_.SetAtLastPage(static_cast<AtLastPage>(at_last_page->currentData().toInt()));
+        Changed("viewer.preview_mode.at_last_page");
+    });
+    AddRow(form, tr("&After the last page:"), at_last_page, at_last_page);
+
+    // Where turning back from the first page opens the previous folder
+    // (docs/milestones/M27-display-and-switching.md, M27-01): only when the
+    // last page goes on to the next folder (turning back from the first
+    // page stays there otherwise), as the animations' when decoding cannot
+    // keep up is only with autoplay. "Before the first page", beside "After
+    // the last page", would have no letter of its own here.
+    auto* previous_folder_page = new QComboBox(page);
+    previous_folder_page->setObjectName(QStringLiteral("previousFolderPageCombo"));
+    previous_folder_page->addItem(tr("Previous Folder's First Page"),
+                                  static_cast<int>(PreviousFolderPage::FirstPage));
+    previous_folder_page->addItem(tr("Previous Folder's Last Page"),
+                                  static_cast<int>(PreviousFolderPage::LastPage));
+    previous_folder_page->setCurrentIndex(
+        previous_folder_page->findData(static_cast<int>(settings_.GetPreviousFolderPage())));
+    connect(previous_folder_page, &QComboBox::currentIndexChanged, this,
+            [this, previous_folder_page] {
+                settings_.SetPreviousFolderPage(
+                    static_cast<PreviousFolderPage>(previous_folder_page->currentData().toInt()));
+                Changed("viewer.preview_mode.previous_folder_page");
+            });
+    const auto enable_previous_folder_page = [at_last_page, previous_folder_page] {
+        previous_folder_page->setEnabled(at_last_page->currentData().toInt() ==
+                                         static_cast<int>(AtLastPage::NextFolder));
+    };
+    enable_previous_folder_page();
+    connect(at_last_page, &QComboBox::currentIndexChanged, this, enable_previous_folder_page);
+    AddRow(form, tr("Ba&ck from the first page:"), previous_folder_page, previous_folder_page);
+
+    // The page slider's thumbnails, when it is dragged and when the keys
+    // operate it (docs/milestones/M9.5-keyboard.md).
+    auto* thumbnails = new QCheckBox(tr("&Show thumbnails"), page);
+    thumbnails->setObjectName(QStringLiteral("sliderThumbnailsCheck"));
+    thumbnails->setChecked(settings_.GetSliderThumbnails());
+    connect(thumbnails, &QCheckBox::toggled, this, [this](bool show) {
+        settings_.SetSliderThumbnails(show);
+        Changed("viewer.preview_mode.slider_thumbnails");
+    });
+    AddRow(form, tr("Going to a page:"), thumbnails, thumbnails);
+
+    // docs/milestones/M12-animation.md, 圖 4: autoplay and looping first,
+    // before what autoplay decides (M15).
     const auto check = [this, page](const char* name, const QString& text, bool on,
                                     void (Settings::*set)(bool), const char* key) {
         auto* box = new QCheckBox(text, page);
@@ -2116,9 +2159,9 @@ QWidget* SettingsDialog::CreateAnimationPage()
         return box;
     };
 
-    AddSection(form, tr("Playback"));
+    AddSection(form, tr("Animation"));
     QCheckBox* autoplay =
-        check("animationAutoplayCheck", tr("&Autoplay"), settings_.GetPreviewAnimationAutoplay(),
+        check("animationAutoplayCheck", tr("Aut&oplay"), settings_.GetPreviewAnimationAutoplay(),
               &Settings::SetPreviewAnimationAutoplay, "viewer.preview_mode.animation_autoplay");
     QCheckBox* loop =
         check("animationLoopCheck", tr("&Loop"), settings_.GetPreviewAnimationLoop(),
@@ -2138,7 +2181,7 @@ QWidget* SettingsDialog::CreateAnimationPage()
     });
     too_slow->setEnabled(autoplay->isChecked());
     connect(autoplay, &QCheckBox::toggled, too_slow, &QWidget::setEnabled);
-    AddRow(form, tr("When decoding &cannot keep up:"), too_slow,
+    AddRow(form, tr("&When decoding cannot keep up:"), too_slow,
            Stack({too_slow,
                   Note(tr("Animations whose frames do not all fit, when they decode slower than "
                           "they play."),
@@ -2155,11 +2198,11 @@ QWidget* SettingsDialog::CreateAnimationPage()
         settings_.SetPreviewAnimationSpeed(chosen);
         Changed("viewer.preview_mode.animation_speed");
     });
-    AddRow(form, tr("Playback &speed:"), speed, speed);
+    AddRow(form, tr("Pla&yback speed:"), speed, speed);
 
     // The double page's two side by side (docs/milestones/M13-double-page.md,
     // 圖 6).
-    AddSection(form, tr("Double Page"));
+    AddSection(form, tr("Animation in Double Page"));
     auto* double_page = new QComboBox(page);
     double_page->setObjectName(QStringLiteral("animationDoublePageCombo"));
     double_page->addItem(tr("Play Both"), static_cast<int>(DoublePageAnimation::PlayBoth));
@@ -2179,17 +2222,31 @@ QWidget* SettingsDialog::CreateAnimationPage()
                           "plays a round in turn, starting with the first page."),
                        page)}));
 
-    connect(AddRestoreButton(page, QStringLiteral("animationDefaults")), &QPushButton::clicked,
-            this, [autoplay, loop, speed, too_slow, double_page] {
-                const Settings defaults{QString()};  // never loaded: every value is the default
-                autoplay->setChecked(defaults.GetPreviewAnimationAutoplay());
-                loop->setChecked(defaults.GetPreviewAnimationLoop());
-                speed->setCurrentIndex(speed->findData(defaults.GetPreviewAnimationSpeed()));
-                too_slow->setCurrentIndex(
-                    too_slow->findData(defaults.GetPreviewAnimationStopWhenTooSlow()));
-                double_page->setCurrentIndex(double_page->findData(
-                    static_cast<int>(defaults.GetPreviewAnimationDoublePage())));
-            });
+    connect(
+        AddRestoreButton(page, QStringLiteral("viewingDefaults")), &QPushButton::clicked, this,
+        [top_bar, bottom_bar, left_bar, interpolation, shrink_only, set_background, at_last_page,
+         previous_folder_page, thumbnails, autoplay, loop, speed, too_slow, double_page] {
+            const Settings defaults{QString()};  // never loaded: every value is the default
+            top_bar->setChecked(defaults.GetBarMode(LayoutBar::Top) == BarMode::Shown);
+            bottom_bar->setChecked(defaults.GetBarMode(LayoutBar::Bottom) == BarMode::Shown);
+            left_bar->setChecked(defaults.GetBarMode(LayoutBar::Left) == BarMode::Shown);
+            interpolation->setCurrentIndex(
+                interpolation->findData(static_cast<int>(defaults.GetPreviewInterpolation())));
+            shrink_only->setChecked(defaults.GetShrinkOnly());
+            set_background(defaults.GetPageBackground());
+            at_last_page->setCurrentIndex(
+                at_last_page->findData(static_cast<int>(defaults.GetAtLastPage())));
+            previous_folder_page->setCurrentIndex(
+                previous_folder_page->findData(static_cast<int>(defaults.GetPreviousFolderPage())));
+            thumbnails->setChecked(defaults.GetSliderThumbnails());
+            autoplay->setChecked(defaults.GetPreviewAnimationAutoplay());
+            loop->setChecked(defaults.GetPreviewAnimationLoop());
+            speed->setCurrentIndex(speed->findData(defaults.GetPreviewAnimationSpeed()));
+            too_slow->setCurrentIndex(
+                too_slow->findData(defaults.GetPreviewAnimationStopWhenTooSlow()));
+            double_page->setCurrentIndex(
+                double_page->findData(static_cast<int>(defaults.GetPreviewAnimationDoublePage())));
+        });
     return page;
 }
 
@@ -2380,8 +2437,9 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     // 設計重點 4.1, 圖 3): each a name and a path, the first the one of Open
     // with External Program; the names edited where they are (F2, a double
     // click). The buttons beside the list, without letters: those of their
-    // words are the page's or the tabs'.
-    AddSection(form, tr("Opening"));
+    // words are the page's or the categories'. Named for what it lists since
+    // M32.5 (Opening before).
+    AddSection(form, tr("External Programs"));
     external_programs_ = new ProgramList(page);
     external_programs_->setObjectName(QStringLiteral("externalProgramsList"));
     external_programs_->setHeaderLabels({tr("Name"), tr("Program")});
@@ -2465,10 +2523,53 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     form->addRow(programs_label, programs_field);
     ShowPrograms(0);
 
+    // Advanced's before M32.5 (docs/milestones/M32.5-interface-structure.md,
+    // 實作時的決定 1). H for the detection: O is the delete method's.
+    // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md,
+    // 檔名的編碼): detected first, the encoding chosen when that cannot tell.
+    AddSection(form, tr("Archives"));
+    auto* detect = new QCheckBox(tr("Detect eac&h archive's encoding"), page);
+    detect->setObjectName(QStringLiteral("detectEncodingCheck"));
+    detect->setChecked(settings_.GetDetectFilenameEncoding());
+    connect(detect, &QCheckBox::toggled, this, [this](bool on) {
+        settings_.SetDetectFilenameEncoding(on);
+        Changed("archive.detect_filename_encoding");
+    });
+    AddRow(form, tr("Names in archives:"), detect, detect);
+    auto* encoding = new QComboBox(page);
+    encoding->setObjectName(QStringLiteral("filenameEncodingCombo"));
+    encoding->addItem(tr("Japanese (Shift-JIS)"), int(FilenameDecoder::Encoding::ShiftJis));
+    encoding->addItem(tr("Traditional Chinese (Big5)"), int(FilenameDecoder::Encoding::Big5));
+    encoding->addItem(tr("Simplified Chinese (GBK)"), int(FilenameDecoder::Encoding::Gbk));
+    encoding->addItem(tr("Korean (EUC-KR)"), int(FilenameDecoder::Encoding::EucKr));
+    encoding->setCurrentIndex(
+        std::max(encoding->findData(int(settings_.GetFallbackFilenameEncoding())), 0));
+    connect(encoding, &QComboBox::currentIndexChanged, this, [this, encoding] {
+        const auto chosen = FilenameDecoder::Encoding(encoding->currentData().toInt());
+        settings_.SetFallbackFilenameEncoding(chosen);
+        Changed("archive.fallback_filename_encoding");
+    });
+    // Changing them opens the archive being read again, in the thumbnail mode
+    // (MainWindow): said here (R2-U142, M31.5).
+    QLabel* reopens = Note(tr("Changed while an archive is open, it is opened again, in the "
+                              "thumbnail mode."),
+                           page);
+    reopens->setObjectName(QStringLiteral("archiveNamesNote"));
+    AddRow(form, tr("Fallback en&coding:"), encoding,
+           Stack({encoding,
+                  Note(tr("For names that are not Unicode: tried first when detection "
+                          "cannot tell, always used without it."),
+                       page),
+                  reopens}));
+
     connect(AddRestoreButton(page, QStringLiteral("fileOperationsDefaults")), &QPushButton::clicked,
-            this, [this, delete_method] {
+            this, [this, delete_method, detect, encoding] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
                 delete_method->setCurrentIndex(delete_method->findData(defaults.GetUseTrash()));
+                // The names in archives too (M15: left out since M9).
+                detect->setChecked(defaults.GetDetectFilenameEncoding());
+                encoding->setCurrentIndex(
+                    std::max(encoding->findData(int(defaults.GetFallbackFilenameEncoding())), 0));
                 confirm_trash_->setChecked(defaults.GetConfirmMoveToTrash());
                 if (settings_.GetExternalPrograms() != defaults.GetExternalPrograms()) {
                     settings_.SetExternalPrograms(defaults.GetExternalPrograms());
@@ -2927,7 +3028,8 @@ QWidget* SettingsDialog::CreatePerformancePage()
                Stack({pages, Note(tr("Pages and animation frames kept in the preview and the "
                                      "reading modes."),
                                   page)}));
-    add_detail(tr("Solid archi&ve memory:"), archives,
+    // Y since M32.5: V is the viewing page's (Memory's Y before).
+    add_detail(tr("Solid archive memor&y:"), archives,
                Stack({archives, Note(tr("Pages solid 7z and RAR archives decompressed on the "
                                         "way: turning back needs no decompressing again."),
                                      page)}));
@@ -3054,84 +3156,16 @@ void SettingsDialog::SetDetailsOpen(bool open)
     }
 }
 
-QWidget* SettingsDialog::CreateAdvancedPage()
+QWidget* SettingsDialog::CreateDiagnosticsPage()
 {
-    // In groups (M15): what both modes share, and the diagnostics. The memory
-    // on its own tab since M18.5-03.
+    // Advanced's diagnostics (M15), on a page of their own since M32.5: the
+    // names in archives with the files', the search with the thumbnail
+    // mode's (docs/milestones/M32.5-interface-structure.md, 實作時的決定 1).
     QFormLayout* form = nullptr;
     QWidget* page = Page(&form, this);
     const auto number = [](int value) {
         return QString::number(value);
     };
-
-    // Names in archives that are not UTF-8 (docs/milestones/M9-zip-cbz.md,
-    // 檔名的編碼): detected first, the encoding chosen when that cannot tell.
-    AddSection(form, tr("Archives"));
-    auto* detect = new QCheckBox(tr("Detect each archive's enc&oding"), page);
-    detect->setObjectName(QStringLiteral("detectEncodingCheck"));
-    detect->setChecked(settings_.GetDetectFilenameEncoding());
-    connect(detect, &QCheckBox::toggled, this, [this](bool on) {
-        settings_.SetDetectFilenameEncoding(on);
-        Changed("archive.detect_filename_encoding");
-    });
-    AddRow(form, tr("Names in archives:"), detect, detect);
-    auto* encoding = new QComboBox(page);
-    encoding->setObjectName(QStringLiteral("filenameEncodingCombo"));
-    encoding->addItem(tr("Japanese (Shift-JIS)"), int(FilenameDecoder::Encoding::ShiftJis));
-    encoding->addItem(tr("Traditional Chinese (Big5)"), int(FilenameDecoder::Encoding::Big5));
-    encoding->addItem(tr("Simplified Chinese (GBK)"), int(FilenameDecoder::Encoding::Gbk));
-    encoding->addItem(tr("Korean (EUC-KR)"), int(FilenameDecoder::Encoding::EucKr));
-    encoding->setCurrentIndex(
-        std::max(encoding->findData(int(settings_.GetFallbackFilenameEncoding())), 0));
-    connect(encoding, &QComboBox::currentIndexChanged, this, [this, encoding] {
-        const auto chosen = FilenameDecoder::Encoding(encoding->currentData().toInt());
-        settings_.SetFallbackFilenameEncoding(chosen);
-        Changed("archive.fallback_filename_encoding");
-    });
-    // Changing them opens the archive being read again, in the thumbnail mode
-    // (MainWindow): said here (R2-U142, M31.5).
-    QLabel* reopens = Note(tr("Changed while an archive is open, it is opened again, in the "
-                              "thumbnail mode."),
-                           page);
-    reopens->setObjectName(QStringLiteral("archiveNamesNote"));
-    AddRow(form, tr("Fallback en&coding:"), encoding,
-           Stack({encoding,
-                  Note(tr("For names that are not Unicode: tried first when detection "
-                          "cannot tell, always used without it."),
-                       page),
-                  reopens}));
-
-    // docs/milestones/M29-search-covers-sort.md, 設計重點 2.3 (圖 7).
-    AddSection(form, tr("Search"));
-    auto* search_levels = new StepSlider(
-        QStringLiteral("searchLevels"), kSearchLevelsSteps, settings_.GetSearchLevels(),
-        [](int levels) {
-            return levels == 1 ? SettingsDialog::tr("1 level")
-                               : SettingsDialog::tr("%1 levels").arg(levels);
-        },
-        [this](int levels) {
-            settings_.SetSearchLevels(levels);
-            Changed("viewer.search.levels");
-        },
-        page);
-    AddRow(form, tr("Search su&bfolders down:"), search_levels, search_levels);
-    // The texts searched for (設計重點 2.6): kept until cleared here.
-    clear_search_history_ = new QPushButton(tr("Cle&ar"), page);
-    clear_search_history_->setObjectName(QStringLiteral("clearSearchHistoryButton"));
-    clear_search_history_->setEnabled(false);  // SetSearchHistoryClear()
-    connect(clear_search_history_, &QPushButton::clicked, this, [this] {
-        if (clear_search_history_action_) {
-            clear_search_history_action_();
-        }
-        clear_search_history_->setEnabled(false);
-    });
-    auto* history_row = new QWidget(page);
-    history_row->setFocusProxy(clear_search_history_);
-    auto* history_layout = new QHBoxLayout(history_row);
-    history_layout->setContentsMargins(0, 0, 0, 0);
-    history_layout->addWidget(clear_search_history_);
-    history_layout->addStretch();
-    AddRow(form, tr("Search history:"), clear_search_history_, history_row);
 
     AddSection(form, tr("Diagnostics"));
     auto* level = new QComboBox(page);
@@ -3184,16 +3218,9 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     debug_overlay_note_->setObjectName(QStringLiteral("debugOverlayNote"));
     AddRow(form, tr("Debugging:"), overlay, Stack({overlay, debug_overlay_note_}));
 
-    align_values_ << LineUp({search_levels, logs});  // levels: M31.5
-
-    // The names in archives too (M15: left out since M9).
-    connect(AddRestoreButton(page, QStringLiteral("advancedDefaults")), &QPushButton::clicked, this,
-            [detect, encoding, search_levels, level, logs, dumps, overlay] {
+    connect(AddRestoreButton(page, QStringLiteral("diagnosticsDefaults")), &QPushButton::clicked,
+            this, [level, logs, dumps, overlay] {
                 const Settings defaults{QString()};  // never loaded: every value is the default
-                detect->setChecked(defaults.GetDetectFilenameEncoding());
-                encoding->setCurrentIndex(
-                    std::max(encoding->findData(int(defaults.GetFallbackFilenameEncoding())), 0));
-                search_levels->SetValue(defaults.GetSearchLevels());
                 level->setCurrentIndex(level->findData(static_cast<int>(defaults.GetLogLevel())));
                 logs->SetValue(defaults.GetMaxLogFiles());
                 if (dumps != nullptr) {

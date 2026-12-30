@@ -100,7 +100,7 @@ class TestSettingsDialog : public QObject {
 
 private slots:
     void init();
-    void construct_categories_areGeneralThumbnailsFileOperationsAndAdvanced();
+    void construct_withoutShortcuts_theOtherCategoriesInTheirOrder();
     void tabs_eachSettingIsOnTheTabOfWhatItIsFor();
     void general_openImageMode_thePreviewOrTheReadingMode();
     void general_openFolderMode_theThreeModes();
@@ -170,9 +170,9 @@ private slots:
     void slider_valueBetweenSteps_isShownUntilMoved();
     void slider_valueBetweenStepsDraggedAwayAndBack_showsTheSetting();
     void sliders_eachPage_lineUpAlsoAfterTheFontChanges();
-    void memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheTheme();
+    void performanceAndThumbnailSliders_lineUpWithTheFontSizeOfTheTheme();
     void slider_aloneOnItsPage_keepsItsWidthWhileDragged();
-    void mnemonics_eachTab_eachLetterOnce();
+    void mnemonics_eachCategoryInBothLanguages_eachLetterOnce();
     void restoreAll_button_besideCloseWithoutALetter();
     void restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults();
     void restoreAll_cancelled_nothingChanges();
@@ -201,9 +201,9 @@ private slots:
     void reading_widthNote_saysTheRangeOfTheLimit();
     void filenameFontSize_changes_areWrittenAtOnce();
     void fontSize_note_saysItAppliesWhenClosed();
-    void construct_withShortcuts_hasTheShortcutsCategoryBeforeAdvanced();
+    void construct_withShortcuts_hasTheShortcutsCategoryBeforeTheMouse();
     void construct_categories_namesWholeInTheList();
-    void construct_categories_aLineBeforeTheMemory();
+    void construct_categories_aLineBeforePerformance();
     void categories_ctrlTabOrPageKeys_goToTheNextAndThePrevious();
     void categories_ctrlTabInARecordingKeyBox_recordedNotTheNextCategory();
     void dialog_largestFont_withinTheScreenThePagesWhole();
@@ -216,6 +216,7 @@ private slots:
     void pages_focusOnASettingOutOfView_scrollsToIt();
     void pages_wheelOverASetting_scrollsThePage();
     void groups_eachTab_theSettingsOfTable1InOrder();
+    void groups_inChinese_theViewingPagesDisplayApartFromThePreviewModes();
     void checkBoxes_eachTab_inARowWithALabel();
     void dependents_eachTab_indentedUnderWhatTheyBelongTo();
     void dependents_largerFont_indentedAsFarAsTheCheckBoxText();
@@ -229,7 +230,7 @@ private slots:
     void general_background_customChosenAgain_picksAColour();
     void general_background_keysOntoCustom_pickOnce();
     void memoryUsage_largerFont_itsPartsLarger();
-    void advanced_sliders_valuesLinedUp();
+    void thumbnails_sliders_valuesLinedUp();
     void thumbnails_namesHidden_theirFontSizeGreyed();
     void advanced_archiveNames_toldTheArchiveReopens();
     void labels_ofEachRow_levelWithTheirControl();
@@ -471,8 +472,9 @@ private:
     static QStringList Groups(const SettingsDialog& dialog, const QString& tab)
     {
         QStringList titles;
-        const QFormLayout* form = CategoryPage(dialog, tab)->findChild<QFormLayout*>();
-        for (int row = 0; row < form->rowCount(); ++row) {
+        const QWidget* page = CategoryPage(dialog, tab);
+        const QFormLayout* form = page != nullptr ? page->findChild<QFormLayout*>() : nullptr;
+        for (int row = 0; form != nullptr && row < form->rowCount(); ++row) {
             const QLayoutItem* item = form->itemAt(row, QFormLayout::SpanningRole);
             if (item != nullptr && item->widget() != nullptr &&
                 item->widget()->objectName() == QLatin1String("settingsSection")) {
@@ -762,10 +764,14 @@ void TestSettingsDialog::init()
     shortcuts_ = std::make_unique<KeyboardShortcutManager>();
 }
 
-void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsCategoryBeforeAdvanced()
+void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsCategoryBeforeTheMouse()
 {
-    // The mouse's after the shortcuts' (M26, 待確認問題 2); the memory's
-    // letter Y since then, M the mouse's (實作時的決定 29).
+    // The mouse's after the shortcuts' (M26, 待確認問題 2), M its letter
+    // (實作時的決定 29). Since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 實作時的決定 1): what the preview and the
+    // reading modes share (General's) with the animations' after the
+    // thumbnail mode's, the files and archives, Performance and the
+    // diagnostics below the line.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const CategoryList* tabs = Categories(dialog);
     QVERIFY(tabs != nullptr);
@@ -773,11 +779,12 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsCategoryBeforeAd
     for (int i = 0; i < tabs->CategoryCount(); ++i) {
         names << tabs->CategoryName(i);
     }
-    QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnail Mode"),
-                                 QStringLiteral("&Preview Mode"), QStringLiteral("&Reading Mode"),
-                                 QStringLiteral("A&nimation"), QStringLiteral("&File Operations"),
-                                 QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("&Mouse"),
-                                 QStringLiteral("Memor&y"), QStringLiteral("A&dvanced")}));
+    QCOMPARE(names,
+             (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnail Mode"),
+                          QStringLiteral("&Viewing"), QStringLiteral("&Preview Mode"),
+                          QStringLiteral("&Reading Mode"), QStringLiteral("&Files and Archives"),
+                          QStringLiteral("&Keyboard Shortcuts"), QStringLiteral("&Mouse"),
+                          QStringLiteral("Performa&nce"), QStringLiteral("&Diagnostics")}));
 }
 
 void TestSettingsDialog::construct_categories_namesWholeInTheList()
@@ -805,10 +812,10 @@ void TestSettingsDialog::construct_categories_namesWholeInTheList()
     }
 }
 
-void TestSettingsDialog::construct_categories_aLineBeforeTheMemory()
+void TestSettingsDialog::construct_categories_aLineBeforePerformance()
 {
     // The settings few change below a line (實作時的決定 1): a row of the
-    // list that is no category, right before the memory's.
+    // list that is no category, right before Performance.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const CategoryList* categories = Categories(dialog);
     QVERIFY(categories != nullptr);
@@ -821,7 +828,7 @@ void TestSettingsDialog::construct_categories_aLineBeforeTheMemory()
     }
     QVERIFY(line > 0);
     QCOMPARE(categories->item(line - 1)->text(), QStringLiteral("&Mouse"));
-    QCOMPARE(categories->item(line + 1)->text(), QStringLiteral("Memor&y"));
+    QCOMPARE(categories->item(line + 1)->text(), QStringLiteral("Performa&nce"));
     QVERIFY(!categories->item(line)->flags().testFlag(Qt::ItemIsSelectable));
 }
 
@@ -907,22 +914,25 @@ void TestSettingsDialog::dialog_largeFont_withinTheScreenAndThePageScrolls()
     ApplyFontSize(32);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowCategory(dialog, QStringLiteral("A&dvanced"));
+    // The viewing page, the tallest since M32.5 (Advanced before).
+    ShowCategory(dialog, QStringLiteral("&Viewing"));
     const QRect available = dialog.screen()->availableGeometry();
     QVERIFY2(dialog.frameGeometry().height() <= available.height(),
              qPrintable(QStringLiteral("%1 > %2")
                             .arg(dialog.frameGeometry().height())
                             .arg(available.height())));
-    QWidget* page = CategoryPage(dialog, QStringLiteral("A&dvanced"));
+    QWidget* page = CategoryPage(dialog, QStringLiteral("&Viewing"));
+    QVERIFY(page != nullptr);
     auto* scroll = page->findChild<QScrollArea*>();
     QVERIFY(scroll != nullptr);
     QScrollBar* bar = scroll->verticalScrollBar();
     QTRY_VERIFY(bar->maximum() > 0);
     bar->setValue(bar->maximum());
-    const QWidget* last = Find<QCheckBox>(dialog, "debugOverlayCheck");
+    const QWidget* last = Find<QComboBox>(dialog, "animationDoublePageCombo");
     const QRect shown = scroll->viewport()->rect();
     QVERIFY(shown.contains(QRect(last->mapTo(scroll->viewport(), QPoint(0, 0)), last->size())));
-    const QPushButton* restore_button = Find<QPushButton>(dialog, "advancedDefaults");
+    const QPushButton* restore_button = Find<QPushButton>(dialog, "viewingDefaults");
+    QVERIFY(restore_button != nullptr);
     QVERIFY(!scroll->isAncestorOf(restore_button));
     QVERIFY(restore_button->isVisible());
 }
@@ -1076,10 +1086,13 @@ void TestSettingsDialog::pages_focusOnASettingOutOfView_scrollsToIt()
     ApplyFontSize(32);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowCategory(dialog, QStringLiteral("A&dvanced"));
+    // The viewing page, the tallest since M32.5 (Advanced's before).
+    ShowCategory(dialog, QStringLiteral("&Viewing"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
-    auto* scroll = CategoryPage(dialog, QStringLiteral("A&dvanced"))->findChild<QScrollArea*>();
+    const QWidget* page = CategoryPage(dialog, QStringLiteral("&Viewing"));
+    QVERIFY(page != nullptr);
+    auto* scroll = page->findChild<QScrollArea*>();
     QScrollBar* bar = scroll->verticalScrollBar();
     QTRY_VERIFY(bar->maximum() > 0);
     const auto in_view = [scroll](const QWidget* widget) {
@@ -1088,27 +1101,28 @@ void TestSettingsDialog::pages_focusOnASettingOutOfView_scrollsToIt()
     };
 
     bar->setValue(0);
-    auto* restore_button = Find<QPushButton>(dialog, "advancedDefaults");
+    auto* restore_button = Find<QPushButton>(dialog, "viewingDefaults");
+    QVERIFY(restore_button != nullptr);
     restore_button->setFocus();
     QTest::keyClick(restore_button, Qt::Key_Backtab);
-    const QWidget* last = Find<QCheckBox>(dialog, "debugOverlayCheck");
+    const QWidget* last = Find<QComboBox>(dialog, "animationDoublePageCombo");
     QCOMPARE(QApplication::focusWidget(), last);
     QVERIFY(in_view(last));
 
     bar->setValue(0);
-    QWidget* level = Find<QComboBox>(dialog, "logLevelCombo");
-    QVERIFY(!in_view(level));
+    QWidget* speed = Find<QComboBox>(dialog, "animationSpeedCombo");  // far down the page
+    QVERIFY(!in_view(speed));
 #ifdef Q_OS_APPLE
     // No letters there (Qt gives none on Apple's platforms, M19 CI): the
     // focus as one would give it.
-    level->setFocus(Qt::ShortcutFocusReason);
+    speed->setFocus(Qt::ShortcutFocusReason);
 #else
-    const QLabel* label = LabelFor(dialog, level);
+    const QLabel* label = LabelFor(dialog, speed);
     QVERIFY(label != nullptr);
     QTest::keyClick(&dialog, Qt::Key(MnemonicOf(label->text()).unicode()), Qt::AltModifier);
 #endif
-    QCOMPARE(QApplication::focusWidget(), level);
-    QVERIFY(in_view(level));
+    QCOMPARE(QApplication::focusWidget(), speed);
+    QVERIFY(in_view(speed));
 }
 
 void TestSettingsDialog::pages_wheelOverASetting_scrollsThePage()
@@ -1120,12 +1134,14 @@ void TestSettingsDialog::pages_wheelOverASetting_scrollsThePage()
     ApplyFontSize(32);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowCategory(dialog, QStringLiteral("A&dvanced"));
+    // General: a list and a slider on a page that scrolls (Advanced's log
+    // list and log files until M32.5, the diagnostics' page too short now).
+    ShowCategory(dialog, QStringLiteral("&General"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
-    QScrollBar* bar = CategoryPage(dialog, QStringLiteral("A&dvanced"))
-                          ->findChild<QScrollArea*>()
-                          ->verticalScrollBar();
+    const QWidget* page = CategoryPage(dialog, QStringLiteral("&General"));
+    QVERIFY(page != nullptr);
+    QScrollBar* bar = page->findChild<QScrollArea*>()->verticalScrollBar();
     QTRY_VERIFY(bar->maximum() > 0);
     // As from the system: on to the parents while not taken.
     const auto wheel = [](QWidget* widget, int delta) {
@@ -1136,20 +1152,20 @@ void TestSettingsDialog::pages_wheelOverASetting_scrollsThePage()
         QCoreApplication::instance()->notify(widget, &event);
     };
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
-    auto* level = Find<QComboBox>(dialog, "logLevelCombo");
-    auto* logs = Find<QSlider>(dialog, "maxLogFilesSlider");
-    for (QWidget* setting : std::initializer_list<QWidget*>{level, logs}) {
-        bar->setValue(bar->maximum());  // the diagnostics, last, in view
+    auto* list = Find<QComboBox>(dialog, "openFolderModeCombo");
+    auto* slider = Find<QSlider>(dialog, "readingHistoryLimitSlider");
+    for (QWidget* setting : std::initializer_list<QWidget*>{list, slider}) {
+        bar->setValue(bar->maximum());  // the page's end
         wheel(setting, 120);            // up
         QVERIFY2(bar->value() < bar->maximum(), qPrintable(setting->objectName()));
         QVERIFY(!setting->hasFocus());
     }
     QCOMPARE(changed.count(), 0);
 
-    level->setFocus(Qt::MouseFocusReason);
-    const int index = level->currentIndex();
-    wheel(level, index + 1 < level->count() ? -120 : 120);
-    QVERIFY(level->currentIndex() != index);
+    list->setFocus(Qt::MouseFocusReason);
+    const int index = list->currentIndex();
+    wheel(list, index + 1 < list->count() ? -120 : 120);
+    QVERIFY(list->currentIndex() != index);
     QCOMPARE(changed.count(), 1);
 }
 
@@ -1161,22 +1177,36 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
         QString title;
         QList<const char*> names;
     };
+    // Since M32.5 (docs/milestones/M32.5-interface-structure.md, 實作時的決定
+    // 1, the owner's mock-up): what the preview and the reading modes share
+    // (General's) and the animations' on the viewing page, the hidden items
+    // (General's) and the search (Advanced's) with the thumbnail mode's, the
+    // names in archives (Advanced's) with the files', the diagnostics on a
+    // page of their own.
     QList<std::pair<QString, QList<Group>>> tabs
     {
         {QStringLiteral("&General"),
          {{QStringLiteral("Interface"), {"languageCombo", "themeCombo", "fontSizeCombo"}},
           {QStringLiteral("Opening"),
            {"startupCombo",  // M30, first
-            "openFolderModeCombo", "openImageModeCombo", "showHiddenItemsCheck",
-            "readingHistoryLimitSlider"}},  // M30
-          // M28-01: the layout's bars first.
-          {QStringLiteral("Viewing (Preview and Reading Modes)"),
-           {"layoutTopBarCheck", "layoutBottomBarCheck", "interpolationCombo", "shrinkOnlyCheck",
-            "backgroundCombo", "atLastPageCombo", "previousFolderPageCombo",
-            "sliderThumbnailsCheck"}}}},
+            "openFolderModeCombo", "openImageModeCombo", "readingHistoryLimitSlider"}}}},  // M30
             {QStringLiteral("&Thumbnail Mode"),
              {{QStringLiteral("Thumbnails"),
-               {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}}}},
+               {"thumbnailSizeSlider", "showFilenamesCheck", "filenameFontSizeCombo"}},
+              {QStringLiteral("Listing"), {"showHiddenItemsCheck"}},
+              {QStringLiteral("Search"), {"searchLevelsSlider", "clearSearchHistoryButton"}}}},
+            // M28-01: the layout's bars first.
+            {QStringLiteral("&Viewing"),
+             {{QStringLiteral("Display"),
+               {"layoutTopBarCheck", "layoutBottomBarCheck", "interpolationCombo",
+                "shrinkOnlyCheck", "backgroundCombo"}},
+              {QStringLiteral("Turning Pages"),
+               {"atLastPageCombo", "previousFolderPageCombo", "sliderThumbnailsCheck"}},
+              {QStringLiteral("Animation"),
+               {"animationAutoplayCheck", "animationLoopCheck", "animationTooSlowCombo",
+                "animationSpeedCombo"}},
+              // The frames at once on the Performance page since M32.
+              {QStringLiteral("Animation in Double Page"), {"animationDoublePageCombo"}}}},
             {QStringLiteral("&Preview Mode"),
              {{QStringLiteral("Display"),
                {"displayModeCombo", "customScaleSpin", "doublePageCheck", "firstPageSingleCheck",
@@ -1189,21 +1219,16 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
                {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthCombo"}},
               {QStringLiteral("Layout and Scrolling"),
                {"readingPageGapSpin", "readingSmoothScrollingCheck"}}}},
-            {QStringLiteral("A&nimation"),
-             {{QStringLiteral("Playback"),
-               {"animationAutoplayCheck", "animationLoopCheck", "animationTooSlowCombo",
-                "animationSpeedCombo"}},
-              // The frames at once on the Performance page since M32.
-              {QStringLiteral("Double Page"), {"animationDoublePageCombo"}}}},
-            {QStringLiteral("&File Operations"),
+            {QStringLiteral("&Files and Archives"),
              {{QStringLiteral("Deleting"), {"deleteMethodCombo", "confirmTrashCheck"}},
-              {QStringLiteral("Opening"), {"externalProgramsList"}}}},  // M30: a list
+              {QStringLiteral("External Programs"), {"externalProgramsList"}},  // M30: a list
+              {QStringLiteral("Archives"), {"detectEncodingCheck", "filenameEncodingCombo"}}}},
             // The memory on its own tab since M18.5-03; the Performance page
             // since M32 (docs/milestones/M32-performance-settings.md, 實作時的
             // 決定 1): the presets, the settings they set in the details (the
             // threads of Advanced, the frames at once of Animation), the image
             // size limit, no preset's, last.
-            {QStringLiteral("Memor&y"),
+            {QStringLiteral("Performa&nce"),
              {{QStringLiteral("Performance"),  // M32-02: Preset in the first delivery
                {"presetSaveMemoryRadio", "presetStandardRadio", "presetHighPerformanceRadio",
                 "presetCustomRadio"}},
@@ -1212,10 +1237,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
                 "decodeMemorySlider", "preloadPagesSlider", "readThreadsSlider",
                 "decodeThreadsSlider", "framesAtOnceSlider"}},
               {QStringLiteral("Images"), {"maxMegapixelsSlider"}}}},
-            {QStringLiteral("A&dvanced"),
-             {{QStringLiteral("Archives"), {"detectEncodingCheck", "filenameEncodingCombo"}},
-              {QStringLiteral("Search"), {"searchLevelsSlider"}},
-              {QStringLiteral("Diagnostics"),
+            {QStringLiteral("&Diagnostics"),
+             {{QStringLiteral("Diagnostics"),
 #ifdef Q_OS_WIN
                {"logLevelCombo", "maxLogFilesSlider", "crashDumpCheck", "debugOverlayCheck"}}}},
 #else
@@ -1252,6 +1275,24 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
     }
 }
 
+void TestSettingsDialog::groups_inChinese_theViewingPagesDisplayApartFromThePreviewModes()
+{
+    // Display names the first group of the viewing page and the preview
+    // mode's in English (docs/milestones/M32.5-interface-structure.md, 實作時
+    // 的決定 1, the owner's mock-up); in Chinese the viewing page's is 畫面,
+    // the preview mode's 顯示 as before.
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+    QCoreApplication::installTranslator(&translator);
+    const auto uninstall =
+        qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    QCOMPARE(Groups(dialog, QStringLiteral("看圖(&V)")),
+             (QStringList{QStringLiteral("畫面"), QStringLiteral("翻頁"), QStringLiteral("動畫"),
+                          QStringLiteral("雙頁時的動畫")}));
+    QCOMPARE(Groups(dialog, QStringLiteral("預覽模式(&P)")), QStringList{QStringLiteral("顯示")});
+}
+
 void TestSettingsDialog::checkBoxes_eachTab_inARowWithALabel()
 {
     // M15 (負責人提出): no check box without a label between the lists, where
@@ -1280,7 +1321,7 @@ void TestSettingsDialog::dependents_eachTab_indentedUnderWhatTheyBelongTo()
     QTRY_VERIFY(left("firstPageSingleCheck") > left("doublePageCheck"));
     QCOMPARE(left("widePageSingleCheck"), left("firstPageSingleCheck"));
     QCOMPARE(left("doublePageCheck"), left("displayModeCombo"));  // with the lists
-    ShowCategory(dialog, QStringLiteral("&File Operations"));
+    ShowCategory(dialog, QStringLiteral("&Files and Archives"));
     QTRY_VERIFY(left("confirmTrashCheck") > left("deleteMethodCombo"));
     ShowCategory(dialog, QStringLiteral("&Thumbnail Mode"));
     QTRY_VERIFY(left("filenameFontSizeRow") > left("showFilenamesCheck"));
@@ -1448,7 +1489,7 @@ void TestSettingsDialog::general_background_keysOntoCustom_pickOnce()
     // it; once, though both the list's change and its activation come.
     settings_->SetPageBackground(PageBackground{.kind = PageBackground::Kind::Gray});
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&Viewing"));
     int asked = 0;
     dialog.SetColorPicker([&asked](const QColor& /*now*/) -> std::optional<QColor> {
         ++asked;
@@ -1478,16 +1519,16 @@ void TestSettingsDialog::memoryUsage_largerFont_itsPartsLarger()
                  qPrintable(QString::number(view.layout()->contentsMargins().left())));
 }
 
-void TestSettingsDialog::advanced_sliders_valuesLinedUp()
+void TestSettingsDialog::thumbnails_sliders_valuesLinedUp()
 {
-    // R2-U145 (M31.5): the values of the advanced page's sliders are as wide
-    // as the widest, so that the sliders line up (M15); the subfolders'
-    // levels (M29) were left out.
+    // R2-U145 (M31.5): the values of a page's sliders are as wide as the
+    // widest, so that the sliders line up (M15); the subfolders' levels
+    // (M29) were left out. With the thumbnails' size since M32.5 (the logs'
+    // on Advanced before).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    // The threads on the Performance page since M32.
-    ShowCategory(dialog, QStringLiteral("A&dvanced"));
+    ShowCategory(dialog, QStringLiteral("&Thumbnail Mode"));
     const int width = Find<QLabel>(dialog, "searchLevelsValue")->width();
-    for (const char* name : {"maxLogFilesValue"}) {
+    for (const char* name : {"thumbnailSizeValue"}) {
         QVERIFY2(Find<QLabel>(dialog, name)->width() == width,
                  qPrintable(QStringLiteral("%1: %2, not %3")
                                 .arg(QLatin1String(name))
@@ -3404,7 +3445,7 @@ void TestSettingsDialog::shortcuts_importTakesAKeyOfAHiddenAction_namesItsGroup(
              qPrintable(said[0]));
 }
 
-void TestSettingsDialog::construct_categories_areGeneralThumbnailsFileOperationsAndAdvanced()
+void TestSettingsDialog::construct_withoutShortcuts_theOtherCategoriesInTheirOrder()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     const CategoryList* tabs = Categories(dialog);
@@ -3417,12 +3458,12 @@ void TestSettingsDialog::construct_categories_areGeneralThumbnailsFileOperations
     // before, named General (M14-06). The modes' named as the modes, the
     // animations' after the reading mode's (M18.5-05, -06, the owner). The
     // mouse's without the shortcuts' too: it lists the actions by itself
-    // (M26).
+    // (M26). Their order since M32.5 (實作時的決定 1).
     QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnail Mode"),
-                                 QStringLiteral("&Preview Mode"), QStringLiteral("&Reading Mode"),
-                                 QStringLiteral("A&nimation"), QStringLiteral("&File Operations"),
-                                 QStringLiteral("&Mouse"), QStringLiteral("Memor&y"),
-                                 QStringLiteral("A&dvanced")}));
+                                 QStringLiteral("&Viewing"), QStringLiteral("&Preview Mode"),
+                                 QStringLiteral("&Reading Mode"),
+                                 QStringLiteral("&Files and Archives"), QStringLiteral("&Mouse"),
+                                 QStringLiteral("Performa&nce"), QStringLiteral("&Diagnostics")}));
 }
 
 void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
@@ -3446,18 +3487,21 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
          {"presetStandardRadio", "memoryBar", "thumbnailMemorySlider", "pageMemorySlider",
           "archiveMemorySlider", "decodeMemorySlider", "maxMegapixelsSlider", "preloadPagesSlider",
           "readThreadsSlider", "decodeThreadsSlider", "framesAtOnceSlider"}) {
-        QVERIFY2(on(name, QStringLiteral("Memor&y")), name);
+        QVERIFY2(on(name, QStringLiteral("Performa&nce")), name);
     }
+    // What both page modes share: General's since M15, the viewing page's
+    // since M32.5 (docs/milestones/M32.5-interface-structure.md, 實作時的決定
+    // 1).
     for (const char* name :
          {"interpolationCombo", "shrinkOnlyCheck", "backgroundCombo", "atLastPageCombo",
           "previousFolderPageCombo", "sliderThumbnailsCheck"}) {
-        QVERIFY2(on(name, QStringLiteral("&General")), name);
+        QVERIFY2(on(name, QStringLiteral("&Viewing")), name);
     }
-    QVERIFY(on("deleteMethodCombo", QStringLiteral("&File Operations")));
-    // The animations' own tab (M12-06).
+    QVERIFY(on("deleteMethodCombo", QStringLiteral("&Files and Archives")));
+    // The animations' own tab (M12-06), the viewing page since M32.5.
     for (const char* name : {"animationAutoplayCheck", "animationLoopCheck", "animationSpeedCombo",
                              "animationTooSlowCombo", "animationDoublePageCombo"}) {
-        QVERIFY2(on(name, QStringLiteral("A&nimation")), name);
+        QVERIFY2(on(name, QStringLiteral("&Viewing")), name);
     }
     // The double page's (M13, 圖 6).
     for (const char* name : {"doublePageCheck", "firstPageSingleCheck", "widePageSingleCheck"}) {
@@ -3473,7 +3517,7 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     }
     // The layout's, the preview and the reading modes' both (M28).
     for (const char* name : {"layoutTopBarCheck", "layoutBottomBarCheck"}) {
-        QVERIFY2(on(name, QStringLiteral("&General")), name);
+        QVERIFY2(on(name, QStringLiteral("&Viewing")), name);
     }
     QVERIFY(on("openImageModeCombo", QStringLiteral("&General")));   // M14-08
     QVERIFY(on("openFolderModeCombo", QStringLiteral("&General")));  // M14-07
@@ -3485,9 +3529,19 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     for (const MouseList& list : MouseLists()) {
         QVERIFY2(on(list.name, QStringLiteral("&Mouse")), list.name);
     }
-    for (const char* name : {"filenameEncodingCombo", "detectEncodingCheck", "logLevelCombo",
-                             "maxLogFilesSlider", "debugOverlayCheck"}) {
-        QVERIFY2(on(name, QStringLiteral("A&dvanced")), name);
+    // Advanced's (M15) on the pages of what they are for since M32.5: the
+    // names in archives with the files', the search with the thumbnail
+    // mode's (the hidden items too, General's), the diagnostics on a page of
+    // their own.
+    for (const char* name : {"filenameEncodingCombo", "detectEncodingCheck"}) {
+        QVERIFY2(on(name, QStringLiteral("&Files and Archives")), name);
+    }
+    for (const char* name :
+         {"searchLevelsSlider", "clearSearchHistoryButton", "showHiddenItemsCheck"}) {
+        QVERIFY2(on(name, QStringLiteral("&Thumbnail Mode")), name);
+    }
+    for (const char* name : {"logLevelCombo", "maxLogFilesSlider", "debugOverlayCheck"}) {
+        QVERIFY2(on(name, QStringLiteral("&Diagnostics")), name);
     }
 }
 
@@ -3595,7 +3649,7 @@ void TestSettingsDialog::fileOperations_programs_addRemoveMoveAndRename()
     QCOMPARE(settings_->GetExternalPrograms(), (Programs{photoshop, xnview}));
 
     // The name, edited where it is (F2); empty, the file's again.
-    ShowCategory(dialog, QStringLiteral("&File Operations"));
+    ShowCategory(dialog, QStringLiteral("&Files and Archives"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
     list->setCurrentItem(list->topLevelItem(1));
@@ -3870,7 +3924,7 @@ void TestSettingsDialog::general_layout_firstOfViewingABoxForEachBarWrittenAtOnc
              QStringLiteral("Unchecked, a bar hides automatically: it shows when the mouse goes "
                             "to its edge"));
 
-    ShowCategory(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&Viewing"));
     QWidget* row = top->parentWidget();
     QVERIFY(row == bottom->parentWidget());
     QVERIFY(row == left->parentWidget());
@@ -3944,7 +3998,7 @@ void TestSettingsDialog::general_interpolation_isListedWithSpeedAndQualityAndApp
                                   QStringLiteral("Bicubic (Slower, High Quality)"),
                                   QStringLiteral("Lanczos (Slowest, Highest Quality)")}));
     QCOMPARE(interpolation->currentData().toInt(), static_cast<int>(Interpolation::Bicubic));
-    QCOMPARE(GroupOf(interpolation), QStringLiteral("Viewing (Preview and Reading Modes)"));
+    QCOMPARE(GroupOf(interpolation), QStringLiteral("Display"));  // the viewing page's (M32.5)
     const QFormLayout* form = FormOf(interpolation);
     QCOMPARE(FormRow(form, Find<QCheckBox>(dialog, "layoutTopBarCheck")),
              FormRow(form, Find<QSlider>(dialog, "readingHistoryLimitSlider")) + 2);  // its title
@@ -3971,10 +4025,10 @@ void TestSettingsDialog::general_shrinkOnly_underTheInterpolationAppliedAtOnce()
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     QCheckBox* box = Find<QCheckBox>(dialog, "shrinkOnlyCheck");
-    QCOMPARE(box->text(), QStringLiteral("Shrink only, ne&ver enlarge"));
+    QCOMPARE(box->text(), QStringLiteral("S&hrink only, never enlarge"));  // H: M32.5
     QCOMPARE(LabelOf(box), QStringLiteral("Image size:"));
     QVERIFY(!box->isChecked());
-    QCOMPARE(GroupOf(box), QStringLiteral("Viewing (Preview and Reading Modes)"));
+    QCOMPARE(GroupOf(box), QStringLiteral("Display"));
     const QFormLayout* form = FormOf(box);
     QCOMPARE(FormRow(form, box), FormRow(form, Find<QComboBox>(dialog, "interpolationCombo")) + 1);
     const QLayout* stack = box->parentWidget()->layout();
@@ -3997,14 +4051,13 @@ void TestSettingsDialog::general_background_underTheShrinkOnlyWithItsSwatch()
     // docs/milestones/M27-display-and-switching.md, 圖 8: under the shrink
     // only, the colours of 設計重點 2 in order, the theme's first; on the
     // right of the list and as high as it, its swatch shows the colour, the
-    // theme's own for the theme's.
+    // theme's own for the theme's. On the viewing page since M32.5.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    ShowCategory(dialog, QStringLiteral("&Viewing"));
     QComboBox* combo = Find<QComboBox>(dialog, "backgroundCombo");
     QPushButton* swatch = Find<QPushButton>(dialog, "backgroundSwatch");
     QCOMPARE(LabelOf(combo), QStringLiteral("&Background:"));
-    QCOMPARE(GroupOf(combo), QStringLiteral("Viewing (Preview and Reading Modes)"));
+    QCOMPARE(GroupOf(combo), QStringLiteral("Display"));
     const QFormLayout* form = FormOf(combo);
     QCOMPARE(FormRow(form, combo), FormRow(form, Find<QCheckBox>(dialog, "shrinkOnlyCheck")) + 1);
     QCOMPARE(FormRow(form, swatch), FormRow(form, combo));
@@ -4153,7 +4206,7 @@ void TestSettingsDialog::general_previousFolderPage_underAfterTheLastPageWritten
     QComboBox* combo = Find<QComboBox>(dialog, "previousFolderPageCombo");
     QVERIFY(combo != nullptr);
     QCOMPARE(LabelOf(combo), QStringLiteral("Ba&ck from the first page:"));
-    QCOMPARE(GroupOf(combo), QStringLiteral("Viewing (Preview and Reading Modes)"));
+    QCOMPARE(GroupOf(combo), QStringLiteral("Turning Pages"));
     const QFormLayout* form = FormOf(combo);
     QCOMPARE(FormRow(form, combo), FormRow(form, Find<QComboBox>(dialog, "atLastPageCombo")) + 1);
     QCOMPARE(combo->count(), 2);
@@ -4172,14 +4225,14 @@ void TestSettingsDialog::general_previousFolderPage_underAfterTheLastPageWritten
     QCOMPARE(changed.count(), 2);
 
     // Tab from the last page's list to it, then to going to a page's.
-    ShowCategory(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&Viewing"));
     Find<QComboBox>(dialog, "atLastPageCombo")->setFocus();
     QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
     QCOMPARE(dialog.focusWidget(), combo);
     QTest::keyClick(combo, Qt::Key_Tab);
     QCOMPARE(dialog.focusWidget(), Find<QCheckBox>(dialog, "sliderThumbnailsCheck"));
 
-    Find<QPushButton>(dialog, "appearanceDefaults")->click();
+    Find<QPushButton>(dialog, "viewingDefaults")->click();  // the viewing page's (M32.5)
     QCOMPARE(settings_->GetPreviousFolderPage(), PreviousFolderPage::FirstPage);
     QCOMPARE(combo->currentData().toInt(), static_cast<int>(PreviousFolderPage::FirstPage));
 }
@@ -4203,7 +4256,7 @@ void TestSettingsDialog::general_previousFolderPage_onlyWhenGoingToTheNextFolder
     QVERIFY(!combo->isEnabled());
     QCOMPARE(settings_->GetPreviousFolderPage(), PreviousFolderPage::LastPage);
     // Restored: to the next folder again, so usable.
-    Find<QPushButton>(dialog, "appearanceDefaults")->click();
+    Find<QPushButton>(dialog, "viewingDefaults")->click();  // the viewing page's (M32.5)
     QVERIFY(combo->isEnabled());
 }
 
@@ -4253,21 +4306,24 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QVERIFY(too_slow->isEnabled());
     // Playing first (M15): autoplay and looping in a row, then what to do when
     // the decoding cannot keep up (autoplay decides it), the speed; the
-    // double page's after (M12-07, M12-08).
-    QCOMPARE(Groups(dialog, QStringLiteral("A&nimation")),
-             (QStringList{QStringLiteral("Playback"), QStringLiteral("Double Page")}));
+    // double page's after (M12-07, M12-08). On the viewing page since M32.5,
+    // after what both page modes share.
+    QCOMPARE(
+        Groups(dialog, QStringLiteral("&Viewing")),
+        (QStringList{QStringLiteral("Display"), QStringLiteral("Turning Pages"),
+                     QStringLiteral("Animation"), QStringLiteral("Animation in Double Page")}));
     const QFormLayout* form = FormOf(speed);
     QVERIFY(form != nullptr);
-    QCOMPARE(GroupOf(autoplay), QStringLiteral("Playback"));
+    QCOMPARE(GroupOf(autoplay), QStringLiteral("Animation"));
     QCOMPARE(FormRow(form, loop), FormRow(form, autoplay));
     QCOMPARE(LabelOf(autoplay), QStringLiteral("Playing:"));
     QCOMPARE(FormRow(form, too_slow), FormRow(form, autoplay) + 1);
     QCOMPARE(FormRow(form, speed), FormRow(form, too_slow) + 1);
     QCOMPARE(GroupOf(Find<QComboBox>(dialog, "animationDoublePageCombo")),
-             QStringLiteral("Double Page"));  // M13
+             QStringLiteral("Animation in Double Page"));  // M13
     QStringList notes;
     for (const QLabel* label :
-         CategoryPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
+         CategoryPage(dialog, QStringLiteral("&Viewing"))->findChildren<QLabel*>()) {
         notes << label->text();
     }
     QVERIFY2(
@@ -4373,7 +4429,7 @@ void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRes
 {
     // M26.5, 圖 2 (1, 3): which way the preview mode's → and ← turn the
     // pages, in the row after the reading direction's, with a letter of its
-    // own (mnemonics_eachTab_eachLetterOnce()); the setting shown, written
+    // own (mnemonics_eachCategoryInBothLanguages_eachLetterOnce()); the setting shown, written
     // at once, and restored to the right one being the next page.
     settings_->SetArrowKeyTurn(ArrowKeyTurn::LeftNext);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -4589,7 +4645,7 @@ void TestSettingsDialog::preview_autoRotate_afterThePageTurnDirectionWrittenAndR
     // M27, 圖 9 (2, 3): the three ways, in the row after the page turn
     // direction's, the last before the control bars (M27-14, the owner;
     // under the double page's before), with its note and a letter of its
-    // own (mnemonics_eachTab_eachLetterOnce()); written at once, restored to
+    // own (mnemonics_eachCategoryInBothLanguages_eachLetterOnce()); written at once, restored to
     // not turning.
     settings_->SetAutoRotation(AutoRotation::Counterclockwise);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -4746,7 +4802,7 @@ void TestSettingsDialog::animation_doublePage_choosesHowTwoAnimationsSideBySideP
     QCOMPARE(combo->currentData().toInt(), static_cast<int>(DoublePageAnimation::PlayBoth));
     QStringList notes;
     for (const QLabel* label :
-         CategoryPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
+         CategoryPage(dialog, QStringLiteral("&Viewing"))->findChildren<QLabel*>()) {
         notes << label->text();
     }
     QVERIFY2(notes.contains(QStringLiteral("&In the double page:")), qPrintable(notes.join(u'\n')));
@@ -4856,7 +4912,7 @@ void TestSettingsDialog::advanced_searchLevels_isWrittenAndRestored()
     levels->setValue(levels->maximum());
     QCOMPARE(settings_->GetSearchLevels(), 20);
     QCOMPARE(changed.count(), 2);
-    Find<QPushButton>(dialog, "advancedDefaults")->click();
+    Find<QPushButton>(dialog, "thumbnailsDefaults")->click();  // Advanced's before M32.5
     QCOMPARE(settings_->GetSearchLevels(), 5);
 }
 
@@ -4938,13 +4994,13 @@ void TestSettingsDialog::advanced_crashDump_isWrittenAndRestored()
     auto* check = dialog.findChild<QCheckBox*>(QStringLiteral("crashDumpCheck"));
 #ifdef Q_OS_WIN
     QVERIFY(check != nullptr);
-    QVERIFY(CategoryPage(dialog, QStringLiteral("A&dvanced"))->isAncestorOf(check));
+    QVERIFY(CategoryPage(dialog, QStringLiteral("&Diagnostics"))->isAncestorOf(check));
     QVERIFY(check->isChecked());
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     check->setChecked(false);
     QVERIFY(!settings_->GetWriteCrashDump());
     QCOMPARE(changed.count(), 1);
-    Find<QPushButton>(dialog, "advancedDefaults")->click();
+    Find<QPushButton>(dialog, "diagnosticsDefaults")->click();  // Advanced's before M32.5
     QVERIFY(check->isChecked());
     QVERIFY(settings_->GetWriteCrashDump());
 #else
@@ -4957,7 +5013,7 @@ void TestSettingsDialog::memory_estimate_followsTheSliders()
     // docs/milestones/M18.5-memory.md, 設定畫面: the expected use, usually and
     // at most, at once as the sliders move.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     const auto shown = [&dialog](const char* name) {
         const QByteArray prefix = QByteArray("memory") + name;
         return Find<QLabel>(dialog, (prefix + "Number").constData())->text() + u' ' +
@@ -4977,7 +5033,7 @@ void TestSettingsDialog::memory_mostOverTheComputersMemory_warns()
 {
     // Only when at most is more than the computer has (待確認問題 15).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     OpenDetails(dialog);
     auto* view = dialog.findChild<MemoryUsageView*>();
     QVERIFY(view != nullptr);
@@ -5021,7 +5077,7 @@ void TestSettingsDialog::performance_imageSizeLimit_lastInAGroupOfItsOwn()
     // a group of its own: no preset sets it (docs/milestones/
     // M32-performance-settings.md, 待確認問題 2 的 (3)).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     OpenDetails(dialog);
     const auto top = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).y();
@@ -5052,7 +5108,7 @@ void TestSettingsDialog::performance_presets_fourWithTheirNotesTheValuesOneCheck
         QVERIFY(Find<QRadioButton>(dialog, "presetStandardRadio")->isChecked());
         QCOMPARE(LabelOf(Find<QWidget>(dialog, "presetSaveMemoryRadio")),
                  QStringLiteral("Pre&set:"));
-        ShowCategory(dialog, QStringLiteral("Memor&y"));
+        ShowCategory(dialog, QStringLiteral("Performa&nce"));
         // Each note beside its button, at the top of its row; the notes in a
         // column.
         QStringList notes;
@@ -5130,7 +5186,7 @@ void TestSettingsDialog::performance_details_foldedUnlessCustomTheDialogAsTall()
     // 實作時的決定 1: folded; open when the values are no preset's, once the
     // dialog is fitted: as tall either way, the page scrolls.
     SettingsDialog folded(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(folded, QStringLiteral("Memor&y"));
+    ShowCategory(folded, QStringLiteral("Performa&nce"));
     QVERIFY(!Find<QSlider>(folded, "thumbnailMemorySlider")->isVisible());
     QVERIFY(Find<QSlider>(folded, "maxMegapixelsSlider")->isVisible());
     QCOMPARE(Find<QToolButton>(folded, "performanceDetailsButton")->arrowType(), Qt::RightArrow);
@@ -5139,7 +5195,7 @@ void TestSettingsDialog::performance_details_foldedUnlessCustomTheDialogAsTall()
 
     settings_->SetPageMemoryLimitMb(512);
     SettingsDialog open(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(open, QStringLiteral("Memor&y"));
+    ShowCategory(open, QStringLiteral("Performa&nce"));
     QVERIFY(Find<QSlider>(open, "thumbnailMemorySlider")->isVisible());
     QCOMPARE(Find<QToolButton>(open, "performanceDetailsButton")->arrowType(), Qt::DownArrow);
     QCOMPARE(open.size(), size);
@@ -5152,7 +5208,7 @@ void TestSettingsDialog::performance_detailsFoldedOrOpen_theOtherRowsStayInPlace
     // shown, wider with the details open, the presets and the image size
     // limit moving to the right.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     const auto left = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).x();
     };
@@ -5170,7 +5226,7 @@ void TestSettingsDialog::performance_presets_rightAfterTheirLabel()
     // label, a row of their own, not at the labels' column, which the
     // details' long labels make wide (M32-01 left a wide gap after it).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     auto* first = Find<QRadioButton>(dialog, "presetSaveMemoryRadio");
     QVERIFY(first != nullptr);
@@ -5194,7 +5250,7 @@ void TestSettingsDialog::performance_presets_rightAfterTheirLabel()
 void TestSettingsDialog::performance_custom_opensTheDetails()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     Find<QRadioButton>(dialog, "presetCustomRadio")->click();
     QVERIFY(Find<QSlider>(dialog, "thumbnailMemorySlider")->isVisible());
@@ -5204,7 +5260,7 @@ void TestSettingsDialog::performance_custom_opensTheDetails()
 void TestSettingsDialog::performance_detailsTitle_clickedOrItsKey_foldsAndOpens()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     auto* button = Find<QToolButton>(dialog, "performanceDetailsButton");
     auto* title =
         button->parentWidget()->findChild<QLabel*>(QStringLiteral("settingsSectionTitle"));
@@ -5236,7 +5292,7 @@ void TestSettingsDialog::performance_presetsLabel_itsKeyGoesToTheCheckedWithoutC
 #else
     SetValues(*settings_, PresetValues(PerformancePreset::HighPerformance));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
@@ -5274,12 +5330,12 @@ void TestSettingsDialog::performance_details_namedForWhatTheyDo()
 {
     // R2-U22 (docs/milestones/M32-performance-settings.md, 現況 2): named for
     // what they do, not for how; the letters, each once on the page with the
-    // tabs' (mnemonics_eachTab_eachLetterOnce()).
+    // tabs' (mnemonics_eachCategoryInBothLanguages_eachLetterOnce()).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     const QList<std::pair<const char*, QString>> labels{
         {"thumbnailMemorySlider", QStringLiteral("T&humbnail memory:")},
         {"pageMemorySlider", QStringLiteral("Page mem&ory:")},
-        {"archiveMemorySlider", QStringLiteral("Solid archi&ve memory:")},
+        {"archiveMemorySlider", QStringLiteral("Solid archive memor&y:")},
         {"decodeMemorySlider", QStringLiteral("Memory for images &being prepared:")},
         {"preloadPagesSlider", QStringLiteral("Pages read ah&ead:")},
         {"readThreadsSlider", QStringLiteral("Files read at on&ce:")},
@@ -5293,7 +5349,7 @@ void TestSettingsDialog::performance_details_namedForWhatTheyDo()
     // R2-U23: the expected use's note in plainer words.
     QStringList notes;
     for (const QLabel* note :
-         CategoryPage(dialog, QStringLiteral("Memor&y"))->findChildren<QLabel*>()) {
+         CategoryPage(dialog, QStringLiteral("Performa&nce"))->findChildren<QLabel*>()) {
         notes << note->text();
     }
     QVERIFY2(notes.contains(QStringLiteral("The hatched parts are taken only for a while, mostly "
@@ -5392,10 +5448,10 @@ void TestSettingsDialog::page_rowGrows_everyRowAsTallAsItNeeds()
     // form would be (the dialog is wider or narrower): the two widths differ.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     // On Advanced until M18.5-03, Memory until M32; the details open.
-    ShowCategory(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
     OpenDetails(dialog);
     QWidget* content =
-        CategoryPage(dialog, QStringLiteral("Memor&y"))->findChild<QScrollArea*>()->widget();
+        CategoryPage(dialog, QStringLiteral("Performa&nce"))->findChild<QScrollArea*>()->widget();
     const auto* form = qobject_cast<const QFormLayout*>(content->layout()->itemAt(0)->layout());
     QVERIFY(form != nullptr);
     QVERIFY(content->width() != form->sizeHint().width());
@@ -5648,14 +5704,14 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
     // sliders end at the same place; the font changes it. Each page with
     // sliders lines up its own (M9.5-04).
     const QList<std::pair<QString, QList<const char*>>> pages{
-        {QStringLiteral("&Thumbnail Mode"), {"thumbnailSize"}},
+        {QStringLiteral("&Thumbnail Mode"), {"thumbnailSize", "searchLevels"}},  // M32.5
         // The memory's on Advanced since M15, two more in M18.5, on their own
         // tab since M18.5-03; with the threads and the frames at once on the
         // Performance page since M32.
-        {QStringLiteral("Memor&y"),
+        {QStringLiteral("Performa&nce"),
          {"thumbnailMemory", "pageMemory", "archiveMemory", "decodeMemory", "preloadPages",
           "readThreads", "decodeThreads", "framesAtOnce", "maxMegapixels"}},
-        {QStringLiteral("A&dvanced"), {"searchLevels", "maxLogFiles"}},
+        {QStringLiteral("&Diagnostics"), {"maxLogFiles"}},  // Advanced's before M32.5
     };
     for (const auto& [tab, names] : pages) {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -5686,21 +5742,22 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
         }
     }
 }
-void TestSettingsDialog::memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheTheme()
+void TestSettingsDialog::performanceAndThumbnailSliders_lineUpWithTheFontSizeOfTheTheme()
 {
     // As the program opens the dialog: the size of the interface is in the
     // style sheet, which reaches the controls when they are shown, the
     // dialog first and its children after. The memory's on their own tab
-    // since M18.5-03, on Advanced before.
+    // since M18.5-03, on Advanced before; the search's levels with the
+    // thumbnails' since M32.5 (Advanced's, with the logs', before).
     ApplyTheme(ThemePreference::Dark);
     ApplyFontSize(24);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     const QList<std::pair<QString, QList<const char*>>> pages{
-        {QStringLiteral("Memor&y"),
+        {QStringLiteral("Performa&nce"),
          {"thumbnailMemorySlider", "pageMemorySlider", "archiveMemorySlider", "decodeMemorySlider",
           "preloadPagesSlider", "readThreadsSlider", "decodeThreadsSlider", "framesAtOnceSlider",
           "maxMegapixelsSlider"}},
-        {QStringLiteral("A&dvanced"), {"searchLevelsSlider", "maxLogFilesSlider"}},
+        {QStringLiteral("&Thumbnail Mode"), {"thumbnailSizeSlider", "searchLevelsSlider"}},
     };
     for (const auto& [tab, names] : pages) {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -5745,47 +5802,65 @@ void TestSettingsDialog::slider_aloneOnItsPage_keepsItsWidthWhileDragged()
     }
 }
 
-void TestSettingsDialog::mnemonics_eachTab_eachLetterOnce()
+void TestSettingsDialog::mnemonics_eachCategoryInBothLanguages_eachLetterOnce()
 {
-    // Alt and a letter switch the tabs (M15, 待確認問題 1): on a page, a
-    // setting with a tab's letter, or another setting's, would take the key
-    // in turns with it. A check box's row has its label without one: the
-    // check box has its own, and the label's would toggle it (實作時的決定
-    // 2).
-    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    CategoryList* tabs = Categories(dialog);
-    QHash<QChar, QString> tab_letters;
-    for (int i = 0; i < tabs->CategoryCount(); ++i) {
-        tab_letters.insert(MnemonicOf(tabs->CategoryName(i)), tabs->CategoryName(i));
-    }
-    QStringList problems;
-    for (int i = 0; i < tabs->CategoryCount(); ++i) {
-        QHash<QChar, QString> used = tab_letters;
-        for (const QWidget* widget : Pages(dialog)->widget(i)->findChildren<QWidget*>()) {
-            QString text;
-            if (const auto* label = qobject_cast<const QLabel*>(widget)) {
-                text = label->text();
-                if (MnemonicOf(text).isNull()) {
+    // Alt and a letter switch the categories (M15, 待確認問題 1): on a page,
+    // a setting with a category's letter, or another setting's, would take
+    // the key in turns with it. A check box's row has its label without
+    // one: the check box has its own, and the label's would toggle it
+    // (實作時的決定 2). In Chinese too, its texts with letters of their own:
+    // the settings moved between the pages (docs/milestones/
+    // M32.5-interface-structure.md, 實作時的決定 1).
+    for (const bool chinese : {false, true}) {
+        QTranslator translator;
+        if (chinese) {
+            QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+            QCoreApplication::installTranslator(&translator);
+        }
+        const auto uninstall =
+            qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        CategoryList* categories = Categories(dialog);
+        QVERIFY(categories != nullptr);
+        QStringList problems;
+        QHash<QChar, QString> category_letters;
+        for (int i = 0; i < categories->CategoryCount(); ++i) {
+            const QString name = categories->CategoryName(i);
+            if (category_letters.contains(MnemonicOf(name))) {
+                problems << QStringLiteral("%1, %2").arg(name, category_letters[MnemonicOf(name)]);
+            }
+            category_letters.insert(MnemonicOf(name), name);
+        }
+        for (int i = 0; i < categories->CategoryCount(); ++i) {
+            QHash<QChar, QString> used = category_letters;
+            for (const QWidget* widget : Pages(dialog)->widget(i)->findChildren<QWidget*>()) {
+                QString text;
+                if (const auto* label = qobject_cast<const QLabel*>(widget)) {
+                    text = label->text();
+                    if (MnemonicOf(text).isNull()) {
+                        continue;
+                    }
+                    if (qobject_cast<const QCheckBox*>(label->buddy()) != nullptr) {
+                        problems << QStringLiteral("a check box's row: %1").arg(text);
+                    }
+                } else if (const auto* button = qobject_cast<const QAbstractButton*>(widget)) {
+                    text = button->text();
+                }
+                const QChar letter = MnemonicOf(text);
+                if (letter.isNull()) {
                     continue;
                 }
-                if (qobject_cast<const QCheckBox*>(label->buddy()) != nullptr) {
-                    problems << QStringLiteral("a check box's row: %1").arg(text);
+                if (used.contains(letter)) {
+                    problems << QStringLiteral("%1: %2, %3")
+                                    .arg(categories->CategoryName(i), text, used[letter]);
                 }
-            } else if (const auto* button = qobject_cast<const QAbstractButton*>(widget)) {
-                text = button->text();
+                used.insert(letter, text);
             }
-            const QChar letter = MnemonicOf(text);
-            if (letter.isNull()) {
-                continue;
-            }
-            if (used.contains(letter)) {
-                problems
-                    << QStringLiteral("%1: %2, %3").arg(tabs->CategoryName(i), text, used[letter]);
-            }
-            used.insert(letter, text);
         }
+        QVERIFY2(problems.isEmpty(), qPrintable((chinese ? QStringLiteral("Chinese:\n")
+                                                         : QStringLiteral("English:\n")) +
+                                                problems.join(u'\n')));
     }
-    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
 }
 
 void TestSettingsDialog::restoreAll_button_besideCloseWithoutALetter()
@@ -5929,7 +6004,7 @@ void TestSettingsDialog::enterKey_inTheProgramsList_pressesNoButton()
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     CategoryList* tabs = Categories(dialog);
     for (int i = 0; i < tabs->CategoryCount(); ++i) {
-        if (tabs->CategoryName(i) == QLatin1String("&File Operations")) {
+        if (tabs->CategoryName(i) == QLatin1String("&Files and Archives")) {
             tabs->SetCurrentCategory(i);
         }
     }
@@ -6015,6 +6090,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetStartupOpen(StartupOpen::Welcome);
     settings_->SetDetectFilenameEncoding(false);
     settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
+    settings_->SetShowHiddenItems(true);  // M29
+    settings_->SetSearchLevels(20);       // M29
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
                                      {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
@@ -6030,30 +6107,23 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetOpenFolderMode(), defaults.GetOpenFolderMode());            // M14-07
     QCOMPARE(settings_->GetReadingHistoryLimit(), defaults.GetReadingHistoryLimit());  // M30
     QCOMPARE(settings_->GetStartupOpen(), defaults.GetStartupOpen());
-    // What both page modes share, on General since M15.
-    QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
-    QCOMPARE(settings_->GetShrinkOnly(), defaults.GetShrinkOnly());  // M27
-    QCOMPARE(settings_->GetPageBackground(), defaults.GetPageBackground());
-    QCOMPARE(Find<QComboBox>(dialog, "backgroundCombo")->currentData().toInt(),
-             static_cast<int>(PageBackground::Kind::Theme));
-    QCOMPARE(SwatchColour(*Find<QPushButton>(dialog, "backgroundSwatch")),
-             CurrentTheme().content.name());
-    QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
-    QCOMPARE(settings_->GetPreviousFolderPage(), defaults.GetPreviousFolderPage());  // M27-01
-    QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
-    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom, LayoutBar::Left}) {
-        QCOMPARE(settings_->GetBarMode(bar), defaults.GetBarMode(bar));
-    }
-    QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other tabs keep theirs
-    // Set again: the preview's and the reading's tabs keep it (M28: their
-    // control bars before).
-    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
+    // What both page modes share (General's since M15) and the hidden items
+    // on other pages since M32.5 (docs/milestones/M32.5-interface-structure.md,
+    // 實作時的決定 1).
+    QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Lanczos);
+    QCOMPARE(settings_->GetBarMode(LayoutBar::Left), BarMode::Shown);
+    QVERIFY(settings_->GetShowHiddenItems());
+    QCOMPARE(settings_->GetThumbnailSize(), 210);  // the other pages keep theirs
 
     Find<QPushButton>(dialog, "thumbnailsDefaults")->click();
     QCOMPARE(settings_->GetThumbnailSize(), defaults.GetThumbnailSize());
     QCOMPARE(Find<QLabel>(dialog, "thumbnailSizeValue")->text(), QStringLiteral("200 pixels"));
     QCOMPARE(settings_->GetShowFilenames(), defaults.GetShowFilenames());
     QCOMPARE(settings_->GetFilenameFontSize(), defaults.GetFilenameFontSize());
+    // The hidden items (General's before) and the search (Advanced's) with
+    // the thumbnail mode's since M32.5.
+    QCOMPARE(settings_->GetShowHiddenItems(), defaults.GetShowHiddenItems());
+    QCOMPARE(settings_->GetSearchLevels(), defaults.GetSearchLevels());
     QCOMPARE(settings_->GetThumbnailMemoryLimitMb(), 1024);  // on Memory since M18.5-03
     QCOMPARE(settings_->GetPreviewDisplayMode(), DisplayMode::OriginalSize);
 
@@ -6079,7 +6149,22 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), 2.0);
     QCOMPARE(settings_->GetBarMode(LayoutBar::Top), BarMode::AutoHide);
 
-    Find<QPushButton>(dialog, "animationDefaults")->click();
+    // What both page modes share (General's since M15) and the animations'
+    // (their own page's since M12-06), on the viewing page since M32.5.
+    Find<QPushButton>(dialog, "viewingDefaults")->click();
+    QCOMPARE(settings_->GetPreviewInterpolation(), defaults.GetPreviewInterpolation());
+    QCOMPARE(settings_->GetShrinkOnly(), defaults.GetShrinkOnly());  // M27
+    QCOMPARE(settings_->GetPageBackground(), defaults.GetPageBackground());
+    QCOMPARE(Find<QComboBox>(dialog, "backgroundCombo")->currentData().toInt(),
+             static_cast<int>(PageBackground::Kind::Theme));
+    QCOMPARE(SwatchColour(*Find<QPushButton>(dialog, "backgroundSwatch")),
+             CurrentTheme().content.name());
+    QCOMPARE(settings_->GetAtLastPage(), defaults.GetAtLastPage());
+    QCOMPARE(settings_->GetPreviousFolderPage(), defaults.GetPreviousFolderPage());  // M27-01
+    QCOMPARE(settings_->GetSliderThumbnails(), defaults.GetSliderThumbnails());
+    for (const LayoutBar bar : {LayoutBar::Top, LayoutBar::Bottom, LayoutBar::Left}) {
+        QCOMPARE(settings_->GetBarMode(bar), defaults.GetBarMode(bar));
+    }
     QCOMPARE(settings_->GetPreviewAnimationAutoplay(), defaults.GetPreviewAnimationAutoplay());
     QCOMPARE(settings_->GetPreviewAnimationLoop(), defaults.GetPreviewAnimationLoop());
     QCOMPARE(settings_->GetPreviewAnimationSpeed(), defaults.GetPreviewAnimationSpeed());
@@ -6089,6 +6174,9 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetPreviewAnimationDoublePage(), defaults.GetPreviewAnimationDoublePage());
     QVERIFY(Find<QComboBox>(dialog, "animationTooSlowCombo")->isEnabled());
     QCOMPARE(settings_->GetReadingWidthPercent(), 70);
+    // Set again: the reading mode's page keeps it (M28: its control bars
+    // before).
+    settings_->SetBarMode(LayoutBar::Top, BarMode::AutoHide);
 
     Find<QPushButton>(dialog, "readingDefaults")->click();  // M14
     QCOMPARE(settings_->GetReadingWidthPercent(), defaults.GetReadingWidthPercent());
@@ -6106,6 +6194,10 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetConfirmMoveToTrash(), defaults.GetConfirmMoveToTrash());
     QCOMPARE(settings_->GetExternalPrograms(), defaults.GetExternalPrograms());
     QCOMPARE(Find<QTreeWidget>(dialog, "externalProgramsList")->topLevelItemCount(), 0);
+    // The names in archives (M15: left out since M9), Advanced's before,
+    // with the files' since M32.5.
+    QCOMPARE(settings_->GetDetectFilenameEncoding(), defaults.GetDetectFilenameEncoding());
+    QCOMPARE(settings_->GetFallbackFilenameEncoding(), defaults.GetFallbackFilenameEncoding());
     QCOMPARE(settings_->GetReadThreadCount(), 4);
     QCOMPARE(settings_->GetPreloadPages(), 7);
 
@@ -6135,12 +6227,10 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetThreadCount(), defaults.GetThreadCount());
     QCOMPARE(settings_->GetPreviewAnimationFramesAtOnce(),
              defaults.GetPreviewAnimationFramesAtOnce());
-    QCOMPARE(settings_->GetLogLevel(), LogLevel::Debug);  // Advanced's
+    QCOMPARE(settings_->GetLogLevel(), LogLevel::Debug);  // the diagnostics'
 
-    Find<QPushButton>(dialog, "advancedDefaults")->click();
-    // The names in archives too (M15: left out since M9).
-    QCOMPARE(settings_->GetDetectFilenameEncoding(), defaults.GetDetectFilenameEncoding());
-    QCOMPARE(settings_->GetFallbackFilenameEncoding(), defaults.GetFallbackFilenameEncoding());
+    // Advanced's (M15) since M32.5 on a page of their own.
+    Find<QPushButton>(dialog, "diagnosticsDefaults")->click();
     QCOMPARE(settings_->GetShowDebugOverlay(), defaults.GetShowDebugOverlay());
     QCOMPARE(settings_->GetLogLevel(), defaults.GetLogLevel());
     QCOMPARE(settings_->GetMaxLogFiles(), defaults.GetMaxLogFiles());
@@ -6152,8 +6242,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     // At the defaults already: nothing changes.
     changed.clear();
     for (const char* name : {"appearanceDefaults", "thumbnailsDefaults", "previewDefaults",
-                             "animationDefaults", "readingDefaults", "fileOperationsDefaults",
-                             "mouseDefaults", "performanceDefaults", "advancedDefaults"}) {
+                             "viewingDefaults", "readingDefaults", "fileOperationsDefaults",
+                             "mouseDefaults", "performanceDefaults", "diagnosticsDefaults"}) {
         Find<QPushButton>(dialog, name)->click();
     }
     QCOMPARE(changed.count(), 0);
@@ -6177,7 +6267,7 @@ void TestSettingsDialog::deleteMethod_isALabelledRowAboveTheConfirmation()
     // miss (M6-04); on the file operations' tab since M9.5, first, above the
     // confirmation it turns off.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowCategory(dialog, QStringLiteral("&File Operations"));
+    ShowCategory(dialog, QStringLiteral("&Files and Archives"));
     QComboBox* method = Find<QComboBox>(dialog, "deleteMethodCombo");
     QVERIFY(method->isVisible());
     QCOMPARE(method->count(), 2);
