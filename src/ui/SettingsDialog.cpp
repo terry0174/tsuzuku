@@ -2744,7 +2744,7 @@ QWidget* SettingsDialog::CreatePerformancePage()
         return QString::number(value);
     };
 
-    AddSection(form, tr("Preset"));
+    AddSection(form, tr("Performance"));  // the presets (M32-02)
     auto* presets = new PresetChoices(page);
     auto* group = new QButtonGroup(presets);
     const struct {

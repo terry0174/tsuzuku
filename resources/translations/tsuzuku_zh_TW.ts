@@ -4407,7 +4407,7 @@ This location cannot be found.</source>
         <translation>比這更大的圖不開啟；也決定大圖最多用多少記憶體。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3108"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3129"/>
         <source>Log file&amp;s kept:</source>
         <translation>保留的記錄檔數量(&amp;S)：</translation>
     </message>
@@ -4662,12 +4662,12 @@ This location cannot be found.</source>
         <translation>視窗寬度的 %1 最多 %2</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3115"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3136"/>
         <source>&amp;Write diagnostic data (a crash dump)</source>
         <translation>儲存診斷資料（傾印檔）(&amp;W)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3122"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3143"/>
         <source>When Tsuzuku crashes:</source>
         <translation>當機時：</translation>
     </message>
@@ -4705,11 +4705,6 @@ This location cannot be found.</source>
         <location filename="../../src/ui/SettingsDialog.cpp" line="2355"/>
         <source>Deleting for good always asks.</source>
         <translation>永久刪除一律會先確認。</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="2747"/>
-        <source>Preset</source>
-        <translation>組合</translation>
     </message>
     <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="2756"/>
@@ -4754,7 +4749,7 @@ This location cannot be found.</source>
     <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="2784"/>
         <source>Pre&amp;set:</source>
-        <translation>效能的組合(&amp;S)：</translation>
+        <translation>配置方案(&amp;S)：</translation>
     </message>
     <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="2887"/>
@@ -4817,27 +4812,27 @@ This location cannot be found.</source>
         <translation>圖片尺寸上限(&amp;Z)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3023"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3044"/>
         <source>Detect each archive&apos;s enc&amp;oding</source>
         <translation>自動判斷每個壓縮檔的編碼(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3030"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3051"/>
         <source>Names in archives:</source>
         <translation>壓縮檔內的檔名：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3033"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3054"/>
         <source>Japanese (Shift-JIS)</source>
         <translation>日文（Shift-JIS）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3034"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3055"/>
         <source>Traditional Chinese (Big5)</source>
         <translation>繁體中文（Big5）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3035"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3056"/>
         <source>Simplified Chinese (GBK)</source>
         <translation>簡體中文（GBK）</translation>
     </message>
@@ -5059,17 +5054,17 @@ This location cannot be found.</source>
         <translation>外部程式(&amp;E)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3129"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3150"/>
         <source>Show performance &amp;information</source>
         <translation>顯示效能資訊(&amp;I)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3448"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3469"/>
         <source>What each page takes, in the preview and reading modes.</source>
         <translation>預覽、閱讀模式中顯示每一頁的耗時</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3449"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3470"/>
         <source>%1: what each page takes, in the preview and reading modes.</source>
         <translation>%1；預覽、閱讀模式中顯示每一頁的耗時</translation>
     </message>
@@ -5154,150 +5149,155 @@ This location cannot be found.</source>
         <translation>滾輪(&amp;W)：</translation>
     </message>
     <message>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="2747"/>
+        <source>Performance</source>
+        <translation>效能配置</translation>
+    </message>
+    <message>
         <location filename="../../src/ui/SettingsDialog.cpp" line="2901"/>
         <source>Pages and animation frames kept in the preview and the reading modes.</source>
         <translation>預覽、閱讀模式中保留的頁面與動畫的影格</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3022"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3043"/>
         <source>Archives</source>
         <translation>壓縮檔</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3036"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3057"/>
         <source>Korean (EUC-KR)</source>
         <translation>韓文（EUC-KR）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3046"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3067"/>
         <source>Changed while an archive is open, it is opened again, in the thumbnail mode.</source>
         <translation>正在看壓縮檔時改變的話，會重新開啟那個壓縮檔，回到縮圖模式。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3050"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3071"/>
         <source>Fallback en&amp;coding:</source>
         <translation>預設的編碼(&amp;C)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3052"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3073"/>
         <source>For names that are not Unicode: tried first when detection cannot tell, always used without it.</source>
         <translation>用於不是 Unicode 的檔名：自動判斷分不出來時優先使用，關閉自動判斷時一律使用。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3058"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3079"/>
         <source>Search</source>
         <translation>搜尋</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3062"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3083"/>
         <source>1 level</source>
         <translation>1 層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3063"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3084"/>
         <source>%1 levels</source>
         <translation>%1 層</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3070"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3091"/>
         <source>Search su&amp;bfolders down:</source>
         <translation>搜尋子資料夾時往下(&amp;B)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3072"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3093"/>
         <source>Cle&amp;ar</source>
         <translation>清除(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3087"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3108"/>
         <source>Search history:</source>
         <translation>搜尋記錄：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3089"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3110"/>
         <source>Diagnostics</source>
         <translation>診斷</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3092"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3113"/>
         <source>Debug</source>
         <translation>除錯</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3093"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3114"/>
         <source>Information</source>
         <translation>資訊</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3094"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3115"/>
         <source>Warnings</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3100"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3121"/>
         <source>Log &amp;level:</source>
         <translation>記錄等級(&amp;L)：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3109"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3130"/>
         <source>Takes effect the next time Tsuzuku starts.</source>
         <translation>下次啟動 Tsuzuku 時生效。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3123"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3144"/>
         <source>In the log folder, with the log: what was going on when it crashed, to find out why.</source>
         <translation>放在記錄檔的資料夾，與記錄檔一起：當機時程式在做什麼，用來找出原因。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3138"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3159"/>
         <source>Debugging:</source>
         <translation>除錯：</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3314"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3335"/>
         <source>Background Colour</source>
         <translation>背景色</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3405"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3426"/>
         <source>none</source>
         <comment>no key, in a note</comment>
         <translation>無</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3409"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3430"/>
         <source>Applies to “%1” and “%2”</source>
         <translation>作用在「%1」「%2」</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3411"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3432"/>
         <source>Applies to “%1” and “%2” (%3)</source>
         <translation>作用在「%1」「%2」（%3）</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3431"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3452"/>
         <source>100% is the window width, or the limit when the window is wider (%1 to %2 pixels). The toolbar changes these.</source>
         <translation>100% 是視窗寬度，視窗比上限寬時是上限（%1～%2 像素）。工具列改的是這裡</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3436"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3457"/>
         <source>100% is the window width, or the limit when the window is wider (%1 to %2 pixels). The toolbar and %3 change these.</source>
         <translation>100% 是視窗寬度，視窗比上限寬時是上限（%1～%2 像素）。工具列與 %3 改的是這裡</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3412"/>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3440"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3433"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3461"/>
         <source>, </source>
         <comment>between the keys in a note</comment>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3324"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3345"/>
         <source>Restore every setting to its default? The keyboard shortcuts are restored too.</source>
         <translation>要把所有設定還原為預設值嗎？快速鍵也會還原。</translation>
     </message>
     <message>
-        <location filename="../../src/ui/SettingsDialog.cpp" line="3327"/>
+        <location filename="../../src/ui/SettingsDialog.cpp" line="3348"/>
         <source>Restore</source>
         <translation>還原</translation>
     </message>

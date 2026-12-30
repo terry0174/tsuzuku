@@ -1117,7 +1117,7 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
             // threads of Advanced, the frames at once of Animation), the image
             // size limit, no preset's, last.
             {QStringLiteral("Memor&y"),
-             {{QStringLiteral("Preset"),
+             {{QStringLiteral("Performance"),  // M32-02: Preset in the first delivery
                {"presetSaveMemoryRadio", "presetStandardRadio", "presetHighPerformanceRadio",
                 "presetCustomRadio"}},
               {QStringLiteral("Detai&ls"),
