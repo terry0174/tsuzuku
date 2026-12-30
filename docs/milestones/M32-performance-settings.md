@@ -353,6 +353,7 @@ development_process「發布之後」，2026-12-29：
 - 負責人回覆第三次交付的請確認（2026-12-30）：三項都照建議：英文的頁簽照舊 Memory（M32.5 再定）；排序本身加快記到待處理清單 M32-R1；M29 的搜尋測試偶爾逾時記到 M32-R2，之後的節點處理。另外「配置方案」與選項的間隔仍太寬（M32-01 的修正讓標籤的欄照整頁最寬的標籤）：模擬圖 `build\scratch\m32-preset\sheet.png`（現在、A 那一列自己排、B 標籤在上面、C 沒有標籤），等負責人選
 - M32-03（負責人選 A）：新的測試先寫，確認在修改前失敗（`test_SettingsDialog` 的 `performance_presets_rightAfterTheirLabel`：測試的字型下標籤的字到 x 120，選項從 450 開始）；測試的輔助函式 `LabelOf()` 與 `CheckLabelsLevelWithTheirControls()` 認得自己排、帶著標籤的列（不改檢查的內容，多檢查那一列的標籤）。截圖（`build\scratch\m32-shots\m3203`）：中文收起、展開，英文，32 點，淺色；對話框的大小不變（中文 776×773、英文 972×791）。Windows 的 Debug、Release 建置沒有警告，全部 129 個測試通過，格式通過
 - 第四次交付：`build\dev-release\tsuzuku.exe`（`64655ac` 的程式），`1 效能的組合` 的程式換成同一版；WSL 的 Debug、Release 建置沒有警告，各 128 個測試通過
+- 第一～四次交付的驗收（負責人，2026-12-30）：通過（驗收清單第 1～5 項；第 7 項由 WSL 的量測與自動測試確認）。介面定稿，接著跑 GitHub 的 CI（Windows 的相依套件第一次全部重新建置）與發布流程的試跑；第 6 項以試跑做出的安裝檔驗收。CI 之前的本機檢查：clang-check、WSL 的 `dev-asan`
 
 ## 驗收紀錄
 
