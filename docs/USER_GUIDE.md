@@ -222,8 +222,8 @@ File → Settings (Ctrl+,):
 - **File Operations**: whether to ask before deleting, the external programs: several, each with a name (F2 or a double-click in the list changes it); the first is Open with External Program's, and File → Open With (and the thumbnails' context menu) lists them all, with the system's default program. With none, the program the system associates with the file opens it
 - **Keyboard Shortcuts**: the keys of each action, up to three; Show All lists every action
 - **Mouse**: what the mouse does in the preview and the reading mode (see [The mouse](#the-mouse))
-- **Memory**: the size of the caches of pages and thumbnails
-- **Advanced**: how far down a search of the subfolders goes, clearing the search history, the log files, crash dumps
+- **Memory**: a performance preset (Save Memory, Standard, High Performance), or your own values under Details: the caches of thumbnails, pages and solid archives, the memory for images being prepared, the pages read ahead, and how many files are read, images prepared and animation frames prepared at once; the image size limit
+- **Advanced**: names in archives, how far down a search of the subfolders goes, clearing the search history, the log files, crash dumps, the performance information for debugging (no key by default: the Keyboard Shortcuts tab can give it one)
 
 ## Where the data is kept
 

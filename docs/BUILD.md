@@ -184,6 +184,8 @@ wsl -d Ubuntu-24.04 --cd "~/tsuzuku" -- ctest --preset dev
 | macOS | `macos-debug`、`macos-release` | `$env{HOME}/Qt/6.12.1/macos` |
 | Linux | `linux-debug`、`linux-release` | `$env{HOME}/Qt/6.12.1/gcc_64` |
 
+Windows 的 preset 用 vcpkg 的 `x64-windows`；[vcpkg-triplets/x64-windows.cmake](../vcpkg-triplets/x64-windows.cmake) 是同名的 overlay，內容同 vcpkg 的，再加上 Control Flow Guard 與 CET 相容，同發布用的 `x64-windows-release`（M32）：本機試的程式與發布的一樣。triplet 改了之後，第一次設定時相依套件全部重新建置（約 20 分鐘），之後由 vcpkg 的快取取用。
+
 `test-defaults` 讓失敗的測試印出完整的輸出。測試以 Qt 的 offscreen 模式執行，不會開出視窗（設定在 [tests/CMakeLists.txt](../tests/CMakeLists.txt)）。
 
 ## 更新相依套件
@@ -464,6 +466,8 @@ CI 的 ASan 工作以 `ci-linux-asan` 執行同一個腳本。
 
 正式發布的檔案由 CI 的發布流程建置（M20，見「CI」的「發布流程」）；在本機做出相同的檔案，可以先檢查。
 
+發布的建置（RelWithDebInfo）另外的旗標在 [cmake/ReleaseBuild.cmake](../cmake/ReleaseBuild.cmake)（M32；Debug 與模糊測試的建置不加）：MSVC 以 `/Ob2` 編譯（`/Zi` 照舊，PDB 有行號），連結 `/INCREMENTAL:NO /OPT:REF /OPT:ICF`（`/OPT:ICF` 合併相同的函式，傾印檔的呼叫堆疊偶爾顯示合併後留下的那一個的名稱）；緩解措施是 Windows 的 Control Flow Guard（`/guard:cf`）與 CET 相容（`/CETCOMPAT`），Linux 的 `-fstack-protector-strong`、`_FORTIFY_SOURCE=2`、`-fstack-clash-protection`、`-fcf-protection`、`-z relro -z now` 與 PIE。打包時檢查，少了就失敗。
+
 ### Windows
 
 ```powershell
@@ -474,12 +478,12 @@ scripts\build.cmd package dev-release
 
 1. `cmake --install` 到 `Tsuzuku` 資料夾（[cmake/Install.cmake](../cmake/Install.cmake)）：程式、vcpkg 的 DLL（不含建置用的 pkgconf）、VC++ 執行階段（放在程式旁，不必另外安裝）、windeployqt 加上 Qt（Qt 的翻譯只有正體中文；不含 TLS 與網路資訊、觸控、軟體算繪的 OpenGL 與著色器編譯器）、`LICENSE.txt`
 2. 產生 `THIRD-PARTY-NOTICES.txt`（見「第三方授權說明」）
-3. 檢查：必要的檔案都在，排除的與除錯檔（`.pdb`）都不在
+3. 檢查：必要的檔案都在，排除的與除錯檔（`.pdb`）都不在；每個程式與 DLL 都有 ASLR（含高熵）、DEP、Control Flow Guard 與 CET 相容（[scripts/check-mitigations.ps1](../scripts/check-mitigations.ps1)，自己讀 PE 的標頭：發布流程沒有 `dumpbin`；也可以對任何資料夾執行：`powershell -File scripts\check-mitigations.ps1 <資料夾>`）；程式的 PDB 有行號（其中有原始碼的路徑）
 4. 在可攜模式下以 `--screenshot` 開啟 `tests\images\jpeg`，PATH 只有 Windows 的系統資料夾：打包的程式能執行，資料寫在程式旁（`smoke-test`）
 5. 可攜版：同一份檔案加上 [resources/windows/portable.ini](../resources/windows/portable.ini)，壓縮成 `Tsuzuku-<版本>-windows-x64-portable.zip`（ZIP 中是 `Tsuzuku` 資料夾）
 6. 安裝檔：以 Inno Setup 7 編譯 [resources/windows/installer.iss](../resources/windows/installer.iss)，成為 `Tsuzuku-<版本>-windows-x64-setup.exe`。需要先安裝 Inno Setup 7（`winget install --id JRSoftware.InnoSetup.7 --source winget --scope user`，只為目前的使用者安裝，不需要系統管理員）
 
-M20 時資料夾約 50 MB，可攜版約 20 MB，安裝檔約 16 MB。
+M20 時資料夾約 50 MB，可攜版約 20 MB，安裝檔約 16 MB；M32 時約 47 MB、19 MB、15 MB（程式 3.7 MB）。
 
 安裝檔的試裝只在 CI 進行（[scripts/test-windows-installer.ps1](../scripts/test-windows-installer.ps1)：無人值守地安裝、檢查檔案與登錄、開啟測試圖片、解除安裝並確認清乾淨），不在開發的電腦上：它會改動使用者的檔案類型、開始功能表與已安裝的程式清單。安裝檔支援的副檔名與程式讀得了的，由 `test_WindowsInstaller` 對照。
 
@@ -497,7 +501,7 @@ bash scripts/package-linux.sh build/dev-release
 2. linuxdeploy 與它的 Qt 外掛加上 Qt（X11 與 Wayland 的平台外掛，Wayland 的殼層、GNOME 樣式外框與圖形的外掛）和系統可能沒有的函式庫。不放 TLS 等用不到的外掛；Qt 的翻譯只有正體中文，做成程式載入的 `qt_zh_TW.qm`；清空 Qt 外掛在啟動時把平台主題設為 gtk2 的 hook（Qt 6 沒有這個主題，會讓深淺色不照桌面）
 3. 第三方授權說明：另外加上 Qt 附帶的 ICU（[resources/licenses/ICU-73.txt](../resources/licenses/ICU-73.txt)）、linuxdeploy 加入的系統函式庫（各自的 Debian 套件的 `copyright` 檔）與 AppImage 的 runtime 內含的函式庫（[third_party/appimage-runtime](../third_party/appimage-runtime)）
 4. appimagetool 以靜態的 runtime 包裝：系統不必安裝 libfuse2
-5. 檢查內容與需要的 glibc 的版本（設 `MAX_GLIBC=2.35` 時，超過就失敗），在 Xvfb 上以中文開啟 `tests/images/jpeg`（資料寫在 `smoke-test`），確認也找得到 Qt 的翻譯
+5. 檢查內容與需要的 glibc 的版本（設 `MAX_GLIBC=2.35` 時，超過就失敗）；程式是 PIE、有完整的 RELRO（GNU_RELRO 與 BIND_NOW）、堆疊不可執行，Tsuzuku 自己的原始碼以保護的旗標編譯（照 `compile_commands.json`）；在 Xvfb 上以中文開啟 `tests/images/jpeg`（資料寫在 `smoke-test`），確認也找得到 Qt 的翻譯
 
 工具（linuxdeploy、它的 Qt 外掛、appimagetool、runtime）第一次下載到 `~/.cache/tsuzuku-appimage-tools`，版本與 SHA-256 固定在腳本中。正式的 AppImage 在 CI 的 Ubuntu 22.04 建置：在 24.04 做的需要 glibc 2.38（加入的系統函式庫來自 24.04），22.04 不能執行。M20 時約 35 MB（除錯資訊另外打包）。
 

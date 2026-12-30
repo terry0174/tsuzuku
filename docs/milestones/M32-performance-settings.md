@@ -136,7 +136,7 @@ development_process「發布之後」，2026-12-29：
 - [x] 5. Linux 背景執行緒的優先權（R2-P26，先量）
 - [x] 6. 發布的編譯旗標（R2-P19）
 - [x] 7. 緩解措施與打包時的檢查（R2-P11）
-- [ ] 8. 文件：`CHANGELOG.md` 的 1.7.0（M32 的部分，英文與正體中文）、使用手冊、BUILD.md、翻譯、project_plan；roadmap 加上 M32.5（待確認問題 1 的 A），dev-notes 記下移到 M32.5、M33 的項目
+- [x] 8. 文件：`CHANGELOG.md` 的 1.7.0（M32 的部分，英文與正體中文）、使用手冊、BUILD.md、翻譯、project_plan；roadmap 加上 M32.5（待確認問題 1 的 A），dev-notes 記下移到 M32.5、M33 的項目
 
 ## 驗收清單
 
@@ -315,6 +315,7 @@ development_process「發布之後」，2026-12-29：
 - 工作項目 5：先在 WSL 量，看得出差別（實作時的決定 6）。新的測試先寫，在 WSL 確認修改前失敗（`test_TaskScheduler` 的 `submit_eachLane_runsBelowThePriorityOfTheInterfaceThread`：讀取的執行緒的 nice 同介面的執行緒，0 與 0）；Windows、macOS 的背景執行緒本來就低於介面的，修改前也通過。WSL 的 Debug 建置沒有警告，`test_TaskScheduler` 35 個通過。只有 Linux 用到的私有欄位只在 Linux 宣告（Clang 在其他系統會說沒有用到，同 M31.5-01）。Windows 建置沒有警告，129 個測試全部通過
 - 工作項目 6：先量改之前（實作時的決定 7）。編譯的旗標沒有在修改前會失敗的測試：以建置檔確認旗標，以 PDB 中原始碼的路徑確認 `/Zi` 還在，以量測確認效果；PDB 的檢查在工作項目 7 加進打包。Windows 的 Release 建置沒有警告，Release 的 129 個測試全部通過；Debug 的建置旗標不變（`/Ob0`、沒有 `/OPT:REF`），模糊測試的建置照舊（`/Ob1`），都沒有警告
 - 工作項目 7：打包時的檢查先寫，確認在修改前失敗（實作時的決定 8）。Windows 的 Release、Debug 建置沒有警告；Release 的 129 個測試在 CFG 生效時全部通過；打包通過新的檢查。Debug 的建置第一次連結出損毀的程式與 11 個測試（`windeployqt` 說不是 Qt 的程式、測試一執行就當掉，沒有輸出），照 CLAUDE.md 刪掉那幾個輸出、以 -j 2 重新建置，之後全部通過（118 個在全部的執行中，11 個重新連結後單獨執行）。模糊測試的建置照舊（沒有 `/guard:cf`），clang-check（292 個檔案）通過；WSL 的 Release 建置沒有警告，AppImage 的檢查通過，128 個測試通過
+- 工作項目 8：`CHANGELOG.md` 的 1.7.0（M32 的部分，英文與正體中文；下載與已知的限制照 1.6.2，「第二個視窗」只在從 1.6.1 或更早的版本升級時：只開一個視窗的名稱 1.6.2 起相同）、使用手冊（效能、進階頁簽）、BUILD.md（本機的 triplet、發布的旗標、打包時的檢查、大小）、project_plan（v4.04：效能頁簽、效能資訊、縮圖快取、背景排序、Linux 的優先權、發布的建置）；翻譯在各工作項目中已補上（沒有漏翻）；roadmap 的 M32.5 在計畫定案時已加上；dev-notes 的 M33 記下檔名編碼的備用預設（規劃時找到的 6）
 
 ## 驗收紀錄
 

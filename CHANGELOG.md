@@ -4,6 +4,62 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.7.0
+
+Performance settings. / 效能設定。
+
+### English
+
+- **Performance presets**: Settings → Memory starts with four presets: Save Memory, Standard (the defaults, as before), High Performance and Custom. A preset sets the caches of thumbnails, pages and solid archives, the memory for images being prepared, the pages read ahead, and how many files are read, images prepared and animation frames prepared at once; changing any of them shows Custom. They are under Details, folded unless the values are your own. The reading and decoding threads (from Advanced) and the animation frames at once (from Animation) moved there, named for what they do (Files read at once, Images prepared at once, and so on)
+- **Thumbnails**: the thumbnails on the screen are no longer dropped from the thumbnail cache (with a small cache and large thumbnails, they turned back to loading while scrolling); those beyond the screen that would not fit are not made
+- **Sorting a large folder**: changing how a folder of 1,000 items or more is sorted sorts it in the background, so the window no longer stops (100,000 names took about 3 seconds). The old order stays until the new one is ready, and the item you move to meanwhile stays selected
+- **Debugging**: the debug overlay is now Performance Information (Debugging), with no key by default (it was F12; the Keyboard Shortcuts tab can give it one). On the Advanced tab: Show performance information, and Write diagnostic data (a crash dump)
+- **Animations**: Auto (N) of the animation frames prepared at once counts the decoding threads set (it counted the processors)
+- **Linux**: the threads that read and decode pictures run below the interface (Qt does not lower them on Linux), so scrolling and painting stay smooth while thumbnails are made
+- **The program**: on Windows, the program and its libraries are built with Control Flow Guard and are compatible with hardware-enforced stack protection (CET), and the program is smaller (3.7 MB, it was 8.4 MB); on Linux, the protections are set explicitly rather than left to the compiler's defaults
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.7.0-windows-x64-setup.exe` (the installer), `Tsuzuku-1.7.0-windows-x64-portable.zip` (the portable version). Installed over 1.6.2 or an earlier version, it keeps your settings, bookmarks and reading history
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.7.0-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+- The portable version unpacked over an earlier one leaves the Qt plug-ins it no longer has: delete the files in its `imageformats` folder other than `qgif.dll` and `qtiff.dll`
+- Upgrading the portable version (Windows) or the AppImage from 1.6.1 or an earlier version, one still running is not seen by 1.7.0, which opens a second window, once
+- Going back to 1.5.0 or an earlier version, the reading history keeps its newest 10 volumes only
+
+### 正體中文
+
+- **效能配置**：「設定 → 效能」最上面有四個配置方案：省記憶體、標準（預設值，同之前）、高效能與自訂。選了配置方案，縮圖、頁面與 solid 壓縮檔的快取，同時處理圖片的記憶體，預先讀取的頁數，以及同時讀取的檔案數、同時處理的圖片數與動畫同時處理的格數一起改；改了其中任何一項顯示「自訂」。這些在「詳細設定」中，數值是自訂時才展開。讀取與解碼的執行緒數（原本在「進階」）與動畫同時解碼的格數（原本在「動畫」）搬到這裡，名稱改為說明用途的（同時讀取的檔案數、同時處理的圖片數等）
+- **縮圖**：畫面上的縮圖不再被縮圖快取淘汰（快取小、縮圖大時，捲動時畫面上的縮圖會變回讀取中）；畫面外放不下的縮圖不做
+- **項目很多的資料夾的排序**：1,000 個項目以上的資料夾改排序方式時在背景排，畫面不再停住（10 萬個名稱約 3 秒）；排好之前照舊的順序，之間移到的項目排好後仍然選取
+- **除錯**：「除錯覆蓋層」改名「效能資訊（除錯用）」，預設不再有按鍵（原本是 F12，可以在快速鍵頁指定）；「進階」頁的「顯示效能資訊」與「儲存診斷資料（傾印檔）」
+- **動畫**：動畫同時處理的格數的「自動 (N)」照設定的解碼執行緒數計算（原本照處理器的數目）
+- **Linux**：讀取與解碼圖片的執行緒的優先權低於介面（Qt 在 Linux 不會調低），做縮圖時捲動與繪製照樣順暢
+- **程式本身**：Windows 的程式與它用的程式庫都以 Control Flow Guard 建置，並與硬體強制的堆疊保護（CET）相容，程式也變小（3.7 MB，原本 8.4 MB）；Linux 明確指定保護的旗標，不依賴編譯器的預設
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.7.0-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.7.0-windows-x64-portable.zip`（可攜版）。安裝在 1.6.2 或更早的版本上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.7.0-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+- 可攜版解壓縮到舊版的資料夾時，不再需要的 Qt 外掛會留著：刪掉 `imageformats` 資料夾中 `qgif.dll`、`qtiff.dll` 以外的檔案
+- 從 1.6.1 或更早的版本升級可攜版（Windows）或 AppImage 時，1.7.0 看不到還開著的舊版，會開出第二個視窗（只有那一次）
+- 降回 1.5.0 或更早的版本時，閱讀歷史只保留最新的 10 本
+
 ## 1.6.2
 
 Fixes for 1.6.1. / 1.6.1 的修正。
