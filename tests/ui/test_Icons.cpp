@@ -84,7 +84,10 @@ void TestIcons::themedIcon_everyToolBarIcon_exists_data()
     QTest::addColumn<QString>("name");
     for (const char* name :
          {"back", "forward", "up", "refresh", "play", "pause", "star", "chevrons-right",
-          "folder-tree", "pin", "drive", "more", "search", "find-previous", "find-next"}) {
+          "folder-tree", "pin", "drive", "more", "search", "find-previous", "find-next",
+          // The modes' buttons (docs/milestones/M32.5-interface-structure.md,
+          // 實作時的決定 2).
+          "thumbnail-mode", "preview-mode", "reading-mode"}) {
         QTest::newRow(name) << QString::fromLatin1(name);
     }
 }

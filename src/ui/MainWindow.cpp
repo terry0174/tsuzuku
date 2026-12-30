@@ -1648,6 +1648,10 @@ void MainWindow::CreateActions()
     modes_ = new QActionGroup(this);
     preview_mode_ = make(KeyAction::TogglePreviewMode, tr("&Preview Mode"));
     preview_mode_->setCheckable(true);
+    // No pages to show before a location (docs/milestones/
+    // M32.5-interface-structure.md, 規劃時找到的 1): off until one is opened,
+    // the reading mode's too (OnLocationChanged()).
+    preview_mode_->setEnabled(false);
     modes_->addAction(preview_mode_);
     connect(preview_mode_, &QAction::triggered, this, [this] {
         SwitchToPreview();
@@ -1656,6 +1660,7 @@ void MainWindow::CreateActions()
     // docs/milestones/M14-reading-mode.md, 進入與離開.
     reading_mode_ = make(KeyAction::ToggleReadingMode, tr("&Reading Mode"));
     reading_mode_->setCheckable(true);
+    reading_mode_->setEnabled(false);
     modes_->addAction(reading_mode_);
     connect(reading_mode_, &QAction::triggered, this, [this] {
         SwitchToReading();
@@ -2084,6 +2089,17 @@ void MainWindow::CreateToolBar()
     bookmark_star_->setObjectName(QStringLiteral("bookmarkStarAction"));
     connect(bookmark_star_, &QAction::triggered, this, &MainWindow::BookmarkCurrentLocation);
     toolbar_->addWidget(location_);
+    // The modes' buttons right after it (docs/milestones/
+    // M32.5-interface-structure.md, 實作時的決定 2, R2-U04): the mode shown
+    // pressed (the actions are checkable, in a group); their tips say what
+    // each is (UpdateToolBarTips()). Hidden with the toolbar, as the top bar
+    // hides.
+    thumbnail_mode_->setIcon(ThemedIcon(QStringLiteral("thumbnail-mode")));
+    preview_mode_->setIcon(ThemedIcon(QStringLiteral("preview-mode")));
+    reading_mode_->setIcon(ThemedIcon(QStringLiteral("reading-mode")));
+    for (QAction* mode : {thumbnail_mode_, preview_mode_, reading_mode_}) {
+        toolbar_->addAction(mode);
+    }
     // Play or pause, on animations only (docs/milestones/M12-animation.md,
     // 圖 1): the location is wider without it. Autoplay and loop before it,
     // the speed after it (docs/milestones/M13-double-page.md, 圖 8). Buttons
@@ -2174,6 +2190,16 @@ void MainWindow::UpdateToolBarTips()
     }
     // The menu items' names: without the mnemonic, which Qt leaves as "(B)"
     // in a translation's "返回(&B)".
+    // The modes' with a line of what each is, the user guide's words (M32.5,
+    // R2-U05).
+    const std::pair<QAction*, QString> modes[] = {
+        {thumbnail_mode_, tr("Browse as in a file manager")},
+        {preview_mode_, tr("One page, or two side by side, at a time")},
+        {reading_mode_, tr("All the pages, one below the other, for webtoons")}};
+    for (const auto& [action, what] : modes) {
+        action->setToolTip(WithKey(WithoutMnemonic(action->text()), action->shortcut()) + u'\n' +
+                           what);
+    }
     for (QAction* action : {go_back_, go_forward_, go_up_, refresh_, full_screen_}) {
         action->setToolTip(WithKey(WithoutMnemonic(action->text()), action->shortcut()));
     }
@@ -3906,6 +3932,10 @@ void MainWindow::OnLocationChanged()
     // stopped at the limit (M29-09).
     page_slider_->Cancel();
     toasts_->ClearHints();
+    // Pages to show now (規劃時找到的 1): the preview and the reading modes on.
+    const bool located = !navigator_.GetLocation().host.isEmpty();
+    preview_mode_->setEnabled(located);
+    reading_mode_->setEnabled(located);
     toasts_->Remove(ThumbnailPanel::LimitNotice());
     opening_last_location_ = false;
     opening_folder_ = false;
