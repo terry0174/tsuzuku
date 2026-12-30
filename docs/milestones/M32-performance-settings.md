@@ -210,7 +210,7 @@ development_process「發布之後」，2026-12-29：
 
 ## 實作時的決定
 
-1. **效能頁的版面**（工作項目 3，待確認問題 3 的 (2)）：負責人看過模擬圖（`build\scratch\m32-mock\sheet.png`，A 下拉、B 選項按鈕，以真的設定對話框改成）選 B（2026-12-30）。最上面「組合」一組：四個選項按鈕，每一組旁邊說明用途；下面是用量圖；「詳細設定」的標題前有箭頭，預設收起、目前是「自訂」時展開，八項設定的數值排成一欄；「圖片」一組只有圖片尺寸上限。對話框的大小不變（788×773），展開時頁面往下捲
+1. **效能頁的版面**（工作項目 3，待確認問題 3 的 (2)）：負責人看過模擬圖（`build\scratch\m32-mock\sheet.png`，A 下拉、B 選項按鈕，以真的設定對話框改成）選 B（2026-12-30）。最上面「組合」一組：四個選項按鈕，每一組旁邊說明用途；下面是用量圖；「詳細設定」的標題前有箭頭，預設收起、目前是「自訂」時展開，八項設定的數值排成一欄；「圖片」一組只有圖片尺寸上限。對話框的大小不變（788×773），展開時頁面往下捲。第一次交付的驗收時改了名稱（M32-02）：「組合」改為「效能配置」，標籤「效能的組合」改為「配置方案」
 2. **縮圖的快取**（工作項目 1，待確認問題 5 的 A）：`QCache` 換成服務自己的快取，每一項記下最後一次使用的次序。超過上限時，先淘汰最後一次要求沒有要的（最久沒用的先），再淘汰畫面外預先做的（照要求的順序離畫面遠的先：前一個畫面的在後一個畫面的之前）；畫面上的不淘汰，只有畫面上的就超過上限時暫時超過（最多一個畫面的縮圖，同頁面快取的「顯示中的頁」，記為有上限的例外）。要求時，畫面外的照順序估計放得下才開始做，放不下的（與更遠的）不做：做了只會擠掉較近的，捲動時又做一次。估計照已保留的縮圖平均佔了方框的多少（直的頁約三分之二），還沒有時以整個方框計。縮圖面板告訴服務畫面上有幾個（`GetWantedNodes()` 的 `in_view`）；跳頁的縮圖列只要求畫面上的，全部算畫面上。查詢失敗的縮圖（`ReportIfFailed()`）照舊更新使用的次序，現在只影響沒有要求的那些
 3. **背景排序**（工作項目 2，待確認問題 6 的 A）：門檻 1,000 個項目（`ContentNavigator::kBackgroundSortItems`）。先量了目前的程式（Release，`build\scratch\m32-harness\sort_bench.cpp`，打亂的名稱，五次中最快的）：名稱有文字時（中文或英文一樣），1,000 個 14～17 毫秒（自然排序；字元順序 7～10）、2,000 個約 40、1 萬個 0.21～0.23 秒、10 萬個 2.9～3.2 秒。比 M3、M5、M29 記下的慢很多：那時的名稱多是數字（自然排序時數字照大小比，不經過系統的定序），名稱有文字時每次比較都要呼叫系統的定序。門檻以上，在列出用的執行緒排一份複本，排好之前項目照舊（`IsSorting()`，也算忙碌：超過一定時間顯示讀取中）；之間開始列出（換位置、重新整理、壓縮檔重設、清除）或再改一次排序時丟掉結果。列出期間改了排序、結果的項目又多時，結果在背景重排之後才交出（仍算列出中），不重新列出。縮圖面板在排序期間把使用者移到的項目告訴導覽（`MoveSelection()`），排好之後選那一個。資料夾樹的排序照舊（待確認問題 6）。排序有自己的執行緒（一個），不排在列出與找旁邊的資料夾之後；被新的排序或列出取代的，開始前就不做（第一次交付前的程式碼審查）
    - 另外找到：排序本身可以更快（先算好每個名稱的比較鍵，不在每次比較時呼叫定序），列出大資料夾時（背景）也會跟著快；但要改自然排序的比較，不在這個節點，交付時請負責人決定排到哪裡
@@ -219,8 +219,9 @@ development_process「發布之後」，2026-12-29：
    - 詳細設定：標題前的箭頭（`FoldingHeading`），標題的字母與點標題都按它。對話框照收起時的高度：第一次顯示時收起量高度，之後數值是「自訂」才展開，頁面捲動
    - 組合的標籤（效能的組合）的字母給目前選的那一個焦點：標籤的字母遇到按鈕會按下去，所以指向四個按鈕的外框，外框把焦點轉給選的那一個。四個按鈕一樣寬，說明排成一欄，間隔一行高（32 點時太近，看起來像一句話）。按鈕與說明以盒狀的排版（同其他設定的「設定與說明」），不用格狀：格狀的那一列在表單中分到的高度不對（測試的字型下）
    - 頁簽的英文名稱照舊「Memory」，中文改為「效能」：Performance 的每個字母都已經是其他頁簽的（P、R、F、M）或某幾頁的（E、O、A、C），Memory 的 Y 都沒有。M32.5 整理分類時再定
-   - 名稱一起改（R2-U22、U23，原本在工作項目 4）：搬來的列的字母與頁簽的不重複，只排一次。英文與中文：Thumbnail memory（縮圖快取的記憶體，H）、Page memory（頁面快取的記憶體，O）、Solid archive memory（solid 壓縮檔快取的記憶體，V）、Memory for images being prepared（同時處理圖片的記憶體，B）、Pages read ahead（預先讀取的頁數，E）、Files read at once（同時讀取的檔案數，C）、Images prepared at once（同時處理的圖片數，I）、Animation frames prepared at once（動畫同時處理的格數，A）、Image size limit（圖片尺寸上限，Z）；組合的標籤 Preset（S）、詳細設定 Details（L）。用量圖：圖例「解碼」改「處理圖片」，說明改為「斜線的部分只是暫時用到，大多是讀取壓縮檔或大圖的時候：「最大」包含，「常用」不包含。」，各部分的提示跟著新的名稱
+   - 名稱一起改（R2-U22、U23，原本在工作項目 4）：搬來的列的字母與頁簽的不重複，只排一次。英文與中文：Thumbnail memory（縮圖快取的記憶體，H）、Page memory（頁面快取的記憶體，O）、Solid archive memory（solid 壓縮檔快取的記憶體，V）、Memory for images being prepared（同時處理圖片的記憶體，B）、Pages read ahead（預先讀取的頁數，E）、Files read at once（同時讀取的檔案數，C）、Images prepared at once（同時處理的圖片數，I）、Animation frames prepared at once（動畫同時處理的格數，A）、Image size limit（圖片尺寸上限，Z）；組合的標籤 Preset（S，中文「配置方案」，M32-02）、詳細設定 Details（L）；第一組的標題英文 Performance、中文「效能配置」（M32-02）。用量圖：圖例「解碼」改「處理圖片」，說明改為「斜線的部分只是暫時用到，大多是讀取壓縮檔或大圖的時候：「最大」包含，「常用」不包含。」，各部分的提示跟著新的名稱
    - 動畫的「自動 (N)」照解碼的執行緒數算（現況 7 的 1），解碼的執行緒改了跟著改
+   - 標籤的欄（M32-01）：表單照看得到的標籤中最寬的那一個排欄寬，展開詳細設定時較長的標籤（例如「solid 壓縮檔快取的記憶體」）把欄撐寬，選項按鈕與圖片尺寸上限往右移。改為每個標籤的最小寬度照整頁最寬的標籤（收起的也算），展開、收起時都不動；字體改變時跟著重算（同滑桿的對齊，`align_values_`）
    - 「還原預設值」：標準的數值與圖片尺寸上限的預設
    - 大小：中文、系統的字體 776×773（之前 788×773：頁簽「效能」比「記憶體」短），英文 972×791（不變），展開時一樣大
 5. **除錯覆蓋層與傾印檔**（工作項目 4，待確認問題 4 的 (1)、(2) A）：
@@ -257,6 +258,18 @@ development_process「發布之後」，2026-12-29：
 - **已知的限制**：
   - 背景排序讓畫面不停住，排序本身的時間不變（名稱有文字時 10 萬個約 3 秒）
 
+**第二次交付（2026-12-30）**：
+
+- **完成**：第一次交付的驗收的 M32-01、M32-02（驗收紀錄）。工作項目 5～8 接著做
+- **要驗收的檔案**：本機的 `build\dev-release\tsuzuku.exe`（`28c5029` 的程式）；`build\scratch\m32-acceptance\1 效能的組合` 的程式換成同一版（設定照負責人驗收時改過的，縮圖快取 64 MB，仍是「自訂」）
+- **要驗收的**：
+  1. 「設定 → 效能」：詳細設定收起與展開時，「配置方案」的四個選項與「圖片尺寸上限」的滑桿都不動（M32-01）；32 點與英文也是
+  2. 名稱：第一組的標題「效能配置」、標籤「配置方案」（英文 Performance、Preset），其他同第一次交付（M32-02）
+- **測試與檢查**（`28c5029`）：Windows 全部 129 個測試通過，Debug、Release 建置沒有警告，格式與 clang-check（292 個檔案）通過；WSL 的 Debug、Release 建置沒有警告，各 128 個測試通過
+- **改了的既有測試**：`test_SettingsDialog` 的 `groups_eachTab_theSettingsOfTable1InOrder`（第一組的標題 Performance）
+- **請負責人確認**：同第一次交付的兩題（英文的頁簽照舊「Memory」；排序本身加快記到待處理清單）
+- **已知的限制**：同第一次交付
+
 ## 結果
 
 （通過後記下）
@@ -272,17 +285,19 @@ development_process「發布之後」，2026-12-29：
 
 - 計畫草稿：待確認問題 1～9，建議拆成 M32 效能設定與 M32.5 介面的結構
 - 計畫定案（負責人，待確認問題 1～9 照建議）：拆成 M32 與 M32.5，一起發布 1.7.0；roadmap 加上 M32.5
-- 效能頁的模擬圖（以真的設定對話框改成，`build\scratch\m32-mock`）：負責人選 B 選項按鈕，組名「組合」「詳細設定」「圖片」照模擬圖（實作時的決定 1）。畫模擬圖的小程式起初斷言失敗，在負責人的桌面跳出 Debug 的錯誤視窗（00:18～00:26，最多四個，各約 2 分鐘後隨程式結束關閉）；之後小程式一開始就關掉錯誤視窗，錯誤只寫在記錄
+- 效能頁的模擬圖（以真的設定對話框改成，`build\scratch\m32-mock`）：負責人選 B 選項按鈕，組名「組合」「詳細設定」「圖片」照模擬圖（實作時的決定 1；「組合」之後改為「效能配置」，M32-02）。畫模擬圖的小程式起初斷言失敗，在負責人的桌面跳出 Debug 的錯誤視窗（00:18～00:26，最多四個，各約 2 分鐘後隨程式結束關閉）；之後小程式一開始就關掉錯誤視窗，錯誤只寫在記錄
 - 工作項目 1：新的測試先寫，以什麼都不做的代用品（`Request()` 多了畫面上的個數，但不使用）確認在修改前失敗（`test_ThumbnailService` 4 個：畫面上的留著、放不下的不做、最遠的先淘汰、上限比畫面上的小時留著；`test_ThumbnailPanel` 1 個：快取比一個畫面小，修改前第 0 列一直是讀取中）。另 1 個（沒有要求的先於畫面外的）修改前也通過，記下淘汰的順序。既有的 `cache_overTheLimit_dropsTheLeastRecentlyUsed`、`setMaxCacheBytes_smaller_dropsTheLeastRecentlyUsed` 照新的規則仍成立，不改。照新的規則改的既有測試：`forgetFailures_others_keepTheirOrderInTheCache` 逐一要求五個之後，最後一個在畫面上不會淘汰，先要求空的（沒有畫面上的）再逐一縮小上限，五個照使用的次序淘汰（檢查的內容不變：忘記失敗的不改變次序）。Windows 建置沒有警告，128 個測試全部通過（`test_ThumbnailService` 改了之後單獨再跑，61 個通過）
 - 工作項目 2：先量排序的時間決定門檻（實作時的決定 3）。新的測試先寫，以代用品（常數、`IsSorting()` 一律 false、`MoveSelection()` 什麼都不做）確認在修改前失敗（`test_ContentNavigator` 4 個：在背景排、只交出最後一次的、重新列出時丟掉、排序中移動的選取）；另 2 個（列出中改了排序、不在排序時不改選取）修改前也通過。`test_ThumbnailPanel` 1 個（排序中移動的目前項目）在導覽改好、面板還沒改時失敗（選取跳回排序開始時的項目）。Windows 建置沒有警告，128 個測試全部通過
 - 工作項目 3：組合的核心（`core/PerformancePreset`）新的測試先寫，以代用品（沒有任何值、一律「自訂」）確認在修改前失敗（`test_PerformancePreset` 8 個；「自訂沒有值」代用品也通過）。代用品回傳空的值時，測試起初直接取用，Debug 的 C++ 執行階段跳出斷言視窗（01:55～01:57，負責人的桌面，約 2 分鐘後隨逾時結束）；測試改成先檢查有沒有值，設定對話框的測試以 `PresetValues()` 取用。設定對話框新的測試 9 個（組合與說明、選了組合一次套用、改了值顯示的組合、收起與展開時對話框一樣高、自訂展開、標題的點與字母、組合的標籤的字母、動畫的自動、名稱）。照新規則改的既有測試：`groups_eachTab_theSettingsOfTable1InOrder`（效能頁的三組與搬來的列，動畫頁、進階頁少了那幾列，先展開詳細設定）、`tabs_eachSettingIsOnTheTabOfWhatItIsFor`、`animation_tab_hasTheAnimationSettingsAndAppliesThem`（同時解碼的格數搬走，改變的次數 7 → 5）、`advanced_sliders_valuesLinedUp`（只剩搜尋的層數與記錄檔）、`sliders_eachPage_lineUpAlsoAfterTheFontChanges`、`memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheTheme`、`slider_aloneOnItsPage_keepsItsWidthWhileDragged`（動畫的格數改用通用頁的閱讀歷史）、`restoreDefaults_eachTab_resetsOnlyItsSettings`（效能頁的還原也還原執行緒與格數，進階頁的不再）、`memory_mostOverTheComputersMemory_warns`、`page_rowGrows_everyRowAsTallAsItNeeds`（先展開詳細設定，等排版做完）、`memory_pixelLimit_isInTheMemorySection` 改為 `performance_imageSizeLimit_lastInAGroupOfItsOwn`；比對標籤與控制項的輔助函式：一組選項按鈕的標籤與第一個按鈕比。建置時兩次連結出損毀的 `tsuzuku_core.lib`（LNK1236，`ThumbnailService.cpp.obj`），刪掉那個物件檔與程式庫、以 -j 2 重新建置後正常。截圖（系統的字體、32 點、英文、淺色，展開與收起：`build\scratch\m32-shots\item3`、`item3b`）。Windows 建置沒有警告，129 個測試全部通過
 - 工作項目 4：新的測試先寫，確認在修改前失敗（`test_KeyboardShortcutManager` 1 個：預設沒有按鍵；`test_SettingsDialog` 1 個：進階頁的兩個名稱）。照新規則改的既有測試：`test_SettingsDialog` 的 `shortcuts_list_hasTheActionsThatWorkNow`、`shortcuts_showAll_theBasicActionsOrAllInOrder`（名稱「效能資訊（除錯用）」，沒有按鍵）、`notes_cachesAndOverlay_sayWhatTheyAreFor`、`notes_overlayKeyChangedOnItsTab_sayTheNewKey`（沒有按鍵時的說明，預覽、閱讀模式）；`test_MainWindow` 的 `debugOverlay_f12_showsItInThePreviewModeAndIsSaved` 改為 `debugOverlay_keyGiven_showsItInThePreviewModeAndIsSaved`（先確認 F12 沒有作用，再像在快速鍵頁一樣指定按鍵）。Windows 建置沒有警告，129 個測試中 `test_MainWindow` 以外全部通過；`test_MainWindow` 只有這個測試照新規則失敗，改了之後再跑通過
 - 第一次交付前的程式碼審查（high，`main...c7993d5`）：1 項確認成立：背景排序與列出、找旁邊的資料夾共用 4 個執行緒，被新的排序取代的仍然做完，排序可能排在慢的網路上找旁邊的資料夾（面板在最後一頁）之後，讀取中的提示一直在。先寫修改前會失敗的測試（`test_ContentNavigator` 1 個：找旁邊的資料夾佔住全部列出的執行緒時，排序照樣完成），再修正（實作時的決定 3）。Windows 建置沒有警告，129 個測試全部通過，clang-check（292 個檔案）通過；WSL（`c7993d5`）的 Debug、Release 建置沒有警告，各 128 個測試通過
 - 第一次交付：`build\dev-release\tsuzuku.exe`（`d7917b9`，Release 建置沒有警告），測試資料 `build\scratch\m32-acceptance`（驗收說明；可攜版以 `--screenshot` 開過一次，讀到 512 MB 的設定、沒有警告）；交付前的本機檢查：WSL（`d7917b9`）的 Debug、Release 建置沒有警告，各 128 個測試通過。停在工作項目 5（Linux 的優先權，先量）
+- 第一次交付的驗收（負責人）：M32-01、M32-02；參考圖的分段（有框的區塊）不做，v2 再處理（記在 dev-notes）。新的測試先寫，確認在修改前失敗（`test_SettingsDialog` 的 `performance_detailsFoldedOrOpen_theOtherRowsStayInPlace`：展開時選項按鈕往右移，測試的字型下 x 246 → 450）。照新規則改的既有測試：`groups_eachTab_theSettingsOfTable1InOrder`（效能頁第一組的標題 Performance）。截圖（`build\scratch\m32-shots\m3201`）：中文收起、展開時選項按鈕都在 x≈208，776×773；英文 972×791；32 點。Windows 建置沒有警告，129 個測試全部通過
+- 第二次交付：`build\dev-release\tsuzuku.exe`（`28c5029`，Release 建置沒有警告），`1 效能的組合` 的程式換成同一版（以 `--screenshot` 開過一次，沒有警告，設定不變）；交付前的本機檢查：clang-check（292 個檔案）通過，WSL（`28c5029`）的 Debug、Release 建置沒有警告，各 128 個測試通過。接著做工作項目 5
 
 ## 驗收紀錄
 
 | 編號 | 類型 | 程度 | 說明 | 處理 | 狀態 |
 |------|------|------|------|------|------|
-| M32-01 | 錯誤 | 輕微 | 第一次交付的驗收時（2026-12-30）：詳細設定展開時，「效能的組合」的選項按鈕（與圖片尺寸上限的滑桿）往右移。標籤的欄照看得到的標籤中最寬的那一個，展開後多了較長的標籤（例如「solid 壓縮檔快取的記憶體(V)：」） | 負責人決定（2026-12-30，看過模擬圖 `build\scratch\m32-seg`）：標籤的欄固定照整頁最寬的標籤（收起的也算），展開、收起時都不動；字體改變時跟著重算（實作時的決定 4） | 處理中 |
-| M32-02 | 需求變更 | — | 同上：名稱「組合」改為「效能配置」、「效能的組合」改為「配置方案」；分段參考負責人的參考圖（每一組放進有框的區塊） | 負責人決定（2026-12-30）：名稱照改（英文的組名 Performance，標籤照舊 Preset，字母 S 不變）；分段與樣式維持現在的（標題加一條線，同其他頁），有框的區塊 v2 再處理 | 處理中 |
+| M32-01 | 錯誤 | 輕微 | 第一次交付的驗收時（2026-12-30）：詳細設定展開時，「效能的組合」的選項按鈕（與圖片尺寸上限的滑桿）往右移。標籤的欄照看得到的標籤中最寬的那一個，展開後多了較長的標籤（例如「solid 壓縮檔快取的記憶體(V)：」） | 負責人決定（2026-12-30，看過模擬圖 `build\scratch\m32-seg`）：標籤的欄固定照整頁最寬的標籤（收起的也算），展開、收起時都不動；字體改變時跟著重算（實作時的決定 4） | 完成 |
+| M32-02 | 需求變更 | — | 同上：名稱「組合」改為「效能配置」、「效能的組合」改為「配置方案」；分段參考負責人的參考圖（每一組放進有框的區塊） | 負責人決定（2026-12-30）：名稱照改（英文的組名 Performance，標籤照舊 Preset，字母 S 不變）；分段與樣式維持現在的（標題加一條線，同其他頁），有框的區塊 v2 再處理 | 完成 |
