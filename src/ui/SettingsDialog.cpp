@@ -40,6 +40,7 @@
 #include <QSpacerItem>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStandardItemModel>
 #include <QStyle>
 #include <QStyleOption>
 #include <QStylePainter>
@@ -596,6 +597,59 @@ protected:
         }
         return QObject::eventFilter(watched, event);
     }
+};
+
+constexpr int kGroupTitleRole = Qt::UserRole + 1;  // AddGroupTitle()'s items
+
+// The name of a group of a list's items (R2-U143, M32.5): not chosen, the
+// keys and the wheel pass over it (QComboBox skips the items not enabled),
+// as over the line before; bold (GroupTitleFonts).
+void AddGroupTitle(QComboBox* list, const QString& text)
+{
+    list->addItem(text);
+    auto* model = qobject_cast<QStandardItemModel*>(list->model());
+    if (QStandardItem* title = model != nullptr ? model->item(list->count() - 1) : nullptr) {
+        title->setFlags(Qt::NoItemFlags);
+        title->setData(true, kGroupTitleRole);
+    }
+}
+
+// The group names of a list in its font, bold: the popup takes an item's
+// font as it is (QComboMenuDelegate), not with the list's, so a font with
+// only bold came out in the application's size. Again when the list's font
+// changes (the interface's size, from the style sheet).
+class GroupTitleFonts : public QObject {
+public:
+    explicit GroupTitleFonts(QComboBox* list) : QObject(list), list_(list)
+    {
+        list->installEventFilter(this);
+        Apply();
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == list_ && event->type() == QEvent::FontChange) {
+            Apply();
+        }
+        return false;
+    }
+
+private:
+    void Apply() const
+    {
+        auto* model = qobject_cast<QStandardItemModel*>(list_->model());
+        QFont bold = list_->font();
+        bold.setBold(true);
+        for (int row = 0; model != nullptr && row < model->rowCount(); ++row) {
+            if (QStandardItem* item = model->item(row);
+                item != nullptr && item->data(kGroupTitleRole).toBool()) {
+                item->setFont(bold);
+            }
+        }
+    }
+
+    QComboBox* list_;
 };
 
 // The scroll area of a page: its size hint is the whole page's, not bounded
@@ -2711,21 +2765,23 @@ QWidget* SettingsDialog::CreateMousePage()
     // What an input of a mode does (設計重點 3.1): none, or the right
     // button's context menu; an action of the mode; a global one, of the
     // file operations, the bookmarks or the animation (M26.5, 設計重點 2.3).
-    // In the groups and the order of the shortcuts' tab, a line before each;
-    // all of them, as with Show All pressed.
+    // In the groups and the order of the shortcuts' tab, the group's name
+    // before each (a line until M32.5, R2-U143); all of them, as with Show
+    // All pressed.
     const auto actions = [this, &new_list](const char* name, KeyContext mode, MouseInput input,
                                            const char* key) {
         QComboBox* list = new_list(name);
         list->addItem(input == MouseInput::RightClick ? tr("Context Menu") : tr("None"), -1);
         for (const KeyContext context : KeyboardShortcutManager::ContextsIn(mode)) {
             for (const ShortcutsPage::Group group : ShortcutsPage::GroupsIn(context)) {
-                list->insertSeparator(list->count());
+                AddGroupTitle(list, ShortcutsPage::GroupText(group));
                 for (const KeyAction action : ShortcutsPage::GroupActions(group)) {
                     list->addItem(ShortcutsPage::ActionText(context, action),
                                   static_cast<int>(action));
                 }
             }
         }
+        new GroupTitleFonts(list);  // the group names bold, in the list's font
         const std::optional<KeyAction> action = settings_.GetMouseAction(mode, input);
         list->setCurrentIndex(list->findData(action.has_value() ? static_cast<int>(*action) : -1));
         connect(list, &QComboBox::currentIndexChanged, this, [this, list, mode, input, key] {

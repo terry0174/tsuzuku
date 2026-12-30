@@ -303,6 +303,8 @@ private slots:
     void mouse_tab_afterTheShortcutsWithTheModesSideBySide();
     void mouse_tab_oddOrEvenWidth_listsAsWide();
     void mouse_actionLists_noneThenTheModeThenEachGroupApart();
+    void mouse_actionLists_keysAndWheelPassOverTheGroupNames();
+    void mouse_actionLists_groupNamesBoldInTheListsFont();
     void mouse_changes_areWrittenAndSignalled();
     void mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote();
 
@@ -6743,9 +6745,11 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
 {
     // 圖 2 (3): none first, or for the right button the context menu, which
     // has no none; then the mode's actions and the others as the shortcuts'
-    // tab lists them (設計重點 3.1), a line before each group (M26.5, 設計重點
-    // 2.3): the global ones, the file operations, the bookmarks and the
-    // animation's. All of them, as with Show All pressed.
+    // tab lists them (設計重點 3.1), each group apart (M26.5, 設計重點 2.3): the
+    // global ones, the file operations, the bookmarks and the animation's.
+    // All of them, as with Show All pressed. Before each group its name as
+    // the shortcuts' page has it, bold and not chosen, where a line was
+    // (R2-U143, M32.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
     // The actions of a group on the shortcuts' tab, listed or not: their
@@ -6762,10 +6766,14 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
         }
         return rows;
     };
-    const QStringList line{QStringLiteral("-")};
+    const auto title = [](const QString& group) {
+        return QStringList{QStringLiteral("[%1]").arg(group)};
+    };
     const QStringList others =
-        line + listed(QStringLiteral("Global")) + line + listed(QStringLiteral("File Operations")) +
-        line + listed(QStringLiteral("Bookmarks")) + line + listed(QStringLiteral("Animation"));
+        title(QStringLiteral("Global")) + listed(QStringLiteral("Global")) +
+        title(QStringLiteral("File Operations")) + listed(QStringLiteral("File Operations")) +
+        title(QStringLiteral("Bookmarks")) + listed(QStringLiteral("Bookmarks")) +
+        title(QStringLiteral("Animation")) + listed(QStringLiteral("Animation"));
     // 圖 1; M28 the location field, M28.5 the folder tree and immersive mode,
     // M29.5 redoing, M30 the whole reading history and the user guide (M30-09).
     QCOMPARE(others.size(), 4 + 24 + 11 + 3 + 8);
@@ -6773,9 +6781,12 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
         const QComboBox* list = Find<QComboBox>(dialog, each.name);
         QStringList items;
         for (int i = 0; i < list->count(); ++i) {
-            if (list->itemData(i, Qt::AccessibleDescriptionRole).toString() ==
-                QLatin1String("separator")) {
-                items << QStringLiteral("-");
+            const Qt::ItemFlags flags = list->model()->flags(list->model()->index(i, 0));
+            if (!flags.testFlag(Qt::ItemIsEnabled)) {
+                items << QStringLiteral("[%1]").arg(list->itemText(i));  // a group's name
+                QVERIFY2(list->itemData(i, Qt::FontRole).value<QFont>().bold(),
+                         qPrintable(list->itemText(i)));
+                QVERIFY(!flags.testFlag(Qt::ItemIsSelectable));
             } else {
                 items << QStringLiteral("%1 %2")
                              .arg(list->itemText(i))
@@ -6788,8 +6799,72 @@ void TestSettingsDialog::mouse_actionLists_noneThenTheModeThenEachGroupApart()
         QCOMPARE(mode.size(), preview ? 27 : 16);  // the flips too (M27, 設計重點 6.3)
         const QString first = each.input == MouseInput::RightClick ? QStringLiteral("Context Menu")
                                                                    : QStringLiteral("None");
-        QCOMPARE(items, QStringList{first + QStringLiteral(" -1")} + line + mode + others);
+        QCOMPARE(items, QStringList{first + QStringLiteral(" -1")} +
+                            title(preview ? QStringLiteral("Preview Mode")
+                                          : QStringLiteral("Reading Mode")) +
+                            mode + others);
     }
+}
+
+void TestSettingsDialog::mouse_actionLists_keysAndWheelPassOverTheGroupNames()
+{
+    // R2-U143 (M32.5): a group's name is not chosen. ↓ from none goes to the
+    // first action, past the name of its group, ↑ back to none; the wheel
+    // as the keys, the list with the focus (pages_wheelOverASetting_
+    // scrollsThePage).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowCategory(dialog, QStringLiteral("&Mouse"));
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    QComboBox* list = Find<QComboBox>(dialog, "readingDoubleClickCombo");
+    QVERIFY(list != nullptr);
+    QVERIFY(list->count() > 2);
+    QCOMPARE(list->itemText(1), QStringLiteral("Reading Mode"));  // its group's name
+    QVERIFY(!list->model()->flags(list->model()->index(1, 0)).testFlag(Qt::ItemIsEnabled));
+    list->setCurrentIndex(0);  // none
+    list->setFocus(Qt::MouseFocusReason);
+    QTest::keyClick(list, Qt::Key_Down);
+    QCOMPARE(list->currentIndex(), 2);
+    QVERIFY(list->currentData().toInt() >= 0);  // an action
+    QTest::keyClick(list, Qt::Key_Up);
+    QCOMPARE(list->currentIndex(), 0);
+    const auto wheel = [list](int delta) {
+        const QPointF at(list->width() / 2.0, list->height() / 2.0);
+        QWheelEvent event(at, list->mapToGlobal(at), QPoint(), QPoint(0, delta), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QSpontaneKeyEvent::setSpontaneous(&event);
+        QCoreApplication::instance()->notify(list, &event);
+    };
+    wheel(-120);  // down
+    QCOMPARE(list->currentIndex(), 2);
+    wheel(120);  // up
+    QCOMPARE(list->currentIndex(), 0);
+}
+
+void TestSettingsDialog::mouse_actionLists_groupNamesBoldInTheListsFont()
+{
+    // R2-U143 (M32.5): a group's name bold, in the list's size: the popup
+    // takes an item's font as it is, not with the list's (QComboMenuDelegate),
+    // so a font with only bold came out in the application's size. Again
+    // when the interface's size changes.
+    ApplyTheme(ThemePreference::Dark);  // the program's style
+    ApplyFontSize(24);
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowCategory(dialog, QStringLiteral("&Mouse"));
+    QComboBox* list = Find<QComboBox>(dialog, "readingDoubleClickCombo");
+    QVERIFY(list != nullptr);
+    QCOMPARE(list->itemText(1), QStringLiteral("Reading Mode"));
+    const auto title_font = [list] {
+        return list->itemData(1, Qt::FontRole).value<QFont>();
+    };
+    QTRY_COMPARE(list->font().pointSize(), 24);
+    QVERIFY(title_font().bold());
+    QCOMPARE(title_font().pointSize(), 24);
+    ApplyFontSize(32);
+    QTRY_COMPARE(list->font().pointSize(), 32);
+    QTRY_COMPARE(title_font().pointSize(), 32);
+    QVERIFY(title_font().bold());
 }
 
 void TestSettingsDialog::mouse_changes_areWrittenAndSignalled()
