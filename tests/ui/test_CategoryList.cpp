@@ -50,6 +50,7 @@ private slots:
     void nextAndPrevious_atTheEnds_goRound();
     void ctrlPageKeys_leftToTheWindow();
     void sizeHint_widestName_wholeAlsoInALargerFont();
+    void rows_listNotTallEnough_shorterSoEveryCategoryShows();
 };
 
 void TestCategoryList::addCategory_names_inOrderTheSeparatorNoCategory()
@@ -166,6 +167,39 @@ void TestCategoryList::sizeHint_widestName_wholeAlsoInALargerFont()
     larger.setPointSize(larger.pointSize() * 3);
     window.list->setFont(larger);
     QVERIFY(window.list->sizeHint().width() > widest());
+}
+
+void TestCategoryList::rows_listNotTallEnough_shorterSoEveryCategoryShows()
+{
+    // Two lines tall; in a list not that tall (the settings dialog as tall as
+    // the screen lets it be, at the largest fonts), shorter, so that every
+    // category stays in view (docs/milestones/M32.5-interface-structure.md,
+    // 實作時的決定 3). No shorter than a line and a quarter: below that, the
+    // list scrolls.
+    Window window;
+    CategoryList* list = window.list;
+    window.widget.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window.widget));
+    const int line = list->fontMetrics().height();
+    const int categories = list->CategoryCount();
+    const int separators = list->count() - categories;
+    const int frame = 2 * list->frameWidth();
+    const auto row_height = [list] {
+        return list->visualItemRect(list->item(0)).height();
+    };
+
+    list->setFixedHeight(frame + (categories * 2 + separators + 1) * line);  // room to spare
+    QTRY_COMPARE_WITH_TIMEOUT(row_height(), 2 * line, kTimeoutMs);
+
+    list->setFixedHeight(frame + categories * line * 3 / 2 + separators * line);
+    QTRY_VERIFY_WITH_TIMEOUT(row_height() < 2 * line, kTimeoutMs);
+    for (int row = 0; row < list->count(); ++row) {
+        QVERIFY2(list->viewport()->rect().contains(list->visualItemRect(list->item(row))),
+                 qPrintable(QStringLiteral("row %1").arg(row)));
+    }
+
+    list->setFixedHeight(frame + 4 * line);  // too short for every category
+    QTRY_COMPARE_WITH_TIMEOUT(row_height(), line * 5 / 4, kTimeoutMs);
 }
 
 }  // namespace tsuzuku

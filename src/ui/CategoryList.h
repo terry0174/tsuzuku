@@ -33,6 +33,11 @@ public:
 
     // As wide as the widest name in the font it has.
     QSize sizeHint() const override;
+    // The categories' rows: two lines; in a list not that tall (the settings
+    // dialog as tall as the screen lets it be, at the largest fonts),
+    // shorter, so that every category stays in view; no shorter than a line
+    // and a quarter, below that the list scrolls.
+    int RowHeight() const;
 
 signals:
     void CategoryChanged(int category);
@@ -43,13 +48,15 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
     QModelIndex moveCursor(CursorAction action, Qt::KeyboardModifiers modifiers) override;
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     bool IsSeparator(int row) const;
     // The category of row; -1 for the separators.
     int CategoryOf(int row) const;
 
-    QList<int> rows_;  // the row of each category
+    QList<int> rows_;     // the row of each category
+    int row_height_ = 0;  // RowHeight() as the rows were laid out
 };
 
 }  // namespace tsuzuku

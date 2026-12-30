@@ -60,9 +60,10 @@ public:
         if (index.data(kSeparatorRole).toBool()) {
             return {line, line};
         }
+        const auto* list = qobject_cast<const CategoryList*>(option.widget);
         return {TextWidth(option.fontMetrics, index.data().toString()) +
                     2 * Padding(option.fontMetrics),
-                line * 2};
+                list != nullptr ? list->RowHeight() : line * 2};
     }
 
     // Room on either side of a name.
@@ -169,6 +170,18 @@ QSize CategoryList::sizeHint() const
     return {width, QListWidget::sizeHint().height()};
 }
 
+int CategoryList::RowHeight() const
+{
+    // docs/milestones/M32.5-interface-structure.md, 實作時的決定 3.
+    const int line = fontMetrics().height();
+    if (rows_.isEmpty()) {
+        return line * 2;
+    }
+    const int separators = count() - int(rows_.size());
+    const int room = viewport()->height() - separators * line;
+    return std::clamp(room / int(rows_.size()), line * 5 / 4, line * 2);
+}
+
 void CategoryList::keyPressEvent(QKeyEvent* event)
 {
     const bool page_key = event->key() == Qt::Key_PageUp || event->key() == Qt::Key_PageDown;
@@ -198,8 +211,18 @@ void CategoryList::changeEvent(QEvent* event)
 {
     QListWidget::changeEvent(event);
     if (event->type() == QEvent::FontChange) {
+        row_height_ = RowHeight();
         doItemsLayout();   // the rows' heights
         updateGeometry();  // the width (sizeHint())
+    }
+}
+
+void CategoryList::resizeEvent(QResizeEvent* event)
+{
+    QListWidget::resizeEvent(event);
+    if (const int height = RowHeight(); height != row_height_) {
+        row_height_ = height;
+        doItemsLayout();  // the rows' heights (CategoryDelegate::sizeHint())
     }
 }
 
