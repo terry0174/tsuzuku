@@ -135,7 +135,7 @@ development_process「發布之後」，2026-12-29：
 - [x] 4. 除錯覆蓋層與傾印檔的用詞、F12、規劃時找到的 2、3（R2-U24、R2-U25、R2-U90，現況 7；R2-U22、U23 與現況 7 的 1 隨工作項目 3）
 - [x] 5. Linux 背景執行緒的優先權（R2-P26，先量）
 - [x] 6. 發布的編譯旗標（R2-P19）
-- [ ] 7. 緩解措施與打包時的檢查（R2-P11）
+- [x] 7. 緩解措施與打包時的檢查（R2-P11）
 - [ ] 8. 文件：`CHANGELOG.md` 的 1.7.0（M32 的部分，英文與正體中文）、使用手冊、BUILD.md、翻譯、project_plan；roadmap 加上 M32.5（待確認問題 1 的 A），dev-notes 記下移到 M32.5、M33 的項目
 
 ## 驗收清單
@@ -239,6 +239,14 @@ development_process「發布之後」，2026-12-29：
    - MSVC：只把 `/Ob1` 換成 `/Ob2`（`/Zi` 照舊：PDB 中有 Tsuzuku 的原始碼的路徑，也就是有行號的符號）；連結的 `/INCREMENTAL` 換成 `/INCREMENTAL:NO`，加 `/OPT:REF /OPT:ICF`（`/OPT:ICF` 合併相同的函式，傾印檔的呼叫堆疊偶爾顯示合併後留下的那一個的名稱）。不做 `/GL`、`/LTCG`。Linux 的 GCC 本來就是 `-O2`，不改
    - 確認：`compile_commands.json` 的 439 個編譯都是 `/Ob2`，`build.ninja` 的 136 個連結都是 `/INCREMENTAL:NO /OPT:REF /OPT:ICF`
    - 量測（`build\scratch\m32-perf\measure.sh`，Release，解碼檢查工具一個執行緒；改之前的建置留一份，與改之後的交替各三次）：JPEG 的縮圖（驗收資料的 1,053 張，300 像素）6.52～6.62 → 6.46～6.53 秒；JPEG 的頁（1920×1080）13.16～13.47 → 13.19～13.24 秒；PNG 的頁（由其中 150 張轉成）4.13～4.17 → 4.07～4.13 秒；WebP 的頁（同上）6.08～6.30 → 6.11～6.44 秒；啟動（`--screenshot` 開一個資料夾，可攜版）1.05～1.07 → 1.04～1.11 秒。解碼的時間多在相依套件中，沒有改變；`tsuzuku.exe` 8.38 MB → 3.65 MB，解碼檢查工具 2.39 → 0.85 MB
+8. **緩解措施與打包時的檢查**（工作項目 7，待確認問題 8 的 (2)、(3) A）：同一個 `cmake/ReleaseBuild.cmake`，不是 Debug 的建置（模糊測試照舊）
+   - Windows：編譯與連結加 `/guard:cf`（Control Flow Guard），連結加 `/CETCOMPAT`（硬體的影子堆疊）。相依套件的 triplet 也加：CI 與發布的 `x64-windows-release`，本機的新 overlay `x64-windows`（內容同 vcpkg 的 `x64-windows` 再加旗標，`dev`、`dev-release` 用的相依套件就與發布的相同）；C、C++ 加 `/guard:cf`，連結加 `/guard:cf /CETCOMPAT`。本機的 44 個套件重新建置一次（之後由快取取用）；CI 的快取鍵包含 `vcpkg-triplets/`，第一次 Windows 的相依套件全部重新建置，Linux、macOS 由前一個快取取用沒有改變的套件
+   - Linux：明確加 `-fstack-protector-strong`、`-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2`（先取消，編譯器已經定義時不會因為改值而警告）、`-fstack-clash-protection`、x86 的 `-fcf-protection`，連結 `-z relro -z now`；每個建置都是 PIE（`CMAKE_POSITION_INDEPENDENT_CODE` 與 `check_pie_supported()`，發行版本來就是）。相依套件照編譯器的預設（Ubuntu 的 GCC 預設就有這些保護），triplet 不改
+   - 打包時檢查（少了就失敗）：Windows 新的 `scripts/check-mitigations.ps1` 自己讀 PE 的標頭（發布流程沒有 `dumpbin`），套件中每個程式與 DLL 都要有 ASLR（含高熵）、DEP、CFG 與 CET 相容；並確認程式的 PDB 有原始碼的路徑（`/Zi` 的行號；沒有 `/Zi` 時只有物件檔的名稱，以小程式確認過），分段讀（PDB 約 250 MB）。Linux 的 `package-linux.sh`：程式是 PIE、有 GNU_RELRO 與 BIND_NOW、堆疊不可執行；Tsuzuku 自己的原始碼的每個編譯指令都有那四個旗標（以 `compile_commands.json`：堆疊保護與 FORTIFY 的符號相依套件也帶來，分不出是不是自己的）
+   - 修改前，Windows 的檢查在改之前的建置失敗：60 個檔案中 36 個缺 CFG 與 CET（所有相依套件的 DLL 與 Tsuzuku 的程式；Qt 的 DLL 與外掛本來就有，同現況 6 的推測）。Linux（WSL 的 Ubuntu 24.04）的程式本來就是 PIE、有 RELRO 與 BIND_NOW，編譯指令 133 個都沒有那四個旗標；發布在 Ubuntu 22.04 建置，不依賴編譯器的預設
+   - 修改後：Windows 的套件 45 個程式與 DLL 都通過（Microsoft 的執行階段的 DLL 也有），PDB 有行號；以 `Get-ProcessMitigation` 看執行中的程式：CFG、DEP、高熵的 ASLR 都開啟；影子堆疊沒有開（要處理器與 Windows 支援，這台是 Windows 10），標示之後由支援的系統使用。Linux 的 434 個編譯指令都有那四個旗標，AppImage 的檢查通過
+   - dav1d、libjpeg-turbo 的組合語言的物件檔（現況 6）：Release 的全部測試在 CFG 生效時通過（每種格式都解碼），沒有在呼叫時當掉
+   - 量測（Release，改之前的建置與改之後的交替五次；Windows 上另有程式佔一個多處理器，取中位數）：JPEG 的縮圖 6.76 → 6.81 秒，JPEG 的頁 14.95 → 14.94 秒，PNG 的頁 4.22 → 4.22 秒，WebP 的頁 6.35 → 6.39 秒，啟動 1.08 → 1.09 秒：沒有看得出的差別。`tsuzuku.exe` 3.65 → 3.68 MB，全部的 DLL 82.10 → 82.19 MB
 
 ## 驗收說明
 
@@ -306,6 +314,7 @@ development_process「發布之後」，2026-12-29：
 - 第二次交付：`build\dev-release\tsuzuku.exe`（`28c5029`，Release 建置沒有警告），`1 效能的組合` 的程式換成同一版（以 `--screenshot` 開過一次，沒有警告，設定不變）；交付前的本機檢查：clang-check（292 個檔案）通過，WSL（`28c5029`）的 Debug、Release 建置沒有警告，各 128 個測試通過。接著做工作項目 5
 - 工作項目 5：先在 WSL 量，看得出差別（實作時的決定 6）。新的測試先寫，在 WSL 確認修改前失敗（`test_TaskScheduler` 的 `submit_eachLane_runsBelowThePriorityOfTheInterfaceThread`：讀取的執行緒的 nice 同介面的執行緒，0 與 0）；Windows、macOS 的背景執行緒本來就低於介面的，修改前也通過。WSL 的 Debug 建置沒有警告，`test_TaskScheduler` 35 個通過。只有 Linux 用到的私有欄位只在 Linux 宣告（Clang 在其他系統會說沒有用到，同 M31.5-01）。Windows 建置沒有警告，129 個測試全部通過
 - 工作項目 6：先量改之前（實作時的決定 7）。編譯的旗標沒有在修改前會失敗的測試：以建置檔確認旗標，以 PDB 中原始碼的路徑確認 `/Zi` 還在，以量測確認效果；PDB 的檢查在工作項目 7 加進打包。Windows 的 Release 建置沒有警告，Release 的 129 個測試全部通過；Debug 的建置旗標不變（`/Ob0`、沒有 `/OPT:REF`），模糊測試的建置照舊（`/Ob1`），都沒有警告
+- 工作項目 7：打包時的檢查先寫，確認在修改前失敗（實作時的決定 8）。Windows 的 Release、Debug 建置沒有警告；Release 的 129 個測試在 CFG 生效時全部通過；打包通過新的檢查。Debug 的建置第一次連結出損毀的程式與 11 個測試（`windeployqt` 說不是 Qt 的程式、測試一執行就當掉，沒有輸出），照 CLAUDE.md 刪掉那幾個輸出、以 -j 2 重新建置，之後全部通過（118 個在全部的執行中，11 個重新連結後單獨執行）。模糊測試的建置照舊（沒有 `/guard:cf`），clang-check（292 個檔案）通過；WSL 的 Release 建置沒有警告，AppImage 的檢查通過，128 個測試通過
 
 ## 驗收紀錄
 

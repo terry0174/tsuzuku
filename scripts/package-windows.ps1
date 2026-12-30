@@ -168,6 +168,31 @@ $symbols = @(Get-ChildItem $stage -Recurse -Include *.pdb, *.ilk)
 if ($symbols.Count -gt 0) {
     throw "debug files in the package: $($symbols[0].Name)"
 }
+# The exploit mitigations of the release, on every program and library:
+# ASLR, DEP, Control Flow Guard and CET compatibility (cmake/ReleaseBuild.cmake,
+# vcpkg-triplets/).
+& (Join-Path $PSScriptRoot 'check-mitigations.ps1') -Folder $stage
+# The program's PDB with line numbers for the crash dumps, which /Zi puts in
+# (cmake/ReleaseBuild.cmake keeps it): the paths of its source files are in
+# it then, not only those of the object files. Read in parts: it is hundreds
+# of megabytes.
+$sourcePath = '\src\main.cpp'
+$found = $false
+$stream = [System.IO.File]::OpenRead($info.program_pdb)
+try {
+    $part = New-Object byte[] (16MB)
+    $tail = ''
+    while (-not $found -and ($read = $stream.Read($part, 0, $part.Length)) -gt 0) {
+        $text = $tail + [System.Text.Encoding]::ASCII.GetString($part, 0, $read)
+        $found = $text.IndexOf($sourcePath, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        $tail = $text.Substring([Math]::Max(0, $text.Length - $sourcePath.Length))
+    }
+} finally {
+    $stream.Dispose()
+}
+if (-not $found) {
+    throw "the program's PDB has no line numbers (compiled without /Zi?): $($info.program_pdb)"
+}
 # Each folder of plugins is cleared before an upgrade (installer.iss,
 # [InstallDelete]): Qt loads what an earlier version left in them (M31.5).
 $script = Get-Content (Join-Path $Root 'resources\windows\installer.iss') -Raw

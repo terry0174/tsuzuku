@@ -229,6 +229,31 @@ fi
 if readelf -d "$APPDIR/usr/bin/tsuzuku" | grep -qE 'NEEDED.*\[lib(wayland-client|Qt6WaylandClient)\.so'; then
     fail "the program needs Wayland's client libraries"
 fi
+# The exploit mitigations of the release (cmake/ReleaseBuild.cmake): the
+# program position-independent (ASLR), its relocations read-only once loaded
+# (full RELRO: GNU_RELRO and BIND_NOW), its stack not executable; and its own
+# code compiled with the stack protector, the checked buffer functions,
+# stack clash and control-flow protection. The flags are read from the
+# build's commands: the symbols they bring are in the libraries linked in too.
+program="$APPDIR/usr/bin/tsuzuku"
+readelf -hW "$program" | grep -qE 'Type:[[:space:]]+DYN' || fail "the program is not position-independent (PIE)"
+readelf -lW "$program" | grep -q 'GNU_RELRO' || fail "the program's relocations are not read-only (no RELRO)"
+readelf -dW "$program" | grep -qE '\(BIND_NOW\)|\(FLAGS_1\).*[[:space:]]NOW' ||
+    fail "the program binds its functions lazily (no BIND_NOW: link with -z now)"
+readelf -lW "$program" | grep 'GNU_STACK' | grep -qv 'RWE' || fail "the program's stack is executable"
+python3 - "$BUILD/compile_commands.json" "$ROOT/src/" <<'PY' || fail "the program's code is compiled without the protections"
+import json, sys
+need = ["-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fstack-clash-protection", "-fcf-protection"]
+commands = [c for c in json.load(open(sys.argv[1])) if c["file"].startswith(sys.argv[2])]
+if not commands:
+    sys.exit("no commands for the program's code in " + sys.argv[1])
+for command in commands:
+    line = command.get("command") or " ".join(command["arguments"])
+    missing = [flag for flag in need if flag not in line.split()]
+    if missing:
+        sys.exit(f"{command['file']}: {' '.join(missing)}")
+PY
+
 # The newest glibc anything in it needs: the oldest systems it runs on.
 # objdump fails on the files that are not ELF: not an error here.
 glibc="$( (find "$APPDIR/usr" -type f \( -name '*.so*' -o -path '*/bin/*' \) \
