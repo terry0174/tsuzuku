@@ -2468,7 +2468,7 @@ class TaskScheduler {
 | `src/CMakeLists.txt` | 靜態函式庫 `tsuzuku_core`（不連結 QtWidgets）與 `tsuzuku_ui`；介面文字的翻譯（`qt_add_translations`，.qm 內嵌在 `tsuzuku_core`）；介面的圖示（`qt_add_resources`，內嵌在 `tsuzuku_ui` 的 `:/icons`）；執行檔 `tsuzuku`，Windows 上建置後執行 windeployqt |
 | `tests/CMakeLists.txt` | `tsuzuku_add_test()`：每個測試一個執行檔，輸出到 `build/<preset>/tests/`，執行時把 Qt 的 bin 加進 PATH |
 | `cmake/CompilerWarnings.cmake` | `tsuzuku_enable_warnings()`：專案自己的程式碼，MSVC 以 `/W4 /WX`、GCC 與 Clang 以 `-Wall -Wextra -Wpedantic -Werror` 編譯，警告一律視為錯誤；Qt 與 vcpkg 的標頭檔不檢查。CMake 選項 `TSUZUKU_WARNINGS_AS_ERRORS`（預設開啟）關閉時不視為錯誤：以比 CI 新的編譯器從原始碼建置時用（M20） |
-| `cmake/ReleaseBuild.cmake` | 發布的建置（M32）：RelWithDebInfo 的 MSVC 以 `/Ob2`（保留 `/Zi`），連結 `/INCREMENTAL:NO /OPT:REF /OPT:ICF`；不是 Debug 的建置加緩解措施：Windows 的 `/guard:cf`、`/CETCOMPAT`，Linux 的 `-fstack-protector-strong`、`_FORTIFY_SOURCE=2`、`-fstack-clash-protection`、`-fcf-protection`、`-z relro -z now` 與 PIE。模糊測試的建置不加 |
+| `cmake/ReleaseBuild.cmake` | 發布的建置（M32）：RelWithDebInfo 的 MSVC 以 `/Ob2`（保留 `/Zi`），連結 `/INCREMENTAL:NO /OPT:REF /OPT:ICF`；不是 Debug 的建置加緩解措施：Windows 的 `/guard:cf`、`/CETCOMPAT`，Linux 的 `-fstack-protector-strong`、`_FORTIFY_SOURCE=3`、`-fstack-clash-protection`、`-fcf-protection`、`-z relro -z now` 與 PIE。模糊測試的建置不加 |
 | `cmake/RuntimeDlls.cmake` | `tsuzuku_copy_runtime_dlls()`：連結後把 vcpkg 的 DLL 複製到執行檔旁；只編 Release 版的 triplet（CI）在 Debug 建置也複製 Release 版 |
 
 - libjxl 只提供 pkg-config 檔，以 vcpkg 建置的 pkgconf 尋找（`PkgConfig::JXL`）；舊版 CMake 的 FindPkgConfig 不會尋找 pkgconf 這個名稱，因此先以 `find_program` 指定。pkgconf 屬於 host triplet 的工具：目標 triplet 與 host 不同時（例如 CI 的 preset），vcpkg 只有在 `VCPKG_HOST_TRIPLET` 有設定時才會把 host 的工具加入搜尋路徑，因此各平台的 preset 都明確設定（值與 vcpkg 的預設相同）

@@ -243,7 +243,7 @@ readelf -dW "$program" | grep -qE '\(BIND_NOW\)|\(FLAGS_1\).*[[:space:]]NOW' ||
 readelf -lW "$program" | grep 'GNU_STACK' | grep -qv 'RWE' || fail "the program's stack is executable"
 python3 - "$BUILD/compile_commands.json" "$ROOT/src/" <<'PY' || fail "the program's code is compiled without the protections"
 import json, sys
-need = ["-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fstack-clash-protection", "-fcf-protection"]
+need = ["-fstack-protector-strong", "-D_FORTIFY_SOURCE=3", "-fstack-clash-protection", "-fcf-protection"]
 commands = [c for c in json.load(open(sys.argv[1])) if c["file"].startswith(sys.argv[2])]
 if not commands:
     sys.exit("no commands for the program's code in " + sys.argv[1])

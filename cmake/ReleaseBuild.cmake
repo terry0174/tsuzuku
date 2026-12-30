@@ -36,12 +36,14 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # the release does not depend on the compiler's defaults (CI builds it on
     # Ubuntu 22.04): the stack protector, the checked buffer functions
     # (_FORTIFY_SOURCE: undefined first, as a compiler that defines it already
-    # would warn of the new value), stack clash protection and, on x86,
+    # would warn of the new value; level 3, which glibc takes as 2 with a
+    # compiler that cannot do 3, so never below a distribution's default:
+    # Ubuntu 24.04 and Fedora have 3), stack clash protection and, on x86,
     # control-flow protection; the relocations read-only once loaded (full
     # RELRO). The libraries linked in are built with the compiler's defaults.
     add_compile_options("$<${tsuzuku_not_debug}:-fstack-protector-strong>"
                         "$<${tsuzuku_not_debug}:-U_FORTIFY_SOURCE>"
-                        "$<${tsuzuku_not_debug}:-D_FORTIFY_SOURCE=2>"
+                        "$<${tsuzuku_not_debug}:-D_FORTIFY_SOURCE=3>"
                         "$<${tsuzuku_not_debug}:-fstack-clash-protection>")
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         add_compile_options("$<${tsuzuku_not_debug}:-fcf-protection>")

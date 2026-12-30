@@ -466,7 +466,7 @@ CI 的 ASan 工作以 `ci-linux-asan` 執行同一個腳本。
 
 正式發布的檔案由 CI 的發布流程建置（M20，見「CI」的「發布流程」）；在本機做出相同的檔案，可以先檢查。
 
-發布的建置（RelWithDebInfo）另外的旗標在 [cmake/ReleaseBuild.cmake](../cmake/ReleaseBuild.cmake)（M32；Debug 與模糊測試的建置不加）：MSVC 以 `/Ob2` 編譯（`/Zi` 照舊，PDB 有行號），連結 `/INCREMENTAL:NO /OPT:REF /OPT:ICF`（`/OPT:ICF` 合併相同的函式，傾印檔的呼叫堆疊偶爾顯示合併後留下的那一個的名稱）；緩解措施是 Windows 的 Control Flow Guard（`/guard:cf`）與 CET 相容（`/CETCOMPAT`），Linux 的 `-fstack-protector-strong`、`_FORTIFY_SOURCE=2`、`-fstack-clash-protection`、`-fcf-protection`、`-z relro -z now` 與 PIE。打包時檢查，少了就失敗。
+發布的建置（RelWithDebInfo）另外的旗標在 [cmake/ReleaseBuild.cmake](../cmake/ReleaseBuild.cmake)（M32；Debug 與模糊測試的建置不加）：MSVC 以 `/Ob2` 編譯（`/Zi` 照舊，PDB 有行號），連結 `/INCREMENTAL:NO /OPT:REF /OPT:ICF`（`/OPT:ICF` 合併相同的函式，傾印檔的呼叫堆疊偶爾顯示合併後留下的那一個的名稱）；緩解措施是 Windows 的 Control Flow Guard（`/guard:cf`）與 CET 相容（`/CETCOMPAT`），Linux 的 `-fstack-protector-strong`、`_FORTIFY_SOURCE=3`、`-fstack-clash-protection`、`-fcf-protection`、`-z relro -z now` 與 PIE。打包時檢查，少了就失敗。
 
 ### Windows
 
