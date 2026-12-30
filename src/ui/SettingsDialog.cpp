@@ -2941,6 +2941,27 @@ QWidget* SettingsDialog::CreatePerformancePage()
 
     align_values_ << LineUp(
         {thumbnails, pages, archives, decode_memory, preload, read, decode, frames, pixels});
+    // The labels' column as wide as the widest label of the page, the folded
+    // ones too: the presets and the image size limit stay where they are as
+    // the details fold and open (M32-01; it was the widest shown). Again in a
+    // new font.
+    const auto align_labels = [form] {
+        QList<QLabel*> labels;
+        int widest = 0;
+        for (int row = 0; row < form->rowCount(); ++row) {
+            if (QLayoutItem* item = form->itemAt(row, QFormLayout::LabelRole)) {
+                if (auto* label = qobject_cast<QLabel*>(item->widget())) {
+                    labels << label;
+                    widest = std::max(widest, label->sizeHint().width());
+                }
+            }
+        }
+        for (QLabel* label : std::as_const(labels)) {
+            label->setMinimumWidth(widest);
+        }
+    };
+    align_labels();
+    align_values_ << align_labels;
 
     // A preset chosen: its values shown and applied together (the pages'
     // cache emptied once, not for each); Custom opens the details, its

@@ -169,8 +169,9 @@ private:
     std::function<std::optional<QString>(const QString&)> program_chooser_;
     QPushButton* clear_search_history_ = nullptr;  // SetSearchHistoryClear()
     std::function<void()> clear_search_history_action_;
-    // Give the values of the sliders of each page the same width, again
-    // when the dialog's font changes.
+    // Give the values of the sliders of each page the same width, and the
+    // Performance page's labels too (M32-01), again when the dialog's font
+    // changes.
     QList<std::function<void()>> align_values_;
     bool fitted_ = false;               // FitTheTallestPage() done
     QWidget* shortcuts_tab_ = nullptr;  // the shortcuts' tab, when given them

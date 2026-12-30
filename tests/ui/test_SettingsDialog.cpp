@@ -153,6 +153,7 @@ private slots:
     void performance_valueChanged_showsThePresetOfTheValues();
     void performance_details_foldedUnlessCustomTheDialogAsTall();
     void performance_custom_opensTheDetails();
+    void performance_detailsFoldedOrOpen_theOtherRowsStayInPlace();
     void performance_detailsTitle_clickedOrItsKey_foldsAndOpens();
     void performance_presetsLabel_itsKeyGoesToTheCheckedWithoutChoosing();
     void performance_framesAtOnce_automaticByTheDecodingThreads();
@@ -5041,6 +5042,25 @@ void TestSettingsDialog::performance_details_foldedUnlessCustomTheDialogAsTall()
     QVERIFY(Find<QSlider>(open, "thumbnailMemorySlider")->isVisible());
     QCOMPARE(Find<QToolButton>(open, "performanceDetailsButton")->arrowType(), Qt::DownArrow);
     QCOMPARE(open.size(), size);
+}
+
+void TestSettingsDialog::performance_detailsFoldedOrOpen_theOtherRowsStayInPlace()
+{
+    // M32-01 (the owner, the first delivery): the labels' column as wide as
+    // the widest label of the page, the folded ones too; it was the widest
+    // shown, wider with the details open, the presets and the image size
+    // limit moving to the right.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    const auto left = [&dialog](const char* name) {
+        return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).x();
+    };
+    const int preset = left("presetStandardRadio");
+    const int pixels = left("maxMegapixelsSlider");
+    OpenDetails(dialog);
+    QCOMPARE(left("presetStandardRadio"), preset);
+    QCOMPARE(left("maxMegapixelsSlider"), pixels);
+    QCOMPARE(left("thumbnailMemorySlider"), pixels);  // the details' with them
 }
 
 void TestSettingsDialog::performance_custom_opensTheDetails()
