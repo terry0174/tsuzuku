@@ -134,7 +134,7 @@ development_process「發布之後」，2026-12-29：
 - [x] 3. 效能的組合與效能頁（R2-U135、R2-U91、R2-U134 的解碼；先給模擬圖）
 - [x] 4. 除錯覆蓋層與傾印檔的用詞、F12、規劃時找到的 2、3（R2-U24、R2-U25、R2-U90，現況 7；R2-U22、U23 與現況 7 的 1 隨工作項目 3）
 - [x] 5. Linux 背景執行緒的優先權（R2-P26，先量）
-- [ ] 6. 發布的編譯旗標（R2-P19）
+- [x] 6. 發布的編譯旗標（R2-P19）
 - [ ] 7. 緩解措施與打包時的檢查（R2-P11）
 - [ ] 8. 文件：`CHANGELOG.md` 的 1.7.0（M32 的部分，英文與正體中文）、使用手冊、BUILD.md、翻譯、project_plan；roadmap 加上 M32.5（待確認問題 1 的 A），dev-notes 記下移到 M32.5、M33 的項目
 
@@ -235,6 +235,10 @@ development_process「發布之後」，2026-12-29：
    - 讀取與解碼的執行緒在 Linux 低於做出排程器的執行緒（介面的執行緒）10（`kBackgroundNice`，最低到 19）：每個執行緒第一次執行工作時自己調低一次（`LowerThisThread()`：Qt 的執行緒池沒有執行緒開始的通知）；由讀取的工作開始的解碼的執行緒已經一樣低。不用 19：只在 2～4 個處理器時好一點，卻讓背景的工作幾乎全讓給其他程式；Qt 的 IdlePriority（Linux 上是 SCHED_IDLE）更甚。Windows、macOS 照舊（Qt 的 LowPriority 就是系統的優先權）
    - Qt 自己縮放圖片用的執行緒（`Thread (pooled)`），由解碼的執行緒開始時一樣低，由介面的執行緒開始時照介面的：介面與背景共用，不另外調整
    - 改了之後以同一個量測確認：每個背景的執行緒都是 nice 10，介面的執行緒 0。那時 Windows 上另有程式佔約一個處理器，12 個處理器時較不穩定（超過的 4.6～6.9%），4、2 個處理器同 nice 10
+7. **發布的編譯旗標**（工作項目 6，待確認問題 8 的 (1) A）：新的 `cmake/ReleaseBuild.cmake`，只改 RelWithDebInfo（每個發布的 preset 的建置類型），Debug 與模糊測試照舊
+   - MSVC：只把 `/Ob1` 換成 `/Ob2`（`/Zi` 照舊：PDB 中有 Tsuzuku 的原始碼的路徑，也就是有行號的符號）；連結的 `/INCREMENTAL` 換成 `/INCREMENTAL:NO`，加 `/OPT:REF /OPT:ICF`（`/OPT:ICF` 合併相同的函式，傾印檔的呼叫堆疊偶爾顯示合併後留下的那一個的名稱）。不做 `/GL`、`/LTCG`。Linux 的 GCC 本來就是 `-O2`，不改
+   - 確認：`compile_commands.json` 的 439 個編譯都是 `/Ob2`，`build.ninja` 的 136 個連結都是 `/INCREMENTAL:NO /OPT:REF /OPT:ICF`
+   - 量測（`build\scratch\m32-perf\measure.sh`，Release，解碼檢查工具一個執行緒；改之前的建置留一份，與改之後的交替各三次）：JPEG 的縮圖（驗收資料的 1,053 張，300 像素）6.52～6.62 → 6.46～6.53 秒；JPEG 的頁（1920×1080）13.16～13.47 → 13.19～13.24 秒；PNG 的頁（由其中 150 張轉成）4.13～4.17 → 4.07～4.13 秒；WebP 的頁（同上）6.08～6.30 → 6.11～6.44 秒；啟動（`--screenshot` 開一個資料夾，可攜版）1.05～1.07 → 1.04～1.11 秒。解碼的時間多在相依套件中，沒有改變；`tsuzuku.exe` 8.38 MB → 3.65 MB，解碼檢查工具 2.39 → 0.85 MB
 
 ## 驗收說明
 
@@ -301,6 +305,7 @@ development_process「發布之後」，2026-12-29：
 - 第一次交付的驗收（負責人）：M32-01、M32-02；參考圖的分段（有框的區塊）不做，v2 再處理（記在 dev-notes）。新的測試先寫，確認在修改前失敗（`test_SettingsDialog` 的 `performance_detailsFoldedOrOpen_theOtherRowsStayInPlace`：展開時選項按鈕往右移，測試的字型下 x 246 → 450）。照新規則改的既有測試：`groups_eachTab_theSettingsOfTable1InOrder`（效能頁第一組的標題 Performance）。截圖（`build\scratch\m32-shots\m3201`）：中文收起、展開時選項按鈕都在 x≈208，776×773；英文 972×791；32 點。Windows 建置沒有警告，129 個測試全部通過
 - 第二次交付：`build\dev-release\tsuzuku.exe`（`28c5029`，Release 建置沒有警告），`1 效能的組合` 的程式換成同一版（以 `--screenshot` 開過一次，沒有警告，設定不變）；交付前的本機檢查：clang-check（292 個檔案）通過，WSL（`28c5029`）的 Debug、Release 建置沒有警告，各 128 個測試通過。接著做工作項目 5
 - 工作項目 5：先在 WSL 量，看得出差別（實作時的決定 6）。新的測試先寫，在 WSL 確認修改前失敗（`test_TaskScheduler` 的 `submit_eachLane_runsBelowThePriorityOfTheInterfaceThread`：讀取的執行緒的 nice 同介面的執行緒，0 與 0）；Windows、macOS 的背景執行緒本來就低於介面的，修改前也通過。WSL 的 Debug 建置沒有警告，`test_TaskScheduler` 35 個通過。只有 Linux 用到的私有欄位只在 Linux 宣告（Clang 在其他系統會說沒有用到，同 M31.5-01）。Windows 建置沒有警告，129 個測試全部通過
+- 工作項目 6：先量改之前（實作時的決定 7）。編譯的旗標沒有在修改前會失敗的測試：以建置檔確認旗標，以 PDB 中原始碼的路徑確認 `/Zi` 還在，以量測確認效果；PDB 的檢查在工作項目 7 加進打包。Windows 的 Release 建置沒有警告，Release 的 129 個測試全部通過；Debug 的建置旗標不變（`/Ob0`、沒有 `/OPT:REF`），模糊測試的建置照舊（`/Ob1`），都沒有警告
 
 ## 驗收紀錄
 

@@ -97,6 +97,10 @@ if(TSUZUKU_BUILD_FUZZERS)
     endif()
 endif()
 
+# The release build's flags (cmake/ReleaseBuild.cmake), for every target
+# below.
+include(cmake/ReleaseBuild.cmake)
+
 add_subdirectory(third_party/stb_image_resize2)
 add_subdirectory(src)
 
