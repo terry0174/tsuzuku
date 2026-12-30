@@ -13,6 +13,18 @@
 
 #include "utils/TaskScheduler.h"
 
+#if defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(Q_OS_LINUX)
+#include <sys/resource.h>
+#include <unistd.h>
+#else
+#include <pthread.h>
+#endif
+
 namespace tsuzuku {
 
 namespace {
@@ -104,6 +116,23 @@ TaskScheduler::Work NamedHold(RunOrder& order, Gate& gate, const QString& name)
     };
 }
 
+// The priority the system schedules the calling thread by, higher first:
+// Windows' thread priority, Linux's nice value (per thread, lower first),
+// the POSIX thread priority elsewhere.
+int SystemPriorityOfThisThread()
+{
+#if defined(Q_OS_WIN)
+    return GetThreadPriority(GetCurrentThread());
+#elif defined(Q_OS_LINUX)
+    return -getpriority(PRIO_PROCESS, id_t(gettid()));
+#else
+    int policy = 0;
+    sched_param param{};
+    pthread_getschedparam(pthread_self(), &policy, &param);
+    return param.sched_priority;
+#endif
+}
+
 // What a decoding task needs while it runs, and holds while it waits.
 TaskScheduler::Memory Needs(qint64 needs, qint64 holds = 0)
 {
@@ -118,6 +147,7 @@ class TestTaskScheduler : public QObject {
 private slots:
     void submit_task_runsOnBackgroundThread();
     void submit_task_runsWithLowPriority();
+    void submit_eachLane_runsBelowThePriorityOfTheInterfaceThread();
     void submit_postedResult_arrivesOnMainThread();
     void submit_samePriority_runsInSubmissionOrder();
     void submit_higherPriority_runsFirst();
@@ -180,6 +210,29 @@ void TestTaskScheduler::submit_task_runsWithLowPriority()
     QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
     QCOMPARE(read_priority.load(), int(QThread::LowPriority));
     QCOMPARE(decode_priority.load(), int(QThread::LowPriority));
+}
+
+void TestTaskScheduler::submit_eachLane_runsBelowThePriorityOfTheInterfaceThread()
+{
+    // What the system schedules by (M32 work item 5, R2-P26): Qt ignores
+    // QThread::LowPriority on Linux, where the background threads ran at
+    // the interface thread's priority, a busy decoding slowing its painting.
+    TaskScheduler scheduler;
+    const int interface_thread = SystemPriorityOfThisThread();
+    std::atomic<int> read_priority{interface_thread};
+    std::atomic<int> decode_priority{interface_thread};
+    scheduler.Submit(Lane::Read, Priority::Thumbnail, [&read_priority](const TaskToken&) {
+        read_priority = SystemPriorityOfThisThread();
+    });
+    scheduler.Submit(Lane::Decode, Priority::Thumbnail, [&decode_priority](const TaskToken&) {
+        decode_priority = SystemPriorityOfThisThread();
+    });
+    QVERIFY(scheduler.WaitForIdle(kTimeoutMs));
+    QVERIFY2(read_priority.load() < interface_thread,
+             qPrintable(QStringLiteral("%1, %2").arg(read_priority.load()).arg(interface_thread)));
+    QVERIFY2(
+        decode_priority.load() < interface_thread,
+        qPrintable(QStringLiteral("%1, %2").arg(decode_priority.load()).arg(interface_thread)));
 }
 
 void TestTaskScheduler::submit_postedResult_arrivesOnMainThread()

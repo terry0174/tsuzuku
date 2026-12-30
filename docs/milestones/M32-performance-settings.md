@@ -133,7 +133,7 @@ development_process「發布之後」，2026-12-29：
 - [x] 2. 項目很多的位置在背景排序（VFS-09）
 - [x] 3. 效能的組合與效能頁（R2-U135、R2-U91、R2-U134 的解碼；先給模擬圖）
 - [x] 4. 除錯覆蓋層與傾印檔的用詞、F12、規劃時找到的 2、3（R2-U24、R2-U25、R2-U90，現況 7；R2-U22、U23 與現況 7 的 1 隨工作項目 3）
-- [ ] 5. Linux 背景執行緒的優先權（R2-P26，先量）
+- [x] 5. Linux 背景執行緒的優先權（R2-P26，先量）
 - [ ] 6. 發布的編譯旗標（R2-P19）
 - [ ] 7. 緩解措施與打包時的檢查（R2-P11）
 - [ ] 8. 文件：`CHANGELOG.md` 的 1.7.0（M32 的部分，英文與正體中文）、使用手冊、BUILD.md、翻譯、project_plan；roadmap 加上 M32.5（待確認問題 1 的 A），dev-notes 記下移到 M32.5、M33 的項目
@@ -229,6 +229,12 @@ development_process「發布之後」，2026-12-29：
    - F12（R2-U90）：預設不指定按鍵，快速鍵頁照常可以指定。設定檔只存改過的按鍵，沒改過的人升級後就沒有 F12
    - 說明（現況 7 的 2）：閱讀模式也會顯示，改為「預覽、閱讀模式中顯示每一頁的耗時」
    - project_plan 第 149 行（現況 7 的 3）照 M31.5 改正；project_plan 其他提到 F12 與除錯覆蓋層的地方在工作項目 8 一起改
+6. **Linux 背景執行緒的優先權**（工作項目 5，待確認問題 7 的 A）：
+   - 先在 WSL 量（`build\scratch\m32-harness\prio_bench.cpp`，Release；Ubuntu 24.04、核心 6.18、12 個處理器，另以 `taskset` 限制為 4、2 個，像一般的筆電）：以程式的縮圖服務做一個資料夾的全部縮圖（1,000 張 1500×2200 的 JPEG，方框 300），同時介面的執行緒每 16 毫秒畫一次（約一個畫面的縮圖，沒有做縮圖時約 4.6 毫秒、最慢的 5% 約 6 毫秒）；每種情況各三次，每次一個新的行程（同一個行程中，Qt 縮放圖片的執行緒會留著前一次的優先權）
+   - 結果（最慢的 5% 的繪製；超過 16.7 毫秒、也就是掉一格的比例）：現在（同介面的執行緒，nice 0）11.8～17.1 毫秒、0～12.1%（12 個處理器最多）；nice 5 7.4～12.3 毫秒、0～2.8%；nice 10 6.8～11.6 毫秒、0～1.3%；nice 19 6.2～11.9 毫秒、0～3.1%。縮圖完成的時間都一樣（12 個處理器約 5～6 秒、4 個約 4.7 秒、2 個約 8.7 秒）；介面的繪製少時（約 1.5 毫秒）看不出差別
+   - 讀取與解碼的執行緒在 Linux 低於做出排程器的執行緒（介面的執行緒）10（`kBackgroundNice`，最低到 19）：每個執行緒第一次執行工作時自己調低一次（`LowerThisThread()`：Qt 的執行緒池沒有執行緒開始的通知）；由讀取的工作開始的解碼的執行緒已經一樣低。不用 19：只在 2～4 個處理器時好一點，卻讓背景的工作幾乎全讓給其他程式；Qt 的 IdlePriority（Linux 上是 SCHED_IDLE）更甚。Windows、macOS 照舊（Qt 的 LowPriority 就是系統的優先權）
+   - Qt 自己縮放圖片用的執行緒（`Thread (pooled)`），由解碼的執行緒開始時一樣低，由介面的執行緒開始時照介面的：介面與背景共用，不另外調整
+   - 改了之後以同一個量測確認：每個背景的執行緒都是 nice 10，介面的執行緒 0。那時 Windows 上另有程式佔約一個處理器，12 個處理器時較不穩定（超過的 4.6～6.9%），4、2 個處理器同 nice 10
 
 ## 驗收說明
 
@@ -294,6 +300,7 @@ development_process「發布之後」，2026-12-29：
 - 第一次交付：`build\dev-release\tsuzuku.exe`（`d7917b9`，Release 建置沒有警告），測試資料 `build\scratch\m32-acceptance`（驗收說明；可攜版以 `--screenshot` 開過一次，讀到 512 MB 的設定、沒有警告）；交付前的本機檢查：WSL（`d7917b9`）的 Debug、Release 建置沒有警告，各 128 個測試通過。停在工作項目 5（Linux 的優先權，先量）
 - 第一次交付的驗收（負責人）：M32-01、M32-02；參考圖的分段（有框的區塊）不做，v2 再處理（記在 dev-notes）。新的測試先寫，確認在修改前失敗（`test_SettingsDialog` 的 `performance_detailsFoldedOrOpen_theOtherRowsStayInPlace`：展開時選項按鈕往右移，測試的字型下 x 246 → 450）。照新規則改的既有測試：`groups_eachTab_theSettingsOfTable1InOrder`（效能頁第一組的標題 Performance）。截圖（`build\scratch\m32-shots\m3201`）：中文收起、展開時選項按鈕都在 x≈208，776×773；英文 972×791；32 點。Windows 建置沒有警告，129 個測試全部通過
 - 第二次交付：`build\dev-release\tsuzuku.exe`（`28c5029`，Release 建置沒有警告），`1 效能的組合` 的程式換成同一版（以 `--screenshot` 開過一次，沒有警告，設定不變）；交付前的本機檢查：clang-check（292 個檔案）通過，WSL（`28c5029`）的 Debug、Release 建置沒有警告，各 128 個測試通過。接著做工作項目 5
+- 工作項目 5：先在 WSL 量，看得出差別（實作時的決定 6）。新的測試先寫，在 WSL 確認修改前失敗（`test_TaskScheduler` 的 `submit_eachLane_runsBelowThePriorityOfTheInterfaceThread`：讀取的執行緒的 nice 同介面的執行緒，0 與 0）；Windows、macOS 的背景執行緒本來就低於介面的，修改前也通過。WSL 的 Debug 建置沒有警告，`test_TaskScheduler` 35 個通過。只有 Linux 用到的私有欄位只在 Linux 宣告（Clang 在其他系統會說沒有用到，同 M31.5-01）。Windows 建置沒有警告，129 個測試全部通過
 
 ## 驗收紀錄
 

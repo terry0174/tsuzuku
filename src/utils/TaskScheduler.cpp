@@ -11,7 +11,38 @@
 
 #include "diagnostics/LogCategories.h"
 
+#ifdef Q_OS_LINUX
+#include <sys/resource.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+#endif
+
 namespace tsuzuku {
+
+namespace {
+
+#ifdef Q_OS_LINUX
+// How far below the interface thread the background threads run on Linux,
+// where the nice value, per thread, is the priority (M32 work item 5,
+// measured in WSL with thumbnails made on every processor: the slowest 5% of
+// the interface thread's paintings took 12-17 ms at its priority and 7-12 ms
+// at 10, against 6 ms without them; the thumbnails as fast). 19 is the
+// lowest there is.
+constexpr int kBackgroundNice = 10;
+constexpr int kLowestNice = 19;
+
+// The nice value of the calling thread; 0 when it cannot be told.
+int NiceOfThisThread()
+{
+    errno = 0;
+    const int nice = getpriority(PRIO_PROCESS, id_t(gettid()));
+    return nice == -1 && errno != 0 ? 0 : nice;
+}
+#endif
+
+}  // namespace
 
 TaskScheduler::TaskScheduler(int decode_threads, int read_threads)
 {
@@ -22,6 +53,9 @@ TaskScheduler::TaskScheduler(int decode_threads, int read_threads)
     for (LaneState* state : {&read_, &decode_}) {
         state->pool.setThreadPriority(QThread::LowPriority);
     }
+#ifdef Q_OS_LINUX
+    background_nice_ = std::min(NiceOfThisThread() + kBackgroundNice, kLowestNice);
+#endif
 }
 
 void TaskScheduler::SetThreadCount(Lane lane, int count)
@@ -208,8 +242,27 @@ void TaskScheduler::DropCancelled(Lane lane)
     }
 }
 
+void TaskScheduler::LowerThisThread() const
+{
+#ifdef Q_OS_LINUX
+    // A thread of the pool started by another one (a reading task submits
+    // the decoding) is as low already.
+    thread_local bool lowered = false;
+    if (lowered) {
+        return;
+    }
+    lowered = true;
+    if (NiceOfThisThread() < background_nice_ &&
+        setpriority(PRIO_PROCESS, id_t(gettid()), background_nice_) != 0) {
+        qCDebug(lcApp) << "Cannot lower the priority of a background thread:"
+                       << std::strerror(errno);
+    }
+#endif
+}
+
 void TaskScheduler::RunNext(Lane lane)
 {
+    LowerThisThread();
     std::optional<Task> task;
     {
         QMutexLocker lock(&mutex_);

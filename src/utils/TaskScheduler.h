@@ -41,8 +41,10 @@ struct TaskMemory {
 // one or two at a time and in order, so that a hard disk does not seek back
 // and forth between many files; and the threads that decode, one per
 // processor by default. The threads run at low priority, so that scrolling
-// and painting stay smooth. Tasks hand their results to the UI themselves, by
-// queuing a call to an object of the main thread.
+// and painting stay smooth: below the thread that made the scheduler (the
+// interface thread), on Linux by their nice value (docs/milestones/
+// M32-performance-settings.md, 實作時的決定 6). Tasks hand their results to
+// the UI themselves, by queuing a call to an object of the main thread.
 //
 // Decoding tasks may say what memory they need (docs/milestones/
 // M18.5-memory.md, 解碼的記憶體預算). With a budget, the first task waits
@@ -151,6 +153,10 @@ private:
     // Each submitted task starts one of these, so there are always enough to
     // run every task.
     void RunNext(Lane lane);
+    // On the thread of a task, once each: below the interface thread on
+    // Linux, where Qt ignores QThread::LowPriority (nothing elsewhere: Qt's
+    // priority is the system's).
+    void LowerThisThread() const;
 
     // With mutex_ held: whether task, the first of lane, may start now.
     bool HasRoom(Lane lane, const Task& task) const;
@@ -173,6 +179,12 @@ private:
     int outstanding_ = 0;  // tasks queued or running
     bool stopping_ = false;
     QList<TaskTokenPtr> running_;  // the jobs of the running tasks
+#ifdef Q_OS_LINUX
+    // The nice value of the threads (LowerThisThread()), below the thread
+    // that made the scheduler. Linux only: Clang tells of a private field not
+    // used (-Wunused-private-field) on the other systems.
+    int background_nice_ = 0;
+#endif
     LaneState read_;
     LaneState decode_;
 };
