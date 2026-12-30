@@ -1,0 +1,217 @@
+#include "ui/CategoryList.h"
+
+#include <QEvent>
+#include <QKeyEvent>
+#include <QKeySequence>
+#include <QPainter>
+#include <QShortcut>
+#include <QStyledItemDelegate>
+
+#include <algorithm>
+
+#include "ui/Appearance.h"
+#include "ui/Theme.h"
+
+namespace tsuzuku {
+
+namespace {
+
+constexpr int kSeparatorRole = Qt::UserRole + 1;
+
+// The names with their letter underlined (QListWidget draws the & as it
+// is), a row two lines tall; a line for the separators.
+class CategoryDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override
+    {
+        if (index.data(kSeparatorRole).toBool()) {
+            painter->save();
+            painter->setPen(CurrentTheme().border);
+            const int y = option.rect.center().y();
+            const int inset = option.fontMetrics.height() / 2;
+            painter->drawLine(option.rect.left() + inset, y, option.rect.right() - inset, y);
+            painter->restore();
+            return;
+        }
+        QStyleOptionViewItem item = option;
+        initStyleOption(&item, index);
+        const QString text = item.text;
+        item.text.clear();  // the background, the selection, the focus
+        const QWidget* widget = option.widget;
+        QStyle* style = widget != nullptr ? widget->style() : nullptr;
+        if (style != nullptr) {
+            style->drawControl(QStyle::CE_ItemViewItem, &item, painter, widget);
+        }
+        painter->save();
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        painter->setPen(selected ? CurrentTheme().list_selection_text : CurrentTheme().text);
+        const int padding = Padding(option.fontMetrics);
+        painter->drawText(option.rect.adjusted(padding, 0, -padding, 0),
+                          Qt::AlignVCenter | Qt::AlignLeft | Qt::TextShowMnemonic, text);
+        painter->restore();
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        const int line = option.fontMetrics.height();
+        if (index.data(kSeparatorRole).toBool()) {
+            return {line, line};
+        }
+        return {TextWidth(option.fontMetrics, index.data().toString()) +
+                    2 * Padding(option.fontMetrics),
+                line * 2};
+    }
+
+    // Room on either side of a name.
+    static int Padding(const QFontMetrics& metrics) { return metrics.height() * 2 / 3; }
+    // The width of a name drawn: without the &, its letter underlined.
+    static int TextWidth(const QFontMetrics& metrics, const QString& name)
+    {
+        return metrics.boundingRect(QRect(), Qt::TextShowMnemonic, name).width();
+    }
+};
+
+}  // namespace
+
+CategoryList::CategoryList(QWidget* parent) : QListWidget(parent)
+{
+    setItemDelegate(new CategoryDelegate(this));
+    setSelectionMode(QAbstractItemView::SingleSelection);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setTextElideMode(Qt::ElideNone);
+    setFrameShape(QFrame::NoFrame);
+    // As wide as its names (sizeHint()), as tall as the dialog lets it.
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    connect(this, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (const int category = CategoryOf(row); category >= 0) {
+            emit CategoryChanged(category);
+        }
+    });
+}
+
+void CategoryList::AddCategory(const QString& name)
+{
+    auto* item = new QListWidgetItem(name, this);
+    QString plain = name;
+    plain.remove(QLatin1Char('&'));
+    item->setData(Qt::AccessibleTextRole, plain);  // read without the &
+    const int category = int(rows_.size());
+    rows_.append(row(item));
+    // The letter from anywhere in the window, as a tab's (QTabBar grabs it
+    // as a window shortcut too); to the list, as the tab bar took the focus.
+    auto* shortcut = new QShortcut(QKeySequence::mnemonic(name), this);
+    shortcut->setContext(Qt::WindowShortcut);
+    connect(shortcut, &QShortcut::activated, this, [this, category] {
+        SetCurrentCategory(category);
+        setFocus(Qt::ShortcutFocusReason);
+    });
+    if (category == 0) {
+        setCurrentRow(rows_.first());
+    }
+    updateGeometry();
+}
+
+void CategoryList::AddSeparator()
+{
+    auto* item = new QListWidgetItem(this);
+    item->setFlags(Qt::NoItemFlags);  // not chosen, by the mouse or the arrows
+    item->setData(kSeparatorRole, true);
+}
+
+int CategoryList::CategoryCount() const
+{
+    return int(rows_.size());
+}
+
+QString CategoryList::CategoryName(int category) const
+{
+    return category >= 0 && category < rows_.size() ? item(rows_[category])->text() : QString();
+}
+
+int CategoryList::CurrentCategory() const
+{
+    return CategoryOf(currentRow());
+}
+
+void CategoryList::SetCurrentCategory(int category)
+{
+    if (category >= 0 && category < rows_.size()) {
+        setCurrentRow(rows_[category]);
+    }
+}
+
+void CategoryList::Next()
+{
+    if (!rows_.isEmpty()) {
+        SetCurrentCategory((CurrentCategory() + 1) % int(rows_.size()));
+    }
+}
+
+void CategoryList::Previous()
+{
+    if (!rows_.isEmpty()) {
+        const int count = int(rows_.size());
+        SetCurrentCategory((CurrentCategory() - 1 + count) % count);
+    }
+}
+
+QSize CategoryList::sizeHint() const
+{
+    int widest = 0;
+    for (int category = 0; category < rows_.size(); ++category) {
+        widest =
+            std::max(widest, CategoryDelegate::TextWidth(fontMetrics(), CategoryName(category)));
+    }
+    const int width = widest + 2 * CategoryDelegate::Padding(fontMetrics()) + 2 * frameWidth();
+    return {width, QListWidget::sizeHint().height()};
+}
+
+void CategoryList::keyPressEvent(QKeyEvent* event)
+{
+    const bool page_key = event->key() == Qt::Key_PageUp || event->key() == Qt::Key_PageDown;
+    if (page_key && event->modifiers().testFlag(Qt::ControlModifier)) {
+        event->ignore();
+        return;
+    }
+    QListWidget::keyPressEvent(event);
+}
+
+QModelIndex CategoryList::moveCursor(CursorAction action, Qt::KeyboardModifiers modifiers)
+{
+    // Over the separators, the way the arrow went.
+    const QModelIndex index = QListWidget::moveCursor(action, modifiers);
+    if (!index.isValid() || !IsSeparator(index.row())) {
+        return index;
+    }
+    const int step = index.row() >= currentRow() ? 1 : -1;
+    int next = index.row() + step;
+    while (next >= 0 && next < count() && IsSeparator(next)) {
+        next += step;
+    }
+    return next >= 0 && next < count() ? model()->index(next, 0) : currentIndex();
+}
+
+void CategoryList::changeEvent(QEvent* event)
+{
+    QListWidget::changeEvent(event);
+    if (event->type() == QEvent::FontChange) {
+        doItemsLayout();   // the rows' heights
+        updateGeometry();  // the width (sizeHint())
+    }
+}
+
+bool CategoryList::IsSeparator(int row) const
+{
+    const QListWidgetItem* at = item(row);
+    return at != nullptr && at->data(kSeparatorRole).toBool();
+}
+
+int CategoryList::CategoryOf(int row) const
+{
+    return int(rows_.indexOf(row));
+}
+
+}  // namespace tsuzuku

@@ -74,6 +74,7 @@
 #include "ui/BookmarkBar.h"
 #include "ui/BookmarkBubble.h"
 #include "ui/BookmarkManagerDialog.h"
+#include "ui/CategoryList.h"
 #include "ui/DebugOverlay.h"
 #include "ui/ElidedLabel.h"
 #include "ui/ErrorListDialog.h"
@@ -12738,8 +12739,10 @@ void TestMainWindow::welcome_shortcutsLink_opensTheSettingsOnTheKeys()
     QTimer::singleShot(0, &window, [&shown] {
         QPointer<QWidget> dialog = QApplication::activeModalWidget();
         if (dialog) {
-            const auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("settingsTabs"));
-            shown = tabs->tabText(tabs->currentIndex());
+            const auto* categories =
+                dialog->findChild<CategoryList*>(QStringLiteral("settingsCategories"));
+            shown = categories != nullptr ? categories->CategoryName(categories->CurrentCategory())
+                                          : QStringLiteral("(no categories)");
             dialog->close();
         }
     });

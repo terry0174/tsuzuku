@@ -5771,7 +5771,7 @@ void MainWindow::OpenSettings(bool shortcuts_tab)
 {
     SettingsDialog dialog(settings_, startup_language_, &shortcuts_, this);
     if (shortcuts_tab) {
-        dialog.ShowShortcutsTab();
+        dialog.ShowShortcutsPage();
     }
     connect(&dialog, &SettingsDialog::SettingsChanged, this, &MainWindow::ApplySettings);
     // The thumbnails' searches and the folder tree's finds both (M29.5-07).

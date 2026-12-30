@@ -257,6 +257,8 @@ qt_add_library(tsuzuku_ui STATIC
     ui/BookmarkPrompts.h
     ui/BookmarkTreeModel.cpp
     ui/BookmarkTreeModel.h
+    ui/CategoryList.cpp
+    ui/CategoryList.h
     ui/DebugOverlay.cpp
     ui/DebugOverlay.h
     ui/DirectionPicture.cpp

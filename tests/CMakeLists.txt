@@ -411,6 +411,10 @@ tsuzuku_add_test(test_FileClipboard
     SOURCES ui/test_FileClipboard.cpp
     LIBRARIES tsuzuku_ui
 )
+tsuzuku_add_test(test_CategoryList
+    SOURCES ui/test_CategoryList.cpp
+    LIBRARIES tsuzuku_ui
+)
 tsuzuku_add_test(test_ElidedLabel
     SOURCES ui/test_ElidedLabel.cpp
     LIBRARIES tsuzuku_ui

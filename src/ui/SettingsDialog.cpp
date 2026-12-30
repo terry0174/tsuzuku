@@ -39,11 +39,10 @@
 #include <QSlider>
 #include <QSpacerItem>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStyle>
 #include <QStyleOption>
 #include <QStylePainter>
-#include <QTabBar>
-#include <QTabWidget>
 #include <QTextLayout>
 #include <QThread>
 #include <QTimer>
@@ -79,6 +78,7 @@
 #include "image/AnimationPlayer.h"
 #include "ui/AnimationText.h"
 #include "ui/Appearance.h"
+#include "ui/CategoryList.h"
 #include "ui/DirectionPicture.h"
 #include "ui/InterpolationText.h"
 #include "ui/MemoryUsageView.h"
@@ -1333,35 +1333,39 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
       running_language_(running_language)
 {
     setWindowTitle(tr("Settings"));
-    tabs_ = new QTabWidget(this);
-    tabs_->setObjectName(QStringLiteral("settingsTabs"));
-    // Every tab in view, never behind arrows: the dialog is as wide as they
-    // need (six since M7, seven since M12-06, nine with the shortcuts' since
-    // M18.5-03), but for a screen not as wide (FitTheScreensWidth()). Their
-    // names whole, not cut short.
-    tabs_->setUsesScrollButtons(false);
-    tabs_->setElideMode(Qt::ElideNone);
+    // The categories in a list at the left, their pages at the right
+    // (docs/milestones/M32.5-interface-structure.md, 實作時的決定 1): ten tabs
+    // were as wide as the dialog could be, their names whole (R2-U130). The
+    // list as wide as its names; their letters as the tabs' (M15).
+    categories_ = new CategoryList(this);
+    categories_->setObjectName(QStringLiteral("settingsCategories"));
+    pages_ = new QStackedWidget(this);
+    pages_->setObjectName(QStringLiteral("settingsPages"));
+    const auto add_page = [this](QWidget* page, const QString& name) {
+        pages_->addWidget(page);
+        categories_->AddCategory(name);
+    };
     // General: Appearance before (M14-06). The modes' named as the modes, the
     // animations' after the reading mode's (M18.5-05, -06, the owner).
-    tabs_->addTab(CreateGeneralPage(), tr("&General"));
-    tabs_->addTab(CreateThumbnailsPage(), tr("&Thumbnail Mode"));
-    tabs_->addTab(CreatePreviewPage(), tr("&Preview Mode"));
-    tabs_->addTab(CreateReadingPage(), tr("&Reading Mode"));
-    tabs_->addTab(CreateAnimationPage(), tr("A&nimation"));
-    tabs_->addTab(CreateFileOperationsPage(), tr("&File Operations"));
+    add_page(CreateGeneralPage(), tr("&General"));
+    add_page(CreateThumbnailsPage(), tr("&Thumbnail Mode"));
+    add_page(CreatePreviewPage(), tr("&Preview Mode"));
+    add_page(CreateReadingPage(), tr("&Reading Mode"));
+    add_page(CreateAnimationPage(), tr("A&nimation"));
+    add_page(CreateFileOperationsPage(), tr("&File Operations"));
     if (shortcuts != nullptr) {
         // Scrolled as a whole when the dialog is shorter than it, as the
         // other pages (Page()): at the largest fonts on a short screen its
         // list was squeezed to a few lines (R2-U139, M31.5); the list scrolls
         // itself within. In the room the other pages keep for the scroll bar:
         // its edges where theirs are (M30-13).
-        shortcuts_tab_ = new QWidget(tabs_);
+        shortcuts_page_ = new QWidget(pages_);
         auto* content = new QWidget;
         auto* content_layout = new QVBoxLayout(content);
         content_layout->setContentsMargins(OverlayScrollBar::kRoom, 0, OverlayScrollBar::kRoom, 0);
         auto* page = new ShortcutsPage(*shortcuts, content);
         content_layout->addWidget(page);
-        auto* scroll = new PageScrollArea(shortcuts_tab_);
+        auto* scroll = new PageScrollArea(shortcuts_page_);
         scroll->setObjectName(QStringLiteral("shortcutsScroll"));
         scroll->setFocusPolicy(Qt::NoFocus);  // as Page()'s
         scroll->setFrameShape(QFrame::NoFrame);
@@ -1376,25 +1380,28 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
                         scroll->ensureWidgetVisible(now);
                     }
                 });
-        auto* tab_layout = new QVBoxLayout(shortcuts_tab_);  // Page()'s margins
-        tab_layout->addWidget(scroll);
+        auto* page_layout = new QVBoxLayout(shortcuts_page_);  // Page()'s margins
+        page_layout->addWidget(scroll);
         connect(page, &ShortcutsPage::ShortcutsChanged, this, [this, shortcuts] {
             settings_.SetKeyboardShortcuts(
                 shortcuts->SaveToSettings(settings_.GetKeyboardShortcuts()));
             Changed("keyboard_shortcuts");
         });
-        tabs_->addTab(shortcuts_tab_, tr("&Keyboard Shortcuts"));
+        add_page(shortcuts_page_, tr("&Keyboard Shortcuts"));
     }
     // M26 (待確認問題 2): after the shortcuts'; its own lists of the actions.
     // M is its letter, Y the memory's since (實作時的決定 29).
-    tabs_->addTab(CreateMousePage(), tr("&Mouse"));
+    add_page(CreateMousePage(), tr("&Mouse"));
+    // The settings few change below a line (實作時的決定 1).
+    categories_->AddSeparator();
     // The memory's tab (M18.5-03) with the presets and the performance
     // settings of Advanced and Animation (M32): 效能 in Chinese. Its name in
     // English stays: each letter of Performance is another tab's or on some
     // page, Y of Memory on none (docs/milestones/M32-performance-settings.md,
     // 實作時的決定 4).
-    tabs_->addTab(CreatePerformancePage(), tr("Memor&y"));
-    tabs_->addTab(CreateAdvancedPage(), tr("A&dvanced"));
+    add_page(CreatePerformancePage(), tr("Memor&y"));
+    add_page(CreateAdvancedPage(), tr("A&dvanced"));
+    connect(categories_, &CategoryList::CategoryChanged, pages_, &QStackedWidget::setCurrentIndex);
     // The notes that say keys follow them: changed on the shortcuts' tab,
     // reset, imported (M23).
     if (shortcuts_ != nullptr) {
@@ -1414,7 +1421,15 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     restore_all->setObjectName(QStringLiteral("restoreAllDefaults"));
     connect(restore_all, &QPushButton::clicked, this, &SettingsDialog::OnRestoreAll);
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(tabs_, 1);
+    auto* sides = new QHBoxLayout;
+    sides->addWidget(categories_);
+    auto* divider = new QFrame(this);  // between the list and the page
+    divider->setObjectName(QStringLiteral("settingsCategoriesDivider"));
+    divider->setFrameShape(QFrame::VLine);
+    divider->setFrameShadow(QFrame::Sunken);
+    sides->addWidget(divider);
+    sides->addWidget(pages_, 1);
+    layout->addLayout(sides, 1);
     layout->addWidget(buttons);
     // The texts of the spin boxes and the editable lists where the labels'
     // are (M22-01).
@@ -3189,10 +3204,10 @@ QWidget* SettingsDialog::CreateAdvancedPage()
     return page;
 }
 
-void SettingsDialog::ShowShortcutsTab()
+void SettingsDialog::ShowShortcutsPage()
 {
-    if (shortcuts_tab_ != nullptr) {
-        tabs_->setCurrentWidget(shortcuts_tab_);
+    if (shortcuts_page_ != nullptr) {
+        categories_->SetCurrentCategory(pages_->indexOf(shortcuts_page_));
     }
 }
 
@@ -3235,21 +3250,13 @@ QScreen* SettingsDialog::FittingScreen() const
 
 void SettingsDialog::FitTheScreensWidth()
 {
+    // Within the screen at the largest fonts (M18.5-07: the tabs then went
+    // behind arrows), but no narrower than the list and the pages need: the
+    // pages' settings wrap, the list's names stay whole.
     const int most = FittingScreen()->availableGeometry().width() - FrameSize().width();
-    if (width() <= most) {
-        return;  // every tab in view
+    if (width() > most) {
+        resize(std::max(most, minimumSizeHint().width()), height());
     }
-    // The tabs behind the tab bar's arrows (M18.5-07, the owner: A): at the
-    // largest fonts, or with the longer names in English. No narrower than
-    // the pages need (PageScrollArea). The arrows take no focus: Tab goes
-    // from the tabs to the page's first setting (M15).
-    tabs_->setUsesScrollButtons(true);
-    for (QToolButton* arrow : tabs_->tabBar()->findChildren<QToolButton*>()) {
-        arrow->setFocusPolicy(Qt::NoFocus);
-    }
-    tabs_->updateGeometry();  // its minimum, no longer every tab
-    layout()->activate();     // the dialog's with it
-    resize(most, height());
 }
 
 void SettingsDialog::FitTheTallestPage()
@@ -3258,12 +3265,12 @@ void SettingsDialog::FitTheTallestPage()
     // theme (its style sheet comes with the showing): the notes wrap as they
     // will be seen. Only the page in view is laid out; the others are as
     // wide and as tall.
-    const QWidget* current = tabs_->currentWidget();
+    const QWidget* current = pages_->currentWidget();
     int extra = std::numeric_limits<int>::min();
-    for (int i = 0; i < tabs_->count(); ++i) {
-        const QWidget* page = tabs_->widget(i);
+    for (int i = 0; i < pages_->count(); ++i) {
+        const QWidget* page = pages_->widget(i);
         const auto* scroll = page->findChild<QScrollArea*>(QString(), Qt::FindDirectChildrenOnly);
-        if (scroll == nullptr || page == shortcuts_tab_) {
+        if (scroll == nullptr || page == shortcuts_page_) {
             continue;  // the shortcuts: their list scrolls itself
         }
         const QMargins margins = page->layout()->contentsMargins();
@@ -3392,6 +3399,23 @@ void SettingsDialog::keyPressEvent(QKeyEvent* event)
             event->accept();
             return;
         }
+    }
+    // The next and the previous category, as QTabWidget's keys for its tabs.
+    const Qt::KeyboardModifiers modifiers =
+        event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier);
+    const bool next = (event->key() == Qt::Key_Tab && modifiers == Qt::ControlModifier) ||
+                      (event->key() == Qt::Key_PageDown && modifiers == Qt::ControlModifier);
+    const bool previous = (event->key() == Qt::Key_Backtab &&
+                           modifiers == (Qt::ControlModifier | Qt::ShiftModifier)) ||
+                          (event->key() == Qt::Key_PageUp && modifiers == Qt::ControlModifier);
+    if (next || previous) {
+        if (next) {
+            categories_->Next();
+        } else {
+            categories_->Previous();
+        }
+        event->accept();
+        return;
     }
     QDialog::keyPressEvent(event);
 }

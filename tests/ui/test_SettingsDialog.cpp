@@ -30,9 +30,8 @@
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStyle>
-#include <QTabBar>
-#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextLayout>
@@ -59,6 +58,7 @@
 #include "core/WindowLayout.h"
 #include "image/AnimationPlayer.h"
 #include "ui/Appearance.h"
+#include "ui/CategoryList.h"
 #include "ui/DirectionPicture.h"
 #include "ui/MemoryUsageView.h"
 #include "ui/OverlayScrollBar.h"
@@ -100,7 +100,7 @@ class TestSettingsDialog : public QObject {
 
 private slots:
     void init();
-    void construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced();
+    void construct_categories_areGeneralThumbnailsFileOperationsAndAdvanced();
     void tabs_eachSettingIsOnTheTabOfWhatItIsFor();
     void general_openImageMode_thePreviewOrTheReadingMode();
     void general_openFolderMode_theThreeModes();
@@ -201,14 +201,17 @@ private slots:
     void reading_widthNote_saysTheRangeOfTheLimit();
     void filenameFontSize_changes_areWrittenAtOnce();
     void fontSize_note_saysItAppliesWhenClosed();
-    void construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced();
-    void construct_tabs_areAllInView();
-    void dialog_tabsWiderThanTheScreen_withinItTheTabsBehindArrows();
+    void construct_withShortcuts_hasTheShortcutsCategoryBeforeAdvanced();
+    void construct_categories_namesWholeInTheList();
+    void construct_categories_aLineBeforeTheMemory();
+    void categories_ctrlTabOrPageKeys_goToTheNextAndThePrevious();
+    void categories_ctrlTabInARecordingKeyBox_recordedNotTheNextCategory();
+    void dialog_largestFont_withinTheScreenThePagesWhole();
     void dialog_largeFont_withinTheScreenAndThePageScrolls();
     void dialog_roomOnTheScreen_noPageScrolls();
     void dialog_notesWrapBesideAScrollBar_noPageScrolls();
     void dialog_fitted_everyPageInTheInterfacesFont();
-    void pages_tabFromTheTabs_goesToTheFirstSetting();
+    void pages_tabFromTheCategories_goesToTheFirstSetting();
     void pages_tab_goesThroughEachSettingOnce();
     void pages_focusOnASettingOutOfView_scrollsToIt();
     void pages_wheelOverASetting_scrollsThePage();
@@ -237,7 +240,7 @@ private slots:
     void lists_windowDestroyedOnceClosed_openChooseAndCloseAgain();
     void shortcuts_list_hasTheActionsThatWorkNow();
     void shortcuts_showAll_theBasicActionsOrAllInOrder();
-    void showShortcutsTab_withOrWithoutTheShortcuts_showsItsTabIfAny();
+    void showShortcutsPage_withOrWithoutTheShortcuts_showsItsPageIfAny();
     void shortcuts_list_everyActionThatCanHaveAKey();
     void shortcuts_search_byTheNameOrTheKey();
     void shortcuts_searchHidesTheSelected_noneSelected();
@@ -468,7 +471,7 @@ private:
     static QStringList Groups(const SettingsDialog& dialog, const QString& tab)
     {
         QStringList titles;
-        const QFormLayout* form = TabPage(dialog, tab)->findChild<QFormLayout*>();
+        const QFormLayout* form = CategoryPage(dialog, tab)->findChild<QFormLayout*>();
         for (int row = 0; row < form->rowCount(); ++row) {
             const QLayoutItem* item = form->itemAt(row, QFormLayout::SpanningRole);
             if (item != nullptr && item->widget() != nullptr &&
@@ -562,10 +565,10 @@ private:
     // over its whole text, without Enter.
     static void TypeOver(SettingsDialog& dialog, QWidget* field, const QString& text)
     {
-        auto* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-        for (int i = 0; i < tabs->count(); ++i) {
-            if (tabs->widget(i)->isAncestorOf(field)) {
-                tabs->setCurrentIndex(i);
+        CategoryList* tabs = Categories(dialog);
+        for (int i = 0; i < tabs->CategoryCount(); ++i) {
+            if (Pages(dialog)->widget(i)->isAncestorOf(field)) {
+                tabs->SetCurrentCategory(i);
             }
         }
         dialog.show();
@@ -623,15 +626,24 @@ private:
     }
 
     // The page of a tab, by its text.
-    static QWidget* TabPage(const SettingsDialog& dialog, const QString& text)
+    static QWidget* CategoryPage(const SettingsDialog& dialog, const QString& text)
     {
-        QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-        for (int i = 0; i < tabs->count(); ++i) {
-            if (tabs->tabText(i) == text) {
-                return tabs->widget(i);
+        const CategoryList* categories = Categories(dialog);
+        for (int i = 0; categories != nullptr && i < categories->CategoryCount(); ++i) {
+            if (categories->CategoryName(i) == text) {
+                return Pages(dialog)->widget(i);
             }
         }
         return nullptr;
+    }
+    // The categories at the left and their pages (M32.5).
+    static CategoryList* Categories(const SettingsDialog& dialog)
+    {
+        return Find<CategoryList>(dialog, "settingsCategories");
+    }
+    static QStackedWidget* Pages(const SettingsDialog& dialog)
+    {
+        return Find<QStackedWidget>(dialog, "settingsPages");
     }
     // The shortcuts tab's page; its message boxes answered Yes.
     static ShortcutsPage* ShortcutsPageOf(const SettingsDialog& dialog)
@@ -670,9 +682,18 @@ private:
     }
 
     // The dialog shown on a tab: its page laid out.
-    static void ShowOnTab(SettingsDialog& dialog, const QString& text)
+    static void ShowCategory(SettingsDialog& dialog, const QString& text)
     {
-        Find<QTabWidget>(dialog, "settingsTabs")->setCurrentWidget(TabPage(dialog, text));
+        CategoryList* categories = Categories(dialog);
+        QVERIFY(categories != nullptr);
+        bool found = false;
+        for (int i = 0; i < categories->CategoryCount(); ++i) {
+            if (categories->CategoryName(i) == text) {
+                categories->SetCurrentCategory(i);
+                found = true;
+            }
+        }
+        QVERIFY2(found, qPrintable(text));
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
     }
@@ -741,15 +762,16 @@ void TestSettingsDialog::init()
     shortcuts_ = std::make_unique<KeyboardShortcutManager>();
 }
 
-void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvanced()
+void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsCategoryBeforeAdvanced()
 {
     // The mouse's after the shortcuts' (M26, 待確認問題 2); the memory's
     // letter Y since then, M the mouse's (實作時的決定 29).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    const QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    const CategoryList* tabs = Categories(dialog);
+    QVERIFY(tabs != nullptr);
     QStringList names;
-    for (int i = 0; i < tabs->count(); ++i) {
-        names << tabs->tabText(i);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        names << tabs->CategoryName(i);
     }
     QCOMPARE(names, (QStringList{QStringLiteral("&General"), QStringLiteral("&Thumbnail Mode"),
                                  QStringLiteral("&Preview Mode"), QStringLiteral("&Reading Mode"),
@@ -758,75 +780,122 @@ void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsTabBeforeAdvance
                                  QStringLiteral("Memor&y"), QStringLiteral("A&dvanced")}));
 }
 
-void TestSettingsDialog::construct_tabs_areAllInView()
+void TestSettingsDialog::construct_categories_namesWholeInTheList()
 {
-    // Six tabs since M7, seven since M12-06: none behind the tab bar's arrows,
-    // with room on the screen (M18.5-07). A tiny font, so that the screen of
-    // the tests has the room: its fonts are large boxes.
-    ApplyFontSize(4);
-    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
-    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    const QTabBar* bar = Find<QTabWidget>(dialog, "settingsTabs")->tabBar();
-    for (int i = 0; i < bar->count(); ++i) {
-        QVERIFY2(bar->rect().contains(bar->tabRect(i)), qPrintable(bar->tabText(i)));
-    }
-    for (const QToolButton* arrow : bar->findChildren<QToolButton*>()) {
-        QVERIFY(!arrow->isVisible());
+    // The categories in a list at the left (docs/milestones/
+    // M32.5-interface-structure.md, 實作時的決定 1): as wide as its names,
+    // each whole, also at the largest fonts (the tabs were each in view
+    // since M7, M18.5-07).
+    for (const int font_size : {0, 32}) {
+        ApplyFontSize(font_size);
+        const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        CategoryList* categories = Categories(dialog);
+        QVERIFY(categories != nullptr);
+        QTRY_VERIFY(categories->width() >= categories->sizeHint().width());
+        for (int i = 0; i < categories->CategoryCount(); ++i) {
+            QString name = categories->CategoryName(i);
+            name.remove(QLatin1Char('&'));
+            QVERIFY2(
+                categories->fontMetrics().horizontalAdvance(name) < categories->viewport()->width(),
+                qPrintable(QStringLiteral("%1 at %2").arg(name).arg(font_size)));
+        }
     }
 }
 
-void TestSettingsDialog::dialog_tabsWiderThanTheScreen_withinItTheTabsBehindArrows()
+void TestSettingsDialog::construct_categories_aLineBeforeTheMemory()
 {
-    // M18.5-07 (the owner: A): every tab in view since M7, the dialog as
-    // wide as they need, wider than the screen at the largest fonts or with
-    // the longer names in English. Then as wide as the screen, the tab bar
-    // with its arrows: each tab chosen comes into view, beside them, and Tab
-    // still goes from the tabs to the page's first setting (M15). No
-    // narrower than a page needs, which would cut it off: the fonts of the
-    // tests are large boxes, the pages wider than the screen at this size.
+    // The settings few change below a line (實作時的決定 1): a row of the
+    // list that is no category, right before the memory's.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    const CategoryList* categories = Categories(dialog);
+    QVERIFY(categories != nullptr);
+    QCOMPARE(categories->count(), categories->CategoryCount() + 1);
+    int line = -1;
+    for (int row = 0; row < categories->count(); ++row) {
+        if (categories->item(row)->text().isEmpty()) {
+            line = row;
+        }
+    }
+    QVERIFY(line > 0);
+    QCOMPARE(categories->item(line - 1)->text(), QStringLiteral("&Mouse"));
+    QCOMPARE(categories->item(line + 1)->text(), QStringLiteral("Memor&y"));
+    QVERIFY(!categories->item(line)->flags().testFlag(Qt::ItemIsSelectable));
+}
+
+void TestSettingsDialog::categories_ctrlTabOrPageKeys_goToTheNextAndThePrevious()
+{
+    // As QTabWidget's keys for its tabs: from a setting too, round at the
+    // ends.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowCategory(dialog, QStringLiteral("&General"));
+    CategoryList* categories = Categories(dialog);
+    QVERIFY(categories != nullptr);
+    QWidget* language = Find<QComboBox>(dialog, "languageCombo");
+    QVERIFY(language != nullptr);
+    language->setFocus();
+    QTest::keyClick(language, Qt::Key_Tab, Qt::ControlModifier);
+    QCOMPARE(categories->CurrentCategory(), 1);
+    QCOMPARE(Pages(dialog)->currentIndex(), 1);
+    QTest::keyClick(dialog.focusWidget(), Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(categories->CurrentCategory(), 0);
+    // From the list (a box of choices takes PgUp and PgDown itself, as with
+    // the tabs): it leaves them to the dialog.
+    categories->setFocus();
+    QTest::keyClick(categories, Qt::Key_PageUp, Qt::ControlModifier);
+    QCOMPARE(categories->CurrentCategory(), categories->CategoryCount() - 1);
+    QTest::keyClick(categories, Qt::Key_PageDown, Qt::ControlModifier);
+    QCOMPARE(categories->CurrentCategory(), 0);
+}
+
+void TestSettingsDialog::categories_ctrlTabInARecordingKeyBox_recordedNotTheNextCategory()
+{
+    // What takes the keys has them first: a key box of the shortcuts' page
+    // records Ctrl+Tab, as with the tabs (their keys came after the box's).
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    CategoryList* categories = Categories(dialog);
+    QVERIFY(categories != nullptr);
+    const int shown = categories->CurrentCategory();
+    SelectShortcut(dialog, QStringLiteral("Refresh"));
+    QKeySequenceEdit* box = KeyBox(dialog, 2);  // empty: recording what is pressed
+    QVERIFY(box != nullptr);
+    box->setFocus();
+    QTest::keyClick(box, Qt::Key_Tab, Qt::ControlModifier);
+    QCOMPARE(categories->CurrentCategory(), shown);
+}
+
+void TestSettingsDialog::dialog_largestFont_withinTheScreenThePagesWhole()
+{
+    // Within the screen at the largest fonts (M18.5-07: the tabs went behind
+    // arrows then), or as narrow as the list and the pages let it be; no page
+    // cut off (its settings wrap), and Tab still goes from the categories to
+    // the page's first setting (M15). The fonts of the tests are large boxes.
+    ApplyTheme(ThemePreference::Dark);  // the program's style: its scroll bars over the pages
     ApplyFontSize(32);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&General"));
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    QTabBar* bar = tabs->tabBar();
+    ShowCategory(dialog, QStringLiteral("&General"));
     const QRect available = dialog.screen()->availableGeometry();
-    QVERIFY2(bar->sizeHint().width() > available.width(),
-             qPrintable(QString::number(bar->sizeHint().width())));  // not as wide
-    // Within the screen, or as narrow as its pages let it be.
     QVERIFY2(dialog.frameGeometry().width() <= available.width() ||
                  dialog.width() == dialog.minimumSizeHint().width(),
              qPrintable(QStringLiteral("%1, at least %2")
                             .arg(dialog.frameGeometry().width())
                             .arg(dialog.minimumSizeHint().width())));
-    QVERIFY(dialog.width() < bar->sizeHint().width());
-    for (int i = 0; i < tabs->count(); ++i) {
-        tabs->setCurrentIndex(i);
-        if (const auto* scroll = tabs->widget(i)->findChild<QScrollArea*>()) {
+    CategoryList* categories = Categories(dialog);
+    QVERIFY(categories != nullptr);
+    for (int i = 0; i < categories->CategoryCount(); ++i) {
+        categories->SetCurrentCategory(i);
+        if (const auto* scroll = Pages(dialog)->widget(i)->findChild<QScrollArea*>()) {
             QTRY_VERIFY2(scroll->widget()->width() <= scroll->viewport()->width(),
-                         qPrintable(tabs->tabText(i)));  // not cut off
+                         qPrintable(categories->CategoryName(i)));  // not cut off
         }
     }
-    const QList<QToolButton*> arrows = bar->findChildren<QToolButton*>();
-    QCOMPARE(arrows.size(), 2);
-    for (int i = 0; i < bar->count(); ++i) {
-        bar->setCurrentIndex(i);
-        const auto beside_the_arrows = [bar, &arrows, i] {
-            const QRect tab = bar->tabRect(i);
-            return bar->rect().contains(tab) &&
-                   std::none_of(arrows.cbegin(), arrows.cend(), [&tab](const QToolButton* arrow) {
-                       return arrow->isVisible() && arrow->geometry().intersects(tab);
-                   });
-        };
-        QTRY_VERIFY2(beside_the_arrows(), qPrintable(bar->tabText(i)));
-    }
-    QVERIFY(std::any_of(arrows.cbegin(), arrows.cend(),
-                        [](const QToolButton* arrow) { return arrow->isVisible(); }));
-    bar->setCurrentIndex(0);
-    bar->setFocus();
-    QTest::keyClick(bar, Qt::Key_Tab);
+    categories->SetCurrentCategory(0);
+    categories->setFocus();
+    QTest::keyClick(categories, Qt::Key_Tab);
     QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "languageCombo"));
 }
 
@@ -838,13 +907,13 @@ void TestSettingsDialog::dialog_largeFont_withinTheScreenAndThePageScrolls()
     ApplyFontSize(32);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    ShowCategory(dialog, QStringLiteral("A&dvanced"));
     const QRect available = dialog.screen()->availableGeometry();
     QVERIFY2(dialog.frameGeometry().height() <= available.height(),
              qPrintable(QStringLiteral("%1 > %2")
                             .arg(dialog.frameGeometry().height())
                             .arg(available.height())));
-    QWidget* page = TabPage(dialog, QStringLiteral("A&dvanced"));
+    QWidget* page = CategoryPage(dialog, QStringLiteral("A&dvanced"));
     auto* scroll = page->findChild<QScrollArea*>();
     QVERIFY(scroll != nullptr);
     QScrollBar* bar = scroll->verticalScrollBar();
@@ -867,21 +936,21 @@ void TestSettingsDialog::dialog_roomOnTheScreen_noPageScrolls()
     ApplyFontSize(4);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&General"));
     // Not as tall as the screen allows (its height less a title bar).
     QVERIFY(dialog.height() +
                 dialog.style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, &dialog) <
             dialog.screen()->availableGeometry().height());
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        tabs->setCurrentIndex(i);
-        const auto* scroll = tabs->widget(i)->findChild<QScrollArea*>();
+    CategoryList* tabs = Categories(dialog);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        tabs->SetCurrentCategory(i);
+        const auto* scroll = Pages(dialog)->widget(i)->findChild<QScrollArea*>();
         if (scroll == nullptr) {
             continue;  // the shortcuts' list scrolls itself
         }
         QTRY_COMPARE(scroll->viewport()->width(),
-                     tabs->widget(0)->findChild<QScrollArea*>()->viewport()->width());
-        QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->tabText(i)));
+                     Pages(dialog)->widget(0)->findChild<QScrollArea*>()->viewport()->width());
+        QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->CategoryName(i)));
     }
 }
 
@@ -897,30 +966,30 @@ void TestSettingsDialog::dialog_notesWrapBesideAScrollBar_noPageScrolls()
     int page_width = 0;
     {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&General"));
-        page_width = TabPage(dialog, QStringLiteral("&General"))
+        ShowCategory(dialog, QStringLiteral("&General"));
+        page_width = CategoryPage(dialog, QStringLiteral("&General"))
                          ->findChild<QScrollArea*>()
                          ->viewport()
                          ->width();
     }
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        if (const auto* scroll = tabs->widget(i)->findChild<QScrollArea*>()) {
+    CategoryList* tabs = Categories(dialog);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        if (const auto* scroll = Pages(dialog)->widget(i)->findChild<QScrollArea*>()) {
             auto* layout = qobject_cast<QBoxLayout*>(scroll->widget()->layout());
             QVERIFY(layout != nullptr);
             layout->insertWidget(0, new NoteAsWideAsThePage(page_width));
         }
     }
-    ShowOnTab(dialog, QStringLiteral("&General"));
-    for (int i = 0; i < tabs->count(); ++i) {
-        tabs->setCurrentIndex(i);
-        const auto* scroll = tabs->widget(i)->findChild<QScrollArea*>();
+    ShowCategory(dialog, QStringLiteral("&General"));
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        tabs->SetCurrentCategory(i);
+        const auto* scroll = Pages(dialog)->widget(i)->findChild<QScrollArea*>();
         if (scroll == nullptr) {
             continue;  // the shortcuts' list scrolls itself
         }
-        QTRY_VERIFY2(scroll->viewport()->width() == page_width, qPrintable(tabs->tabText(i)));
-        QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->tabText(i)));
+        QTRY_VERIFY2(scroll->viewport()->width() == page_width, qPrintable(tabs->CategoryName(i)));
+        QVERIFY2(scroll->verticalScrollBar()->maximum() == 0, qPrintable(tabs->CategoryName(i)));
     }
 }
 
@@ -951,13 +1020,13 @@ void TestSettingsDialog::dialog_fitted_everyPageInTheInterfacesFont()
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
 }
 
-void TestSettingsDialog::pages_tabFromTheTabs_goesToTheFirstSetting()
+void TestSettingsDialog::pages_tabFromTheCategories_goesToTheFirstSetting()
 {
-    // A page's scroll area (M15) takes no focus: Tab from the tabs goes to
-    // the page's first setting, not to the area, which shows no focus.
+    // A page's scroll area (M15) takes no focus: Tab from the categories
+    // goes to the page's first setting, not to the area, which shows no focus.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&General"));
-    QTabBar* bar = Find<QTabWidget>(dialog, "settingsTabs")->tabBar();
+    ShowCategory(dialog, QStringLiteral("&General"));
+    CategoryList* bar = Categories(dialog);
     bar->setFocus();
     QTest::keyClick(bar, Qt::Key_Tab);
     QCOMPARE(dialog.focusWidget(), Find<QComboBox>(dialog, "languageCombo"));
@@ -970,16 +1039,17 @@ void TestSettingsDialog::pages_tab_goesThroughEachSettingOnce()
     // display mode and its custom scale did, since M14).
     settings_->SetPreviewDisplayMode(DisplayMode::CustomScale);  // the scale too
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&General"));
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        tabs->setCurrentIndex(i);
-        QWidget* page = tabs->widget(i);
+    ShowCategory(dialog, QStringLiteral("&General"));
+    CategoryList* tabs = Categories(dialog);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        tabs->SetCurrentCategory(i);
+        QWidget* page = Pages(dialog)->widget(i);
         const auto* scroll = page->findChild<QScrollArea*>();
-        if (scroll == nullptr || page == TabPage(dialog, QStringLiteral("&Keyboard Shortcuts"))) {
+        if (scroll == nullptr ||
+            page == CategoryPage(dialog, QStringLiteral("&Keyboard Shortcuts"))) {
             continue;  // the shortcuts: in their own order, with no Restore Defaults
         }
-        tabs->tabBar()->setFocus();
+        tabs->setFocus();
         QList<QWidget*> passed;
         QWidget* focus = nullptr;
         for (int step = 0; step < 50; ++step) {
@@ -989,11 +1059,11 @@ void TestSettingsDialog::pages_tab_goesThroughEachSettingOnce()
                 break;
             }
             QVERIFY2(!passed.contains(focus), qPrintable(QStringLiteral("%1: %2").arg(
-                                                  tabs->tabText(i), focus->objectName())));
+                                                  tabs->CategoryName(i), focus->objectName())));
             passed << focus;
         }
         QVERIFY2(qobject_cast<QPushButton*>(focus) != nullptr && page->isAncestorOf(focus),
-                 qPrintable(tabs->tabText(i)));
+                 qPrintable(tabs->CategoryName(i)));
         QVERIFY(!passed.isEmpty());
     }
 }
@@ -1006,10 +1076,10 @@ void TestSettingsDialog::pages_focusOnASettingOutOfView_scrollsToIt()
     ApplyFontSize(32);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    ShowCategory(dialog, QStringLiteral("A&dvanced"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
-    auto* scroll = TabPage(dialog, QStringLiteral("A&dvanced"))->findChild<QScrollArea*>();
+    auto* scroll = CategoryPage(dialog, QStringLiteral("A&dvanced"))->findChild<QScrollArea*>();
     QScrollBar* bar = scroll->verticalScrollBar();
     QTRY_VERIFY(bar->maximum() > 0);
     const auto in_view = [scroll](const QWidget* widget) {
@@ -1050,10 +1120,10 @@ void TestSettingsDialog::pages_wheelOverASetting_scrollsThePage()
     ApplyFontSize(32);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    ShowCategory(dialog, QStringLiteral("A&dvanced"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
-    QScrollBar* bar = TabPage(dialog, QStringLiteral("A&dvanced"))
+    QScrollBar* bar = CategoryPage(dialog, QStringLiteral("A&dvanced"))
                           ->findChild<QScrollArea*>()
                           ->verticalScrollBar();
     QTRY_VERIFY(bar->maximum() > 0);
@@ -1159,16 +1229,16 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
             titles << group.title;
         }
         QCOMPARE(Groups(dialog, tab), titles);
-        ShowOnTab(dialog, tab);
+        ShowCategory(dialog, tab);
         OpenDetails(dialog);
         const QWidget* content =
-            TabPage(dialog, tab)->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
+            CategoryPage(dialog, tab)->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
         int above = -1;  // the top of the setting before
         for (const Group& group : groups) {
             for (const char* name : group.names) {
                 QWidget* widget = Find<QWidget>(dialog, name);
                 QVERIFY2(widget != nullptr, name);
-                QVERIFY2(TabPage(dialog, tab)->isAncestorOf(widget), name);
+                QVERIFY2(CategoryPage(dialog, tab)->isAncestorOf(widget), name);
                 QCOMPARE(GroupOf(widget), group.title);
                 // Not wholly above it: in a row below, or beside it in its
                 // row. A row's widgets are centred: one taller than the one
@@ -1206,13 +1276,13 @@ void TestSettingsDialog::dependents_eachTab_indentedUnderWhatTheyBelongTo()
     const auto left = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).x();
     };
-    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    ShowCategory(dialog, QStringLiteral("&Preview Mode"));
     QTRY_VERIFY(left("firstPageSingleCheck") > left("doublePageCheck"));
     QCOMPARE(left("widePageSingleCheck"), left("firstPageSingleCheck"));
     QCOMPARE(left("doublePageCheck"), left("displayModeCombo"));  // with the lists
-    ShowOnTab(dialog, QStringLiteral("&File Operations"));
+    ShowCategory(dialog, QStringLiteral("&File Operations"));
     QTRY_VERIFY(left("confirmTrashCheck") > left("deleteMethodCombo"));
-    ShowOnTab(dialog, QStringLiteral("&Thumbnail Mode"));
+    ShowCategory(dialog, QStringLiteral("&Thumbnail Mode"));
     QTRY_VERIFY(left("filenameFontSizeRow") > left("showFilenamesCheck"));
 }
 
@@ -1266,7 +1336,7 @@ void TestSettingsDialog::dependents_largerFont_indentedAsFarAsTheCheckBoxText()
     ApplyFontSize(24);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    ShowCategory(dialog, QStringLiteral("&Preview Mode"));
     auto* double_page = Find<QCheckBox>(dialog, "doublePageCheck");
     const QStyle* style = double_page->style();
     const int text = style->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, double_page) +
@@ -1285,10 +1355,10 @@ void TestSettingsDialog::notes_eachTab_rightUnderTheirSettingWithoutRoomLeft()
     // its text in the middle of it, away from the setting it is about. Now as
     // tall as its lines at the top of the room it has, under its setting.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        ShowOnTab(dialog, tabs->tabText(i));
-        for (QLabel* note : tabs->widget(i)->findChildren<QLabel*>()) {
+    CategoryList* tabs = Categories(dialog);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        ShowCategory(dialog, tabs->CategoryName(i));
+        for (QLabel* note : Pages(dialog)->widget(i)->findChildren<QLabel*>()) {
             if (!note->wordWrap() || !IsNote(note) || !note->isVisible()) {
                 continue;  // not a note, or not shown (the language's)
             }
@@ -1309,12 +1379,12 @@ void TestSettingsDialog::notes_bothThemes_readableOnThePage()
     for (const ThemePreference theme : {ThemePreference::Light, ThemePreference::Dark}) {
         ApplyTheme(theme);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+        CategoryList* tabs = Categories(dialog);
         int checked = 0;
-        for (int i = 0; i < tabs->count(); ++i) {
-            ShowOnTab(dialog, tabs->tabText(i));
+        for (int i = 0; i < tabs->CategoryCount(); ++i) {
+            ShowCategory(dialog, tabs->CategoryName(i));
             const QColor page = dialog.palette().color(QPalette::Window);
-            for (QLabel* label : tabs->widget(i)->findChildren<QLabel*>()) {
+            for (QLabel* label : Pages(dialog)->widget(i)->findChildren<QLabel*>()) {
                 if (!label->isVisible() || !IsNote(label) || label->text().isEmpty()) {
                     continue;
                 }
@@ -1378,7 +1448,7 @@ void TestSettingsDialog::general_background_keysOntoCustom_pickOnce()
     // it; once, though both the list's change and its activation come.
     settings_->SetPageBackground(PageBackground{.kind = PageBackground::Kind::Gray});
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&General"));
     int asked = 0;
     dialog.SetColorPicker([&asked](const QColor& /*now*/) -> std::optional<QColor> {
         ++asked;
@@ -1415,7 +1485,7 @@ void TestSettingsDialog::advanced_sliders_valuesLinedUp()
     // levels (M29) were left out.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     // The threads on the Performance page since M32.
-    ShowOnTab(dialog, QStringLiteral("A&dvanced"));
+    ShowCategory(dialog, QStringLiteral("A&dvanced"));
     const int width = Find<QLabel>(dialog, "searchLevelsValue")->width();
     for (const char* name : {"maxLogFilesValue"}) {
         QVERIFY2(Find<QLabel>(dialog, name)->width() == width,
@@ -1462,7 +1532,7 @@ void TestSettingsDialog::labels_ofEachRow_levelWithTheirControl()
     for (const int font_size : {0, 16}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&General"));
+        ShowCategory(dialog, QStringLiteral("&General"));
         CheckLabelsLevelWithTheirControls(dialog);
         if (QTest::currentTestFailed()) {
             qWarning("font size %d", font_size);
@@ -1483,7 +1553,7 @@ void TestSettingsDialog::numberBoxes_besideASpinBox_theirTextsLevel()
     for (const int font_size : {0, 16, 32}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&Reading Mode"));
+        ShowCategory(dialog, QStringLiteral("&Reading Mode"));
         auto* percent = Find<QSpinBox>(dialog, "readingWidthPercentSpin");
         auto* most = Find<QComboBox>(dialog, "readingMaxWidthCombo");
         const auto* percent_text = percent->findChild<QLineEdit*>();
@@ -1511,7 +1581,7 @@ void TestSettingsDialog::numberBoxes_besideASpinBox_theirFramesLineUp()
     for (const int font_size : {0, 16, 32}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&Reading Mode"));
+        ShowCategory(dialog, QStringLiteral("&Reading Mode"));
         auto* percent = Find<QSpinBox>(dialog, "readingWidthPercentSpin");
         auto* most = Find<QComboBox>(dialog, "readingMaxWidthCombo");
         const QImage image = dialog.grab().toImage();
@@ -1552,7 +1622,7 @@ void TestSettingsDialog::numberBoxes_textOfAnyFont_whereALabelPutsIt()
     for (const int font_size : {0, 16, 32}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&Reading Mode"));
+        ShowCategory(dialog, QStringLiteral("&Reading Mode"));
         QList<QLineEdit*> edits;
         for (QAbstractSpinBox* box : dialog.findChildren<QAbstractSpinBox*>()) {
             edits << box->findChild<QLineEdit*>();
@@ -1600,13 +1670,13 @@ void TestSettingsDialog::spacing_largerFont_growsWithIt()
     for (const int font_size : {0, 24}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+        ShowCategory(dialog, QStringLiteral("&Preview Mode"));
         under << Find<QComboBox>(dialog, "readingDirectionCombo")
                      ->parentWidget()
                      ->layout()
                      ->spacing();
         const QList<QWidget*> sections =
-            TabPage(dialog, QStringLiteral("&General"))
+            CategoryPage(dialog, QStringLiteral("&General"))
                 ->findChildren<QWidget*>(QStringLiteral("settingsSection"));
         QVERIFY(sections.size() >= 2);
         above << sections[1]->layout()->contentsMargins().top();
@@ -1617,13 +1687,13 @@ void TestSettingsDialog::spacing_largerFont_growsWithIt()
 
 void TestSettingsDialog::CheckLabelsLevelWithTheirControls(const SettingsDialog& dialog)
 {
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    CategoryList* tabs = Categories(dialog);
     QStringList problems;
     int rows = 0;
-    for (int i = 0; i < tabs->count(); ++i) {
-        tabs->setCurrentIndex(i);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        tabs->SetCurrentCategory(i);
         const QWidget* content =
-            tabs->widget(i)->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
+            Pages(dialog)->widget(i)->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
         if (content == nullptr) {
             continue;  // the shortcuts
         }
@@ -1769,7 +1839,7 @@ void TestSettingsDialog::lists_windowDestroyedOnceClosed_openChooseAndCloseAgain
     // with a new one, and an item chosen with the mouse closes it again.
     const HiddenPopupDestroyer destroyer;
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    ShowCategory(dialog, QStringLiteral("&Preview Mode"));
     auto* direction = Find<QComboBox>(dialog, "readingDirectionCombo");
     QAbstractItemView* view = direction->view();
     QWidget* popup = view->window();
@@ -2199,9 +2269,9 @@ void TestSettingsDialog::shortcuts_tab_fromTheTopDown()
     // one after the other, each with its Clear (M26): Refresh has one key, the
     // other two boxes nothing to clear.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
     SelectShortcut(dialog, QStringLiteral("Refresh"));  // its buttons usable
-    QTabBar* bar = Find<QTabWidget>(dialog, "settingsTabs")->tabBar();
+    CategoryList* bar = Categories(dialog);
     bar->setFocus();
     QStringList order;
     for (int step = 0; step < 11; ++step) {
@@ -2226,7 +2296,7 @@ void TestSettingsDialog::shortcuts_escapeInTheSearch_clearsItBeforeClosing()
     // Esc there clears what is searched for, and only then closes the
     // settings, as anywhere in the dialog.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
     auto* search = Find<QLineEdit>(dialog, "shortcutSearch");
     search->setFocus();
     QTest::keyClicks(search, QStringLiteral("page"));
@@ -2391,10 +2461,10 @@ void TestSettingsDialog::shortcuts_folderKeys_globalForTheThreeModes()
 void TestSettingsDialog::shortcuts_columns_canBeResizedByHand()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        if (tabs->tabText(i) == QLatin1String("&Keyboard Shortcuts")) {
-            tabs->setCurrentIndex(i);
+    CategoryList* tabs = Categories(dialog);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        if (tabs->CategoryName(i) == QLatin1String("&Keyboard Shortcuts")) {
+            tabs->SetCurrentCategory(i);
         }
     }
     dialog.show();
@@ -2640,7 +2710,7 @@ void TestSettingsDialog::shortcuts_escapeInAKeyBox_keepsTheKeysAndLeaves()
     // the keys as they were, as Esc in the fields (M23-02); the settings
     // stay open.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
     SelectShortcut(dialog, QStringLiteral("Refresh"));
     QKeySequenceEdit* edit = KeyBox(dialog, 1);
     edit->setFocus();
@@ -2659,7 +2729,7 @@ void TestSettingsDialog::shortcuts_escapeWhileAKeyIsHeld_keepsTheKeys()
     // and ends at its release, and leaving it ends the recording too: the
     // keys as they were, not that key (code review, M31.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
     SelectShortcut(dialog, QStringLiteral("Refresh"));
     QKeySequenceEdit* edit = KeyBox(dialog, 1);
     edit->setFocus();
@@ -2680,7 +2750,7 @@ void TestSettingsDialog::shortcuts_shiftTabInAKeyBox_leavesWithoutRecording()
     // as Backtab with Shift, which it recorded as a key. It leaves the box
     // backwards now, as Shift+Tab does elsewhere.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
     SelectShortcut(dialog, QStringLiteral("Refresh"));
     QKeySequenceEdit* edit = KeyBox(dialog, 1);
     edit->setFocus();
@@ -2699,7 +2769,7 @@ void TestSettingsDialog::shortcuts_chordImported_keptWhenItsFieldIsLeftByTab()
     const QKeySequence chord(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_B);
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::Global, KeyAction::Refresh, {chord}));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
     SelectShortcut(dialog, QStringLiteral("Refresh"));
     QKeySequenceEdit* edit = KeyBox(dialog, 1);
     edit->setFocus();
@@ -2798,7 +2868,7 @@ void TestSettingsDialog::shortcuts_shortDialog_scrollsAsAWhole()
     // a few lines. It scrolls as a whole now, its list at least six lines
     // tall.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
     const QScrollArea* scroll = nullptr;
     for (QWidget* each = ShortcutsPageOf(dialog); each != nullptr && scroll == nullptr;
          each = each->parentWidget()) {
@@ -3142,7 +3212,7 @@ void TestSettingsDialog::shortcuts_showAll_notPressedEachTimeTheDialogOpens()
     // Pressed or not is no setting: not pressed each time the settings open.
     {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+        ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
         QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
         QPushButton* show_all = Find<QPushButton>(dialog, "shortcutShowAll");
         QVERIFY(show_all != nullptr);
@@ -3170,7 +3240,7 @@ void TestSettingsDialog::shortcuts_showAll_namesFitTheColumnSizedBefore()
     // The names' column is sized as the page is first shown (M6-03), Show
     // All not pressed: wide enough for the names it lists too (M26.5).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Keyboard Shortcuts"));
+    ShowCategory(dialog, QStringLiteral("&Keyboard Shortcuts"));
     const QTreeWidget* tree = Find<QTreeWidget>(dialog, "shortcutTree");
     const int width = tree->header()->sectionSize(0);
     QPushButton* show_all = Find<QPushButton>(dialog, "shortcutShowAll");
@@ -3334,14 +3404,14 @@ void TestSettingsDialog::shortcuts_importTakesAKeyOfAHiddenAction_namesItsGroup(
              qPrintable(said[0]));
 }
 
-void TestSettingsDialog::construct_tabs_areGeneralThumbnailsFileOperationsAndAdvanced()
+void TestSettingsDialog::construct_categories_areGeneralThumbnailsFileOperationsAndAdvanced()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    const QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    const CategoryList* tabs = Categories(dialog);
     QVERIFY(tabs != nullptr);
     QStringList names;
-    for (int i = 0; i < tabs->count(); ++i) {
-        names << tabs->tabText(i);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        names << tabs->CategoryName(i);
     }
     // M14: the reading mode's after the animations'; the first, Appearance
     // before, named General (M14-06). The modes' named as the modes, the
@@ -3363,7 +3433,7 @@ void TestSettingsDialog::tabs_eachSettingIsOnTheTabOfWhatItIsFor()
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     const auto on = [&dialog](const char* name, const QString& tab) {
         const QWidget* widget = dialog.findChild<QWidget*>(QLatin1String(name));
-        const QWidget* page = TabPage(dialog, tab);
+        const QWidget* page = CategoryPage(dialog, tab);
         return widget != nullptr && page != nullptr && page->isAncestorOf(widget);
     };
     // M15 (待確認問題 3、4): the memory together on Advanced, and what both
@@ -3463,21 +3533,22 @@ void TestSettingsDialog::general_openFolderMode_theThreeModes()
 // viewer.show_hidden_items (docs/milestones/M29-search-covers-sort.md, 設計
 // 重點 6; 圖 6): in the Opening group after the images', off at first,
 // applied at once.
-void TestSettingsDialog::showShortcutsTab_withOrWithoutTheShortcuts_showsItsTabIfAny()
+void TestSettingsDialog::showShortcutsPage_withOrWithoutTheShortcuts_showsItsPageIfAny()
 {
     // The welcome screen's link (docs/milestones/M30-startup-history.md,
     // 設計重點 2.2).
     {
         SettingsDialog dialog(*settings_, QStringLiteral("en"), shortcuts_.get());
-        QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-        QCOMPARE(tabs->currentIndex(), 0);
-        dialog.ShowShortcutsTab();
-        QCOMPARE(tabs->currentWidget(), TabPage(dialog, QStringLiteral("&Keyboard Shortcuts")));
+        CategoryList* tabs = Categories(dialog);
+        QCOMPARE(tabs->CurrentCategory(), 0);
+        dialog.ShowShortcutsPage();
+        QCOMPARE(Pages(dialog)->currentWidget(),
+                 CategoryPage(dialog, QStringLiteral("&Keyboard Shortcuts")));
     }
     // No tab of them: the one shown stays.
     SettingsDialog dialog(*settings_, QStringLiteral("en"));
-    dialog.ShowShortcutsTab();
-    QCOMPARE(Find<QTabWidget>(dialog, "settingsTabs")->currentIndex(), 0);
+    dialog.ShowShortcutsPage();
+    QCOMPARE(Categories(dialog)->CurrentCategory(), 0);
 }
 
 void TestSettingsDialog::fileOperations_programs_addRemoveMoveAndRename()
@@ -3524,7 +3595,7 @@ void TestSettingsDialog::fileOperations_programs_addRemoveMoveAndRename()
     QCOMPARE(settings_->GetExternalPrograms(), (Programs{photoshop, xnview}));
 
     // The name, edited where it is (F2); empty, the file's again.
-    ShowOnTab(dialog, QStringLiteral("&File Operations"));
+    ShowCategory(dialog, QStringLiteral("&File Operations"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
     list->setCurrentItem(list->topLevelItem(1));
@@ -3799,7 +3870,7 @@ void TestSettingsDialog::general_layout_firstOfViewingABoxForEachBarWrittenAtOnc
              QStringLiteral("Unchecked, a bar hides automatically: it shows when the mouse goes "
                             "to its edge"));
 
-    ShowOnTab(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&General"));
     QWidget* row = top->parentWidget();
     QVERIFY(row == bottom->parentWidget());
     QVERIFY(row == left->parentWidget());
@@ -4101,7 +4172,7 @@ void TestSettingsDialog::general_previousFolderPage_underAfterTheLastPageWritten
     QCOMPARE(changed.count(), 2);
 
     // Tab from the last page's list to it, then to going to a page's.
-    ShowOnTab(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&General"));
     Find<QComboBox>(dialog, "atLastPageCombo")->setFocus();
     QTest::keyClick(dialog.focusWidget(), Qt::Key_Tab);
     QCOMPARE(dialog.focusWidget(), combo);
@@ -4196,7 +4267,7 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
              QStringLiteral("Double Page"));  // M13
     QStringList notes;
     for (const QLabel* label :
-         TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
+         CategoryPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
         notes << label->text();
     }
     QVERIFY2(
@@ -4204,7 +4275,7 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
             "Animations whose frames do not all fit, when they decode slower than they play.")),
         qPrintable(notes.join(u'\n')));
     // Nothing of them left on the preview's tab.
-    const QWidget* preview = TabPage(dialog, QStringLiteral("&Preview Mode"));
+    const QWidget* preview = CategoryPage(dialog, QStringLiteral("&Preview Mode"));
     QVERIFY(!preview->isAncestorOf(speed));
     for (const QLabel* label : preview->findChildren<QLabel*>()) {
         QVERIFY2(label->text() != QLatin1String("Animation:"), "a row left on the preview's tab");
@@ -4284,7 +4355,7 @@ void TestSettingsDialog::preview_doublePage_showsAndWritesItsSettingsAboveTheRea
     // Tab as they are laid out: from the display mode to the double page's,
     // then the reading and the page turn directions and the auto-rotation
     // (M27-14); the control bars on General's layout since M28.
-    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    ShowCategory(dialog, QStringLiteral("&Preview Mode"));
     Find<QComboBox>(dialog, "displayModeCombo")->setFocus();
     QStringList order;
     for (int step = 0; step < 7; ++step) {
@@ -4395,7 +4466,7 @@ void TestSettingsDialog::preview_widePageRatio_besideTheWidePagesEditableOnlyWhe
     QVERIFY(form != nullptr);
     QCOMPARE(FormRow(form, ratio), FormRow(form, wide_page));
     QCOMPARE(wide_page->parentWidget(), ratio->parentWidget());  // in the check box's line
-    ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+    ShowCategory(dialog, QStringLiteral("&Preview Mode"));
     const auto left = [&dialog](const QWidget* widget) {
         return widget->mapTo(&dialog, QPoint()).x();
     };
@@ -4491,7 +4562,7 @@ void TestSettingsDialog::preview_widePageRatio_eachFontSize_twoSpacesAfterTheChe
     for (const int font_size : {0, 16, 32}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&Preview Mode"));
+        ShowCategory(dialog, QStringLiteral("&Preview Mode"));
         const QCheckBox* wide_page = Find<QCheckBox>(dialog, "widePageSingleCheck");
         const auto* words = Find<QLabel>(dialog, "widePageRatioLabel");
         QVERIFY(wide_page != nullptr);
@@ -4675,7 +4746,7 @@ void TestSettingsDialog::animation_doublePage_choosesHowTwoAnimationsSideBySideP
     QCOMPARE(combo->currentData().toInt(), static_cast<int>(DoublePageAnimation::PlayBoth));
     QStringList notes;
     for (const QLabel* label :
-         TabPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
+         CategoryPage(dialog, QStringLiteral("A&nimation"))->findChildren<QLabel*>()) {
         notes << label->text();
     }
     QVERIFY2(notes.contains(QStringLiteral("&In the double page:")), qPrintable(notes.join(u'\n')));
@@ -4867,7 +4938,7 @@ void TestSettingsDialog::advanced_crashDump_isWrittenAndRestored()
     auto* check = dialog.findChild<QCheckBox*>(QStringLiteral("crashDumpCheck"));
 #ifdef Q_OS_WIN
     QVERIFY(check != nullptr);
-    QVERIFY(TabPage(dialog, QStringLiteral("A&dvanced"))->isAncestorOf(check));
+    QVERIFY(CategoryPage(dialog, QStringLiteral("A&dvanced"))->isAncestorOf(check));
     QVERIFY(check->isChecked());
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     check->setChecked(false);
@@ -4886,7 +4957,7 @@ void TestSettingsDialog::memory_estimate_followsTheSliders()
     // docs/milestones/M18.5-memory.md, 設定畫面: the expected use, usually and
     // at most, at once as the sliders move.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     const auto shown = [&dialog](const char* name) {
         const QByteArray prefix = QByteArray("memory") + name;
         return Find<QLabel>(dialog, (prefix + "Number").constData())->text() + u' ' +
@@ -4906,7 +4977,7 @@ void TestSettingsDialog::memory_mostOverTheComputersMemory_warns()
 {
     // Only when at most is more than the computer has (待確認問題 15).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     OpenDetails(dialog);
     auto* view = dialog.findChild<MemoryUsageView*>();
     QVERIFY(view != nullptr);
@@ -4950,7 +5021,7 @@ void TestSettingsDialog::performance_imageSizeLimit_lastInAGroupOfItsOwn()
     // a group of its own: no preset sets it (docs/milestones/
     // M32-performance-settings.md, 待確認問題 2 的 (3)).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     OpenDetails(dialog);
     const auto top = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).y();
@@ -4981,7 +5052,7 @@ void TestSettingsDialog::performance_presets_fourWithTheirNotesTheValuesOneCheck
         QVERIFY(Find<QRadioButton>(dialog, "presetStandardRadio")->isChecked());
         QCOMPARE(LabelOf(Find<QWidget>(dialog, "presetSaveMemoryRadio")),
                  QStringLiteral("Pre&set:"));
-        ShowOnTab(dialog, QStringLiteral("Memor&y"));
+        ShowCategory(dialog, QStringLiteral("Memor&y"));
         // Each note beside its button, at the top of its row; the notes in a
         // column.
         QStringList notes;
@@ -5059,7 +5130,7 @@ void TestSettingsDialog::performance_details_foldedUnlessCustomTheDialogAsTall()
     // 實作時的決定 1: folded; open when the values are no preset's, once the
     // dialog is fitted: as tall either way, the page scrolls.
     SettingsDialog folded(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(folded, QStringLiteral("Memor&y"));
+    ShowCategory(folded, QStringLiteral("Memor&y"));
     QVERIFY(!Find<QSlider>(folded, "thumbnailMemorySlider")->isVisible());
     QVERIFY(Find<QSlider>(folded, "maxMegapixelsSlider")->isVisible());
     QCOMPARE(Find<QToolButton>(folded, "performanceDetailsButton")->arrowType(), Qt::RightArrow);
@@ -5068,7 +5139,7 @@ void TestSettingsDialog::performance_details_foldedUnlessCustomTheDialogAsTall()
 
     settings_->SetPageMemoryLimitMb(512);
     SettingsDialog open(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(open, QStringLiteral("Memor&y"));
+    ShowCategory(open, QStringLiteral("Memor&y"));
     QVERIFY(Find<QSlider>(open, "thumbnailMemorySlider")->isVisible());
     QCOMPARE(Find<QToolButton>(open, "performanceDetailsButton")->arrowType(), Qt::DownArrow);
     QCOMPARE(open.size(), size);
@@ -5081,7 +5152,7 @@ void TestSettingsDialog::performance_detailsFoldedOrOpen_theOtherRowsStayInPlace
     // shown, wider with the details open, the presets and the image size
     // limit moving to the right.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     const auto left = [&dialog](const char* name) {
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).x();
     };
@@ -5099,7 +5170,7 @@ void TestSettingsDialog::performance_presets_rightAfterTheirLabel()
     // label, a row of their own, not at the labels' column, which the
     // details' long labels make wide (M32-01 left a wide gap after it).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     auto* first = Find<QRadioButton>(dialog, "presetSaveMemoryRadio");
     QVERIFY(first != nullptr);
@@ -5123,7 +5194,7 @@ void TestSettingsDialog::performance_presets_rightAfterTheirLabel()
 void TestSettingsDialog::performance_custom_opensTheDetails()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     Find<QRadioButton>(dialog, "presetCustomRadio")->click();
     QVERIFY(Find<QSlider>(dialog, "thumbnailMemorySlider")->isVisible());
@@ -5133,7 +5204,7 @@ void TestSettingsDialog::performance_custom_opensTheDetails()
 void TestSettingsDialog::performance_detailsTitle_clickedOrItsKey_foldsAndOpens()
 {
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     auto* button = Find<QToolButton>(dialog, "performanceDetailsButton");
     auto* title =
         button->parentWidget()->findChild<QLabel*>(QStringLiteral("settingsSectionTitle"));
@@ -5165,13 +5236,13 @@ void TestSettingsDialog::performance_presetsLabel_itsKeyGoesToTheCheckedWithoutC
 #else
     SetValues(*settings_, PresetValues(PerformancePreset::HighPerformance));
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     QSignalSpy pressed(Find<QRadioButton>(dialog, "presetSaveMemoryRadio"),
                        &QAbstractButton::clicked);
-    Find<QTabWidget>(dialog, "settingsTabs")->tabBar()->setFocus();
+    Categories(dialog)->setFocus();
     QTest::keyClick(&dialog, Qt::Key_S, Qt::AltModifier);
     QTRY_COMPARE(QApplication::focusWidget(),
                  static_cast<QWidget*>(Find<QRadioButton>(dialog, "presetHighPerformanceRadio")));
@@ -5221,7 +5292,8 @@ void TestSettingsDialog::performance_details_namedForWhatTheyDo()
     }
     // R2-U23: the expected use's note in plainer words.
     QStringList notes;
-    for (const QLabel* note : TabPage(dialog, QStringLiteral("Memor&y"))->findChildren<QLabel*>()) {
+    for (const QLabel* note :
+         CategoryPage(dialog, QStringLiteral("Memor&y"))->findChildren<QLabel*>()) {
         notes << note->text();
     }
     QVERIFY2(notes.contains(QStringLiteral("The hatched parts are taken only for a while, mostly "
@@ -5244,16 +5316,16 @@ void TestSettingsDialog::page_roomForTheScrollBar_besideTheSettingsOnBothSides()
     for (const int font_size : {0, 32}) {
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-        ShowOnTab(dialog, QStringLiteral("&General"));
-        QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+        ShowCategory(dialog, QStringLiteral("&General"));
+        CategoryList* tabs = Categories(dialog);
         int left = -1;  // the settings' edges in a page
         int right = -1;
-        for (int i = 0; i < tabs->count(); ++i) {
-            tabs->setCurrentIndex(i);
-            QWidget* page = tabs->widget(i);
+        for (int i = 0; i < tabs->CategoryCount(); ++i) {
+            tabs->SetCurrentCategory(i);
+            QWidget* page = Pages(dialog)->widget(i);
             auto* scroll = page->findChild<QScrollArea*>(QString(), Qt::FindDirectChildrenOnly);
             if (scroll == nullptr ||
-                page == TabPage(dialog, QStringLiteral("&Keyboard Shortcuts"))) {
+                page == CategoryPage(dialog, QStringLiteral("&Keyboard Shortcuts"))) {
                 continue;  // the shortcuts', below (in a scroll area since M31.5)
             }
             const QWidget* content = scroll->widget();
@@ -5269,7 +5341,7 @@ void TestSettingsDialog::page_roomForTheScrollBar_besideTheSettingsOnBothSides()
                     const QRect rect = widget->geometry();
                     if (rect.left() < room || rect.right() >= content->width() - room) {
                         *out = QStringLiteral("%1 %2: %3..%4 of %5")
-                                   .arg(tabs->tabText(i), widget->metaObject()->className())
+                                   .arg(tabs->CategoryName(i), widget->metaObject()->className())
                                    .arg(rect.left())
                                    .arg(rect.right())
                                    .arg(content->width());
@@ -5300,8 +5372,8 @@ void TestSettingsDialog::page_roomForTheScrollBar_besideTheSettingsOnBothSides()
             }
         }
         QVERIFY(left > 0);
-        QWidget* shortcuts = TabPage(dialog, QStringLiteral("&Keyboard Shortcuts"));
-        tabs->setCurrentWidget(shortcuts);
+        QWidget* shortcuts = CategoryPage(dialog, QStringLiteral("&Keyboard Shortcuts"));
+        tabs->SetCurrentCategory(Pages(dialog)->indexOf(shortcuts));
         const QWidget* search = Find<QWidget>(dialog, "shortcutSearch");
         const QWidget* reset_all = Find<QWidget>(dialog, "shortcutResetAll");
         QTRY_COMPARE(search->mapTo(shortcuts, QPoint(0, 0)).x(), left);
@@ -5320,10 +5392,10 @@ void TestSettingsDialog::page_rowGrows_everyRowAsTallAsItNeeds()
     // form would be (the dialog is wider or narrower): the two widths differ.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     // On Advanced until M18.5-03, Memory until M32; the details open.
-    ShowOnTab(dialog, QStringLiteral("Memor&y"));
+    ShowCategory(dialog, QStringLiteral("Memor&y"));
     OpenDetails(dialog);
     QWidget* content =
-        TabPage(dialog, QStringLiteral("Memor&y"))->findChild<QScrollArea*>()->widget();
+        CategoryPage(dialog, QStringLiteral("Memor&y"))->findChild<QScrollArea*>()->widget();
     const auto* form = qobject_cast<const QFormLayout*>(content->layout()->itemAt(0)->layout());
     QVERIFY(form != nullptr);
     QVERIFY(content->width() != form->sizeHint().width());
@@ -5587,7 +5659,7 @@ void TestSettingsDialog::sliders_eachPage_lineUpAlsoAfterTheFontChanges()
     };
     for (const auto& [tab, names] : pages) {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-        ShowOnTab(dialog, tab);
+        ShowCategory(dialog, tab);
         OpenDetails(dialog);
         const auto ends = [&dialog, &names] {
             QSet<int> ends;
@@ -5632,7 +5704,7 @@ void TestSettingsDialog::memoryAndAdvancedSliders_lineUpWithTheFontSizeOfTheThem
     };
     for (const auto& [tab, names] : pages) {
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-        ShowOnTab(dialog, tab);
+        ShowCategory(dialog, tab);
         OpenDetails(dialog);
         QSet<int> ends;
         for (const char* name : names) {
@@ -5657,7 +5729,7 @@ void TestSettingsDialog::slider_aloneOnItsPage_keepsItsWidthWhileDragged()
     for (const auto& [tab, name] :
          {std::pair{QStringLiteral("&Thumbnail Mode"), "thumbnailSizeSlider"},
           std::pair{QStringLiteral("&General"), "readingHistoryLimitSlider"}}) {
-        ShowOnTab(dialog, tab);
+        ShowCategory(dialog, tab);
         auto* slider = Find<QSlider>(dialog, name);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         const int width = slider->width();
@@ -5681,15 +5753,15 @@ void TestSettingsDialog::mnemonics_eachTab_eachLetterOnce()
     // check box has its own, and the label's would toggle it (實作時的決定
     // 2).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    CategoryList* tabs = Categories(dialog);
     QHash<QChar, QString> tab_letters;
-    for (int i = 0; i < tabs->count(); ++i) {
-        tab_letters.insert(MnemonicOf(tabs->tabText(i)), tabs->tabText(i));
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        tab_letters.insert(MnemonicOf(tabs->CategoryName(i)), tabs->CategoryName(i));
     }
     QStringList problems;
-    for (int i = 0; i < tabs->count(); ++i) {
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
         QHash<QChar, QString> used = tab_letters;
-        for (const QWidget* widget : tabs->widget(i)->findChildren<QWidget*>()) {
+        for (const QWidget* widget : Pages(dialog)->widget(i)->findChildren<QWidget*>()) {
             QString text;
             if (const auto* label = qobject_cast<const QLabel*>(widget)) {
                 text = label->text();
@@ -5707,7 +5779,8 @@ void TestSettingsDialog::mnemonics_eachTab_eachLetterOnce()
                 continue;
             }
             if (used.contains(letter)) {
-                problems << QStringLiteral("%1: %2, %3").arg(tabs->tabText(i), text, used[letter]);
+                problems
+                    << QStringLiteral("%1: %2, %3").arg(tabs->CategoryName(i), text, used[letter]);
             }
             used.insert(letter, text);
         }
@@ -5805,15 +5878,15 @@ void TestSettingsDialog::labels_withAMnemonic_giveTheirControlTheFocus()
     QVERIFY(QKeySequence::mnemonic(QStringLiteral("&Language:")).isEmpty());
 #else
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&General"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
+    CategoryList* tabs = Categories(dialog);
     QStringList problems;
     int labels = 0;
-    for (int i = 0; i < tabs->count(); ++i) {
-        tabs->setCurrentIndex(i);
-        for (const QLabel* label : tabs->widget(i)->findChildren<QLabel*>()) {
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        tabs->SetCurrentCategory(i);
+        for (const QLabel* label : Pages(dialog)->widget(i)->findChildren<QLabel*>()) {
             const QChar letter = MnemonicOf(label->text());
             QWidget* control = label->buddy();
             if (letter.isNull() || control == nullptr || !control->isVisible() ||
@@ -5823,7 +5896,7 @@ void TestSettingsDialog::labels_withAMnemonic_giveTheirControlTheFocus()
             while (control->focusProxy() != nullptr) {
                 control = control->focusProxy();
             }
-            tabs->tabBar()->setFocus();  // elsewhere first
+            tabs->setFocus();  // elsewhere first
             QTest::keyClick(&dialog, Qt::Key(letter.unicode()), Qt::AltModifier);
             if (QApplication::focusWidget() != control) {
                 problems << label->text();
@@ -5854,10 +5927,10 @@ void TestSettingsDialog::enterKey_inTheProgramsList_pressesNoButton()
     // here (the first button; the program's field before M30): there is none.
     settings_->SetExternalPrograms({{QStringLiteral("Viewer"), QStringLiteral("C:/viewer.exe")}});
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    QTabWidget* tabs = Find<QTabWidget>(dialog, "settingsTabs");
-    for (int i = 0; i < tabs->count(); ++i) {
-        if (tabs->tabText(i) == QLatin1String("&File Operations")) {
-            tabs->setCurrentIndex(i);
+    CategoryList* tabs = Categories(dialog);
+    for (int i = 0; i < tabs->CategoryCount(); ++i) {
+        if (tabs->CategoryName(i) == QLatin1String("&File Operations")) {
+            tabs->SetCurrentCategory(i);
         }
     }
     dialog.show();
@@ -6104,7 +6177,7 @@ void TestSettingsDialog::deleteMethod_isALabelledRowAboveTheConfirmation()
     // miss (M6-04); on the file operations' tab since M9.5, first, above the
     // confirmation it turns off.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&File Operations"));
+    ShowCategory(dialog, QStringLiteral("&File Operations"));
     QComboBox* method = Find<QComboBox>(dialog, "deleteMethodCombo");
     QVERIFY(method->isVisible());
     QCOMPARE(method->count(), 2);
@@ -6311,7 +6384,7 @@ void TestSettingsDialog::numberBoxes_clicked_selectTheTextToTypeOver()
     // A click into the box selects its whole text: the digits typed take
     // the place of "System".
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&General"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
     QLineEdit* edit = Find<QComboBox>(dialog, "fontSizeCombo")->lineEdit();
@@ -6401,7 +6474,7 @@ void TestSettingsDialog::numberBoxes_altDown_opensTheListWithoutChanging()
     // Alt+Down opens the list (QComboBox), from a value typed too; it did
     // not, and stepped to the next value.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&General"));
     auto* combo = Find<QComboBox>(dialog, "fontSizeCombo");
     TypeInto(combo, QStringLiteral("13"));
     QTest::keyClick(combo, Qt::Key_Down, Qt::AltModifier);
@@ -6453,7 +6526,7 @@ void TestSettingsDialog::numberBoxes_draggedAcrossTheText_selectsWhatItWentOver(
     // selected while the button was held, and the drag went on from its
     // start).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
-    ShowOnTab(dialog, QStringLiteral("&General"));
+    ShowCategory(dialog, QStringLiteral("&General"));
     dialog.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
     QLineEdit* edit = Find<QComboBox>(dialog, "fontSizeCombo")->lineEdit();
@@ -6492,8 +6565,8 @@ void TestSettingsDialog::mouse_tab_afterTheShortcutsWithTheModesSideBySide()
     // the preview mode's tab before. No horizontal scrolling, which does
     // nothing, as in 1.0 (M26-08).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Mouse"));
-    const QWidget* page = TabPage(dialog, QStringLiteral("&Mouse"));
+    ShowCategory(dialog, QStringLiteral("&Mouse"));
+    const QWidget* page = CategoryPage(dialog, QStringLiteral("&Mouse"));
     QVERIFY(page != nullptr);
     const QWidget* content = page->findChild<QWidget*>(QStringLiteral("settingsPageContent"));
     QVERIFY(content != nullptr);
@@ -6560,8 +6633,8 @@ void TestSettingsDialog::mouse_tab_oddOrEvenWidth_listsAsWide()
     // The two halves of a row as wide at any width: an odd pixel goes to
     // neither (M26; on macOS the preview mode's lists had one more).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Mouse"));
-    const QWidget* page = TabPage(dialog, QStringLiteral("&Mouse"));
+    ShowCategory(dialog, QStringLiteral("&Mouse"));
+    const QWidget* page = CategoryPage(dialog, QStringLiteral("&Mouse"));
     QVERIFY(page != nullptr);
     const QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
     const QList<QComboBox*> lists = page->findChildren<QComboBox*>();
@@ -6683,7 +6756,7 @@ void TestSettingsDialog::mouse_clicksTurnPages_doubleClickGreyedOutWithItsNote()
     // note always shown. The row's letter goes to a list that takes the
     // focus: the reading mode's then.
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
-    ShowOnTab(dialog, QStringLiteral("&Mouse"));
+    ShowCategory(dialog, QStringLiteral("&Mouse"));
     QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
     QComboBox* preview = Find<QComboBox>(dialog, "previewDoubleClickCombo");
     QComboBox* reading = Find<QComboBox>(dialog, "readingDoubleClickCombo");

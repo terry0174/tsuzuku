@@ -17,10 +17,11 @@ class QLabel;
 class QScreen;
 class QToolButton;
 class QTreeWidget;
-class QTabWidget;
+class QStackedWidget;
 
 namespace tsuzuku {
 
+class CategoryList;
 class KeyboardShortcutManager;
 class Settings;
 
@@ -69,9 +70,9 @@ public:
     // unless set.
     void SetSearchHistoryClear(bool has_entries, std::function<void()> clear);
 
-    // The keyboard shortcuts' tab shown, when there is one (the welcome
+    // The keyboard shortcuts' page shown, when there is one (the welcome
     // screen's link, docs/milestones/M30-startup-history.md, 設計重點 2.2).
-    void ShowShortcutsTab();
+    void ShowShortcutsPage();
 
     // The title bar's × drops what is being typed and not yet applied (the
     // font size, the numbers, the program): its setting stays (M23-01, the
@@ -88,6 +89,9 @@ protected:
     void showEvent(QShowEvent* event) override;
     // Esc in a field being typed in drops what was typed and leaves the
     // field; the dialog stays open, Esc again closes it (M23-02, the owner).
+    // Ctrl+Tab and Ctrl+Shift+Tab (or Ctrl+PgDown and Ctrl+PgUp) go to the
+    // next and the previous category, as with tabs; what takes the keys (the
+    // shortcuts' key boxes recording) has them first.
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
@@ -152,7 +156,10 @@ private:
     Settings& settings_;
     KeyboardShortcutManager* shortcuts_;  // null without the shortcuts tab
     QString running_language_;
-    QTabWidget* tabs_ = nullptr;
+    // The categories at the left and their pages, in the same order
+    // (docs/milestones/M32.5-interface-structure.md, 實作時的決定 1).
+    CategoryList* categories_ = nullptr;
+    QStackedWidget* pages_ = nullptr;
     QLabel* language_note_ = nullptr;
     QLabel* arrow_keys_note_ = nullptr;
     QLabel* reading_width_note_ = nullptr;
@@ -173,8 +180,8 @@ private:
     // Performance page's labels too (M32-01), again when the dialog's font
     // changes.
     QList<std::function<void()>> align_values_;
-    bool fitted_ = false;               // FitTheTallestPage() done
-    QWidget* shortcuts_tab_ = nullptr;  // the shortcuts' tab, when given them
+    bool fitted_ = false;                // FitTheTallestPage() done
+    QWidget* shortcuts_page_ = nullptr;  // the shortcuts' page, when given them
     std::function<bool()> restore_all_question_;
     std::function<std::optional<QColor>(const QColor&)> color_picker_;
 };
