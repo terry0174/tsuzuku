@@ -18,10 +18,11 @@ inline constexpr std::array<Interpolation, 5> kInterpolations{
 // last (I).
 Interpolation NextInterpolation(Interpolation interpolation);
 
-// The name of interpolation alone: the notice when it is switched, the debug
-// overlay.
+// The name of interpolation alone, the algorithm's: the debug overlay.
 QString InterpolationName(Interpolation interpolation);
-// Its name with how fast and how good it is (選項的標註): the settings' list.
+// What it does, its algorithm in parentheses (the "scaling quality",
+// docs/milestones/M32.5-interface-structure.md, 待確認問題 6): the settings'
+// list, the notice when it is switched.
 QString InterpolationLabel(Interpolation interpolation);
 // The same with its key, for the menu.
 QString InterpolationMenuText(Interpolation interpolation);

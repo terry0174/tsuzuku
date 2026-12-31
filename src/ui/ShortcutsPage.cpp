@@ -712,7 +712,7 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::SwitchDisplayMode:
             return tr("Switch the Display Mode");
         case KeyAction::SwitchInterpolation:
-            return tr("Switch the Interpolation");
+            return tr("Switch the Scaling Quality");
         case KeyAction::ToggleControlBars:
             return tr("Show or Hide the Control Bars");
         case KeyAction::LeaveMode:

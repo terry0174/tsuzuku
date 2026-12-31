@@ -5295,7 +5295,8 @@ void TestPreviewPanel::interpolationActions_followAndChooseIt()
     QVERIFY(actions.at(4)->isChecked());
     QCOMPARE(changed.count(), 1);
     QCOMPARE(notices.count(), 1);
-    QCOMPARE(notices.first().first().toString(), QStringLiteral("Interpolation: Lanczos"));
+    QCOMPARE(notices.first().first().toString(),
+             QStringLiteral("Scaling quality: Highest Quality (Lanczos)"));
     // Set by the window (the settings): neither named nor told.
     panel->SetInterpolation(Interpolation::Bicubic);
     QVERIFY(actions.at(3)->isChecked());
@@ -5314,7 +5315,7 @@ void TestPreviewPanel::keyI_goesThroughTheInterpolationsAndNamesThem()
     QVERIFY(ShowAndWait(*panel, QStringLiteral("002.png")));
     QVERIFY(Focus(*panel));
     QCOMPARE(panel->GetAction(KeyAction::SwitchInterpolation)->text(),
-             QStringLiteral("&Switch Interpolation"));
+             QStringLiteral("&Switch Scaling Quality"));
     QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
     QSignalSpy changed(panel.get(), &PreviewPanel::InterpolationChanged);
     const QList<Interpolation> order{Interpolation::NearestNeighbor, Interpolation::Bilinear,
@@ -5323,8 +5324,9 @@ void TestPreviewPanel::keyI_goesThroughTheInterpolationsAndNamesThem()
     for (const Interpolation interpolation : order) {
         QTest::keyClick(panel.get(), Qt::Key_I);
         QCOMPARE(panel->GetInterpolation(), interpolation);
+        // Named as the menu and the settings name it (M32.5, 待確認問題 6).
         QCOMPARE(notices.last().first().toString(),
-                 QStringLiteral("Interpolation: %1").arg(InterpolationName(interpolation)));
+                 QStringLiteral("Scaling quality: %1").arg(InterpolationLabel(interpolation)));
     }
     QCOMPARE(changed.count(), 5);
 }

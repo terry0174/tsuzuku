@@ -1901,7 +1901,10 @@ void MainWindow::CreateMenus()
     reading_only_ << reading_animation_menu->menuAction();
     // docs/milestones/M11-interpolation.md, 圖 1; shared with the reading mode
     // (M14).
-    QMenu* interpolation_menu = view_menu->addMenu(tr("Interpo&lation"));
+    // "Scaling quality" since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 待確認問題 6): the term was image
+    // processing's.
+    QMenu* interpolation_menu = view_menu->addMenu(tr("Scaling &Quality"));
     interpolation_menu->setObjectName(QStringLiteral("menuInterpolation"));
     interpolation_menu->addActions(preview_->GetInterpolationActions());
     interpolation_menu->addSeparator();

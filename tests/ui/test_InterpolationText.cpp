@@ -12,6 +12,7 @@ class TestInterpolationText : public QObject {
 private slots:
     void nextInterpolation_goesInTheOrderOfTheMenu();
     void texts_eachInterpolation_hasItsOwn();
+    void labels_whatItDoesFirst_theAlgorithmInParentheses();
     void menuText_withoutItsKey_isTheLabel();
 };
 
@@ -33,14 +34,37 @@ void TestInterpolationText::texts_eachInterpolation_hasItsOwn()
     for (const Interpolation interpolation : kInterpolations) {
         QVERIFY(!InterpolationName(interpolation).isEmpty());
         QVERIFY(!InterpolationLabel(interpolation).isEmpty());
-        // The label tells more than the name: how fast and how good.
-        QVERIFY(InterpolationLabel(interpolation).startsWith(InterpolationName(interpolation)));
+        // The label tells more than the name, which is in it.
+        QVERIFY(InterpolationLabel(interpolation).contains(InterpolationName(interpolation)));
         QVERIFY(InterpolationLabel(interpolation) != InterpolationName(interpolation));
         names.insert(InterpolationName(interpolation));
         labels.insert(InterpolationLabel(interpolation));
     }
     QCOMPARE(names.size(), 5);
     QCOMPARE(labels.size(), 5);
+}
+
+void TestInterpolationText::labels_whatItDoesFirst_theAlgorithmInParentheses()
+{
+    // docs/milestones/M32.5-interface-structure.md, 待確認問題 6 (R2-U20,
+    // R2-U92): the "scaling quality" named by what each does, its algorithm
+    // (the image processing term) in parentheses; auto the one advised.
+    QCOMPARE(InterpolationLabel(Interpolation::Auto), QStringLiteral("Auto (Recommended)"));
+    QCOMPARE(InterpolationLabel(Interpolation::NearestNeighbor),
+             QStringLiteral("No Smoothing: Pixels Kept (Nearest Neighbor)"));
+    QCOMPARE(InterpolationLabel(Interpolation::Bilinear), QStringLiteral("Fast (Bilinear)"));
+    QCOMPARE(InterpolationLabel(Interpolation::Bicubic), QStringLiteral("High Quality (Bicubic)"));
+    QCOMPARE(InterpolationLabel(Interpolation::Lanczos),
+             QStringLiteral("Highest Quality (Lanczos)"));
+    // Their letters in the menu: A, N, F, H, Q.
+    QCOMPARE(InterpolationMenuText(Interpolation::Auto), QStringLiteral("&Auto (Recommended)"));
+    QCOMPARE(InterpolationMenuText(Interpolation::NearestNeighbor),
+             QStringLiteral("&No Smoothing: Pixels Kept (Nearest Neighbor)"));
+    QCOMPARE(InterpolationMenuText(Interpolation::Bilinear), QStringLiteral("&Fast (Bilinear)"));
+    QCOMPARE(InterpolationMenuText(Interpolation::Bicubic),
+             QStringLiteral("&High Quality (Bicubic)"));
+    QCOMPARE(InterpolationMenuText(Interpolation::Lanczos),
+             QStringLiteral("Highest &Quality (Lanczos)"));
 }
 
 void TestInterpolationText::menuText_withoutItsKey_isTheLabel()

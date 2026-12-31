@@ -418,7 +418,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::ToggleWidePageSingle)->setText(tr("Wide Pages A&lone"));
     GetAction(KeyAction::ToggleWidePageSingle)->setCheckable(true);
     UpdateDoublePageActions();
-    GetAction(KeyAction::SwitchInterpolation)->setText(tr("&Switch Interpolation"));
+    GetAction(KeyAction::SwitchInterpolation)->setText(tr("&Switch Scaling Quality"));
     GetAction(KeyAction::NextFrame)->setText(tr("&Next Frame"));
     GetAction(KeyAction::PreviousFrame)->setText(tr("P&revious Frame"));
     GetAction(KeyAction::SpeedUpAnimation)->setText(tr("&Faster"));
@@ -1401,8 +1401,8 @@ void PreviewPanel::ChooseInterpolation(Interpolation interpolation)
 {
     SetInterpolation(interpolation);
     // Which it is, when comparing them (docs/milestones/M11-interpolation.md,
-    // 介面).
-    ShowNotice(tr("Interpolation: %1").arg(InterpolationName(interpolation)));
+    // 介面): as the menu and the settings name it (M32.5, 待確認問題 6).
+    ShowNotice(tr("Scaling quality: %1").arg(InterpolationLabel(interpolation)));
     emit InterpolationChanged();
 }
 

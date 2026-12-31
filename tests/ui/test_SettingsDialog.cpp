@@ -1862,7 +1862,7 @@ void TestSettingsDialog::shortcuts_readingMode_listedWithItsKeys()
                                    "Go to Page", "Scroll Down", "Scroll Up", "Page Down", "Page Up",
                                    "Fit the Window Width", "Original Size",
                                    "Toggle the Original Size", "Type In the Page Width",
-                                   "Switch the Interpolation", "Show or Hide the Control Bars",
+                                   "Switch the Scaling Quality", "Show or Hide the Control Bars",
                                    "Leave Full Screen or the Reading Mode"}));  // M26
     QCOMPARE(keys.at(0), Native(QKeySequence(Qt::Key_Right)));
     QCOMPARE(keys.at(2), Native(QKeySequence(Qt::Key_Home)));
@@ -1981,7 +1981,7 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Wide Pages Alone",
                                    "Shift Pages: Blank Page Before",
                                    "Shift Pages: Blank Page After",
-                                   "Switch the Interpolation",
+                                   "Switch the Scaling Quality",
                                    "Rotate Right",
                                    "Rotate Left",
                                    "Flip Horizontally",  // M27
@@ -2018,7 +2018,7 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Flip Vertically"))->text(1),
              Native(QKeySequence(Qt::Key_V)));
     // M11 (docs/milestones/M11-interpolation.md, 介面).
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Switch the Interpolation"))->text(1),
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Switch the Scaling Quality"))->text(1),
              Native(QKeySequence(Qt::Key_I)));
     // M12 (docs/milestones/M12-animation.md, 介面).
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Play or Pause the Animation"))->text(1),
@@ -2150,7 +2150,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                                "Wide Pages Alone",
                                                "Shift Pages: Blank Page Before",
                                                "Shift Pages: Blank Page After",
-                                               "Switch the Interpolation",
+                                               "Switch the Scaling Quality",
                                                "Rotate Right",
                                                "Rotate Left",
                                                "Flip Horizontally",
@@ -2160,7 +2160,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
         group(QStringLiteral("Reading Mode"),
               {"Next Page", "Previous Page", "First Page", "Last Page", "Go to Page", "Scroll Down",
                "Scroll Up", "Page Down", "Page Up", "Fit the Window Width", "Original Size",
-               "Toggle the Original Size", "Type In the Page Width", "Switch the Interpolation",
+               "Toggle the Original Size", "Type In the Page Width", "Switch the Scaling Quality",
                "Show or Hide the Control Bars", "Leave Full Screen or the Reading Mode"})};
     QVERIFY(!show_all->isChecked());
     QCOMPARE(shown(), basic);
@@ -3999,11 +3999,16 @@ void TestSettingsDialog::general_interpolation_isListedWithSpeedAndQualityAndApp
     for (int i = 0; i < interpolation->count(); ++i) {
         labels << interpolation->itemText(i);
     }
-    QCOMPARE(labels, (QStringList{QStringLiteral("Auto (Fast Shrinking, High-Quality Enlarging)"),
-                                  QStringLiteral("Nearest Neighbor (Fastest, Low Quality)"),
-                                  QStringLiteral("Bilinear (Fast)"),
-                                  QStringLiteral("Bicubic (Slower, High Quality)"),
-                                  QStringLiteral("Lanczos (Slowest, Highest Quality)")}));
+    // Named "scaling quality" since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 待確認問題 6): by what each does.
+    QCOMPARE(labels, (QStringList{QStringLiteral("Auto (Recommended)"),
+                                  QStringLiteral("No Smoothing: Pixels Kept (Nearest Neighbor)"),
+                                  QStringLiteral("Fast (Bilinear)"),
+                                  QStringLiteral("High Quality (Bicubic)"),
+                                  QStringLiteral("Highest Quality (Lanczos)")}));
+    const QLabel* row_label = LabelFor(dialog, interpolation);
+    QVERIFY(row_label != nullptr);
+    QCOMPARE(row_label->text(), QStringLiteral("Scaling &Quality:"));
     QCOMPARE(interpolation->currentData().toInt(), static_cast<int>(Interpolation::Bicubic));
     QCOMPARE(GroupOf(interpolation), QStringLiteral("Display"));  // the viewing page's (M32.5)
     const QFormLayout* form = FormOf(interpolation);

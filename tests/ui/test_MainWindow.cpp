@@ -5413,11 +5413,17 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                           "actionAnimationSpeed9"}));
     QVERIFY(!Action(window, "action_preview_mode_toggle_animation")->isEnabled());
     QCOMPARE(Menu(window, "menuAnimation")->title(), QStringLiteral("A&nimation"));
-    // docs/milestones/M11-interpolation.md, 圖 1.
+    // docs/milestones/M11-interpolation.md, 圖 1; named "scaling quality"
+    // since M32.5 (docs/milestones/M32.5-interface-structure.md, 待確認問題 6).
     QCOMPARE(ShownItems(Menu(window, "menuInterpolation")),
              (QStringList{"actionInterpolation0", "actionInterpolation1", "actionInterpolation2",
                           "actionInterpolation3", "actionInterpolation4",
                           "action_preview_mode_switch_interpolation"}));
+    QCOMPARE(Menu(window, "menuInterpolation")->title(), QStringLiteral("Scaling &Quality"));
+    QCOMPARE(Action(window, "actionInterpolation3")->text(),
+             QStringLiteral("&High Quality (Bicubic)"));
+    QCOMPARE(Action(window, "action_preview_mode_switch_interpolation")->text(),
+             QStringLiteral("&Switch Scaling Quality"));
     // With the double page and its shift since M13; shrinking only, the
     // reading direction and auto-rotate since M27 (圖 4).
     QCOMPARE(
@@ -9858,7 +9864,8 @@ void TestMainWindow::previewSettings_interpolationChosenInThePreview_isSavedAndN
     QCOMPARE(Preview(window)->GetInterpolation(), Interpolation::Auto);  // the setting's
     QTest::keyClick(Preview(window), Qt::Key_I);
     QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::NearestNeighbor);
-    QVERIFY(Toasts(window).contains(QStringLiteral("Interpolation: Nearest Neighbor")));
+    QVERIFY(Toasts(window).contains(
+        QStringLiteral("Scaling quality: No Smoothing: Pixels Kept (Nearest Neighbor)")));
     Action(window, "actionInterpolation3")->trigger();
     QCOMPARE(settings_->GetPreviewInterpolation(), Interpolation::Bicubic);
     QTRY_COMPARE(SavedSettings()->GetPreviewInterpolation(), Interpolation::Bicubic);

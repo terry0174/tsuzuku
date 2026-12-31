@@ -2116,7 +2116,7 @@ QWidget* SettingsDialog::CreateViewingPage()
         settings_.SetPreviewInterpolation(chosen);
         Changed("viewer.preview_mode.interpolation");
     });
-    AddRow(form, tr("Int&erpolation:"), interpolation,
+    AddRow(form, tr("Scaling &Quality:"), interpolation,
            Stack({interpolation,
                   Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page)}));
 
