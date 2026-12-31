@@ -19,7 +19,11 @@ namespace {
 constexpr int kSeparatorRole = Qt::UserRole + 1;
 
 // The names with their letter underlined (QListWidget draws the & as it
-// is), a row two lines tall; a line for the separators.
+// is), a row two lines tall; a line for the separators. On the settings'
+// sidebar (docs/milestones/M32.5-interface-structure.md, M32.5-02, the
+// owner's R3): the list's own background not drawn, the category shown a
+// soft fill with a bar of the accent at its left, not a block of the
+// selection colour; the separator a line as the sidebar's edge.
 class CategoryDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -27,30 +31,43 @@ public:
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override
     {
+        const ThemeColors& colors = CurrentTheme();
         if (index.data(kSeparatorRole).toBool()) {
             painter->save();
-            painter->setPen(CurrentTheme().border);
+            painter->setPen(colors.input_border);
             const int y = option.rect.center().y();
-            const int inset = option.fontMetrics.height() / 2;
+            const int inset = Padding(option.fontMetrics);
             painter->drawLine(option.rect.left() + inset, y, option.rect.right() - inset, y);
             painter->restore();
             return;
         }
-        QStyleOptionViewItem item = option;
-        initStyleOption(&item, index);
-        const QString text = item.text;
-        item.text.clear();  // the background, the selection, the focus
-        const QWidget* widget = option.widget;
-        QStyle* style = widget != nullptr ? widget->style() : nullptr;
-        if (style != nullptr) {
-            style->drawControl(QStyle::CE_ItemViewItem, &item, painter, widget);
-        }
         painter->save();
         const bool selected = option.state.testFlag(QStyle::State_Selected);
-        painter->setPen(selected ? CurrentTheme().list_selection_text : CurrentTheme().text);
+        if (selected) {
+            painter->setRenderHint(QPainter::Antialiasing);
+            const QRectF fill = QRectF(option.rect).adjusted(kInset, 3, -kInset, -3);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(colors.list_selection);
+            painter->drawRoundedRect(fill, 4, 4);
+            painter->setBrush(colors.accent);
+            painter->drawRoundedRect(QRectF(fill.left(), fill.top() + 2, 3, fill.height() - 4), 1.5,
+                                     1.5);
+            // Where the keys are, framed in the accent: as the current item
+            // of the lists in the light theme (docs/milestones/
+            // M30-startup-history.md, M30-04); in the dark theme once the
+            // keys have moved the focus, as Fusion's frame was.
+            if (option.state.testFlag(QStyle::State_HasFocus) &&
+                (!colors.dark || option.state.testFlag(QStyle::State_KeyboardFocusChange))) {
+                painter->setPen(QPen(colors.accent, 1));
+                painter->setBrush(Qt::NoBrush);
+                painter->drawRoundedRect(fill.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+            }
+        }
+        painter->setPen(selected ? colors.list_selection_text : colors.text);
         const int padding = Padding(option.fontMetrics);
-        painter->drawText(option.rect.adjusted(padding, 0, -padding, 0),
-                          Qt::AlignVCenter | Qt::AlignLeft | Qt::TextShowMnemonic, text);
+        painter->drawText(option.rect.adjusted(padding + kInset, 0, -padding - kInset, 0),
+                          Qt::AlignVCenter | Qt::AlignLeft | Qt::TextShowMnemonic,
+                          index.data().toString());
         painter->restore();
     }
 
@@ -62,9 +79,12 @@ public:
         }
         const auto* list = qobject_cast<const CategoryList*>(option.widget);
         return {TextWidth(option.fontMetrics, index.data().toString()) +
-                    2 * Padding(option.fontMetrics),
+                    2 * (Padding(option.fontMetrics) + kInset),
                 list != nullptr ? list->RowHeight() : line * 2};
     }
+
+    // The fill of the category shown, in from the row's sides.
+    static constexpr int kInset = 4;
 
     // Room on either side of a name.
     static int Padding(const QFontMetrics& metrics) { return metrics.height() * 2 / 3; }
@@ -84,6 +104,7 @@ CategoryList::CategoryList(QWidget* parent) : QListWidget(parent)
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setTextElideMode(Qt::ElideNone);
     setFrameShape(QFrame::NoFrame);
+    viewport()->setAutoFillBackground(false);  // on the sidebar (CategoryDelegate)
     // As wide as its names (sizeHint()), as tall as the dialog lets it.
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     connect(this, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -166,8 +187,18 @@ QSize CategoryList::sizeHint() const
         widest =
             std::max(widest, CategoryDelegate::TextWidth(fontMetrics(), CategoryName(category)));
     }
-    const int width = widest + 2 * CategoryDelegate::Padding(fontMetrics()) + 2 * frameWidth();
-    return {width, QListWidget::sizeHint().height()};
+    const int width = widest +
+                      2 * (CategoryDelegate::Padding(fontMetrics()) + CategoryDelegate::kInset) +
+                      2 * frameWidth();
+    return {std::max(width, width_at_least_), QListWidget::sizeHint().height()};
+}
+
+void CategoryList::SetWidthAtLeast(int width)
+{
+    if (width != width_at_least_) {
+        width_at_least_ = width;
+        updateGeometry();
+    }
 }
 
 int CategoryList::RowHeight() const

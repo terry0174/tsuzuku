@@ -209,6 +209,8 @@ void IndentForItsFont(QTreeView* tree)
 
 // A tree that frames its rows itself (InterfaceStyle::FrameRowsItself()).
 constexpr char kFramesItsRows[] = "tsuzukuFramesItsRows";
+// A scroll area framed as a field (InterfaceStyle::FrameAsAField()).
+constexpr char kFramedAsAField[] = "tsuzukuFramedAsAField";
 // A tree whose row where the keys are the style frames whole (FrameWholeRows()).
 constexpr char kRowsFramedWhole[] = "tsuzukuRowsFramedWhole";
 
@@ -240,6 +242,12 @@ void InterfaceStyle::FrameRowsItself(QTreeView* tree)
 {
     tree->setProperty(kFramesItsRows, true);
     tree->setAllColumnsShowFocus(false);
+}
+
+void InterfaceStyle::FrameAsAField(QAbstractScrollArea* area)
+{
+    area->setProperty(kFramedAsAField, true);
+    area->update();
 }
 
 int InterfaceStyle::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
@@ -453,6 +461,15 @@ void InterfaceStyle::drawPrimitive(PrimitiveElement element, const QStyleOption*
 {
     if (element == PE_IndicatorCheckBox) {
         DrawCheckBox(painter, option);  // at any size (the views' too, through it)
+        return;
+    }
+    if (element == PE_Frame && widget != nullptr && widget->property(kFramedAsAField).toBool()) {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, false);
+        painter->setPen(QPen(CurrentTheme().input_border, 1));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        painter->restore();
         return;
     }
     // The current item of a list or a tree where the keys are, in the light

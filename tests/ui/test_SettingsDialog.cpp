@@ -176,6 +176,9 @@ private slots:
     void restoreAll_button_besideCloseWithoutALetter();
     void restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults();
     void restoreAll_cancelled_nothingChanges();
+    void look_sidebarAndCloseRow_apartFromThePage();
+    void look_linesAndListFrames_seenOnThePage();
+    void look_groupTitles_largerTheirSettingsALittleIn();
     void labels_withAMnemonic_giveTheirControlTheFocus();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramsList_pressesNoButton();
@@ -1012,7 +1015,8 @@ void TestSettingsDialog::dialog_fitted_everyPageInTheInterfacesFont()
     // dialog was fitted (polished by the events after): the pages were
     // measured in the system's font, and with a larger one, the tallest kept
     // a scroll bar (M15: 12 points on Windows, its system's 9). As fitted,
-    // before those events.
+    // before those events. The groups' titles a quarter larger, by the style
+    // sheet as well (docs/milestones/M32.5-interface-structure.md, M32.5-02).
     QVERIFY(QApplication::font().pointSize() != 4);
     ApplyFontSize(4);
     const auto restore = qScopeGuard([] { ApplyFontSize(0); });
@@ -1022,7 +1026,8 @@ void TestSettingsDialog::dialog_fitted_everyPageInTheInterfacesFont()
          dialog.findChildren<QWidget*>(QStringLiteral("settingsPageContent"))) {
         for (const QWidget* widget : content->findChildren<QWidget*>()) {
             if (widget->window() == &dialog) {
-                QVERIFY2(widget->font().pointSize() == 4,
+                const bool title = widget->objectName() == QLatin1String("settingsSectionTitle");
+                QVERIFY2(widget->font().pointSizeF() == (title ? 5.0 : 4.0),
                          qPrintable(QStringLiteral("%1 %2").arg(
                              QString::fromLatin1(widget->metaObject()->className()),
                              widget->objectName())));
@@ -5883,6 +5888,173 @@ void TestSettingsDialog::restoreAll_button_besideCloseWithoutALetter()
     QCOMPARE(restore_all->parentWidget(), close->parentWidget());
     QVERIFY(restore_all->geometry().right() < close->geometry().left());
     QVERIFY(!restore_all->isDefault() && !restore_all->autoDefault());
+}
+
+void TestSettingsDialog::look_sidebarAndCloseRow_apartFromThePage()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-02 (the owner's
+    // R3): the categories on a sidebar of their own colour from the top to
+    // the bottom, Restore All at its bottom, a line in the fields' border
+    // colour at its edge; Close's row on a band of the bars' colour with a
+    // line above it; the page on the dialog's colour between them. With the
+    // list at the left and no tabs, the page was on the dialog's colour, the
+    // dark theme's frames and lines hard to see on it.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        const ThemeColors& colors = CurrentTheme();
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        const QImage image = dialog.grab().toImage();
+        const auto at = [&image](int x, int y) {
+            return image.pixelColor(x, y);
+        };
+        const int bottom = image.height() - 2;
+        // The sidebar from the top to the bottom, under the list too.
+        const QRect list = Categories(dialog)->geometry();
+        QCOMPARE(at(1, 1), colors.sidebar);
+        QCOMPARE(at(1, bottom), colors.sidebar);
+        QCOMPARE(at(list.center().x(), list.bottom() - 2), colors.sidebar);
+        // Its edge, beside the list: a line, then the page.
+        const int y = list.bottom() - 2;
+        int edge = 1;
+        while (edge < image.width() - 1 && at(edge, y) == colors.sidebar) {
+            ++edge;
+        }
+        QVERIFY(edge > list.right());
+        QCOMPARE(at(edge, y), colors.input_border);
+        QCOMPARE(at(edge + 1, y), colors.content);
+        QCOMPARE(at(edge, 1), colors.input_border);
+        QCOMPARE(at(edge, bottom), colors.input_border);
+        // Restore All on the sidebar; Close on the band, which starts at the
+        // sidebar's edge.
+        auto* restore_all = Find<QPushButton>(dialog, "restoreAllDefaults");
+        QVERIFY(restore_all->mapTo(&dialog, QPoint(restore_all->width() - 1, 0)).x() < edge);
+        QPushButton* close = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Close);
+        QVERIFY(close != nullptr);
+        const int right = image.width() - 2;
+        QCOMPARE(at(right, bottom), colors.chrome);
+        QCOMPARE(at(edge + 1, bottom), colors.chrome);
+        int band = bottom;
+        while (band > 0 && at(right, band) == colors.chrome) {
+            --band;
+        }
+        QCOMPARE(at(right, band), colors.border);
+        QCOMPARE(at(right, band - 1), colors.content);
+        QVERIFY(band < close->mapTo(&dialog, QPoint(0, 0)).y());
+    }
+}
+
+void TestSettingsDialog::look_linesAndListFrames_seenOnThePage()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-02 (the owner's
+    // R3): the line after a group's title one colour, the menus' border
+    // (before, sunken: its dark half hardly showed on the dark theme's page);
+    // the lists framed in the fields' border colour, their headers as they
+    // were (R3b: not a frame of their own); the categories' list without one.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        const ThemeColors& colors = CurrentTheme();
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        // The groups' lines.
+        auto* heading = dialog.findChild<QWidget*>(QStringLiteral("settingsSection"));
+        QVERIFY(heading != nullptr);
+        QFrame* line = nullptr;
+        for (QFrame* frame : heading->findChildren<QFrame*>()) {
+            if (frame->frameShape() == QFrame::HLine) {
+                line = frame;
+            }
+        }
+        QVERIFY(line != nullptr);
+        const QImage drawn = line->grab().toImage();
+        bool seen = false;
+        for (int y = 0; y < drawn.height(); ++y) {
+            seen = seen || drawn.pixelColor(drawn.width() / 2, y) == colors.menu_border;
+        }
+        QVERIFY2(seen, qPrintable(drawn.pixelColor(drawn.width() / 2, drawn.height() / 2).name()));
+        // The lists: the external programs' and the shortcuts'.
+        for (const auto& [category, name] :
+             {std::pair{QStringLiteral("&Files and Archives"), "externalProgramsList"},
+              std::pair{QStringLiteral("&Keyboard Shortcuts"), "shortcutTree"}}) {
+            ShowCategory(dialog, category);
+            auto* view = dialog.findChild<QTreeView*>(QLatin1String(name));
+            QVERIFY2(view != nullptr, name);
+            QTRY_VERIFY(view->isVisible());
+            const QImage image = view->grab().toImage();
+            QCOMPARE(image.pixelColor(0, image.height() / 2), colors.input_border);
+            QCOMPARE(image.pixelColor(image.width() / 2, 0), colors.input_border);
+            QCOMPARE(image.pixelColor(image.width() - 1, image.height() / 2), colors.input_border);
+            // The header inside, not framed itself.
+            QVERIFY(!view->isHeaderHidden());
+            QVERIFY2(image.pixelColor(view->header()->width() / 2, 1) != colors.input_border, name);
+        }
+    }
+}
+
+void TestSettingsDialog::look_groupTitles_largerTheirSettingsALittleIn()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-02 (the owner's
+    // R3): a group's title a quarter larger than its settings, bold; the
+    // settings two thirds of a line in from it, their labels' texts and what
+    // spans the row (the presets' row, the estimated use) alike, the fields
+    // with them.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    const QFont settings_font = dialog.font();
+    for (QLabel* title : dialog.findChildren<QLabel*>(QStringLiteral("settingsSectionTitle"))) {
+        QVERIFY(title->font().bold());
+        QCOMPARE(title->font().pointSizeF(), settings_font.pointSizeF() * 1.25);
+    }
+    const int indent = QFontMetrics(settings_font).height() * 2 / 3;
+    QVERIFY(indent > 0);
+    // Where a widget's text starts, in the page.
+    const auto text_left = [](QWidget* widget, QWidget* page) {
+        return widget->mapTo(page, widget->contentsRect().topLeft()).x();
+    };
+    ShowCategory(dialog, QStringLiteral("&General"));
+    QWidget* page = Pages(dialog)->currentWidget();
+    auto* title = page->findChild<QLabel*>(QStringLiteral("settingsSectionTitle"));
+    QVERIFY(title != nullptr);
+    const int title_left = text_left(title, page);
+    int labels = 0;
+    for (QLabel* label : page->findChildren<QLabel*>()) {
+        if (label->buddy() == nullptr || !label->isVisible() ||
+            label->objectName() == QLatin1String("settingsSectionTitle")) {
+            continue;
+        }
+        const QFormLayout* form = FormOf(label);
+        if (form == nullptr || FormRow(form, label) < 0 ||
+            form->itemAt(FormRow(form, label), QFormLayout::LabelRole) == nullptr ||
+            form->itemAt(FormRow(form, label), QFormLayout::LabelRole)->widget() != label) {
+            continue;  // not a row's label
+        }
+        QCOMPARE(text_left(label, page) - title_left, indent);
+        ++labels;
+    }
+    QVERIFY(labels > 3);
+    // The performance page's rows that span the form.
+    ShowCategory(dialog, QStringLiteral("Performa&nce"));
+    page = Pages(dialog)->currentWidget();
+    title = nullptr;  // a group's, not the details' (its arrow before it)
+    for (QLabel* each : page->findChildren<QLabel*>(QStringLiteral("settingsSectionTitle"))) {
+        if (each->buddy() == nullptr) {
+            title = each;
+        }
+    }
+    QVERIFY(title != nullptr);
+    auto* preset_row = page->findChild<QWidget*>(QStringLiteral("performancePresetRow"));
+    QVERIFY(preset_row != nullptr);
+    auto* preset_label = preset_row->findChild<QLabel*>();
+    QVERIFY(preset_label != nullptr);
+    QCOMPARE(text_left(preset_label, page) - text_left(title, page), indent);
+    auto* usage = page->findChild<MemoryUsageView*>();
+    QVERIFY(usage != nullptr);
+    QCOMPARE(text_left(usage, page) - text_left(title, page), indent);
 }
 
 void TestSettingsDialog::restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults()

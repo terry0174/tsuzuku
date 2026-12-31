@@ -49,15 +49,19 @@ ThemeState& State()
 // font set with QApplication::setFont() to the widgets under a style sheet
 // (its documentation: not to be used with style sheets), so only the windows
 // would take a new size (M6-01). The title of "About" stays half as large
-// again. None for 0: the platform's fonts.
+// again, the titles of the settings' groups a quarter (docs/milestones/
+// M32.5-interface-structure.md, M32.5-02). None for 0: the platform's fonts.
 QString FontRules(int point_size)
 {
     if (point_size <= 0) {
         return {};
     }
-    QString rules = QStringLiteral("QWidget { font-size: %1pt; } QLabel#title { font-size: %2pt; }")
+    QString rules = QStringLiteral(
+                        "QWidget { font-size: %1pt; } QLabel#title { font-size: %2pt; } "
+                        "QLabel#settingsSectionTitle { font-size: %3pt; }")
                         .arg(point_size)
-                        .arg(qRound(point_size * 1.5));
+                        .arg(qRound(point_size * 1.5))
+                        .arg(QString::number(point_size * 1.25));
     // A menu's check marks grow with the font (InterfaceStyle, M16): the
     // room the theme leaves them on the left (MakeStyleSheet()), and the
     // other paddings, in proportion; so does their box, which the text comes

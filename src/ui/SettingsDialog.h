@@ -12,6 +12,8 @@
 #include "core/KeyAction.h"
 
 class QCheckBox;
+class QDialogButtonBox;
+class QPushButton;
 class QFormLayout;
 class QLabel;
 class QScreen;
@@ -86,6 +88,7 @@ signals:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
     void showEvent(QShowEvent* event) override;
     // Esc in a field being typed in drops what was typed and leaves the
     // field; the dialog stays open, Esc again closes it (M23-02, the owner).
@@ -142,6 +145,9 @@ private:
     // Restore All: once asked, every tab's Restore Defaults and the
     // shortcuts' Reset All, as if each were pressed.
     void OnRestoreAll();
+    // The categories' list at least as wide as Restore All, which is on
+    // their sidebar.
+    void FitSidebar();
     bool AskRestoreAll();
     // The pages' background colour picked (SetColorPicker()); none, cancelled.
     std::optional<QColor> PickBackgroundColor();
@@ -160,6 +166,8 @@ private:
     // (docs/milestones/M32.5-interface-structure.md, 實作時的決定 1).
     CategoryList* categories_ = nullptr;
     QStackedWidget* pages_ = nullptr;
+    QDialogButtonBox* buttons_ = nullptr;
+    QPushButton* restore_all_ = nullptr;
     QLabel* language_note_ = nullptr;
     QLabel* arrow_keys_note_ = nullptr;
     QLabel* reading_width_note_ = nullptr;

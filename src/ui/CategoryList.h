@@ -31,8 +31,12 @@ public:
     void Next();
     void Previous();
 
-    // As wide as the widest name in the font it has.
+    // As wide as the widest name in the font it has, and at least width
+    // (SetWidthAtLeast()).
     QSize sizeHint() const override;
+    // At least width wide: what is under it on the sidebar (the settings'
+    // Restore All, M32.5-02) within it, whatever a language makes of them.
+    void SetWidthAtLeast(int width);
     // The categories' rows: two lines; in a list not that tall (the settings
     // dialog as tall as the screen lets it be, at the largest fonts),
     // shorter, so that every category stays in view; no shorter than a line
@@ -57,6 +61,7 @@ private:
 
     QList<int> rows_;     // the row of each category
     int row_height_ = 0;  // RowHeight() as the rows were laid out
+    int width_at_least_ = 0;
 };
 
 }  // namespace tsuzuku

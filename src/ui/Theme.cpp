@@ -49,6 +49,7 @@ const ThemeColors& DarkTheme()
         c.chrome = Hex(0x181818);
         c.border = Hex(0x2B2B2B);
         c.content = Hex(0x1F1F1F);
+        c.sidebar = Hex(0x292929);
         c.text = Hex(0xCCCCCC);
         c.text_secondary = Hex(0x9D9D9D);
         c.text_disabled = Hex(0xCCCCCC, 0x80);
@@ -104,6 +105,7 @@ const ThemeColors& LightTheme()
         c.chrome = Hex(0xF8F8F8);
         c.border = Hex(0xE5E5E5);
         c.content = Hex(0xFFFFFF);
+        c.sidebar = Hex(0xF3F3F3);
         c.text = Hex(0x3B3B3B);
         // Light Modern uses the normal text colour; this is its inactive tab
         // text, so that secondary text stands apart.

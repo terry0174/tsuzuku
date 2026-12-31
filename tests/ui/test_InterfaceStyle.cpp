@@ -133,6 +133,7 @@ private slots:
     void applyTheme_dialogShown_itsListsScrollBarsDrawnOver();
     void focusFrame_itemViewInTheLightTheme_aFrameOfTheAccent();
     void focusFrame_treeChoosingRows_wholeRowFramedInTheLightTheme();
+    void frame_viewFramedAsAField_aLineInTheFieldsBorderColour();
 
 private:
     std::unique_ptr<QStyle> fusion_;
@@ -761,6 +762,45 @@ void TestInterfaceStyle::focusFrame_itemViewInTheLightTheme_aFrameOfTheAccent()
     // Not a list's: as the style draws it.
     QPushButton button;
     QVERIFY(QColor(draw(&button, &button).pixel(20, 0)) != accent);
+}
+
+void TestInterfaceStyle::frame_viewFramedAsAField_aLineInTheFieldsBorderColour()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-02 (the owner's
+    // R3): a view framed as a field (the settings' lists): a line a pixel
+    // wide in the fields' border colour, nothing inside; Fusion's frame,
+    // darker than the page, hardly showed on the dark theme's. Others as
+    // Fusion draws them.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        const QColor border = CurrentTheme().input_border;
+        const auto draw = [this](const QWidget* widget) {
+            QImage image(40, 20, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::white);
+            QPainter painter(&image);
+            QStyleOptionFrame option;
+            option.initFrom(widget);
+            option.rect = QRect(0, 0, 40, 20);
+            option.frameShape = QFrame::StyledPanel;
+            option.lineWidth = 1;
+            option.state |= QStyle::State_Sunken;
+            style_->drawPrimitive(QStyle::PE_Frame, &option, &painter, widget);
+            painter.end();
+            return image;
+        };
+        QTreeView framed;
+        InterfaceStyle::FrameAsAField(&framed);
+        const QImage image = draw(&framed);
+        QCOMPARE(QColor(image.pixel(20, 0)), border);
+        QCOMPARE(QColor(image.pixel(0, 10)), border);
+        QCOMPARE(QColor(image.pixel(39, 10)), border);
+        QCOMPARE(QColor(image.pixel(20, 19)), border);
+        QCOMPARE(QColor(image.pixel(20, 1)), QColor(Qt::white));
+        QCOMPARE(QColor(image.pixel(20, 10)), QColor(Qt::white));
+        QTreeView plain;
+        QVERIFY(QColor(draw(&plain).pixel(20, 0)) != border);
+    }
 }
 
 void TestInterfaceStyle::focusFrame_treeChoosingRows_wholeRowFramedInTheLightTheme()

@@ -132,6 +132,7 @@ private slots:
     void applyFontSize_zero_restoresTheSystemSize();
     void applyFontSize_withTheTheme_reachesTheWidgetsOfOpenWindows();
     void applyFontSize_size_keepsTheAboutTitleLarger();
+    void applyFontSize_size_settingsGroupTitlesAQuarterLarger();
     void applyTheme_dark_usesFusionAndTheDarkPalette();
     void applyTheme_light_usesTheLightPalette();
     void applyTheme_switching_replacesTheColors();
@@ -233,6 +234,21 @@ void TestAppearance::applyFontSize_size_keepsTheAboutTitleLarger()
     title.setObjectName(QStringLiteral("title"));
     title.ensurePolished();
     QCOMPARE(title.font().pointSize(), 30);
+}
+
+void TestAppearance::applyFontSize_size_settingsGroupTitlesAQuarterLarger()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-02 (the owner's
+    // R3): the titles of the settings' groups a quarter larger than the
+    // settings, at a size of the user's too.
+    const auto restore = qScopeGuard([] { ApplyFontSize(0); });
+    ApplyFontSize(20);
+    QLabel title;
+    title.setObjectName(QStringLiteral("settingsSectionTitle"));
+    title.ensurePolished();
+    QCOMPARE(title.font().pointSizeF(), 25.0);
+    ApplyFontSize(9);
+    QTRY_COMPARE(title.font().pointSizeF(), 11.25);
 }
 
 void TestAppearance::applyTheme_dark_usesFusionAndTheDarkPalette()

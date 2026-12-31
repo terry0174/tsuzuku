@@ -1,6 +1,7 @@
 #include "ui/SettingsDialog.h"
 #include "ui/PlainText.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -81,6 +82,7 @@
 #include "ui/Appearance.h"
 #include "ui/CategoryList.h"
 #include "ui/DirectionPicture.h"
+#include "ui/InterfaceStyle.h"
 #include "ui/InterpolationText.h"
 #include "ui/MemoryUsageView.h"
 #include "ui/OverlayScrollBar.h"
@@ -790,20 +792,49 @@ QPushButton* AddRestoreButton(QWidget* page, const QString& name)
 // The title of a group of settings (M15): bold, followed by a line across
 // the form; some space above it, but for the first. The space in the
 // interface's font, which the style sheet gives after the dialog is made.
+// The line after a group's title: one colour, seen on the dark theme's page
+// as on the light (docs/milestones/M32.5-interface-structure.md, M32.5-02,
+// the owner's R3); a sunken line's dark half hardly showed there. A plain
+// line of QFrame, in the theme's colour of the menus' border.
+class SectionLine : public QFrame {
+public:
+    explicit SectionLine(QWidget* parent) : QFrame(parent)
+    {
+        setFrameShape(QFrame::HLine);
+        setFrameShadow(QFrame::Plain);
+    }
+
+protected:
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QPainter painter(this);
+        const QRect area = contentsRect();
+        painter.fillRect(QRect(area.left(), area.top() + (area.height() - lineWidth()) / 2,
+                               area.width(), lineWidth()),
+                         CurrentTheme().menu_border);
+    }
+};
+
 class SectionHeading : public QWidget {
 public:
     SectionHeading(const QString& title, bool first) : first_(first)
     {
         setObjectName(QStringLiteral("settingsSection"));
         auto* layout = new QHBoxLayout(this);
+        // Larger than the settings, as the owner's design (docs/milestones/
+        // M32.5-interface-structure.md, M32.5-02, R3): a quarter, bold; at a
+        // size of the user's, the style sheet gives it (Appearance).
         auto* label = new QLabel(title, this);
         label->setObjectName(QStringLiteral("settingsSectionTitle"));
-        QFont bold = label->font();
-        bold.setBold(true);
-        label->setFont(bold);
-        auto* line = new QFrame(this);
-        line->setFrameShape(QFrame::HLine);
-        line->setFrameShadow(QFrame::Sunken);
+        QFont larger = label->font();
+        larger.setBold(true);
+        if (larger.pointSizeF() > 0) {
+            larger.setPointSizeF(larger.pointSizeF() * 1.25);
+        } else {
+            larger.setPixelSize(qRound(larger.pixelSize() * 1.25));
+        }
+        label->setFont(larger);
+        auto* line = new SectionLine(this);
         layout->addWidget(label);
         layout->addWidget(line, 1);
         SetSpaceAbove();
@@ -926,6 +957,14 @@ void AddSection(QFormLayout* form, const QString& title)
     form->addRow(new SectionHeading(title, form->rowCount() == 0));
 }
 
+// How far the settings are in from their group's title (docs/milestones/
+// M32.5-interface-structure.md, M32.5-02, the owner's R3): two thirds of a
+// line.
+int RowIndent(const QFontMetrics& metrics)
+{
+    return metrics.height() * 2 / 3;
+}
+
 // A setting's label (M15): as tall as the control its key goes to, the first
 // of its row, so that its text is level with the control's. A row taller for
 // a note or more check boxes gives a label up to 7/4 of its height
@@ -937,12 +976,31 @@ public:
         setBuddy(control);
         // Given no more than its size hint (QFormLayout: its maximum).
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        Indent();
     }
 
     QSize sizeHint() const override { return Level(QLabel::sizeHint()); }
     QSize minimumSizeHint() const override { return Level(QLabel::minimumSizeHint()); }
 
+protected:
+    void changeEvent(QEvent* event) override
+    {
+        QLabel::changeEvent(event);
+        if (event->type() == QEvent::FontChange) {
+            Indent();
+        }
+    }
+
 private:
+    // A little in from its group's title (RowIndent()); the field column
+    // with it. Its other margins as they are.
+    void Indent()
+    {
+        QMargins margins = contentsMargins();
+        margins.setLeft(RowIndent(fontMetrics()));
+        setContentsMargins(margins);
+    }
+
     QSize Level(QSize size) const
     {
         size.setHeight(std::max(size.height(), control_->sizeHint().height()));
@@ -1471,22 +1529,28 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     // Changes apply at once: Close only. Restore All on the left, away from
     // it (M16.5, 圖 3); without a letter: Alt and the letters are the tabs'
     // and their settings' (M15), and it asks first anyway.
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    QPushButton* restore_all = buttons->addButton(tr("Restore All"), QDialogButtonBox::ResetRole);
-    restore_all->setObjectName(QStringLiteral("restoreAllDefaults"));
-    connect(restore_all, &QPushButton::clicked, this, &SettingsDialog::OnRestoreAll);
+    // Restore All under the categories, on their sidebar (paintEvent()).
+    buttons_ = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    connect(buttons_, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    restore_all_ = buttons_->addButton(tr("Restore All"), QDialogButtonBox::ResetRole);
+    restore_all_->setObjectName(QStringLiteral("restoreAllDefaults"));
+    connect(restore_all_, &QPushButton::clicked, this, &SettingsDialog::OnRestoreAll);
     auto* layout = new QVBoxLayout(this);
     auto* sides = new QHBoxLayout;
     sides->addWidget(categories_);
-    auto* divider = new QFrame(this);  // between the list and the page
-    divider->setObjectName(QStringLiteral("settingsCategoriesDivider"));
-    divider->setFrameShape(QFrame::VLine);
-    divider->setFrameShadow(QFrame::Sunken);
-    sides->addWidget(divider);
     sides->addWidget(pages_, 1);
     layout->addLayout(sides, 1);
-    layout->addWidget(buttons);
+    layout->addWidget(buttons_);
+    FitSidebar();
+    // The lists framed as the fields: seen on the page in both themes
+    // (docs/milestones/M32.5-interface-structure.md, M32.5-02); their
+    // headers as they were. Not the categories', on the sidebar.
+    for (QAbstractItemView* view : findChildren<QAbstractItemView*>()) {
+        if (view != categories_ && view->window() == this &&
+            view->frameShape() != QFrame::NoFrame && qobject_cast<QHeaderView*>(view) == nullptr) {
+            InterfaceStyle::FrameAsAField(view);
+        }
+    }
     // The texts of the spin boxes and the editable lists where the labels'
     // are (M22-01).
     for (QAbstractSpinBox* box : findChildren<QAbstractSpinBox*>()) {
@@ -2573,7 +2637,9 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     auto* programs_label = new RowLabel(tr("&External programs:"), programs_row);
     programs_label->setBuddy(external_programs_);
     programs_label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    programs_label->setContentsMargins(0, external_programs_->frameWidth() + 2, 0, 0);
+    QMargins programs_margins = programs_label->contentsMargins();  // its indent kept
+    programs_margins.setTop(external_programs_->frameWidth() + 2);
+    programs_label->setContentsMargins(programs_margins);
     form->addRow(programs_label, programs_field);
     ShowPrograms(0);
 
@@ -2971,6 +3037,13 @@ QWidget* SettingsDialog::CreatePerformancePage()
     auto* usage = new MemoryUsageView(page);
     usage->SetEstimate(MemoryEstimate::Of(settings_));
     form->addRow(usage);
+    // In from the group's title as the settings are (RowIndent()), again in
+    // a new font.
+    const auto indent_usage = [usage] {
+        usage->setContentsMargins(RowIndent(usage->fontMetrics()), 0, 0, 0);
+    };
+    indent_usage();
+    align_values_ << indent_usage;
     const auto update_usage = [this, usage] {
         usage->SetEstimate(MemoryEstimate::Of(settings_));
     };
@@ -3387,7 +3460,36 @@ void SettingsDialog::changeEvent(QEvent* event)
         for (const auto& align : align_values_) {
             align();
         }
+        FitSidebar();
     }
+}
+
+void SettingsDialog::paintEvent(QPaintEvent* event)
+{
+    QDialog::paintEvent(event);
+    // The categories on a sidebar from the top to the bottom, Restore All at
+    // its bottom, a line at its edge; Close's row on a band of the bars'
+    // colour with a line above it, a little above the row; the page on the
+    // dialog's colour between them (docs/milestones/
+    // M32.5-interface-structure.md, M32.5-02, the owner's R3).
+    const ThemeColors& colors = CurrentTheme();
+    QPainter painter(this);
+    const int edge = pages_->geometry().left() - 1;
+    painter.fillRect(QRect(0, 0, edge, height()), colors.sidebar);
+    painter.setPen(colors.input_border);
+    painter.drawLine(edge, 0, edge, height());
+    const int band = buttons_->geometry().top() - 8;
+    painter.fillRect(QRect(edge + 1, band, width() - edge - 1, height() - band), colors.chrome);
+    painter.setPen(colors.border);
+    painter.drawLine(edge + 1, band, width(), band);
+}
+
+void SettingsDialog::FitSidebar()
+{
+    // Restore All within the sidebar, whatever the language makes of it: the
+    // list at least as wide. Not a minimum of the widget's: the layout would
+    // narrow the list below its names to it.
+    categories_->SetWidthAtLeast(restore_all_->sizeHint().width());
 }
 
 void SettingsDialog::Changed(const char* key)

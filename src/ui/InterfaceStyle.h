@@ -31,6 +31,11 @@ public:
     // its own selection (the reading history's, M30-10): not framed whole by
     // the style in the light theme (polish()).
     static void FrameRowsItself(QTreeView* tree);
+    // area framed as the fields are: a line a pixel wide in their border
+    // colour (the settings' lists, docs/milestones/
+    // M32.5-interface-structure.md, M32.5-02): Fusion's frame, darker than the
+    // page, hardly shows on the dark theme's. Its header as it was.
+    static void FrameAsAField(QAbstractScrollArea* area);
 
     using QProxyStyle::polish;
     using QProxyStyle::unpolish;

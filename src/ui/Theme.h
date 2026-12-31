@@ -25,6 +25,10 @@ struct ThemeColors {
     QColor text_disabled;   // disabledForeground (translucent)
     QColor accent;          // focusBorder
     QColor link;            // textLink.foreground
+    // The settings' categories (docs/milestones/M32.5-interface-structure.md,
+    // M32.5-02, the owner's design): a sidebar a little apart from content,
+    // lighter in the dark theme, darker in the light.
+    QColor sidebar;
 
     QColor hover;    // toolbar.hoverBackground (translucent): toolbar buttons, menu bar
     QColor pressed;  // toolbar.activeBackground (translucent)

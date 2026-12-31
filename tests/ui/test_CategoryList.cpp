@@ -1,16 +1,24 @@
+#include <QImage>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QPalette>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QVBoxLayout>
 
+#include "core/ThemePreference.h"
+#include "ui/Appearance.h"
 #include "ui/CategoryList.h"
+#include "ui/Theme.h"
 
 namespace tsuzuku {
 
 namespace {
 
 constexpr int kTimeoutMs = 5000;
+
+const QColor kBeneath(0x12, 0x34, 0x56);
 
 // A window with the list and a field beside it (the keys of the list work
 // from anywhere in its window).
@@ -21,6 +29,12 @@ struct Window {
 
     Window()
     {
+        // What the list is on: a colour of its own, standing for the
+        // settings' sidebar.
+        QPalette palette = widget.palette();
+        palette.setColor(QPalette::Window, kBeneath);
+        widget.setPalette(palette);
+        widget.setAutoFillBackground(true);
         auto* layout = new QVBoxLayout(&widget);
         list = new CategoryList(&widget);
         field = new QLineEdit(&widget);
@@ -32,6 +46,13 @@ struct Window {
         list->AddSeparator();
         list->AddCategory(QStringLiteral("Performa&nce"));
         list->AddCategory(QStringLiteral("&Diagnostics"));
+    }
+
+    // The colour drawn at point of the list's viewport.
+    QColor At(QPoint point)
+    {
+        const QImage image = widget.grab().toImage();
+        return image.pixelColor(list->viewport()->mapTo(&widget, point));
     }
 };
 
@@ -50,7 +71,12 @@ private slots:
     void nextAndPrevious_atTheEnds_goRound();
     void ctrlPageKeys_leftToTheWindow();
     void sizeHint_widestName_wholeAlsoInALargerFont();
+    void sizeHint_widthAtLeast_noNarrowerThanIt();
     void rows_listNotTallEnough_shorterSoEveryCategoryShows();
+    void paint_currentCategory_aSoftFillWithAnAccentBar();
+    void paint_otherCategories_whatIsBeneathShows();
+    void paint_separator_aLineInTheFieldsBorderColour();
+    void paint_keysInTheList_theCategoryFramedInTheAccent();
 };
 
 void TestCategoryList::addCategory_names_inOrderTheSeparatorNoCategory()
@@ -169,6 +195,21 @@ void TestCategoryList::sizeHint_widestName_wholeAlsoInALargerFont()
     QVERIFY(window.list->sizeHint().width() > widest());
 }
 
+void TestCategoryList::sizeHint_widthAtLeast_noNarrowerThanIt()
+{
+    // What is under the list on the settings' sidebar (Restore All) within
+    // it, whatever a language makes of it (docs/milestones/
+    // M32.5-interface-structure.md, M32.5-02); wider names still whole.
+    Window window;
+    const int names = window.list->sizeHint().width();
+    window.list->SetWidthAtLeast(names + 50);
+    QCOMPARE(window.list->sizeHint().width(), names + 50);
+    window.list->SetWidthAtLeast(names / 2);
+    QCOMPARE(window.list->sizeHint().width(), names);
+    window.list->SetWidthAtLeast(0);
+    QCOMPARE(window.list->sizeHint().width(), names);
+}
+
 void TestCategoryList::rows_listNotTallEnough_shorterSoEveryCategoryShows()
 {
     // Two lines tall; in a list not that tall (the settings dialog as tall as
@@ -200,6 +241,99 @@ void TestCategoryList::rows_listNotTallEnough_shorterSoEveryCategoryShows()
 
     list->setFixedHeight(frame + 4 * line);  // too short for every category
     QTRY_COMPARE_WITH_TIMEOUT(row_height(), line * 5 / 4, kTimeoutMs);
+}
+
+void TestCategoryList::paint_currentCategory_aSoftFillWithAnAccentBar()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-02 (the owner's
+    // R3): the category shown a soft fill, 4 pixels in from the row's sides
+    // and 3 from its top and bottom, with a bar of the accent, 3 pixels wide,
+    // at its left; not a block of the selection colour.
+    Window window;
+    window.widget.resize(300, 400);
+    window.widget.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window.widget));
+    const QRect row = window.list->visualItemRect(window.list->item(0));
+    const ThemeColors& colors = CurrentTheme();
+    QCOMPARE(window.At(QPoint(row.left() + 5, row.center().y())), colors.accent);
+    // The fill at its right end, away from the name.
+    QCOMPARE(window.At(QPoint(row.right() - 8, row.top() + 5)), colors.list_selection);
+    QCOMPARE(window.At(QPoint(row.right() - 8, row.bottom() - 5)), colors.list_selection);
+    // Outside it, what is beneath.
+    QCOMPARE(window.At(QPoint(row.right() - 1, row.center().y())), kBeneath);
+    QCOMPARE(window.At(QPoint(row.right() - 8, row.top() + 1)), kBeneath);
+}
+
+void TestCategoryList::paint_otherCategories_whatIsBeneathShows()
+{
+    // M32.5-02: the list on the sidebar, its own background not drawn.
+    Window window;
+    window.widget.resize(300, 400);
+    window.widget.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window.widget));
+    const QRect row = window.list->visualItemRect(window.list->item(1));
+    QCOMPARE(window.At(QPoint(row.right() - 8, row.top() + 5)), kBeneath);
+    QCOMPARE(window.At(QPoint(row.left() + 5, row.center().y())), kBeneath);
+    // Below the last category too.
+    const QRect last = window.list->visualItemRect(window.list->item(window.list->count() - 1));
+    if (last.bottom() + 4 < window.list->viewport()->height()) {
+        QCOMPARE(window.At(QPoint(last.center().x(), last.bottom() + 3)), kBeneath);
+    }
+}
+
+void TestCategoryList::paint_separator_aLineInTheFieldsBorderColour()
+{
+    // M32.5-02 (R3): a line between the categories above and below it, in
+    // the colour of the sidebar's edge (the fields' border); before, the
+    // colour between the areas, hard to see on the dark theme's page.
+    Window window;
+    window.widget.resize(300, 400);
+    window.widget.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window.widget));
+    const QRect separator = window.list->visualItemRect(window.list->item(3));
+    QCOMPARE(window.At(separator.center()), CurrentTheme().input_border);
+}
+
+void TestCategoryList::paint_keysInTheList_theCategoryFramedInTheAccent()
+{
+    // M32.5-02: where the keys are, the category framed in the accent, as
+    // the current item of the lists in the light theme (M30-04); in the dark
+    // theme once the keys have moved the focus, as Fusion's frame was.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    const auto top_edge = [](Window& window) {
+        const QRect row = window.list->visualItemRect(window.list->item(0));
+        return window.At(QPoint(row.right() - 12, row.top() + 3));
+    };
+
+    ApplyTheme(ThemePreference::Light);
+    {
+        Window window;
+        window.widget.resize(300, 400);
+        window.widget.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window.widget));
+        window.field->setFocus(Qt::MouseFocusReason);
+        QTRY_VERIFY_WITH_TIMEOUT(window.field->hasFocus(), kTimeoutMs);
+        QCOMPARE(top_edge(window), CurrentTheme().list_selection);  // the keys elsewhere
+        window.list->setFocus(Qt::MouseFocusReason);
+        QTRY_VERIFY_WITH_TIMEOUT(window.list->hasFocus(), kTimeoutMs);
+        QCOMPARE(top_edge(window), CurrentTheme().accent);
+    }
+
+    ApplyTheme(ThemePreference::Dark);
+    {
+        Window window;
+        window.widget.resize(300, 400);
+        window.widget.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window.widget));
+        window.list->setFocus(Qt::MouseFocusReason);
+        QTRY_VERIFY_WITH_TIMEOUT(window.list->hasFocus(), kTimeoutMs);
+        QCOMPARE(top_edge(window), CurrentTheme().list_selection);  // clicked
+        window.field->setFocus(Qt::MouseFocusReason);
+        QTRY_VERIFY_WITH_TIMEOUT(window.field->hasFocus(), kTimeoutMs);
+        QTest::keyClick(window.field, Qt::Key_Tab, Qt::ShiftModifier);
+        QTRY_VERIFY_WITH_TIMEOUT(window.list->hasFocus(), kTimeoutMs);
+        QCOMPARE(top_edge(window), CurrentTheme().accent);
+    }
 }
 
 }  // namespace tsuzuku

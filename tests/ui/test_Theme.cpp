@@ -220,6 +220,7 @@ void TestTheme::textColors_onTheirBackgrounds_haveEnoughContrast_data()
         };
         row("text on content") << c.text << c.content;
         row("text on chrome") << c.text << c.chrome;
+        row("text on the settings' sidebar") << c.text << c.sidebar;
         row("secondary text on content") << c.text_secondary << c.content;
         row("text on hovered button") << c.text << BlendOver(c.hover, c.chrome);
         row("text on pressed button") << c.text << BlendOver(c.pressed, c.chrome);
