@@ -617,7 +617,7 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::ShowErrorList:
             return tr("Error List");
         case KeyAction::AllReadingHistory:
-            return tr("All Reading History");
+            return tr("Reading History Manager");
         case KeyAction::UserGuide:
             return tr("User Guide");
         case KeyAction::ToggleDebugOverlay:

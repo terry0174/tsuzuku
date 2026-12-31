@@ -277,7 +277,9 @@ void TestReadingHistoryDialog::construct_entriesOfEachDay_underItsHeading()
 
 void TestReadingHistoryDialog::construct_window_isNotModal()
 {
-    QCOMPARE(dialog_->windowTitle(), QStringLiteral("All Reading History"));
+    // Named as the bookmark manager is since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, M32.5-05).
+    QCOMPARE(dialog_->windowTitle(), QStringLiteral("Reading History Manager"));
     QVERIFY(!dialog_->isModal());
     QCOMPARE(Button("openButton")->text(), QStringLiteral("&Open"));
     QCOMPARE(Button("deleteButton")->text(), QStringLiteral("&Delete"));

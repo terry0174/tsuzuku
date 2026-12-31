@@ -236,13 +236,13 @@ void TestWelcomeView::setEntries_focusOnABook_staysAtItsPlace()
 void TestWelcomeView::allHistoryKey_saidBesideItsLink()
 {
     view_->SetEntries({Entry(QStringLiteral("D:/漫畫/卷1"), 0, 10)});
-    QCOMPARE(Button("welcomeAllHistory")->text(), QStringLiteral("All Reading History…"));
+    QCOMPARE(Button("welcomeAllHistory")->text(), QStringLiteral("Reading History Manager…"));
     view_->SetAllHistoryKey(QKeySequence(QStringLiteral("Ctrl+H")));
     QCOMPARE(Button("welcomeAllHistory")->text(),
-             QStringLiteral("All Reading History… (%1)")
+             QStringLiteral("Reading History Manager… (%1)")
                  .arg(QKeySequence(QStringLiteral("Ctrl+H")).toString(QKeySequence::NativeText)));
     view_->SetAllHistoryKey({});
-    QCOMPARE(Button("welcomeAllHistory")->text(), QStringLiteral("All Reading History…"));
+    QCOMPARE(Button("welcomeAllHistory")->text(), QStringLiteral("Reading History Manager…"));
 }
 
 void TestWelcomeView::buttonsAndLinks_clicked_askForTheirActions()

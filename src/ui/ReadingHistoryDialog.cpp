@@ -240,7 +240,7 @@ ReadingHistoryDialog::ReadingHistoryDialog(ReadingHistory& history, QWidget* par
       faint_folder_icon_(FaintThemedIcon(QStringLiteral("folder"))),
       faint_archive_icon_(FaintThemedIcon(QStringLiteral("archive")))
 {
-    setWindowTitle(tr("All Reading History"));
+    setWindowTitle(tr("Reading History Manager"));  // M32.5-05
     pool_.setMaxThreadCount(1);
 
     open_ = new QAction(tr("&Open"), this);

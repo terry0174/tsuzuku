@@ -12766,14 +12766,14 @@ void TestMainWindow::welcome_allHistoryLink_opensTheWindowWithItsKey()
     auto* link = Thumbnails(window)->GetWelcomeView()->findChild<QPushButton*>(
         QStringLiteral("welcomeAllHistory"));
     QCOMPARE(link->text(),
-             QStringLiteral("All Reading History… (%1)")
+             QStringLiteral("Reading History Manager… (%1)")
                  .arg(QKeySequence(QStringLiteral("Ctrl+H")).toString(QKeySequence::NativeText)));
     // Set to another key: said so.
     Action(window, "action_global_all_reading_history")
         ->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+H")));
     QCOMPARE(
         link->text(),
-        QStringLiteral("All Reading History… (%1)")
+        QStringLiteral("Reading History Manager… (%1)")
             .arg(QKeySequence(QStringLiteral("Ctrl+Shift+H")).toString(QKeySequence::NativeText)));
 
     link->click();
@@ -13652,7 +13652,7 @@ void TestMainWindow::historyMenu_entries_showNamesAndPagesNewestFirst()
                                           QStringLiteral("&3 第02卷.zip\t45 / 180"),
                                           QStringLiteral("&4 第01卷.zip\t180 / 180"),
                                           QStringLiteral("-"),
-                                          QStringLiteral("&All Reading History…"),
+                                          QStringLiteral("Reading History &Manager…"),
                                           QStringLiteral("&Clear Reading History…"),
                                       }));
     // The whole path when the mouse is over an item.
@@ -13702,7 +13702,7 @@ void TestMainWindow::historyMenu_empty_saysSoAndCannotBeCleared()
 
     QCOMPARE(OpenHistoryMenu(window),
              (QStringList{QStringLiteral("No Reading History"), QStringLiteral("-"),
-                          QStringLiteral("&All Reading History…"),
+                          QStringLiteral("Reading History &Manager…"),
                           QStringLiteral("&Clear Reading History…")}));
     const QList<QAction*> actions =
         window.findChild<QMenu*>(QStringLiteral("menuHistory"))->actions();
@@ -13863,7 +13863,7 @@ void TestMainWindow::allHistory_key_opensTheWindowOnce()
     MainWindow window(*settings_, paths_);
     QAction* all = Action(window, "action_global_all_reading_history");
     QVERIFY(all != nullptr);
-    QCOMPARE(all->text(), QStringLiteral("&All Reading History…"));
+    QCOMPARE(all->text(), QStringLiteral("Reading History &Manager…"));
     QCOMPARE(all->shortcut(), QKeySequence(QStringLiteral("Ctrl+H")));
     QVERIFY(window.actions().contains(all));  // with the menu bar hidden too
     OpenHistoryMenu(window);

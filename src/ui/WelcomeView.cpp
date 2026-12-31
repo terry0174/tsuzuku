@@ -299,7 +299,7 @@ void WelcomeView::SetEntries(const QList<ReadingHistory::Entry>& entries)
 void WelcomeView::SetAllHistoryKey(const QKeySequence& key)
 {
     all_history_key_ = key;
-    const QString text = tr("All Reading History…");
+    const QString text = tr("Reading History Manager…");
     all_history_->setText(key.isEmpty() ? text
                                         : tr("%1 (%2)", "a link and its key")
                                               .arg(text, key.toString(QKeySequence::NativeText)));

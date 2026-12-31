@@ -2108,7 +2108,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                          "Go to the Location Field",  // M28
                                          "Next Folder",
                                          "Previous Folder",
-                                         "All Reading History",  // M30
+                                         "Reading History Manager",  // M30, M32.5-05
                                          "Image Information",
                                          "Error List",
                                          "Performance Information (Debugging)",

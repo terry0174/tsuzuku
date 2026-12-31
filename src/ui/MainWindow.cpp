@@ -1703,7 +1703,9 @@ void MainWindow::CreateActions()
     error_list_->addAction(error_list_action_);
     // In the History menu (docs/milestones/M30-startup-history.md, 設計重點
     // 3.2); Ctrl+H, as the browsers'.
-    all_history_action_ = make(KeyAction::AllReadingHistory, tr("&All Reading History…"));
+    // Named as the bookmark manager is (docs/milestones/
+    // M32.5-interface-structure.md, M32.5-05): what it does, not "all".
+    all_history_action_ = make(KeyAction::AllReadingHistory, tr("Reading History &Manager…"));
     connect(all_history_action_, &QAction::triggered, this, &MainWindow::ShowAllHistory);
     // At the top of the Help menu, F1 as in Windows programs; the page of the
     // welcome screen's link (docs/milestones/M30-startup-history.md, M30-09).

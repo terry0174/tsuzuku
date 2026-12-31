@@ -97,7 +97,7 @@ void TestReadingHistoryText::pageText_isThePageOfThePages()
 void TestReadingHistoryText::pageText_readToTheEnd_saysSo()
 {
     // docs/milestones/M30-startup-history.md, M30-15: in place of the page
-    // (the History menu, the welcome screen, All Reading History).
+    // (the History menu, the welcome screen, the reading history manager).
     ReadingHistory::Entry entry;
     entry.page_index = 179;
     entry.page_count = 180;
