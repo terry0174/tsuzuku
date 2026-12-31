@@ -2092,17 +2092,6 @@ void MainWindow::CreateToolBar()
     bookmark_star_->setObjectName(QStringLiteral("bookmarkStarAction"));
     connect(bookmark_star_, &QAction::triggered, this, &MainWindow::BookmarkCurrentLocation);
     toolbar_->addWidget(location_);
-    // The modes' buttons right after it (docs/milestones/
-    // M32.5-interface-structure.md, 實作時的決定 2, R2-U04): the mode shown
-    // pressed (the actions are checkable, in a group); their tips say what
-    // each is (UpdateToolBarTips()). Hidden with the toolbar, as the top bar
-    // hides.
-    thumbnail_mode_->setIcon(ThemedIcon(QStringLiteral("thumbnail-mode")));
-    preview_mode_->setIcon(ThemedIcon(QStringLiteral("preview-mode")));
-    reading_mode_->setIcon(ThemedIcon(QStringLiteral("reading-mode")));
-    for (QAction* mode : {thumbnail_mode_, preview_mode_, reading_mode_}) {
-        toolbar_->addAction(mode);
-    }
     // Play or pause, on animations only (docs/milestones/M12-animation.md,
     // 圖 1): the location is wider without it. Autoplay and loop before it,
     // the speed after it (docs/milestones/M13-double-page.md, 圖 8). Buttons
@@ -2182,6 +2171,19 @@ void MainWindow::CreateToolBar()
     zoom_in_ = zoom("actionZoomIn", "zoom-in", KeyAction::ZoomIn);
     full_screen_->setIcon(ThemedIcon(QStringLiteral("full-screen")));
     toolbar_->addAction(full_screen_);
+    // The modes' buttons at the end (docs/milestones/
+    // M32.5-interface-structure.md, 實作時的決定 2, M32.5-01, R2-U04): the
+    // buttons that come and go with the modes are all before them, so that
+    // they stay in place. The mode shown pressed (the actions are checkable,
+    // in a group); their tips say what each is (UpdateToolBarTips()). Hidden
+    // with the toolbar, as the top bar hides.
+    toolbar_->addSeparator();
+    thumbnail_mode_->setIcon(ThemedIcon(QStringLiteral("thumbnail-mode")));
+    preview_mode_->setIcon(ThemedIcon(QStringLiteral("preview-mode")));
+    reading_mode_->setIcon(ThemedIcon(QStringLiteral("reading-mode")));
+    for (QAction* mode : {thumbnail_mode_, preview_mode_, reading_mode_}) {
+        toolbar_->addAction(mode);
+    }
     UpdateIconSizes();
     UpdateToolBarTips();
 }

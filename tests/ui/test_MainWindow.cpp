@@ -255,6 +255,7 @@ private slots:
     void statusBar_fontSizes_errorIconAsTheToolBars();
     void toolBar_viewingButtons_followTheMode();
     void toolBar_modeButtons_theModeShownPressed();
+    void toolBar_modeButtons_modeSwitched_stayInPlace();
     void toolBar_zoomInTheThumbnailMode_changesTheThumbnailSize();
     void toolBar_zoomInThePreviewMode_zoomsThePage();
     void toolBar_displayModeButton_showsAndSetsTheMode();
@@ -1383,15 +1384,15 @@ void TestMainWindow::toolBar_viewingButtons_followTheMode()
 {
     // docs/milestones/M7-preview-mode.md, 圖 1 (方案 B): after the location,
     // the display mode (the preview mode's only), zoom out, zoom in and full
-    // screen. The modes' buttons right after the location since M32.5
-    // (docs/milestones/M32.5-interface-structure.md, 實作時的決定 2).
+    // screen. The modes' buttons at the end, after full screen, since M32.5
+    // (docs/milestones/M32.5-interface-structure.md, 實作時的決定 2, M32.5-01).
     MainWindow window(*settings_, paths_);
     QCOMPARE(
         ShownToolBarItems(window),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
-                     "action_global_refresh", "locationEdit", "action_global_toggle_thumbnail_mode",
-                     "action_global_toggle_preview_mode", "action_global_toggle_reading_mode",
-                     "actionZoomOut", "actionZoomIn", "action_global_toggle_fullscreen"}));
+                     "action_global_refresh", "locationEdit", "actionZoomOut", "actionZoomIn",
+                     "action_global_toggle_fullscreen", "action_global_toggle_thumbnail_mode",
+                     "action_global_toggle_preview_mode", "action_global_toggle_reading_mode"}));
     QCOMPARE(Action(window, "action_global_toggle_thumbnail_mode")->icon().name(),
              QStringLiteral("thumbnail-mode"));
     QCOMPARE(Action(window, "action_global_toggle_preview_mode")->icon().name(),
@@ -1406,10 +1407,10 @@ void TestMainWindow::toolBar_viewingButtons_followTheMode()
     QCOMPARE(
         ShownToolBarItems(window),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
-                     "action_global_refresh", "locationEdit", "action_global_toggle_thumbnail_mode",
-                     "action_global_toggle_preview_mode", "action_global_toggle_reading_mode",
-                     "displayModeButton", "actionZoomOut", "actionZoomIn",
-                     "action_global_toggle_fullscreen"}));
+                     "action_global_refresh", "locationEdit", "displayModeButton", "actionZoomOut",
+                     "actionZoomIn", "action_global_toggle_fullscreen",
+                     "action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+                     "action_global_toggle_reading_mode"}));
     // The keys stay with the page.
     QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("displayModeButton"))->focusPolicy(),
              Qt::NoFocus);
@@ -1455,6 +1456,66 @@ void TestMainWindow::toolBar_modeButtons_theModeShownPressed()
     for (const QToolButton* each : {thumbnails, preview, reading}) {
         QCOMPARE(each->focusPolicy(), Qt::NoFocus);
     }
+}
+
+void TestMainWindow::toolBar_modeButtons_modeSwitched_stayInPlace()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-01: the modes'
+    // buttons at the right end, after full screen with a separator before
+    // them, so that switching the modes (the display mode and the page width
+    // buttons come and go before them) leaves them where they are.
+    CreateImages(Data(QStringLiteral("卷1")),
+                 {QStringLiteral("001.png"), QStringLiteral("002.png")});
+    MainWindow window(*settings_, paths_);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    NavigateAndWait(window, Data(QStringLiteral("卷1")));
+    auto* toolbar = window.findChild<QToolBar*>(QStringLiteral("navigationToolBar"));
+    QVERIFY(toolbar != nullptr);
+    const QList<QAction*> actions = toolbar->actions();
+    QVERIFY(actions.size() >= 5);
+    QCOMPARE(actions.mid(actions.size() - 3),
+             (QList<QAction*>{Action(window, "action_global_toggle_thumbnail_mode"),
+                              Action(window, "action_global_toggle_preview_mode"),
+                              Action(window, "action_global_toggle_reading_mode")}));
+    QVERIFY(actions.at(actions.size() - 4)->isSeparator());
+    QCOMPARE(actions.at(actions.size() - 5), Action(window, "action_global_toggle_fullscreen"));
+    // Each button's distance from the toolbar's right edge; -1 when it is
+    // not on the toolbar (in its extension).
+    const auto gaps = [&window, toolbar] {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        QList<int> gaps;
+        for (const char* name :
+             {"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+              "action_global_toggle_reading_mode"}) {
+            const QWidget* button = toolbar->widgetForAction(Action(window, name));
+            gaps << (button != nullptr && button->isVisible()
+                         ? toolbar->width() - button->geometry().right()
+                         : -1);
+        }
+        return gaps;
+    };
+    const auto* display_mode = window.findChild<QToolButton*>(QStringLiteral("displayModeButton"));
+    const auto* page_width = window.findChild<QToolButton*>(QStringLiteral("pageWidthButton"));
+    QVERIFY(display_mode != nullptr && page_width != nullptr);
+    if (!IsThumbnailMode(window)) {
+        Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    }
+    QTRY_VERIFY(IsThumbnailMode(window));
+    const QList<int> in_thumbnails = gaps();
+    QVERIFY2(!in_thumbnails.contains(-1), "a mode's button not on the toolbar");
+    Action(window, "action_global_toggle_preview_mode")->trigger();
+    QTRY_VERIFY(window.IsPreviewMode());
+    QTRY_VERIFY(display_mode->isVisible());
+    QCOMPARE(gaps(), in_thumbnails);
+    Action(window, "action_global_toggle_reading_mode")->trigger();
+    QTRY_VERIFY(window.IsReadingMode());
+    QTRY_VERIFY(page_width->isVisible());
+    QCOMPARE(gaps(), in_thumbnails);
+    Action(window, "action_global_toggle_thumbnail_mode")->trigger();
+    QTRY_VERIFY(IsThumbnailMode(window));
+    QTRY_VERIFY(!page_width->isVisible());
+    QCOMPARE(gaps(), in_thumbnails);
 }
 
 void TestMainWindow::toolBar_tooltips_theNamesWithTheirFirstKeys()
@@ -6057,15 +6118,15 @@ void TestMainWindow::animation_page_showsItsControlsInTheBars()
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, album, 0);
     QVERIFY(Preview(window)->IsAnimated());
-    // The modes' buttons after the location since M32.5 (實作時的決定 2).
+    // The modes' buttons at the end since M32.5 (實作時的決定 2, M32.5-01).
     QCOMPARE(
         ShownToolBarItems(window),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
-                     "action_global_refresh", "locationEdit", "action_global_toggle_thumbnail_mode",
-                     "action_global_toggle_preview_mode", "action_global_toggle_reading_mode",
-                     "animationAutoplayButton", "animationLoopButton", "animationButton",
-                     "animationSpeedButton", "displayModeButton", "actionZoomOut", "actionZoomIn",
-                     "action_global_toggle_fullscreen"}));
+                     "action_global_refresh", "locationEdit", "animationAutoplayButton",
+                     "animationLoopButton", "animationButton", "animationSpeedButton",
+                     "displayModeButton", "actionZoomOut", "actionZoomIn",
+                     "action_global_toggle_fullscreen", "action_global_toggle_thumbnail_mode",
+                     "action_global_toggle_preview_mode", "action_global_toggle_reading_mode"}));
     auto* button = window.findChild<QToolButton*>(QStringLiteral("animationButton"));
     QCOMPARE(button->defaultAction(), Action(window, "action_preview_mode_toggle_animation"));
     QCOMPARE(button->focusPolicy(), Qt::NoFocus);  // the keys stay with the page
@@ -15100,14 +15161,14 @@ void TestMainWindow::readingMode_toolBar_hasThePageWidth()
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     EnterReadingIn(window, album, 0);
-    // The modes' buttons after the location since M32.5 (實作時的決定 2).
+    // The modes' buttons at the end since M32.5 (實作時的決定 2, M32.5-01).
     QCOMPARE(
         ShownToolBarItems(window),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
-                     "action_global_refresh", "locationEdit", "action_global_toggle_thumbnail_mode",
-                     "action_global_toggle_preview_mode", "action_global_toggle_reading_mode",
-                     "pageWidthButton", "actionZoomOut", "actionZoomIn",
-                     "action_global_toggle_fullscreen"}));
+                     "action_global_refresh", "locationEdit", "pageWidthButton", "actionZoomOut",
+                     "actionZoomIn", "action_global_toggle_fullscreen",
+                     "action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
+                     "action_global_toggle_reading_mode"}));
     auto* button = window.findChild<QToolButton*>(QStringLiteral("pageWidthButton"));
     QCOMPARE(button->text(), QStringLiteral("100%"));
     QCOMPARE(button->focusPolicy(), Qt::NoFocus);  // the keys stay with the pages
