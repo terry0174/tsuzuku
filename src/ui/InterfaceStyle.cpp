@@ -582,6 +582,9 @@ void InterfaceStyle::drawComplexControl(ComplexControl control, const QStyleOpti
     // settings page. Its line edit filled as well (polish()); a list's popup
     // as the others'.
     const ThemeColors& theme = CurrentTheme();
+    // With the keys, in the accent, as a line edit (the style sheet's
+    // QLineEdit:focus): over Fusion's focus outline (the code review).
+    const QColor& frame = (option->state & State_HasFocus) ? theme.accent : theme.input_border;
     if (const auto* spin = qstyleoption_cast<const QStyleOptionSpinBox*>(option);
         control == CC_SpinBox && spin != nullptr && spin->frame) {
         QStyleOptionSpinBox filled(*spin);
@@ -590,7 +593,7 @@ void InterfaceStyle::drawComplexControl(ComplexControl control, const QStyleOpti
         // Where Fusion frames a spin box: a pixel inside the box, above and
         // below (M22-01; the editable lists beside them are drawn in such a
         // rectangle, NumberCombo).
-        DrawFieldFrame(painter, option->rect.adjusted(0, 1, 0, -1), theme.input_border);
+        DrawFieldFrame(painter, option->rect.adjusted(0, 1, 0, -1), frame);
         return;
     }
     if (const auto* list = qstyleoption_cast<const QStyleOptionComboBox*>(option);
@@ -598,7 +601,7 @@ void InterfaceStyle::drawComplexControl(ComplexControl control, const QStyleOpti
         QStyleOptionComboBox filled(*list);
         filled.palette.setColor(QPalette::Base, theme.input_background);
         DrawControls(control, &filled, painter, widget);
-        DrawFieldFrame(painter, option->rect, theme.input_border);
+        DrawFieldFrame(painter, option->rect, frame);
         return;
     }
     DrawControls(control, option, painter, widget);

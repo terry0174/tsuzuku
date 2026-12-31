@@ -28,6 +28,7 @@
 #include <QToolButton>
 #include <QTreeView>
 #include <QTreeWidget>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
@@ -124,6 +125,7 @@ private slots:
     void applyTheme_eachFontSize_menuCheckMarkInTheMiddleOfItsRoom();
     void checkBox_eachTheme_frameStandsOut();
     void fields_eachTheme_filledAndFramedAsTheLineEdits();
+    void fields_withTheKeys_framedInTheAccent();
     void checkBox_checkedOrPartly_aMarkInside();
     // docs/milestones/M30-startup-history.md, M30-05.
     void polish_scrollAreas_theirScrollBarsDrawnOver();
@@ -656,6 +658,47 @@ void TestInterfaceStyle::fields_eachTheme_filledAndFramedAsTheLineEdits()
     ApplyTheme(ThemePreference::Light);
     QCOMPARE(spin.grab().toImage().pixelColor(80, spin.height() / 2),
              LightTheme().input_background);
+}
+
+void TestInterfaceStyle::fields_withTheKeys_framedInTheAccent()
+{
+    // M32.5-04 (the code review): a field typed into with the keys framed in
+    // the accent, as a line edit is (the style sheet's QLineEdit:focus);
+    // the fields' frame drawn over Fusion's hid its focus outline.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        const ThemeColors& colors = CurrentTheme();
+        QWidget window;
+        auto* layout = new QVBoxLayout(&window);
+        auto* spin = new QSpinBox(&window);
+        auto* list = new QComboBox(&window);
+        list->setEditable(true);
+        list->addItems({QStringLiteral("1"), QStringLiteral("2")});
+        layout->addWidget(spin);
+        layout->addWidget(list);
+        window.resize(200, 100);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        for (QWidget* field : std::initializer_list<QWidget*>{spin, list}) {
+            field->setFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(field->hasFocus() || field->isAncestorOf(QApplication::focusWidget()));
+            const QImage image = field->grab().toImage();
+            const QString what =
+                QStringLiteral("%1 %2: frame %3")
+                    .arg(colors.dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                         QString::fromLatin1(field->metaObject()->className()),
+                         image.pixelColor(0, image.height() / 2).name());
+            QVERIFY2(image.pixelColor(0, image.height() / 2) == colors.accent, qPrintable(what));
+        }
+        // Without the keys, the fields' border again.
+        auto* elsewhere = new QPushButton(&window);
+        layout->addWidget(elsewhere);
+        elsewhere->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(elsewhere->hasFocus());
+        const QImage image = spin->grab().toImage();
+        QCOMPARE(image.pixelColor(0, image.height() / 2), colors.input_border);
+    }
 }
 
 void TestInterfaceStyle::checkBox_checkedOrPartly_aMarkInside()
