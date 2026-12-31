@@ -82,8 +82,12 @@ const ThemeColors& DarkTheme()
         c.button_hover = Hex(0x026EC1);
         c.button_text = Hex(0xFFFFFF);
         c.button_border = Hex(0xFFFFFF, 0x1A);
-        c.button_secondary = Hex(0x000000, 0x00);
-        c.button_secondary_hover = Hex(0x2B2B2B);
+        // Filled as the fields are, lighter where the mouse is (docs/milestones/
+        // M32.5-interface-structure.md, M32.5-04): VS Code's are transparent,
+        // framed in 10% white, which on the settings dialog's darker band all
+        // but hid Close.
+        c.button_secondary = c.input_background;
+        c.button_secondary_hover = c.input_border;
         c.button_secondary_text = Hex(0xCCCCCC);
         c.primary_button = c.button;
         c.primary_button_hover = c.button_hover;

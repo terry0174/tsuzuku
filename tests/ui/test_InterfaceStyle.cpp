@@ -123,6 +123,7 @@ private slots:
     void spinBox_largerFontPressed_theButtonShowsIt();
     void applyTheme_eachFontSize_menuCheckMarkInTheMiddleOfItsRoom();
     void checkBox_eachTheme_frameStandsOut();
+    void fields_eachTheme_filledAndFramedAsTheLineEdits();
     void checkBox_checkedOrPartly_aMarkInside();
     // docs/milestones/M30-startup-history.md, M30-05.
     void polish_scrollAreas_theirScrollBarsDrawnOver();
@@ -594,21 +595,67 @@ void TestInterfaceStyle::checkBox_eachTheme_frameStandsOut()
     // M19-06 (the owner, WSLg): in the dark theme the box of a check box was
     // all but gone. Fusion lightens its frame on a dark window only where the
     // platform says the scheme is dark: Windows does, a Linux without the
-    // desktop's settings (WSL) does not, nor offscreen. Drawn as Fusion's
-    // own, dark or light as the palette is.
-    for (const ThemeColors* colors : {&DarkTheme(), &LightTheme()}) {
-        const QPalette palette = MakePalette(*colors);
+    // desktop's settings (WSL) does not, nor offscreen. Since M32.5 filled and
+    // framed as the line edits (docs/milestones/M32.5-interface-structure.md,
+    // M32.5-04): the page's colour inside and a frame darker than it, on the
+    // settings' page, hardly showed.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        const ThemeColors& colors = CurrentTheme();
+        const QPalette palette = MakePalette(colors);
         const QColor window = palette.color(QPalette::Window);
         const QImage image = CheckBoxDrawn(*style_, palette, QStyle::State_Off);
         const QColor frame = image.pixelColor(10, 20);  // the left side, halfway down
         const QColor inside = image.pixelColor(20, 20);
         const QString what =
             QStringLiteral("%1: frame %2, inside %3, window %4")
-                .arg(colors->dark ? QStringLiteral("dark") : QStringLiteral("light"), frame.name(),
+                .arg(colors.dark ? QStringLiteral("dark") : QStringLiteral("light"), frame.name(),
                      inside.name(), window.name());
-        QVERIFY2(inside == palette.color(QPalette::Base), qPrintable(what));
+        QVERIFY2(inside == colors.input_background, qPrintable(what));
+        QVERIFY2(frame == colors.input_border, qPrintable(what));
         QVERIFY2(std::abs(frame.lightness() - window.lightness()) >= 15, qPrintable(what));
     }
+}
+
+void TestInterfaceStyle::fields_eachTheme_filledAndFramedAsTheLineEdits()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-04 (the owner): a
+    // field typed into, a number box or an editable list, filled and framed
+    // as the line edits are (the theme's input colours, VS Code's): Fusion's
+    // were the page's colour inside, a frame darker than it, all but unseen
+    // on the dark theme's settings page. Its list's popup as the others'.
+    const auto restore = qScopeGuard([] { ApplyTheme(ThemePreference::Dark); });
+    for (const ThemePreference theme : {ThemePreference::Dark, ThemePreference::Light}) {
+        ApplyTheme(theme);
+        const ThemeColors& colors = CurrentTheme();
+        const QString name = colors.dark ? QStringLiteral("dark") : QStringLiteral("light");
+        QSpinBox spin;
+        QComboBox list;
+        list.setEditable(true);
+        list.addItems({QStringLiteral("1"), QStringLiteral("2")});
+        for (QWidget* field : std::initializer_list<QWidget*>{&spin, &list}) {
+            field->resize(160, field->sizeHint().height());
+            const QImage image = field->grab().toImage();
+            const int middle = image.height() / 2;
+            const QString what =
+                QStringLiteral("%1 %2: frame %3, inside %4")
+                    .arg(name, QString::fromLatin1(field->metaObject()->className()),
+                         image.pixelColor(0, middle).name(), image.pixelColor(80, middle).name());
+            QVERIFY2(image.pixelColor(0, middle) == colors.input_border, qPrintable(what));
+            QVERIFY2(image.pixelColor(80, middle) == colors.input_background, qPrintable(what));
+        }
+        QCOMPARE(list.view()->palette().color(QPalette::Base), colors.content);
+    }
+    // The theme changed while the field shows (the settings' theme): the
+    // other theme's colours.
+    ApplyTheme(ThemePreference::Dark);
+    QSpinBox spin;
+    spin.resize(160, spin.sizeHint().height());
+    QCOMPARE(spin.grab().toImage().pixelColor(80, spin.height() / 2), DarkTheme().input_background);
+    ApplyTheme(ThemePreference::Light);
+    QCOMPARE(spin.grab().toImage().pixelColor(80, spin.height() / 2),
+             LightTheme().input_background);
 }
 
 void TestInterfaceStyle::checkBox_checkedOrPartly_aMarkInside()

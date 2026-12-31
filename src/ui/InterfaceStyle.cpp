@@ -4,8 +4,10 @@
 #include <QAbstractScrollArea>
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QComboBox>
 #include <QEvent>
 #include <QFontMetricsF>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
@@ -47,12 +49,27 @@ QColor Mixed(const QColor& a, const QColor& b, qreal share)
 // only where the platform says the scheme is dark: Windows does; a Linux
 // without the desktop's settings (WSL) does not, and there the frame was
 // all but gone on the dark theme's window (#181818 on #1F1F1F).
+// A field's frame, as the line edits' (the style sheet): a line of colour a
+// pixel wide, the corners rounded by 2 pixels, over Fusion's.
+void DrawFieldFrame(QPainter* painter, const QRect& rect, const QColor& colour)
+{
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(QPen(colour, 1));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5), 2, 2);
+    painter->restore();
+}
+
 void DrawCheckBox(QPainter* painter, const QStyleOption* option)
 {
     const QPalette& palette = option->palette;
     const QStyle::State state = option->state;
-    const QColor window = palette.color(QPalette::Window);
-    const QColor base = palette.color(QPalette::Base);
+    // Filled and framed as the line edits are (docs/milestones/
+    // M32.5-interface-structure.md, M32.5-04): the page's colour inside and a
+    // frame from it hardly showed on the dark theme's settings page.
+    const ThemeColors& theme = CurrentTheme();
+    const QColor base = theme.input_background;
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->translate(0.5, 0.5);
@@ -66,8 +83,7 @@ void DrawCheckBox(QPainter* painter, const QStyleOption* option)
         gradient.setColorAt(1, base);
         painter->setBrush(gradient);
     }
-    const QColor outline = window.darker(140);
-    QColor frame = window.lightness() < 128 ? outline.lighter(240) : outline.lighter(110);
+    QColor frame = theme.input_border;
     if ((state & QStyle::State_HasFocus) && (state & QStyle::State_KeyboardFocusChange)) {
         frame = palette.color(QPalette::Highlight).darker(125);
         if (frame.value() > 160) {
@@ -273,6 +289,16 @@ qreal InterfaceStyle::Scale(const QWidget* widget)
 void InterfaceStyle::polish(QWidget* widget)
 {
     QProxyStyle::polish(widget);
+    // The line edit of a field typed into (a number box, an editable list)
+    // filled as the field (drawComplexControl(), M32.5-04); again with each
+    // theme (its style sheet polishes every widget again).
+    if (auto* edit = qobject_cast<QLineEdit*>(widget);
+        edit != nullptr && (qobject_cast<QAbstractSpinBox*>(edit->parentWidget()) != nullptr ||
+                            qobject_cast<QComboBox*>(edit->parentWidget()) != nullptr)) {
+        QPalette palette = edit->palette();
+        palette.setColor(QPalette::Base, CurrentTheme().input_background);
+        edit->setPalette(palette);
+    }
     if (auto* area = qobject_cast<QAbstractScrollArea*>(widget)) {
         DrawScrollBarsOver(area);
     }
@@ -548,6 +574,38 @@ void InterfaceStyle::drawPrimitive(PrimitiveElement element, const QStyleOption*
 
 void InterfaceStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex* option,
                                         QPainter* painter, const QWidget* widget) const
+{
+    // A field typed into, a number box or an editable list, filled and framed
+    // as the line edits are (docs/milestones/M32.5-interface-structure.md,
+    // M32.5-04): Fusion fills it with the palette's base, the page's colour,
+    // and frames it darker than the page, all but unseen on the dark theme's
+    // settings page. Its line edit filled as well (polish()); a list's popup
+    // as the others'.
+    const ThemeColors& theme = CurrentTheme();
+    if (const auto* spin = qstyleoption_cast<const QStyleOptionSpinBox*>(option);
+        control == CC_SpinBox && spin != nullptr && spin->frame) {
+        QStyleOptionSpinBox filled(*spin);
+        filled.palette.setColor(QPalette::Base, theme.input_background);
+        DrawControls(control, &filled, painter, widget);
+        // Where Fusion frames a spin box: a pixel inside the box, above and
+        // below (M22-01; the editable lists beside them are drawn in such a
+        // rectangle, NumberCombo).
+        DrawFieldFrame(painter, option->rect.adjusted(0, 1, 0, -1), theme.input_border);
+        return;
+    }
+    if (const auto* list = qstyleoption_cast<const QStyleOptionComboBox*>(option);
+        control == CC_ComboBox && list != nullptr && list->editable && list->frame) {
+        QStyleOptionComboBox filled(*list);
+        filled.palette.setColor(QPalette::Base, theme.input_background);
+        DrawControls(control, &filled, painter, widget);
+        DrawFieldFrame(painter, option->rect, theme.input_border);
+        return;
+    }
+    DrawControls(control, option, painter, widget);
+}
+
+void InterfaceStyle::DrawControls(ComplexControl control, const QStyleOptionComplex* option,
+                                  QPainter* painter, const QWidget* widget) const
 {
     const qreal scale = Scale(widget);
     if (scale > 1.0 && control == CC_ComboBox) {

@@ -74,6 +74,10 @@ private:
     // says, again each time it opens (Qt sets it as the popup is made and
     // styled).
     void DrawScrollBarsOver(QAbstractScrollArea* area);
+    // drawComplexControl() as it was before the fields were filled
+    // (M32.5-04): Fusion's, with what grows with a larger font.
+    void DrawControls(ComplexControl control, const QStyleOptionComplex* option, QPainter* painter,
+                      const QWidget* widget) const;
 };
 
 }  // namespace tsuzuku

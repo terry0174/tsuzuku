@@ -41,6 +41,7 @@ class TestTheme : public QObject {
 
 private slots:
     void themes_darkAndLight_followVsCodeModern();
+    void secondaryButtons_dark_filledAsTheFields();
     void isDarkTheme_preferenceAndSystem_decidesDarkness_data();
     void isDarkTheme_preferenceAndSystem_decidesDarkness();
     void blendOver_translucentColor_mixesWithBackground();
@@ -103,6 +104,21 @@ void TestTheme::makeStyleSheet_lightTheme_listsSoftened()
     const QString dark = MakeStyleSheet(DarkTheme());
     QVERIFY(!dark.contains(QLatin1String("QAbstractItemView")));
     QVERIFY(!dark.contains(QLatin1String("QSlider")));
+}
+
+void TestTheme::secondaryButtons_dark_filledAsTheFields()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-04 (the owner):
+    // VS Code's dark secondary buttons are transparent, framed in 10% white:
+    // on the settings dialog's darker band, Close all but disappeared. Filled
+    // as the fields are, lighter where the mouse is; the light theme's had a
+    // colour of their own already.
+    const ThemeColors& dark = DarkTheme();
+    QCOMPARE(dark.button_secondary, dark.input_background);
+    QCOMPARE(dark.button_secondary_hover, dark.input_border);
+    const ThemeColors& light = LightTheme();
+    QCOMPARE(light.button_secondary, QColor(0xE5, 0xE5, 0xE5));
+    QCOMPARE(light.button_secondary_hover, QColor(0xCC, 0xCC, 0xCC));
 }
 
 void TestTheme::themes_darkAndLight_followVsCodeModern()
