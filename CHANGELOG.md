@@ -6,16 +6,23 @@ Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記�
 
 ## 1.7.0
 
-Performance settings. / 效能設定。
+Performance settings; the settings and the menus rearranged. / 效能設定；設定與選單重新整理。
 
 ### English
 
-- **Performance presets**: Settings → Memory starts with four presets: Save Memory, Standard (the defaults, as before), High Performance and Custom. A preset sets the caches of thumbnails, pages and solid archives, the memory for images being prepared, the pages read ahead, and how many files are read, images prepared and animation frames prepared at once; changing any of them shows Custom. They are under Details, folded unless the values are your own. The reading and decoding threads (from Advanced) and the animation frames at once (from Animation) moved there, named for what they do (Files read at once, Images prepared at once, and so on)
+- **Performance presets**: Settings → Performance starts with four presets: Save Memory, Standard (the defaults, as before), High Performance and Custom. A preset sets the caches of thumbnails, pages and solid archives, the memory for images being prepared, the pages read ahead, and how many files are read, images prepared and animation frames prepared at once; changing any of them shows Custom. They are under Details, folded unless the values are your own. The reading and decoding threads (from Advanced) and the animation frames at once (from Animation) moved there, named for what they do (Files read at once, Images prepared at once, and so on)
 - **Thumbnails**: the thumbnails on the screen are no longer dropped from the thumbnail cache (with a small cache and large thumbnails, they turned back to loading while scrolling); those beyond the screen that would not fit are not made
 - **Sorting a large folder**: changing how a folder of 1,000 items or more is sorted sorts it in the background, so the window no longer stops (100,000 names took about 3 seconds). The old order stays until the new one is ready, and the item you move to meanwhile stays selected
-- **Debugging**: the debug overlay is now Performance Information (Debugging), with no key by default (it was F12; the Keyboard Shortcuts tab can give it one). On the Advanced tab: Show performance information, and Write diagnostic data (a crash dump)
+- **Debugging**: the debug overlay is now Performance Information (Debugging), with no key by default (it was F12; the Keyboard Shortcuts page can give it one). On the Diagnostics page: Show performance information, and Write diagnostic data (a crash dump)
 - **Animations**: Auto (N) of the animation frames prepared at once counts the decoding threads set (it counted the processors)
 - **Linux**: the threads that read and decode pictures run below the interface (Qt does not lower them on Linux), so scrolling and painting stay smooth while thumbnails are made
+- **Settings**: the categories are in a list at the left instead of tabs, ten of them: General, Thumbnail Mode, Viewing (what the preview and reading modes share: the display, turning pages, animations), Preview Mode, Reading Mode, Files and Archives, Keyboard Shortcuts, Mouse, Performance and Diagnostics. The hidden items and the search moved to Thumbnail Mode, the names in archives to Files and Archives, the log and the crash dumps to Diagnostics. Each page's Restore Defaults restores that page only. The groups' titles are larger, with the settings a little in from them, and the lines, lists, fields typed into and check boxes show clearly in the dark theme. At the largest fonts a field that does not fit beside its label goes under it, so that the dialog stays within the screen
+- **Mouse settings**: the lists of actions show the names of their groups
+- **Toolbar**: buttons for the three modes at its right end, the mode shown pressed, their tooltips saying what each is; the preview and reading modes' are off until something is open
+- **Menus**: arranged in groups, a few renamed. Interpolation is now Scaling Quality, its choices named for what they do: Auto (Recommended), No Smoothing: Pixels Kept (Nearest Neighbor), Fast (Bilinear), High Quality (Bicubic), Highest Quality (Lanczos) (in the settings, the notice and the shortcuts too). View: rotating and flipping in Rotate and Flip, as in the page's menu; Layout says Always Show the Top Bar and so on; Show or Hide the Control Bars in the preview mode too. Show Bookmarks Bar is now Bookmarks Bar, Copy to Clipboard Copy Image, All Reading History Reading History Manager. Go: Back to Thumbnails (Esc), and the reading mode's pages in the preview mode's order. The preview and reading modes' menus are arranged alike; the folder tree's menu in four groups
+- **Back to the thumbnails**: from an image opened from search results, the menus' Back to Thumbnails, 1 and the toolbar's button go back to the results, as Esc does
+- **Welcome screen**: 2 and 3 do nothing until something is open (they said the folder had no images)
+- **Buttons in the dark theme**: filled, as the fields are (they were transparent, their frame hard to see on a dark background)
 - **The program**: on Windows, the program and its libraries are built with Control Flow Guard and are compatible with hardware-enforced stack protection (CET), and the program is smaller (3.7 MB, it was 8.4 MB); on Linux, the protections are set explicitly rather than left to the compiler's defaults
 
 **Downloads**:
@@ -39,9 +46,16 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **效能配置**：「設定 → 效能」最上面有四個配置方案：省記憶體、標準（預設值，同之前）、高效能與自訂。選了配置方案，縮圖、頁面與 solid 壓縮檔的快取，同時處理圖片的記憶體，預先讀取的頁數，以及同時讀取的檔案數、同時處理的圖片數與動畫同時處理的格數一起改；改了其中任何一項顯示「自訂」。這些在「詳細設定」中，數值是自訂時才展開。讀取與解碼的執行緒數（原本在「進階」）與動畫同時解碼的格數（原本在「動畫」）搬到這裡，名稱改為說明用途的（同時讀取的檔案數、同時處理的圖片數等）
 - **縮圖**：畫面上的縮圖不再被縮圖快取淘汰（快取小、縮圖大時，捲動時畫面上的縮圖會變回讀取中）；畫面外放不下的縮圖不做
 - **項目很多的資料夾的排序**：1,000 個項目以上的資料夾改排序方式時在背景排，畫面不再停住（10 萬個名稱約 3 秒）；排好之前照舊的順序，之間移到的項目排好後仍然選取
-- **除錯**：「除錯覆蓋層」改名「效能資訊（除錯用）」，預設不再有按鍵（原本是 F12，可以在快速鍵頁指定）；「進階」頁的「顯示效能資訊」與「儲存診斷資料（傾印檔）」
+- **除錯**：「除錯覆蓋層」改名「效能資訊（除錯用）」，預設不再有按鍵（原本是 F12，可以在快速鍵頁指定）；「診斷」頁的「顯示效能資訊」與「儲存診斷資料（傾印檔）」
 - **動畫**：動畫同時處理的格數的「自動 (N)」照設定的解碼執行緒數計算（原本照處理器的數目）
 - **Linux**：讀取與解碼圖片的執行緒的優先權低於介面（Qt 在 Linux 不會調低），做縮圖時捲動與繪製照樣順暢
+- **設定**：分類改為左側的清單（原本是頁簽），共十類：通用、縮圖模式、看圖（預覽、閱讀模式共用的畫面、翻頁與動畫）、預覽模式、閱讀模式、檔案與壓縮檔、快速鍵、滑鼠、效能與診斷。隱藏的項目與搜尋搬到縮圖模式，壓縮檔中的名稱搬到檔案與壓縮檔，記錄檔與當機傾印搬到診斷。每一頁的「還原預設值」只還原那一頁。分組的標題較大，設定往內縮；深色主題中線、清單、可輸入的欄位與勾選框都看得清楚。最大的字體時，欄位放不下時換到標籤下面，對話框不超出螢幕
+- **滑鼠的設定**：動作的清單列出每一組的組名
+- **工具列**：最右邊有三個模式的按鈕，目前的模式顯示為按下，提示說明每個模式；還沒開啟位置時預覽、閱讀模式的按鈕停用
+- **選單**：分組排列，幾項改名。「內插演算法」改名「縮放品質」，選項照效果命名：自動（建議）、不平滑：保留像素（最近鄰）、快速（雙線性）、高品質（雙三次）、最高品質（Lanczos）（設定、提示與快速鍵也是）。檢視：旋轉與翻轉收進「旋轉與翻轉」（同右鍵選單）；「版面」改為「固定顯示上方列」等；預覽模式也有「顯示或隱藏控制列」。「顯示書籤列」改名「書籤列」，「複製到剪貼簿」改名「複製圖片」，「全部的閱讀歷史」改名「閱讀歷史管理員」。前往：加上「回到縮圖模式」（Esc），閱讀模式的頁照預覽模式的順序。預覽、閱讀模式的右鍵選單排法一致；資料夾樹的右鍵選單分成四組
+- **回到縮圖模式**：從搜尋結果開啟的圖片，選單的「回到縮圖模式」、按 1 與工具列的按鈕都回到結果，同 Esc
+- **歡迎畫面**：還沒開啟位置時按 2、3 沒有反應（原本提示資料夾中沒有圖片）
+- **深色主題的按鈕**：填色，同輸入欄位（原本透明，在深色的背景上框不容易看到）
 - **程式本身**：Windows 的程式與它用的程式庫都以 Control Flow Guard 建置，並與硬體強制的堆疊保護（CET）相容，程式也變小（3.7 MB，原本 8.4 MB）；Linux 明確指定保護的旗標，不依賴編譯器的預設
 
 **下載**：
