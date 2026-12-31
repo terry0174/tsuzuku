@@ -5493,8 +5493,10 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                      "action_preview_mode_last_image", "action_preview_mode_go_to_page", "|",
                      "action_preview_mode_next_folder", "action_preview_mode_previous_folder"}));
     emit Menu(window, "menuGo")->aboutToShow();
+    // The key as the system writes it (on macOS ⎋, M32.5-06).
     QCOMPARE(Action(window, "actionBackToThumbnails")->text(),
-             QStringLiteral("Back to &Thumbnails\tEsc"));
+             QStringLiteral("Back to &Thumbnails\t") +
+                 QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText));
     QCOMPARE(Action(window, "action_preview_mode_next_image")->text(),
              QStringLiteral("&Next Page"));
     QCOMPARE(Action(window, "action_preview_mode_previous_image")->text(),

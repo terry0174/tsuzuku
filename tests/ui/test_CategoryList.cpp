@@ -12,6 +12,13 @@
 #include "ui/CategoryList.h"
 #include "ui/Theme.h"
 
+// Qt's switch for the letters (Alt+G): on by default but on Apple's systems,
+// where Qt has none (qkeysequence.cpp, Qt 6.12.1). Not in Qt's headers:
+// declared as its documentation says.
+QT_BEGIN_NAMESPACE
+Q_GUI_EXPORT void qt_set_sequence_auto_mnemonic(bool b);
+QT_END_NAMESPACE
+
 namespace tsuzuku {
 
 namespace {
@@ -19,6 +26,22 @@ namespace {
 constexpr int kTimeoutMs = 5000;
 
 const QColor kBeneath(0x12, 0x34, 0x56);
+
+// The categories with their letters while the guard lasts, as on Windows
+// and Linux, also on macOS (M32.5-06, as the menus' M31.5-02): Qt's own
+// default there is none, the list then making no keys of them. On before
+// the list is made, back to Qt's default after.
+[[nodiscard]] auto LettersOn()
+{
+    qt_set_sequence_auto_mnemonic(true);
+    return qScopeGuard([] {
+#ifdef Q_OS_APPLE
+        qt_set_sequence_auto_mnemonic(false);
+#else
+        qt_set_sequence_auto_mnemonic(true);
+#endif
+    });
+}
 
 // A window with the list and a field beside it (the keys of the list work
 // from anywhere in its window).
@@ -140,6 +163,7 @@ void TestCategoryList::arrows_overTheSeparator_skipIt()
 void TestCategoryList::altAndItsLetter_fromAnywhereInTheWindow_goesToTheCategory()
 {
     // As the tabs' letters (M15): Alt and the letter from any setting.
+    const auto letters = LettersOn();
     Window window;
     window.widget.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window.widget));
