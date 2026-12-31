@@ -372,7 +372,10 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     make(KeyAction::FlipHorizontally, [this] { Flip(Qt::Horizontal); });
     make(KeyAction::FlipVertically, [this] { Flip(Qt::Vertical); });
     make(KeyAction::GoToPage, &PreviewPanel::GoToPageRequested);
-    make(KeyAction::ToggleControlBars, &PreviewPanel::ControlBarsToggleRequested);
+    // Named for the View menu (docs/milestones/M32.5-interface-structure.md,
+    // 工作項目 3, R2-U118), as the reading mode's.
+    make(KeyAction::ToggleControlBars, &PreviewPanel::ControlBarsToggleRequested)
+        ->setText(tr("Show or Hide the &Control Bars"));
     make(KeyAction::ToggleAnimation, &PreviewPanel::ToggleAnimation);
     make(KeyAction::NextFrame, &PreviewPanel::NextAnimationFrame);
     make(KeyAction::PreviousFrame, &PreviewPanel::PreviousAnimationFrame);

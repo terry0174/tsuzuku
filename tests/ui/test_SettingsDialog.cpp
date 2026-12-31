@@ -1920,7 +1920,7 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                           QStringLiteral("Thumbnail Mode"), QStringLiteral("Preview Mode"),
                           QStringLiteral("Reading Mode")}));
     QVERIFY(ShortcutItem(dialog, QStringLiteral("Select All")) != nullptr);
-    QVERIFY(ShortcutItem(dialog, QStringLiteral("Copy to Clipboard")) != nullptr);
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Copy Image")) != nullptr);
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Rename"))->text(1),
              Native(QKeySequence(Qt::Key_F2)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Select All"))->text(1),
@@ -1936,7 +1936,7 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::CTRL | Qt::Key_V)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Undo"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::Key_Z)));
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Copy to Clipboard"))->text(1),
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Copy Image"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C)));
     // M7: between the thumbnails and the preview mode.
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Thumbnail Mode"))->text(1),
@@ -2119,9 +2119,9 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
               {"Open with External Program",
                ShortcutsPage::ActionText(KeyContext::Global, KeyAction::ShowInExplorer),
                "New Folder", "Delete", "Rename", "Undo", "Redo",  // M29.5
-               "Cut", "Copy", "Paste", "Copy to Clipboard"}),
+               "Cut", "Copy", "Paste", "Copy Image"}),
         group(QStringLiteral("Bookmarks"),
-              {"Show Bookmarks Bar", "Bookmark This Location", "Bookmark Manager"}),
+              {"Bookmarks Bar", "Bookmark This Location", "Bookmark Manager"}),
         group(QStringLiteral("Animation"),
               {"Play or Pause the Animation", "Next Frame of the Animation",
                "Previous Frame of the Animation", "Play the Animation Faster",
@@ -3320,7 +3320,7 @@ void TestSettingsDialog::shortcuts_search_findsTheActionsListedOnlyWithShowAll()
     // A group's name, all of it (M15).
     search->setText(QStringLiteral("Bookmarks"));
     QCOMPARE(ShownShortcuts(dialog),
-             (QStringList{QStringLiteral("Bookmarks: Show Bookmarks Bar"),
+             (QStringList{QStringLiteral("Bookmarks: Bookmarks Bar"),
                           QStringLiteral("Bookmarks: Bookmark This Location"),
                           QStringLiteral("Bookmarks: Bookmark Manager")}));
     QPushButton* show_all = Find<QPushButton>(dialog, "shortcutShowAll");

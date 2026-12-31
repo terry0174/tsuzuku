@@ -731,7 +731,9 @@ FileActions::FileActions(ThumbnailPanel& panel, ContentNavigator& navigator, Set
     open_with_menu_->setToolTipsVisible(true);  // the program's path
     make(KeyAction::ShowInExplorer, &FileActions::ShowInFileManager)
         ->setText(ShowInFileManagerText());
-    make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("Cop&y to Clipboard"));
+    // Said as the other copying is said (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3, R2-U114).
+    make(KeyAction::CopyImage, &FileActions::CopyImage)->setText(tr("Cop&y Image"));
     make(KeyAction::Cut, &FileActions::CutSelected)->setText(tr("Cu&t"));
     make(KeyAction::Copy, &FileActions::CopySelected)->setText(tr("&Copy"));
     make(KeyAction::Paste, &FileActions::Paste)->setText(tr("&Paste"));

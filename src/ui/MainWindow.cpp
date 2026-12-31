@@ -1599,7 +1599,9 @@ void MainWindow::CreateActions()
     folder_tree_action_ = make(KeyAction::ToggleFolderTree, tr("F&older Tree"));
     folder_tree_action_->setIcon(ThemedIcon(QStringLiteral("folder-tree")));
     folder_tree_action_->setCheckable(true);
-    show_bookmarks_bar_ = make(KeyAction::ToggleBookmarksBar, tr("Show Boo&kmarks Bar"));
+    // Named as the folder tree is, a check (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3, R2-U113).
+    show_bookmarks_bar_ = make(KeyAction::ToggleBookmarksBar, tr("Boo&kmarks Bar"));
     show_bookmarks_bar_->setCheckable(true);
     show_bookmarks_bar_->setChecked(settings_.GetShowBookmarksBar());
     connect(show_bookmarks_bar_, &QAction::toggled, this, [this](bool show) {
@@ -1806,7 +1808,11 @@ void MainWindow::CreateMenus()
     file_menu->addAction(file_actions_->GetAction(KeyAction::NewFolder));  // M10-03
     file_menu->addAction(file_actions_->GetAction(KeyAction::MoveToTrash));
     file_menu->addAction(file_actions_->GetAction(KeyAction::Rename));
-    file_menu->addAction(image_info_action_);  // docs/milestones/M10-progress-diagnostics.md, 圖 4
+    // docs/milestones/M10-progress-diagnostics.md, 圖 4; a group of its own
+    // since M32.5 (docs/milestones/M32.5-interface-structure.md, 工作項目 3):
+    // it changes nothing.
+    file_menu->addSeparator();
+    file_menu->addAction(image_info_action_);
     // The preview mode works on the image shown: there is nothing to open
     // with another program or rename (docs/milestones/M7-preview-mode.md, 圖 7).
     thumbnail_only_ << file_actions_->GetAction(KeyAction::OpenExternally)
@@ -1826,8 +1832,10 @@ void MainWindow::CreateMenus()
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Cut));
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Copy));
     edit_menu->addAction(file_actions_->GetAction(KeyAction::Paste));
-    edit_menu->addSeparator();
+    // With them since M32.5 (docs/milestones/M32.5-interface-structure.md,
+    // 工作項目 3); choosing all a group of its own.
     edit_menu->addAction(file_actions_->GetAction(KeyAction::CopyImage));
+    edit_menu->addSeparator();
     edit_menu->addAction(thumbnails_->GetAction(KeyAction::SelectAll));
     // docs/milestones/M16.6-thumbnail-search.md, 圖 1.
     edit_menu->addSeparator();
@@ -1843,6 +1851,11 @@ void MainWindow::CreateMenus()
     view_menu->addAction(thumbnail_mode_);
     view_menu->addAction(preview_mode_);
     view_menu->addAction(reading_mode_);
+    // In groups since M32.5 (docs/milestones/M32.5-interface-structure.md,
+    // 工作項目 3, R2-U110): how the page shows; its playing and quality; the
+    // bars and the window; the order; the window's lists. Each mode shows
+    // its own of them (UpdateModeWidgets()); QMenu leaves out the separators
+    // in a row.
     view_menu->addSeparator();
     // The preview mode's.
     display_mode_menu_ = view_menu->addMenu(tr("&Display Mode"));
@@ -1878,6 +1891,29 @@ void MainWindow::CreateMenus()
     page_width_menu_->addAction(reading_->GetAction(KeyAction::ZoomOut));
     page_width_menu_->addAction(reading_->GetAction(KeyAction::InputZoom));
     reading_only_ << page_width_menu_->menuAction();
+    // Zooming and turning, the turning in a submenu as the page's menu has it
+    // (M27, 圖 6; in the View menu since M32.5), mirrored after turned (M27,
+    // 設計重點 6.3).
+    view_menu->addAction(preview_->GetAction(KeyAction::ZoomIn));
+    view_menu->addAction(preview_->GetAction(KeyAction::ZoomOut));
+    rotate_flip_menu_ = view_menu->addMenu(tr("Rotate and F&lip"));  // a letter of its own
+    rotate_flip_menu_->setObjectName(QStringLiteral("menuRotateAndFlip"));
+    rotate_flip_menu_->addActions({preview_->GetAction(KeyAction::RotateClockwise),
+                                   preview_->GetAction(KeyAction::RotateCounterclockwise),
+                                   preview_->GetAction(KeyAction::FlipHorizontally),
+                                   preview_->GetAction(KeyAction::FlipVertically)});
+    preview_only_ << preview_->GetAction(KeyAction::ZoomIn)
+                  << preview_->GetAction(KeyAction::ZoomOut) << rotate_flip_menu_->menuAction();
+    // The thumbnail mode's.
+    QMenu* size_menu = view_menu->addMenu(tr("Thumbnail Si&ze"));
+    size_menu->setObjectName(QStringLiteral("menuThumbnailSize"));
+    size_menu->addAction(thumbnails_->GetAction(KeyAction::ZoomIn));
+    size_menu->addAction(thumbnails_->GetAction(KeyAction::ZoomOut));
+    size_menu->addSeparator();
+    size_menu->addActions(thumbnail_sizes_->actions());
+    view_menu->addAction(show_filenames_);
+    thumbnail_only_ << size_menu->menuAction() << show_filenames_;
+    view_menu->addSeparator();
     // The animation playing (docs/milestones/M16.5-loading-and-reading-animation.md,
     // 閱讀模式的動畫): the reading mode's actions, the speeds shared with the
     // preview mode.
@@ -1899,16 +1935,6 @@ void MainWindow::CreateMenus()
     reading_animation_menu->addAction(reading_->GetAction(KeyAction::ToggleAnimationAutoplay));
     reading_animation_menu->addAction(reading_->GetAction(KeyAction::ToggleAnimationLoop));
     reading_only_ << reading_animation_menu->menuAction();
-    // docs/milestones/M11-interpolation.md, 圖 1; shared with the reading mode
-    // (M14).
-    // "Scaling quality" since M32.5 (docs/milestones/
-    // M32.5-interface-structure.md, 待確認問題 6): the term was image
-    // processing's.
-    QMenu* interpolation_menu = view_menu->addMenu(tr("Scaling &Quality"));
-    interpolation_menu->setObjectName(QStringLiteral("menuInterpolation"));
-    interpolation_menu->addActions(preview_->GetInterpolationActions());
-    interpolation_menu->addSeparator();
-    interpolation_menu->addAction(preview_->GetAction(KeyAction::SwitchInterpolation));
     // docs/milestones/M12-animation.md, 圖 3: playing and the steps are grey
     // on other pages.
     QMenu* animation_menu = view_menu->addMenu(tr("A&nimation"));
@@ -1926,29 +1952,17 @@ void MainWindow::CreateMenus()
     animation_menu->addSeparator();
     animation_menu->addAction(preview_->GetAnimationAutoplayAction());
     animation_menu->addAction(preview_->GetAnimationLoopAction());
-    // Mirrored after turned (M27, 設計重點 6.3).
-    const QList<QAction*> zoom_and_turn{preview_->GetAction(KeyAction::ZoomIn),
-                                        preview_->GetAction(KeyAction::ZoomOut),
-                                        preview_->GetAction(KeyAction::RotateClockwise),
-                                        preview_->GetAction(KeyAction::RotateCounterclockwise),
-                                        preview_->GetAction(KeyAction::FlipHorizontally),
-                                        preview_->GetAction(KeyAction::FlipVertically)};
-    view_menu->addActions(zoom_and_turn);
-    preview_only_ << display_mode_menu_->menuAction() << animation_menu->menuAction()
-                  << zoom_and_turn;
+    preview_only_ << display_mode_menu_->menuAction() << animation_menu->menuAction();
+    // docs/milestones/M11-interpolation.md, 圖 1; shared with the reading mode
+    // (M14). "Scaling quality" since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 待確認問題 6): the term was image
+    // processing's.
+    QMenu* interpolation_menu = view_menu->addMenu(tr("Scaling &Quality"));
+    interpolation_menu->setObjectName(QStringLiteral("menuInterpolation"));
+    interpolation_menu->addActions(preview_->GetInterpolationActions());
+    interpolation_menu->addSeparator();
+    interpolation_menu->addAction(preview_->GetAction(KeyAction::SwitchInterpolation));
     viewer_only_ << interpolation_menu->menuAction();
-    // The thumbnail mode's.
-    QMenu* size_menu = view_menu->addMenu(tr("Thumbnail Si&ze"));
-    size_menu->setObjectName(QStringLiteral("menuThumbnailSize"));
-    size_menu->addAction(thumbnails_->GetAction(KeyAction::ZoomIn));
-    size_menu->addAction(thumbnails_->GetAction(KeyAction::ZoomOut));
-    size_menu->addSeparator();
-    size_menu->addActions(thumbnail_sizes_->actions());
-    view_menu->addAction(show_filenames_);
-    thumbnail_only_ << size_menu->menuAction() << show_filenames_;
-    // Tab, in the reading mode's menu (M14, 圖 4).
-    view_menu->addAction(reading_->GetAction(KeyAction::ToggleControlBars));
-    reading_only_ << reading_->GetAction(KeyAction::ToggleControlBars);
     view_menu->addSeparator();
     // docs/milestones/M28-layout.md, 圖 2 (M28-02): a check for each bar,
     // checked when it always shows; set as in the settings. The preview and
@@ -1966,14 +1980,22 @@ void MainWindow::CreateMenus()
         });
         return action;
     };
-    layout_top_bar_ =
-        add_layout_bar(LayoutBar::Top, tr("&Top Bar"), QStringLiteral("actionLayoutTopBar"));
-    layout_bottom_bar_ = add_layout_bar(LayoutBar::Bottom, tr("&Bottom Bar"),
+    // What the check means said since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3, R2-U112).
+    layout_top_bar_ = add_layout_bar(LayoutBar::Top, tr("Always Show the &Top Bar"),
+                                     QStringLiteral("actionLayoutTopBar"));
+    layout_bottom_bar_ = add_layout_bar(LayoutBar::Bottom, tr("Always Show the &Bottom Bar"),
                                         QStringLiteral("actionLayoutBottomBar"));
-    layout_left_bar_ =
-        add_layout_bar(LayoutBar::Left, tr("&Left Bar"), QStringLiteral("actionLayoutLeftBar"));
+    layout_left_bar_ = add_layout_bar(LayoutBar::Left, tr("Always Show the &Left Bar"),
+                                      QStringLiteral("actionLayoutLeftBar"));
     viewer_only_ << layout_menu->menuAction();
     UpdateLayoutMenu();
+    // Tab, in the reading mode's menu (M14, 圖 4); the preview mode's too since
+    // M32.5 (R2-U118).
+    view_menu->addAction(preview_->GetAction(KeyAction::ToggleControlBars));
+    view_menu->addAction(reading_->GetAction(KeyAction::ToggleControlBars));
+    preview_only_ << preview_->GetAction(KeyAction::ToggleControlBars);
+    reading_only_ << reading_->GetAction(KeyAction::ToggleControlBars);
     view_menu->addAction(folder_tree_action_);  // the three modes' (圖 6)
     view_menu->addAction(show_bookmarks_bar_);
     view_menu->addAction(full_screen_);
@@ -2003,6 +2025,17 @@ void MainWindow::CreateMenus()
     go_menu->addAction(go_back_);
     go_menu->addAction(go_forward_);
     go_menu->addAction(go_up_);
+    // As Esc, with its key as the page's menu says it, in the page modes
+    // (docs/milestones/M32.5-interface-structure.md, 工作項目 3).
+    go_menu->addAction(back_to_thumbnails_);
+    viewer_only_ << back_to_thumbnails_;
+    connect(go_menu, &QMenu::aboutToShow, this, [this] {
+        if (IsPreviewMode()) {
+            ShowKeyOfLeaving(KeyContext::PreviewMode);
+        } else if (IsReadingMode()) {
+            ShowKeyOfLeaving(KeyContext::ReadingMode);
+        }
+    });
     go_menu->addSeparator();
     const auto add = [this, go_menu](KeyAction action) {
         go_menu->addAction(preview_->GetAction(action));
@@ -2013,14 +2046,15 @@ void MainWindow::CreateMenus()
     add(KeyAction::FirstImage);
     add(KeyAction::LastImage);
     add(KeyAction::GoToPage);
-    // The reading mode's (docs/milestones/M14-reading-mode.md, 圖 4).
+    // The reading mode's (docs/milestones/M14-reading-mode.md, 圖 4), in the
+    // preview mode's order since M32.5 (工作項目 3).
     const auto add_reading = [this, go_menu](KeyAction action) {
         go_menu->addAction(reading_->GetAction(action));
         reading_only_ << reading_->GetAction(action);
     };
     for (const KeyAction action :
-         {KeyAction::ScrollToTop, KeyAction::ScrollToBottom, KeyAction::NextImage,
-          KeyAction::PreviousImage, KeyAction::GoToPage}) {
+         {KeyAction::NextImage, KeyAction::PreviousImage, KeyAction::ScrollToTop,
+          KeyAction::ScrollToBottom, KeyAction::GoToPage}) {
         add_reading(action);
     }
     go_menu->addSeparator();
@@ -3418,22 +3452,25 @@ QMenu* MainWindow::CreateFolderTreeMenu(const QModelIndex& index)
         [this, persistent] { OpenFromTree(persistent, true); });
     add(file_actions_->GetAction(KeyAction::ShowInExplorer)->text(), "actionTreeShowInExplorer",
         true, [this, path = item->path] { file_actions_->ShowItemInFileManager(path); });
-    menu->addSeparator();
-    add(file_actions_->GetAction(KeyAction::MoveToTrash)->text(), "actionTreeDelete", !kept,
-        [this, persistent] { DeleteFromTree(persistent); });
-    add(file_actions_->GetAction(KeyAction::Rename)->text(), "actionTreeRename", !kept,
-        [this, persistent] { RenameInTree(persistent); });
+    // In four groups since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3): opening; what makes something
+    // new; renaming and deleting; the tree's own.
     menu->addSeparator();
     add(file_actions_->GetAction(KeyAction::NewFolder)->text(), "actionTreeNewFolder",
         item->kind != NodeKind::Archive && !busy,
         [this, persistent] { NewFolderInTree(persistent); });
-    menu->addSeparator();
     // As the star says it (UpdateBookmarkStar()); the bubble where the menu
     // was, once it is gone.
     const bool bookmarked = bookmarks_.FindBookmark(item->path, std::nullopt) != nullptr;
     const BookmarkTarget target{item->path, std::nullopt, item->name};
     add(bookmarked ? tr("Edit Boo&kmark…") : tr("&Add Bookmark…"), "actionTreeBookmark", true,
         [this, target, menu] { Bookmark(target, menu->pos()); });
+    menu->addSeparator();
+    add(file_actions_->GetAction(KeyAction::Rename)->text(), "actionTreeRename", !kept,
+        [this, persistent] { RenameInTree(persistent); });
+    add(file_actions_->GetAction(KeyAction::MoveToTrash)->text(), "actionTreeDelete", !kept,
+        [this, persistent] { DeleteFromTree(persistent); });
+    menu->addSeparator();
     add(refresh_->text(), "actionTreeRefresh", true, [this, path = item->path] {
         if (IsSameLocation(path, VfsPath{navigator_.GetLocation().host, QString()})) {
             refresh_->trigger();  // the thumbnails' level
@@ -3441,8 +3478,7 @@ QMenu* MainWindow::CreateFolderTreeMenu(const QModelIndex& index)
             folder_model_->RefreshItem(path);
         }
     });
-    // The tree's own last (M28.5-16).
-    menu->addSeparator();
+    // The tree's own last (M28.5-16), with refreshing since M32.5.
     menu->addActions({locate_, collapse_all_});
     return menu;
 }
@@ -5445,15 +5481,18 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
     menu->addAction(preview_->GetAction(KeyAction::PreviousImage));
     menu->addAction(preview_->GetAction(KeyAction::NextFolder));
     menu->addAction(preview_->GetAction(KeyAction::PreviousFolder));
+    // How the page shows, then the modes, a group each since M32.5
+    // (docs/milestones/M32.5-interface-structure.md, 工作項目 3), as in the
+    // reading mode's menu.
     menu->addSeparator();
     menu->addMenu(display_mode_menu_);
-    QMenu* turning = menu->addMenu(tr("Rotate and F&lip"));  // a letter of its own
-    turning->setObjectName(QStringLiteral("menuRotateAndFlip"));
-    turning->addActions({preview_->GetAction(KeyAction::RotateClockwise),
-                         preview_->GetAction(KeyAction::RotateCounterclockwise),
-                         preview_->GetAction(KeyAction::FlipHorizontally),
-                         preview_->GetAction(KeyAction::FlipVertically)});
+    menu->addMenu(rotate_flip_menu_);  // the View menu's
+    if (preview_->IsAnimated()) {
+        // docs/milestones/M12-animation.md, 介面 (M7's decision).
+        menu->addAction(preview_->GetAction(KeyAction::ToggleAnimation));
+    }
     menu->addAction(full_screen_);
+    menu->addSeparator();
     // As the reading mode's preview mode (M14): the menu's own, unchecked.
     QAction* to_reading = menu->addAction(MenuTextWithKey(*reading_mode_), this, [this] {
         SwitchToReading();
@@ -5462,10 +5501,6 @@ QMenu* MainWindow::CreatePreviewContextMenu(std::optional<QPoint> global_pos)
     to_reading->setObjectName(QStringLiteral("actionToReadingMode"));
     ShowKeyOfLeaving(KeyContext::PreviewMode);
     menu->addAction(back_to_thumbnails_);
-    if (preview_->IsAnimated()) {
-        // docs/milestones/M12-animation.md, 介面 (M7's decision).
-        menu->addAction(preview_->GetAction(KeyAction::ToggleAnimation));
-    }
     menu->addSeparator();
     menu->addAction(add_bookmark_);
     menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));
@@ -5517,8 +5552,17 @@ QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
     // menu's).
     menu->addAction(reading_->GetAction(KeyAction::NextFolder));
     menu->addAction(reading_->GetAction(KeyAction::PreviousFolder));
+    // How the pages show, then the modes, a group each since M32.5
+    // (docs/milestones/M32.5-interface-structure.md, 工作項目 3), as in the
+    // preview mode's menu.
     menu->addSeparator();
     menu->addMenu(page_width_menu_);
+    if (reading_->IsAnimated()) {
+        // As the preview mode's (M12, 介面), for the one playing (M16.5).
+        menu->addAction(reading_->GetAction(KeyAction::ToggleAnimation));
+    }
+    menu->addAction(full_screen_);
+    menu->addSeparator();
     // M14, 圖 4. The preview mode with its key, unchecked (the menu's own).
     QAction* to_preview = menu->addAction(MenuTextWithKey(*preview_mode_), this, [this] {
         SwitchToPreview();
@@ -5527,11 +5571,6 @@ QMenu* MainWindow::CreateReadingContextMenu(std::optional<QPoint> global_pos)
     to_preview->setObjectName(QStringLiteral("actionToPreviewMode"));
     ShowKeyOfLeaving(KeyContext::ReadingMode);
     menu->addAction(back_to_thumbnails_);
-    menu->addAction(full_screen_);
-    if (reading_->IsAnimated()) {
-        // As the preview mode's (M12, 介面), for the one playing (M16.5).
-        menu->addAction(reading_->GetAction(KeyAction::ToggleAnimation));
-    }
     menu->addSeparator();
     menu->addAction(add_bookmark_);
     menu->addAction(file_actions_->GetAction(KeyAction::ShowInExplorer));

@@ -607,7 +607,7 @@ void TestFileActions::copyImage_text_isCopyToClipboard()
 {
     // Not "Copy", which copies the files (M6-06, M6.5); its own access key,
     // as both are in the same menus.
-    QCOMPARE(Action("action_global_copy_image")->text(), QStringLiteral("Cop&y to Clipboard"));
+    QCOMPARE(Action("action_global_copy_image")->text(), QStringLiteral("Cop&y Image"));
 }
 
 void TestFileActions::cutCopyPaste_enabled_followTheSelectionAndTheClipboard()

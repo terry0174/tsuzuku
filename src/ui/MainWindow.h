@@ -1048,6 +1048,7 @@ private:
     QAction* back_to_thumbnails_ = nullptr;      // the preview mode's context menu
     QMenu* display_mode_menu_ = nullptr;
     QMenu* page_width_menu_ = nullptr;
+    QMenu* rotate_flip_menu_ = nullptr;  // the View menu's, and the page's menu's
     // The layout menu's checks: each bar shown always (M28-02).
     QAction* layout_top_bar_ = nullptr;
     QAction* layout_bottom_bar_ = nullptr;

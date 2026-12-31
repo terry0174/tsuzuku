@@ -623,7 +623,7 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::ToggleDebugOverlay:
             return tr("Performance Information (Debugging)");  // R2-U24, M32
         case KeyAction::CopyImage:
-            return tr("Copy to Clipboard");
+            return tr("Copy Image");
         case KeyAction::Cut:
             return tr("Cut");
         case KeyAction::Copy:
@@ -655,7 +655,7 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::BookmarkManager:
             return tr("Bookmark Manager");
         case KeyAction::ToggleBookmarksBar:
-            return tr("Show Bookmarks Bar");
+            return tr("Bookmarks Bar");
         case KeyAction::ToggleFolderTree:
             return tr("Folder Tree");
         case KeyAction::ToggleImmersiveMode:

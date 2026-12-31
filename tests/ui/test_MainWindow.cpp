@@ -1140,6 +1140,24 @@ private:
         }
         return names;
     }
+    // The items as the menu shows them (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3): "|" between groups only;
+    // QMenu leaves out the separators at its ends and those in a row.
+    static QStringList DisplayedItems(const QMenu* menu)
+    {
+        QStringList names;
+        for (const QString& name : ShownItemsAndSeparators(menu)) {
+            if (name == QLatin1String("|") &&
+                (names.isEmpty() || names.last() == QLatin1String("|"))) {
+                continue;
+            }
+            names << name;
+        }
+        if (!names.isEmpty() && names.last() == QLatin1String("|")) {
+            names.removeLast();
+        }
+        return names;
+    }
     // The item of menu, or of a submenu of it, called name; null if none.
     static QAction* ItemOf(const QMenu* menu, const QString& name)
     {
@@ -5337,66 +5355,93 @@ void TestMainWindow::menus_thumbnailMode_showItsItemsOnly()
     // and the new folder since M10 (docs/milestones/
     // M10-progress-diagnostics.md, 圖 4, M10-03).
     MainWindow window(*settings_, paths_);
-    // M30: the programs to open with under opening with the first.
-    QCOMPARE(ShownItems(Menu(window, "menuFile")),
-             (QStringList{
-                 "action_global_open_file", "action_global_open_folder",
-                 "action_global_open_externally", "menuOpenWith", "action_global_show_in_explorer",
-                 "action_global_new_folder", "action_global_move_to_trash", "action_global_rename",
-                 "action_global_show_image_info", "action_global_settings", "action_global_quit"}));
-    // The search (M16.6) in the thumbnail mode only.
-    QCOMPARE(ShownItems(Menu(window, "menuEdit")),
-             (QStringList{"action_global_undo", "action_global_redo", "action_global_cut",
-                          "action_global_copy", "action_global_paste", "action_global_copy_image",
-                          "action_thumbnail_mode_select_all", "action_thumbnail_mode_search"}));
-    QCOMPARE(ShownItems(Menu(window, "menuView")),
+    // M30: the programs to open with under opening with the first. The image
+    // information a group of its own since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3).
+    QCOMPARE(DisplayedItems(Menu(window, "menuFile")),
+             (QStringList{"action_global_open_file", "action_global_open_folder", "|",
+                          "action_global_open_externally", "menuOpenWith",
+                          "action_global_show_in_explorer", "|", "action_global_new_folder",
+                          "action_global_move_to_trash", "action_global_rename", "|",
+                          "action_global_show_image_info", "|", "action_global_settings", "|",
+                          "action_global_quit"}));
+    // The search (M16.6) in the thumbnail mode only. Copying the image with
+    // cutting, copying and pasting since M32.5.
+    QCOMPARE(
+        DisplayedItems(Menu(window, "menuEdit")),
+        (QStringList{"action_global_undo", "action_global_redo", "|", "action_global_cut",
+                     "action_global_copy", "action_global_paste", "action_global_copy_image", "|",
+                     "action_thumbnail_mode_select_all", "|", "action_thumbnail_mode_search"}));
+    QCOMPARE(DisplayedItems(Menu(window, "menuView")),
              (QStringList{"action_global_toggle_thumbnail_mode",
                           "action_global_toggle_preview_mode", "action_global_toggle_reading_mode",
-                          "menuThumbnailSize", "actionShowFilenames",
+                          "|", "menuThumbnailSize", "actionShowFilenames", "|",
                           "action_global_toggle_folder_tree",  // M28.5
                           "action_global_toggle_bookmarks_bar", "action_global_toggle_fullscreen",
                           "action_global_toggle_immersive_mode",  // M28.5 (M28.5-17: here too)
+                          "|",
                           "menuSort",  // Group By and the groups' items: for the results
                                        // only (M29-18), groupMenu_viewAndContextMenus_*
-                          "action_global_show_error_list", "action_global_refresh"}));
-    QCOMPARE(ShownItems(Menu(window, "menuGo")),
+                          "|", "action_global_show_error_list", "action_global_refresh"}));
+    QCOMPARE(DisplayedItems(Menu(window, "menuGo")),
              (QStringList{"action_global_go_back", "action_global_go_forward",
-                          "action_global_go_up", "action_thumbnail_mode_next_folder",
+                          "action_global_go_up", "|", "action_thumbnail_mode_next_folder",
                           "action_thumbnail_mode_previous_folder"}));
+    // The bookmarks bar named as the folder tree is (M32.5, 工作項目 3).
+    QCOMPARE(Action(window, "action_global_toggle_bookmarks_bar")->text(),
+             QStringLiteral("Boo&kmarks Bar"));
+    QCOMPARE(Action(window, "action_global_copy_image")->text(), QStringLiteral("Cop&y Image"));
 }
 
 void TestMainWindow::menus_previewMode_showItsItemsOnly()
 {
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
-    QCOMPARE(ShownItems(Menu(window, "menuFile")),
-             (QStringList{"action_global_open_file", "action_global_open_folder",
-                          "action_global_show_in_explorer", "action_global_move_to_trash",
-                          "action_global_show_image_info", "action_global_settings",
+    QCOMPARE(DisplayedItems(Menu(window, "menuFile")),
+             (QStringList{"action_global_open_file", "action_global_open_folder", "|",
+                          "action_global_show_in_explorer", "|", "action_global_move_to_trash", "|",
+                          "action_global_show_image_info", "|", "action_global_settings", "|",
                           "action_global_quit"}));
-    QCOMPARE(ShownItems(Menu(window, "menuEdit")),
-             (QStringList{"action_global_undo", "action_global_redo", "action_global_copy_image"}));
-    QCOMPARE(ShownItems(Menu(window, "menuView")),
+    QCOMPARE(
+        DisplayedItems(Menu(window, "menuEdit")),
+        (QStringList{"action_global_undo", "action_global_redo", "|", "action_global_copy_image"}));
+    // In groups since M32.5 (docs/milestones/M32.5-interface-structure.md,
+    // 工作項目 3, R2-U110): showing the page, its playing and quality, the
+    // bars and the window, the order, the window's lists. Turning in a
+    // submenu, as the page's menu has it; showing and hiding the control
+    // bars here too (Tab).
+    QCOMPARE(DisplayedItems(Menu(window, "menuView")),
              (QStringList{"action_global_toggle_thumbnail_mode",
                           "action_global_toggle_preview_mode",
                           "action_global_toggle_reading_mode",
+                          "|",
                           "menuDisplayMode",
-                          "menuInterpolation",
-                          "menuAnimation",
                           "action_preview_mode_zoom_in",
                           "action_preview_mode_zoom_out",
-                          "action_preview_mode_rotate_clockwise",
-                          "action_preview_mode_rotate_counterclockwise",
-                          "action_preview_mode_flip_horizontally",
-                          "action_preview_mode_flip_vertically",
+                          "menuRotateAndFlip",
+                          "|",
+                          "menuAnimation",
+                          "menuInterpolation",
+                          "|",
                           "menuLayout",
+                          "action_preview_mode_toggle_control_bars",
                           "action_global_toggle_folder_tree",
                           "action_global_toggle_bookmarks_bar",
                           "action_global_toggle_fullscreen",
                           "action_global_toggle_immersive_mode",
+                          "|",
                           "menuSort",
+                          "|",
                           "action_global_show_error_list",
                           "action_global_refresh"}));
+    QCOMPARE(Menu(window, "menuRotateAndFlip")->title(), QStringLiteral("Rotate and F&lip"));
+    QCOMPARE(
+        ShownItems(Menu(window, "menuRotateAndFlip")),
+        (QStringList{
+            "action_preview_mode_rotate_clockwise", "action_preview_mode_rotate_counterclockwise",
+            "action_preview_mode_flip_horizontally", "action_preview_mode_flip_vertically"}));
+    QCOMPARE(Action(window, "action_preview_mode_toggle_control_bars")->text(),
+             QStringLiteral("Show or Hide the &Control Bars"));
     // docs/milestones/M12-animation.md, 圖 3: also on a page that is no
     // animation, playing and the steps grey then.
     QCOMPARE(
@@ -5438,13 +5483,18 @@ void TestMainWindow::menus_previewMode_showItsItemsOnly()
                      "actionLeftToRight", "actionAutoRotateNone", "actionAutoRotateClockwise",
                      "actionAutoRotateCounterclockwise", "action_preview_mode_switch_display_mode",
                      "action_preview_mode_input_zoom"}));
+    // Back to the thumbnails with the going back since M32.5 (工作項目 3), with
+    // its key (Esc) as the page's menu says it.
     QCOMPARE(
-        ShownItems(Menu(window, "menuGo")),
+        DisplayedItems(Menu(window, "menuGo")),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
-                     "action_preview_mode_next_image", "action_preview_mode_previous_image",
-                     "action_preview_mode_first_image", "action_preview_mode_last_image",
-                     "action_preview_mode_go_to_page", "action_preview_mode_next_folder",
-                     "action_preview_mode_previous_folder"}));
+                     "actionBackToThumbnails", "|", "action_preview_mode_next_image",
+                     "action_preview_mode_previous_image", "action_preview_mode_first_image",
+                     "action_preview_mode_last_image", "action_preview_mode_go_to_page", "|",
+                     "action_preview_mode_next_folder", "action_preview_mode_previous_folder"}));
+    emit Menu(window, "menuGo")->aboutToShow();
+    QCOMPARE(Action(window, "actionBackToThumbnails")->text(),
+             QStringLiteral("Back to &Thumbnails\tEsc"));
     QCOMPARE(Action(window, "action_preview_mode_next_image")->text(),
              QStringLiteral("&Next Page"));
     QCOMPARE(Action(window, "action_preview_mode_previous_image")->text(),
@@ -5860,11 +5910,13 @@ void TestMainWindow::previewContextMenu_hasTheViewingItems()
     MainWindow window(*settings_, paths_);
     EnterPreviewAt(window, 2);
     const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
-    QCOMPARE(ShownItemsAndSeparators(menu.get()),
+    // The modes a group of their own since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3), as the reading mode's.
+    QCOMPARE(DisplayedItems(menu.get()),
              (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
                           "action_preview_mode_next_folder", "action_preview_mode_previous_folder",
                           "|", "menuDisplayMode", "menuRotateAndFlip",
-                          "action_global_toggle_fullscreen", "actionToReadingMode",
+                          "action_global_toggle_fullscreen", "|", "actionToReadingMode",
                           "actionBackToThumbnails", "|", "action_global_add_bookmark",
                           "action_global_show_in_explorer", "action_global_copy_image",
                           "action_global_show_image_info", "|", "action_global_move_to_trash"}));
@@ -5909,14 +5961,17 @@ void TestMainWindow::previewContextMenu_animation_hasPlayOrPause()
     MainWindow window(*settings_, paths_);
     EnterPreviewIn(window, album, 0);
     const std::unique_ptr<QMenu> menu(window.CreatePreviewContextMenu());
-    QCOMPARE(ShownItems(menu.get()),
-             (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
-                          "action_preview_mode_next_folder", "action_preview_mode_previous_folder",
-                          "menuDisplayMode", "menuRotateAndFlip", "action_global_toggle_fullscreen",
-                          "actionToReadingMode", "actionBackToThumbnails",
-                          "action_preview_mode_toggle_animation", "action_global_add_bookmark",
-                          "action_global_show_in_explorer", "action_global_copy_image",
-                          "action_global_show_image_info", "action_global_move_to_trash"}));
+    // With showing the page since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3), not after the modes.
+    QCOMPARE(
+        DisplayedItems(menu.get()),
+        (QStringList{"action_preview_mode_next_image", "action_preview_mode_previous_image",
+                     "action_preview_mode_next_folder", "action_preview_mode_previous_folder", "|",
+                     "menuDisplayMode", "menuRotateAndFlip", "action_preview_mode_toggle_animation",
+                     "action_global_toggle_fullscreen", "|", "actionToReadingMode",
+                     "actionBackToThumbnails", "|", "action_global_add_bookmark",
+                     "action_global_show_in_explorer", "action_global_copy_image",
+                     "action_global_show_image_info", "|", "action_global_move_to_trash"}));
 }
 
 void TestMainWindow::previewContextMenu_closedByALeftPressOnThePage_pressNotGivenAgain()
@@ -5986,7 +6041,15 @@ void TestMainWindow::previewContextMenu_newItems_theMenusActionsWithTheirKeys()
     QCOMPARE(key("action_preview_mode_previous_folder"), QStringLiteral("Alt+Up"));
     QVERIFY(in_menu("menuGo", "action_preview_mode_next_folder"));
     QVERIFY(in_menu("menuGo", "action_preview_mode_previous_folder"));
-    const QMenu* turning = menu->findChild<QMenu*>(QStringLiteral("menuRotateAndFlip"));
+    // The View menu's since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3): among the page menu's items.
+    const QMenu* turning = nullptr;
+    for (const QAction* action : menu->actions()) {
+        if (action->menu() != nullptr &&
+            action->menu()->objectName() == QLatin1String("menuRotateAndFlip")) {
+            turning = action->menu();
+        }
+    }
     QVERIFY(turning != nullptr);
     QCOMPARE(ShownItems(turning), (QStringList{"action_preview_mode_rotate_clockwise",
                                                "action_preview_mode_rotate_counterclockwise",
@@ -5996,10 +6059,8 @@ void TestMainWindow::previewContextMenu_newItems_theMenusActionsWithTheirKeys()
     QCOMPARE(key("action_preview_mode_rotate_counterclockwise"), QStringLiteral("Shift+R"));
     QCOMPARE(key("action_preview_mode_flip_horizontally"), QStringLiteral("H"));
     QCOMPARE(key("action_preview_mode_flip_vertically"), QStringLiteral("V"));
-    for (const QAction* action : turning->actions()) {
-        QVERIFY2(Menu(window, "menuView")->actions().contains(action),
-                 qPrintable(action->objectName()));
-    }
+    // The View menu's submenu itself (M32.5, 工作項目 3).
+    QVERIFY(Menu(window, "menuView")->actions().contains(turning->menuAction()));
     const QChar letter = MnemonicOf(turning->title());
     QVERIFY(!letter.isNull());
     for (const QAction* action : menu->actions()) {
@@ -7065,9 +7126,16 @@ void TestMainWindow::layoutMenu_previewAndReadingModesOnly_aCheckForEachBar()
     MainWindow window(*settings_, paths_);
     const QMenu* menu = Menu(window, "menuLayout");
     const QList<QAction*> items = Menu(window, "menuView")->actions();
-    // The folder tree between (docs/milestones/M28.5-left-bar.md, 圖 6).
-    QCOMPARE(items.indexOf(menu->menuAction()) + 2,
-             items.indexOf(Action(window, "action_global_toggle_bookmarks_bar")));
+    // The folder tree between (docs/milestones/M28.5-left-bar.md, 圖 6); the
+    // control bars (each page mode's) before it since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3).
+    const qsizetype layout = items.indexOf(menu->menuAction());
+    QVERIFY(layout >= 0);
+    QCOMPARE(items.mid(layout + 1, 4),
+             (QList<QAction*>{Action(window, "action_preview_mode_toggle_control_bars"),
+                              Action(window, "action_reading_mode_toggle_control_bars"),
+                              Action(window, "action_global_toggle_folder_tree"),
+                              Action(window, "action_global_toggle_bookmarks_bar")}));
     QCOMPARE(MnemonicOf(menu->title()), QChar(u'Y'));
     QVERIFY(!menu->menuAction()->isVisible());  // the thumbnail mode
     EnterPreviewAt(window, 2);
@@ -7077,9 +7145,11 @@ void TestMainWindow::layoutMenu_previewAndReadingModesOnly_aCheckForEachBar()
     QAction* top = Action(window, "actionLayoutTopBar");
     QAction* bottom = Action(window, "actionLayoutBottomBar");
     QAction* left = Action(window, "actionLayoutLeftBar");
-    QCOMPARE(top->text(), QStringLiteral("&Top Bar"));
-    QCOMPARE(bottom->text(), QStringLiteral("&Bottom Bar"));
-    QCOMPARE(left->text(), QStringLiteral("&Left Bar"));
+    // Saying what the check means since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3, R2-U112).
+    QCOMPARE(top->text(), QStringLiteral("Always Show the &Top Bar"));
+    QCOMPARE(bottom->text(), QStringLiteral("Always Show the &Bottom Bar"));
+    QCOMPARE(left->text(), QStringLiteral("Always Show the &Left Bar"));
     QVERIFY(top->isCheckable() && bottom->isCheckable() && left->isCheckable());
     QVERIFY(top->isChecked());
     QVERIFY(!bottom->isChecked());
@@ -7768,9 +7838,11 @@ void TestMainWindow::folderTreeAction_menuAndKey_eachModeTheBarFloatsWithIt()
     window.resize(800, 600);
     QAction* action = Action(window, "action_global_toggle_folder_tree");
     const QList<QAction*> items = Menu(window, "menuView")->actions();
+    // The control bars (each page mode's) between since M32.5
+    // (docs/milestones/M32.5-interface-structure.md, 工作項目 3).
     const qsizetype layout = items.indexOf(Menu(window, "menuLayout")->menuAction());
-    QCOMPARE(items.indexOf(action), layout + 1);
-    QCOMPARE(items.indexOf(Action(window, "action_global_toggle_bookmarks_bar")), layout + 2);
+    QCOMPARE(items.indexOf(action), layout + 3);
+    QCOMPARE(items.indexOf(Action(window, "action_global_toggle_bookmarks_bar")), layout + 4);
     QCOMPARE(action->text(), QStringLiteral("F&older Tree"));
     QVERIFY(action->isCheckable());
     QVERIFY(action->isVisible());  // the thumbnail mode
@@ -8921,9 +8993,9 @@ void TestMainWindow::folderTreeMenu_items_asTheThumbnailsEnabledAsTheyCan()
         QVERIFY2(action->isSeparator() || action->isEnabled(), qPrintable(action->objectName()));
     }
     QCOMPARE(items,
-             (QStringList{"actionTreeOpen", "actionTreeShowInExplorer", "|", "actionTreeDelete",
-                          "actionTreeRename", "|", "actionTreeNewFolder", "|", "actionTreeBookmark",
-                          "actionTreeRefresh", "|", "actionLocate", "actionCollapseAll"}));
+             (QStringList{"actionTreeOpen", "actionTreeShowInExplorer", "|", "actionTreeNewFolder",
+                          "actionTreeBookmark", "|", "actionTreeRename", "actionTreeDelete", "|",
+                          "actionTreeRefresh", "actionLocate", "actionCollapseAll"}));
     QCOMPARE(Action(window, "actionTreeDelete")->text(),
              Action(window, "action_global_move_to_trash")->text());
     QCOMPARE(Action(window, "actionTreeRename")->text(),
@@ -11618,10 +11690,10 @@ void TestMainWindow::bookmarksMenu_opened_hasItsActionsThenTheBookmarks()
     const QMenu* menu = OpenBookmarksMenu(window);
     QVERIFY(menu != nullptr);
     QCOMPARE(menu->title(), QStringLiteral("&Bookmarks"));
-    QCOMPARE(TextsOf(menu), (QStringList{QStringLiteral("&Bookmark This Location…"),
-                                         QStringLiteral("Bookmark &Manager…"),
-                                         QStringLiteral("Show Boo&kmarks Bar"), QStringLiteral("-"),
-                                         QStringLiteral("作品A"), QStringLiteral("連載中")}));
+    QCOMPARE(TextsOf(menu),
+             (QStringList{QStringLiteral("&Bookmark This Location…"),
+                          QStringLiteral("Bookmark &Manager…"), QStringLiteral("Boo&kmarks Bar"),
+                          QStringLiteral("-"), QStringLiteral("作品A"), QStringLiteral("連載中")}));
     const QMenu* submenu = menu->actions().last()->menu();
     QVERIFY(submenu != nullptr);
     QCOMPARE(TextsOf(submenu), QStringList{QStringLiteral("第2卷")});
@@ -11636,10 +11708,9 @@ void TestMainWindow::bookmarksMenu_opened_hasItsActionsThenTheBookmarks()
 void TestMainWindow::bookmarksMenu_noBookmarks_hasItsActionsOnly()
 {
     MainWindow window(*settings_, paths_);
-    QCOMPARE(
-        TextsOf(OpenBookmarksMenu(window)),
-        (QStringList{QStringLiteral("&Bookmark This Location…"),
-                     QStringLiteral("Bookmark &Manager…"), QStringLiteral("Show Boo&kmarks Bar")}));
+    QCOMPARE(TextsOf(OpenBookmarksMenu(window)),
+             (QStringList{QStringLiteral("&Bookmark This Location…"),
+                          QStringLiteral("Bookmark &Manager…"), QStringLiteral("Boo&kmarks Bar")}));
 }
 
 void TestMainWindow::bookmarksMenu_bookmark_opensIt()
@@ -15124,35 +15195,52 @@ void TestMainWindow::readingMode_menus_showItsItemsOnly()
     MainWindow window(*settings_, paths_);
     window.resize(800, 600);
     EnterReadingIn(window, album, 0);
-    QCOMPARE(ShownItems(Menu(window, "menuFile")),
-             (QStringList{"action_global_open_file", "action_global_open_folder",
-                          "action_global_show_in_explorer", "action_global_move_to_trash",
-                          "action_global_show_image_info", "action_global_settings",
+    QCOMPARE(DisplayedItems(Menu(window, "menuFile")),
+             (QStringList{"action_global_open_file", "action_global_open_folder", "|",
+                          "action_global_show_in_explorer", "|", "action_global_move_to_trash", "|",
+                          "action_global_show_image_info", "|", "action_global_settings", "|",
                           "action_global_quit"}));
-    QCOMPARE(ShownItems(Menu(window, "menuEdit")),
-             (QStringList{"action_global_undo", "action_global_redo", "action_global_copy_image"}));
     QCOMPARE(
-        ShownItems(Menu(window, "menuView")),
-        (QStringList{"action_global_toggle_thumbnail_mode", "action_global_toggle_preview_mode",
-                     "action_global_toggle_reading_mode", "menuPageWidth",
-                     "menuReadingAnimation",  // M16.5
-                     "menuInterpolation", "action_reading_mode_toggle_control_bars", "menuLayout",
-                     "action_global_toggle_folder_tree", "action_global_toggle_bookmarks_bar",
-                     "action_global_toggle_fullscreen", "action_global_toggle_immersive_mode",
-                     "menuSort", "action_global_show_error_list", "action_global_refresh"}));
+        DisplayedItems(Menu(window, "menuEdit")),
+        (QStringList{"action_global_undo", "action_global_redo", "|", "action_global_copy_image"}));
+    // In the preview mode's groups since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3): the page width second.
+    QCOMPARE(DisplayedItems(Menu(window, "menuView")),
+             (QStringList{"action_global_toggle_thumbnail_mode",
+                          "action_global_toggle_preview_mode",
+                          "action_global_toggle_reading_mode",
+                          "|",
+                          "menuPageWidth",
+                          "|",
+                          "menuReadingAnimation",  // M16.5
+                          "menuInterpolation",
+                          "|",
+                          "menuLayout",
+                          "action_reading_mode_toggle_control_bars",
+                          "action_global_toggle_folder_tree",
+                          "action_global_toggle_bookmarks_bar",
+                          "action_global_toggle_fullscreen",
+                          "action_global_toggle_immersive_mode",
+                          "|",
+                          "menuSort",
+                          "|",
+                          "action_global_show_error_list",
+                          "action_global_refresh"}));
     QCOMPARE(ShownItems(Menu(window, "menuPageWidth")),  // wider ones first (M14-01)
              (QStringList{"action_reading_mode_zoom_original", "actionPageWidth200",
                           "actionPageWidth150", "action_reading_mode_zoom_fit", "actionPageWidth90",
                           "actionPageWidth80", "actionPageWidth70", "actionPageWidth60",
                           "actionPageWidth50", "actionShrinkOnly", "action_reading_mode_zoom_in",
                           "action_reading_mode_zoom_out", "action_reading_mode_input_zoom"}));
+    // The pages in the preview mode's order since M32.5 (工作項目 3): the
+    // first and the last after the next and the previous.
     QCOMPARE(
-        ShownItems(Menu(window, "menuGo")),
+        DisplayedItems(Menu(window, "menuGo")),
         (QStringList{"action_global_go_back", "action_global_go_forward", "action_global_go_up",
-                     "action_reading_mode_scroll_to_top", "action_reading_mode_scroll_to_bottom",
-                     "action_reading_mode_next_image", "action_reading_mode_previous_image",
-                     "action_reading_mode_go_to_page", "action_reading_mode_next_folder",
-                     "action_reading_mode_previous_folder"}));
+                     "actionBackToThumbnails", "|", "action_reading_mode_next_image",
+                     "action_reading_mode_previous_image", "action_reading_mode_scroll_to_top",
+                     "action_reading_mode_scroll_to_bottom", "action_reading_mode_go_to_page", "|",
+                     "action_reading_mode_next_folder", "action_reading_mode_previous_folder"}));
     // The interpolation chosen there is the preview mode's too.
     Action(window, "actionInterpolation4")->trigger();  // Lanczos
     QCOMPARE(Reading(window)->GetInterpolation(), Interpolation::Lanczos);
@@ -15229,8 +15317,8 @@ void TestMainWindow::readingMode_contextMenu_onThePageClicked()
         QCOMPARE(
             ShownItems(menu.get()),
             (QStringList{"action_reading_mode_next_folder", "action_reading_mode_previous_folder",
-                         "menuPageWidth", "actionToPreviewMode", "actionBackToThumbnails",
-                         "action_global_toggle_fullscreen", "action_global_add_bookmark",
+                         "menuPageWidth", "action_global_toggle_fullscreen", "actionToPreviewMode",
+                         "actionBackToThumbnails", "action_global_add_bookmark",
                          "action_global_show_in_explorer", "action_global_copy_image",
                          "action_global_show_image_info", "action_global_move_to_trash"}));
         QCOMPARE(window.GetFileActions().GetPreviewPage()->name, QStringLiteral("002.png"));
@@ -15271,12 +15359,15 @@ void TestMainWindow::readingMode_contextMenu_newItemsInTheOrderOfFigure7()
     window.resize(800, 600);
     EnterReadingIn(window, album, 0);
     const std::unique_ptr<QMenu> menu(window.CreateReadingContextMenu(std::nullopt));
-    QCOMPARE(ShownItemsAndSeparators(menu.get()),
-             (QStringList{"action_reading_mode_next_folder", "action_reading_mode_previous_folder",
-                          "|", "menuPageWidth", "actionToPreviewMode", "actionBackToThumbnails",
-                          "action_global_toggle_fullscreen", "|", "action_global_add_bookmark",
-                          "action_global_show_in_explorer", "action_global_copy_image",
-                          "action_global_show_image_info", "|", "action_global_move_to_trash"}));
+    // As the preview mode's since M32.5 (docs/milestones/
+    // M32.5-interface-structure.md, 工作項目 3): the modes a group of their own.
+    QCOMPARE(
+        DisplayedItems(menu.get()),
+        (QStringList{"action_reading_mode_next_folder", "action_reading_mode_previous_folder", "|",
+                     "menuPageWidth", "action_global_toggle_fullscreen", "|", "actionToPreviewMode",
+                     "actionBackToThumbnails", "|", "action_global_add_bookmark",
+                     "action_global_show_in_explorer", "action_global_copy_image",
+                     "action_global_show_image_info", "|", "action_global_move_to_trash"}));
     QVERIFY(menu->actions().contains(Menu(window, "menuPageWidth")->menuAction()));
     QVERIFY(Menu(window, "menuGo")
                 ->actions()
