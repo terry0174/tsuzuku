@@ -682,6 +682,43 @@ public:
     }
 };
 
+// How far the settings are in from their group's title (docs/milestones/
+// M32.5-interface-structure.md, M32.5-02, the owner's R3): two thirds of a
+// line.
+int RowIndent(const QFontMetrics& metrics)
+{
+    return metrics.height() * 2 / 3;
+}
+
+// A page's form (Page()). Its rows in from the groups' titles by its own
+// left margin, the titles moved back out over it (M32.5-02, M32.5-03): a
+// field that does not fit beside its label goes under it (the largest
+// fonts, the dialog no wider than the screen, M18.5-07) and starts where the
+// labels' texts do, not at the titles. Its margin from its page's font
+// (PageContent).
+class PageForm : public QFormLayout {
+public:
+    PageForm()
+    {
+        setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        setRowWrapPolicy(QFormLayout::WrapLongRows);
+    }
+
+    void setGeometry(const QRect& rect) override
+    {
+        QFormLayout::setGeometry(rect);
+        const int right = rect.right() - contentsMargins().right();
+        for (int row = 0; row < rowCount(); ++row) {
+            const QLayoutItem* item = itemAt(row, QFormLayout::SpanningRole);
+            QWidget* heading = item != nullptr ? item->widget() : nullptr;
+            if (heading != nullptr && heading->objectName() == QLatin1String("settingsSection")) {
+                const QRect at = heading->geometry();
+                heading->setGeometry(rect.left(), at.top(), right - rect.left() + 1, at.height());
+            }
+        }
+    }
+};
+
 // The settings of a page, laid out from scratch when the scroll area makes
 // them another size. QFormLayout keeps the rows' heights for two widths in
 // one list, the width it has and its size hint's (Qt 6.12, qformlayout.cpp:
@@ -690,6 +727,14 @@ public:
 // placed at those heights: the expected use of memory, taller with its
 // warning, was cut off (M18.5).
 class PageContent : public QWidget {
+public:
+    // form in from the titles as its font says (RowIndent()).
+    void SetForm(PageForm* form)
+    {
+        form_ = form;
+        Indent();
+    }
+
 protected:
     void resizeEvent(QResizeEvent* event) override
     {
@@ -698,6 +743,24 @@ protected:
         layout()->invalidate();
         layout()->activate();
     }
+
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange) {
+            Indent();
+        }
+    }
+
+private:
+    void Indent()
+    {
+        if (form_ != nullptr) {
+            form_->setContentsMargins(RowIndent(fontMetrics()), 0, 0, 0);
+        }
+    }
+
+    PageForm* form_ = nullptr;
 };
 
 // A page of settings: its form scrolls when the dialog cannot be as tall as
@@ -714,9 +777,10 @@ QWidget* Page(QFormLayout** form, QWidget* parent)
     // moves as it comes and goes; on both sides, the page balanced
     // (docs/milestones/M30-startup-history.md, M30-13).
     content_layout->setContentsMargins(OverlayScrollBar::kRoom, 0, OverlayScrollBar::kRoom, 0);
-    *form = new QFormLayout;
-    (*form)->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    content_layout->addLayout(*form);
+    auto* page_form = new PageForm;
+    *form = page_form;
+    content_layout->addLayout(page_form);
+    content->SetForm(page_form);
     content_layout->addStretch(1);
     auto* scroll = new PageScrollArea(page);
     // Tab goes from the tabs to the first setting: the area, without a
@@ -957,14 +1021,6 @@ void AddSection(QFormLayout* form, const QString& title)
     form->addRow(new SectionHeading(title, form->rowCount() == 0));
 }
 
-// How far the settings are in from their group's title (docs/milestones/
-// M32.5-interface-structure.md, M32.5-02, the owner's R3): two thirds of a
-// line.
-int RowIndent(const QFontMetrics& metrics)
-{
-    return metrics.height() * 2 / 3;
-}
-
 // A setting's label (M15): as tall as the control its key goes to, the first
 // of its row, so that its text is level with the control's. A row taller for
 // a note or more check boxes gives a label up to 7/4 of its height
@@ -976,31 +1032,12 @@ public:
         setBuddy(control);
         // Given no more than its size hint (QFormLayout: its maximum).
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-        Indent();
     }
 
     QSize sizeHint() const override { return Level(QLabel::sizeHint()); }
     QSize minimumSizeHint() const override { return Level(QLabel::minimumSizeHint()); }
 
-protected:
-    void changeEvent(QEvent* event) override
-    {
-        QLabel::changeEvent(event);
-        if (event->type() == QEvent::FontChange) {
-            Indent();
-        }
-    }
-
 private:
-    // A little in from its group's title (RowIndent()); the field column
-    // with it. Its other margins as they are.
-    void Indent()
-    {
-        QMargins margins = contentsMargins();
-        margins.setLeft(RowIndent(fontMetrics()));
-        setContentsMargins(margins);
-    }
-
     QSize Level(QSize size) const
     {
         size.setHeight(std::max(size.height(), control_->sizeHint().height()));
@@ -2637,9 +2674,7 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     auto* programs_label = new RowLabel(tr("&External programs:"), programs_row);
     programs_label->setBuddy(external_programs_);
     programs_label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    QMargins programs_margins = programs_label->contentsMargins();  // its indent kept
-    programs_margins.setTop(external_programs_->frameWidth() + 2);
-    programs_label->setContentsMargins(programs_margins);
+    programs_label->setContentsMargins(0, external_programs_->frameWidth() + 2, 0, 0);
     form->addRow(programs_label, programs_field);
     ShowPrograms(0);
 
@@ -3037,13 +3072,6 @@ QWidget* SettingsDialog::CreatePerformancePage()
     auto* usage = new MemoryUsageView(page);
     usage->SetEstimate(MemoryEstimate::Of(settings_));
     form->addRow(usage);
-    // In from the group's title as the settings are (RowIndent()), again in
-    // a new font.
-    const auto indent_usage = [usage] {
-        usage->setContentsMargins(RowIndent(usage->fontMetrics()), 0, 0, 0);
-    };
-    indent_usage();
-    align_values_ << indent_usage;
     const auto update_usage = [this, usage] {
         usage->SetEstimate(MemoryEstimate::Of(settings_));
     };

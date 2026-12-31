@@ -179,6 +179,7 @@ private slots:
     void look_sidebarAndCloseRow_apartFromThePage();
     void look_linesAndListFrames_seenOnThePage();
     void look_groupTitles_largerTheirSettingsALittleIn();
+    void form_rowWiderThanThePage_itsFieldUnderTheLabelFromItsText();
     void labels_withAMnemonic_giveTheirControlTheFocus();
     void labels_withAMnemonic_haveABuddy();
     void enterKey_inTheProgramsList_pressesNoButton();
@@ -1325,6 +1326,9 @@ void TestSettingsDialog::dependents_eachTab_indentedUnderWhatTheyBelongTo()
         return Find<QWidget>(dialog, name)->mapTo(&dialog, QPoint()).x();
     };
     ShowCategory(dialog, QStringLiteral("&Preview Mode"));
+    // As wide as it would be (offscreen's screen is narrower: rows that do
+    // not fit wrap, M32.5-03).
+    dialog.resize(dialog.sizeHint().width(), dialog.height());
     QTRY_VERIFY(left("firstPageSingleCheck") > left("doublePageCheck"));
     QCOMPARE(left("widePageSingleCheck"), left("firstPageSingleCheck"));
     QCOMPARE(left("doublePageCheck"), left("displayModeCombo"));  // with the lists
@@ -1581,6 +1585,10 @@ void TestSettingsDialog::labels_ofEachRow_levelWithTheirControl()
         ApplyFontSize(font_size);
         SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
         ShowCategory(dialog, QStringLiteral("&General"));
+        // As wide as it would be: offscreen's screen, 800 pixels, is
+        // narrower, and a row that does not fit puts its field under its
+        // label (M32.5-03).
+        dialog.resize(dialog.sizeHint().width(), dialog.height());
         CheckLabelsLevelWithTheirControls(dialog);
         if (QTest::currentTestFailed()) {
             qWarning("font size %d", font_size);
@@ -6060,6 +6068,56 @@ void TestSettingsDialog::look_groupTitles_largerTheirSettingsALittleIn()
     auto* usage = page->findChild<MemoryUsageView*>();
     QVERIFY(usage != nullptr);
     QCOMPARE(text_left(usage, page) - text_left(title, page), indent);
+}
+
+void TestSettingsDialog::form_rowWiderThanThePage_itsFieldUnderTheLabelFromItsText()
+{
+    // docs/milestones/M32.5-interface-structure.md, M32.5-03: at the largest
+    // fonts the dialog as wide as the screen and no wider (M18.5-07; with the
+    // list at the left, 32 points in English were 2262 pixels): a field that
+    // does not fit beside its label goes under it, from where the labels'
+    // texts start, the titles out at the left; the rows that fit stay.
+    SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"), shortcuts_.get());
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    ShowCategory(dialog, QStringLiteral("&Viewing"));
+    QWidget* page = Pages(dialog)->currentWidget();
+    auto* form = page->findChild<QFormLayout*>();
+    QVERIFY(form != nullptr);
+    QCOMPARE(form->rowWrapPolicy(), QFormLayout::WrapLongRows);
+    const auto wrapped = [form] {
+        QList<int> rows;
+        for (int row = 0; row < form->rowCount(); ++row) {
+            const QLayoutItem* label = form->itemAt(row, QFormLayout::LabelRole);
+            const QLayoutItem* field = form->itemAt(row, QFormLayout::FieldRole);
+            if (label != nullptr && field != nullptr && label->widget() != nullptr &&
+                label->widget()->isVisible() &&
+                field->geometry().top() > label->geometry().bottom()) {
+                rows << row;
+            }
+        }
+        return rows;
+    };
+    // As wide as it would be (on a screen not narrower, offscreen's is 800
+    // pixels): none wraps. As narrow as it can be: some do.
+    dialog.resize(dialog.sizeHint().width(), dialog.height());
+    QTRY_VERIFY(wrapped().isEmpty());
+    dialog.resize(dialog.minimumSizeHint().width(), dialog.height());
+    QTRY_VERIFY(!wrapped().isEmpty());
+    // A field too wide for its column under its label, from where the
+    // labels' texts start; one whose label is too wide for theirs in its
+    // column, on the next line. None from the titles.
+    const QWidget* heading = page->findChild<QWidget*>(QStringLiteral("settingsSection"));
+    QVERIFY(heading != nullptr);
+    int from_the_labels = 0;
+    for (const int row : wrapped()) {
+        const QRect label = form->itemAt(row, QFormLayout::LabelRole)->geometry();
+        const QRect field = form->itemAt(row, QFormLayout::FieldRole)->geometry();
+        QVERIFY2(field.left() >= label.left(), qPrintable(QString::number(row)));
+        QVERIFY(heading->geometry().left() < label.left());
+        from_the_labels += field.left() == label.left() ? 1 : 0;
+    }
+    QVERIFY(from_the_labels > 0);
 }
 
 void TestSettingsDialog::restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults()

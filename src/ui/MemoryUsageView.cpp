@@ -527,8 +527,7 @@ void MemoryUsageView::paintEvent(QPaintEvent* /*event*/)
     painter.setPen(theme.input_border);
     painter.setBrush(theme.input_background);
     const qreal radius = fontMetrics().height() / 4.0;
-    // Within its margins (the settings' rows in from their titles, M32.5-02).
-    painter.drawRoundedRect(QRectF(contentsRect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 }
 
 void MemoryUsageView::Update()
