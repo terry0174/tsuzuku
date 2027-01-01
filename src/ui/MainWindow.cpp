@@ -98,6 +98,7 @@
 #include "ui/SettingsDialog.h"
 #include "ui/ShortcutsPage.h"
 #include "ui/SidePanel.h"
+#include "ui/SizeText.h"
 #include "ui/SystemOpen.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
@@ -4099,11 +4100,10 @@ void MainWindow::OnSelectionChanged()
     const QLocale locale;
     if (selected.single == nullptr) {
         // How many, and how large the files are (a folder's size is unknown).
-        selection_->setText(selected.has_files
-                                ? tr("%1 items selected, %2")
-                                      .arg(selected.count)
-                                      .arg(locale.formattedDataSize(selected.file_bytes))
-                                : tr("%1 items selected").arg(selected.count));
+        selection_->setText(selected.has_files ? tr("%1 items selected, %2")
+                                                     .arg(selected.count)
+                                                     .arg(FileSizeText(selected.file_bytes, locale))
+                                               : tr("%1 items selected").arg(selected.count));
         return;
     }
     const VfsNode& node = *selected.single;
@@ -4112,7 +4112,7 @@ void MainWindow::OnSelectionChanged()
         selection_->setText(modified);
         return;
     }
-    QString text = QStringLiteral("%1  ·  %2").arg(locale.formattedDataSize(node.size), modified);
+    QString text = QStringLiteral("%1  ·  %2").arg(FileSizeText(node.size, locale), modified);
     if (node.kind == NodeKind::Image) {
         // Its size first, known once its thumbnail is made (docs/milestones/
         // M7-preview-mode.md, M7-04): until then, without it.

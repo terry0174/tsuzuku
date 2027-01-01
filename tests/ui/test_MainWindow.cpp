@@ -96,6 +96,7 @@
 #include "ui/ResultsTag.h"
 #include "ui/SearchBar.h"
 #include "ui/SidePanel.h"
+#include "ui/SizeText.h"
 #include "ui/SystemOpen.h"
 #include "ui/Theme.h"
 #include "ui/ThumbnailModel.h"
@@ -1917,8 +1918,7 @@ void TestMainWindow::select_image_showsSizeInStatusBar()
     list->setCurrentIndex(list->model()->index(2, 0));
     const QLabel* selection = window.findChild<QLabel*>(QStringLiteral("selectionLabel"));
     QVERIFY(selection != nullptr);
-    QVERIFY2(selection->text().startsWith(QLocale().formattedDataSize(2048)),
-             qPrintable(selection->text()));
+    QVERIFY2(selection->text().startsWith(FileSizeText(2048)), qPrintable(selection->text()));
 }
 
 void TestMainWindow::select_image_showsItsDimensionsOnceItsThumbnailIsMade()
@@ -1932,8 +1932,7 @@ void TestMainWindow::select_image_showsItsDimensionsOnceItsThumbnailIsMade()
     QListView* list = List(window);
     list->setCurrentIndex(list->model()->index(1, 0));  // 002.png, 64 × 48
     const QLabel* selection = window.findChild<QLabel*>(QStringLiteral("selectionLabel"));
-    const QString size =
-        QLocale().formattedDataSize(QFileInfo(album + QStringLiteral("/002.png")).size());
+    const QString size = FileSizeText(QFileInfo(album + QStringLiteral("/002.png")).size());
     QTRY_COMPARE(selection->text().section(QStringLiteral("  ·  "), 0, 1),
                  QStringLiteral("64 × 48  ·  %1").arg(size));
 }
@@ -1948,13 +1947,11 @@ void TestMainWindow::select_severalItems_showsCountAndSizeOfTheFilesInStatusBar(
     for (const int row : {0, 2, 3}) {
         list->selectionModel()->select(list->model()->index(row, 0), QItemSelectionModel::Select);
     }
-    QCOMPARE(selection->text(),
-             QStringLiteral("3 items selected, %1").arg(QLocale().formattedDataSize(2148)));
+    QCOMPARE(selection->text(), QStringLiteral("3 items selected, %1").arg(FileSizeText(2148)));
     // The folder and the archive: the archive counts as a file.
     list->selectionModel()->select(list->model()->index(0, 0), QItemSelectionModel::ClearAndSelect);
     list->selectionModel()->select(list->model()->index(1, 0), QItemSelectionModel::Select);
-    QCOMPARE(selection->text(),
-             QStringLiteral("2 items selected, %1").arg(QLocale().formattedDataSize(300)));
+    QCOMPARE(selection->text(), QStringLiteral("2 items selected, %1").arg(FileSizeText(300)));
 }
 
 void TestMainWindow::thumbnailSize_changedInTheView_isCheckedInTheMenuAndSaved()

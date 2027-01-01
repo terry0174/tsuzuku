@@ -21,6 +21,7 @@
 #include "image/Orientation.h"
 #include "ui/Appearance.h"
 #include "ui/ErrorText.h"
+#include "ui/SizeText.h"
 #include "ui/Theme.h"
 
 namespace tsuzuku {
@@ -302,9 +303,9 @@ void ImageInfoDialog::ShowRows()
     rows_ << Row{tr("Location"), image_->path.ToDisplayString()};
     const QLocale locale;
     if (image_->size > 0) {
-        rows_ << Row{tr("File size"), tr("%1 (%2 bytes)")
-                                          .arg(locale.formattedDataSize(image_->size),
-                                               locale.toString(image_->size))};
+        rows_ << Row{tr("File size"),
+                     tr("%1 (%2 bytes)")
+                         .arg(FileSizeText(image_->size, locale), locale.toString(image_->size))};
     }
     if (image_->modified.isValid()) {
         rows_ << Row{tr("Modified"),

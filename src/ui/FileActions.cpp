@@ -26,6 +26,7 @@
 #include "ui/ErrorText.h"
 #include "ui/FileProgressDialog.h"
 #include "ui/PlainText.h"
+#include "ui/SizeText.h"
 #include "ui/ThumbnailPanel.h"
 #include "utils/Paths.h"
 #include "utils/TaskScheduler.h"
@@ -522,7 +523,7 @@ std::optional<ConflictChoice> DialogFileActionsUi::AskSameName(const TransferIte
     // A row each, in columns that do not wrap: the size, then the time.
     const auto row = [&locale](const QString& which, const QFileInfo& info) {
         const QString size =
-            info.isDir() ? FileActions::tr("Folder") : locale.formattedDataSize(info.size());
+            info.isDir() ? FileActions::tr("Folder") : FileSizeText(info.size(), locale);
         const QString modified =
             FileActions::tr("modified %1")
                 .arg(locale.toString(info.lastModified(), QLocale::ShortFormat));

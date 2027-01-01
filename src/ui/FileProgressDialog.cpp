@@ -12,6 +12,7 @@
 #include <algorithm>
 
 #include "core/FileJob.h"
+#include "ui/SizeText.h"
 
 namespace tsuzuku {
 
@@ -119,8 +120,8 @@ void FileProgressDialog::OnProgress(const FileProgress& progress)
             .arg(locale.toString(progress.done_items), locale.toString(progress.total_items));
     counts_->setText(progress.total_bytes > 0
                          ? tr("%1, %2 of %3")
-                               .arg(items, locale.formattedDataSize(progress.done_bytes),
-                                    locale.formattedDataSize(progress.total_bytes))
+                               .arg(items, FileSizeText(progress.done_bytes, locale),
+                                    FileSizeText(progress.total_bytes, locale))
                          : items);
 }
 
