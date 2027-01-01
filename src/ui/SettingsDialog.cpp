@@ -2355,7 +2355,9 @@ QWidget* SettingsDialog::CreateViewingPage()
     });
     too_slow->setEnabled(autoplay->isChecked());
     connect(autoplay, &QCheckBox::toggled, too_slow, &QWidget::setEnabled);
-    AddRow(form, tr("&When frames cannot be prepared in time:"), too_slow,
+    // No longer than the label before it: the labels' column, and with it the
+    // dialog, no wider in English.
+    AddRow(form, tr("&When frames cannot keep up:"), too_slow,
            Stack({too_slow,
                   Note(tr("Animations whose frames do not all fit, when preparing them takes "
                           "longer than playing them."),

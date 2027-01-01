@@ -266,7 +266,7 @@ development_process「發布之後」，2027-01-01：
 | R4-U63 | 重做、復原失敗的說明（英文） | Nothing could be done again. If it never can be, take it off the list, so that what was undone before it can be done again.（復原的那一則同樣的寫法） | Nothing could be redone. If this can never be redone, remove it from the list so that the actions undone before it can be redone.（復原的那一則照同樣的寫法；中文照舊） |
 | R4-U63 | 閱讀歷史的筆數的說明（英文） | The History menu lists the newest 10. Lowered, the oldest past it are forgotten when the settings close | The History menu shows the 10 most recent. If you lower this, older entries are removed when you close Settings（中文照舊） |
 | R4-U76 | 效能頁的標籤、用量圖的說明、使用手冊 | 同時處理圖片的記憶體 | 處理中圖片的記憶體（英文照舊） |
-| R4-U76 | 看圖頁的動畫 | 解碼跟不上時（When decoding cannot keep up）；說明「…自動播放前量出解碼比播放慢時」 | 來不及處理影格時（When frames cannot be prepared in time）；說明「…自動播放前量出處理比播放慢時」（效能頁已經把解碼改稱處理） |
+| R4-U76 | 看圖頁的動畫 | 解碼跟不上時（When decoding cannot keep up）；說明「…自動播放前量出解碼比播放慢時」 | 來不及處理影格時（When frames cannot keep up：較長的英文讓設定對話框寬了 49 像素）；說明「…自動播放前量出處理比播放慢時」（效能頁已經把解碼改稱處理） |
 | R4-U76 | 縮放品質的說明 | 自動：縮小時以面積平均，放大時以雙三次 | 自動：縮小時平滑（面積平均），放大時高品質（雙三次）（照選項以效果命名、技術名稱放在括號裡） |
 | R4-U80 | 閱讀模式頁的分組 | 版面與捲動（Layout and Scrolling），和看圖頁的「版面」重名 | 間距與捲動（Spacing and Scrolling） |
 | R4-U47 | 名稱是 Windows 保留的裝置名稱（例如 `aux.jpg`）被擋下時的說明 | 和結尾是句點或空白的相同 | 分開說明：「名稱是 Windows 保留給裝置的名稱（例如 CON、AUX）：請先重新命名。」 |

@@ -2893,8 +2893,10 @@ void TestSettingsDialog::notes_fourthAnalysis_asTheDesign()
     // docs/milestones/M33-interface-languages.md, 設計重點 7 (R4-U63,
     // U76): the rows and notes rewritten, each on its page.
     SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    // No wider than the one before: the labels' column, and the dialog, stay
+    // as wide in English.
     QCOMPARE(LabelOf(Find<QComboBox>(dialog, "animationTooSlowCombo")),
-             QStringLiteral("&When frames cannot be prepared in time:"));
+             QStringLiteral("&When frames cannot keep up:"));
     QStringList texts;
     for (const QLabel* label : dialog.findChildren<QLabel*>()) {
         texts << label->text();
