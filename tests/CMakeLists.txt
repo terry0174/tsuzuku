@@ -335,6 +335,7 @@ tsuzuku_add_test(test_VfsTypes
 )
 tsuzuku_add_test(test_Translations
     SOURCES resources/test_Translations.cpp
+    LIBRARIES tsuzuku_core
 )
 # The installer's script against the types the program reads (docs/milestones/
 # M20-packaging-release.md); a text file, checked on every platform.

@@ -173,7 +173,7 @@ private slots:
     void sliders_eachPage_lineUpAlsoAfterTheFontChanges();
     void performanceAndThumbnailSliders_lineUpWithTheFontSizeOfTheTheme();
     void slider_aloneOnItsPage_keepsItsWidthWhileDragged();
-    void mnemonics_eachCategoryInBothLanguages_eachLetterOnce();
+    void mnemonics_eachCategoryInEachLanguage_eachLetterOnce();
     void restoreAll_button_besideCloseWithoutALetter();
     void restoreAll_confirmed_everyTabAndTheShortcutsAtTheirDefaults();
     void restoreAll_cancelled_nothingChanges();
@@ -4454,7 +4454,7 @@ void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRes
 {
     // M26.5, 圖 2 (1, 3): which way the preview mode's → and ← turn the
     // pages, in the row after the reading direction's, with a letter of its
-    // own (mnemonics_eachCategoryInBothLanguages_eachLetterOnce()); the setting shown, written
+    // own (mnemonics_eachCategoryInEachLanguage_eachLetterOnce()); the setting shown, written
     // at once, and restored to the right one being the next page.
     settings_->SetArrowKeyTurn(ArrowKeyTurn::LeftNext);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -4670,7 +4670,7 @@ void TestSettingsDialog::preview_autoRotate_afterThePageTurnDirectionWrittenAndR
     // M27, 圖 9 (2, 3): the three ways, in the row after the page turn
     // direction's, the last before the control bars (M27-14, the owner;
     // under the double page's before), with its note and a letter of its
-    // own (mnemonics_eachCategoryInBothLanguages_eachLetterOnce()); written at once, restored to
+    // own (mnemonics_eachCategoryInEachLanguage_eachLetterOnce()); written at once, restored to
     // not turning.
     settings_->SetAutoRotation(AutoRotation::Counterclockwise);
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
@@ -5355,7 +5355,7 @@ void TestSettingsDialog::performance_details_namedForWhatTheyDo()
 {
     // R2-U22 (docs/milestones/M32-performance-settings.md, 現況 2): named for
     // what they do, not for how; the letters, each once on the page with the
-    // tabs' (mnemonics_eachCategoryInBothLanguages_eachLetterOnce()).
+    // tabs' (mnemonics_eachCategoryInEachLanguage_eachLetterOnce()).
     SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
     const QList<std::pair<const char*, QString>> labels{
         {"thumbnailMemorySlider", QStringLiteral("T&humbnail memory:")},
@@ -5827,7 +5827,7 @@ void TestSettingsDialog::slider_aloneOnItsPage_keepsItsWidthWhileDragged()
     }
 }
 
-void TestSettingsDialog::mnemonics_eachCategoryInBothLanguages_eachLetterOnce()
+void TestSettingsDialog::mnemonics_eachCategoryInEachLanguage_eachLetterOnce()
 {
     // Alt and a letter switch the categories (M15, 待確認問題 1): on a page,
     // a setting with a category's letter, or another setting's, would take
@@ -5835,11 +5835,13 @@ void TestSettingsDialog::mnemonics_eachCategoryInBothLanguages_eachLetterOnce()
     // one: the check box has its own, and the label's would toggle it
     // (實作時的決定 2). In Chinese too, its texts with letters of their own:
     // the settings moved between the pages (docs/milestones/
-    // M32.5-interface-structure.md, 實作時的決定 1).
-    for (const bool chinese : {false, true}) {
+    // M32.5-interface-structure.md, 實作時的決定 1). Each language built in
+    // (M33).
+    for (const QString& language : AvailableUiLanguages()) {
         QTranslator translator;
-        if (chinese) {
-            QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
+        if (language != QLatin1String("en")) {
+            QVERIFY(translator.load(
+                QStringLiteral(":/i18n/tsuzuku_%1.qm").arg(QString(language).replace(u'-', u'_'))));
             QCoreApplication::installTranslator(&translator);
         }
         const auto uninstall =
@@ -5882,9 +5884,8 @@ void TestSettingsDialog::mnemonics_eachCategoryInBothLanguages_eachLetterOnce()
                 used.insert(letter, text);
             }
         }
-        QVERIFY2(problems.isEmpty(), qPrintable((chinese ? QStringLiteral("Chinese:\n")
-                                                         : QStringLiteral("English:\n")) +
-                                                problems.join(u'\n')));
+        QVERIFY2(problems.isEmpty(),
+                 qPrintable(language + QStringLiteral(":\n") + problems.join(u'\n')));
     }
 }
 
