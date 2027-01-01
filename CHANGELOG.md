@@ -4,6 +4,64 @@ What changed in each version of Tsuzuku. The `v0.x` tags before 1.0.0 mark the s
 
 Tsuzuku 每個版本的變更。1.0.0 之前的 `v0.x` 是開發階段的標記，沒有發布。
 
+## 1.8.0
+
+Simplified Chinese; the interface's wording revised. / 簡體中文的介面；介面的用詞重新整理。
+
+### English
+
+- **Simplified Chinese**: the interface in Simplified Chinese too, with the installer (Windows) and the menu entry (Linux). The translation was made with AI, following a glossary of the interface's terms, and checked in parts: if you find a mistake, please open an issue
+- **Language**: Settings → General → Language has Same as the System, English, Traditional Chinese and Simplified Chinese. Tsuzuku started for the first time (with no settings file yet) follows the system's language, English when it is none of these; settings from earlier versions keep their language. Switching to Same as the System when the system has the language in use asks for no restart
+- **Fonts**: in Simplified Chinese the interface is in the system's font for it (Microsoft YaHei UI on Windows, Noto Sans CJK SC on Linux), its menus, tooltips and message boxes too; in Traditional Chinese, Microsoft JhengHei UI and Noto Sans CJK TC. Characters that a font lacks are drawn in the language's font
+- **Names in archives**: Tsuzuku started for the first time sets the fallback encoding by the system's language: Big5 for Traditional Chinese, GBK for Simplified Chinese, EUC-KR for Korean, Shift-JIS for Japanese and the others (as before); earlier settings keep theirs
+- **File sizes**: in KB, MB and GB of 1,024 bytes, as the file managers write them (they were KiB and MiB)
+- **Going to a page**: the hint starts with how to go there (Click a thumbnail, Enter: Go), which stays when the bar is too narrow for all of it
+- **Wording**: many texts rewritten, for example Delete Permanently, Restore All Defaults, Restore and Restore All on the Keyboard Shortcuts page (they said Reset), Same as the System, the Theme, the Interface and the Reading Direction, Go to the Address Bar, Cover on Its Own and Wide Pages on Their Own, Flipped horizontally and vertically and Length of one loop in the image information, Location in the error list, and the notice when an animation decodes too slowly
+
+**Downloads**:
+
+- Windows 10 (1809 or later) and 11, 64-bit: `Tsuzuku-1.8.0-windows-x64-setup.exe` (the installer), `Tsuzuku-1.8.0-windows-x64-portable.zip` (the portable version). Installed over 1.7.0 or an earlier version, the settings, bookmarks and reading history are kept
+- Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and later): `Tsuzuku-1.8.0-x86_64.AppImage`
+- `SHA256SUMS.txt` has the SHA-256 of each file. The `-symbols` files are for analyzing crashes; they are not needed to run Tsuzuku
+
+How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.md).
+
+**Known limitations**:
+
+- The packages are not code-signed: Windows may say "Windows protected your PC" (More info, then Run anyway); with Smart App Control on, Windows 11 blocks them
+- Not supported: HEIC and HEIF pictures, archives with a password, split RAR archives; macOS
+- The portable version unpacked over an earlier one leaves the Qt plug-ins it no longer has: delete the files in its `imageformats` folder other than `qgif.dll` and `qtiff.dll`
+- Upgrading the portable version (Windows) or the AppImage from 1.6.1 or an earlier version, one still running is not seen by 1.8.0, which opens a second window, once
+- Going back to 1.7.0 or an earlier version with the language set to Same as the System or Simplified Chinese, that version shows Traditional Chinese
+- Going back to 1.5.0 or an earlier version, the reading history keeps its newest 10 volumes only
+
+### 正體中文
+
+- **簡體中文**：介面也有簡體中文，安裝檔（Windows）與應用程式選單（Linux）也是。翻譯由 AI 照介面的用詞對照表完成，負責人抽看過；發現錯誤時，請開 issue 告訴我們
+- **語言**：「設定 → 通用 → 語言」有依系統、English、繁體中文與简体中文。第一次執行（還沒有設定檔）照系統的語言，都不是時用英文；之前的版本的設定照它記的語言。改成依系統、而系統正是目前用的語言時，不會問要不要重新啟動
+- **字型**：簡體中文的介面用系統給簡體中文的字型（Windows 是 Microsoft YaHei UI，Linux 是 Noto Sans CJK SC），選單、提示與訊息框也是；繁體中文是 Microsoft JhengHei UI、Noto Sans CJK TC。字型沒有的字改由該語言的字型畫
+- **壓縮檔中的檔名**：第一次執行時，備用的編碼照系統的語言：繁體中文 Big5、簡體中文 GBK、韓文 EUC-KR、日文與其他照舊 Shift-JIS；之前的版本的設定照它記的
+- **檔案大小**：以 KB、MB、GB 顯示，1,024 位元組為 1 KB，同檔案總管（原本是 KiB、MiB）
+- **跳頁**：提示的最前面是「按縮圖、Enter：前往」，列太窄放不下全部時也看得到
+- **用詞**：許多文字重新整理，例如上一本、下一本（原本是上一個、下一個資料夾）；依系統、依主題、依介面、依閱讀方向；還原預設值、全部還原為預設值，快速鍵頁的「還原」「全部還原」（原本是「重設」）；「此動作無法復原」；結實壓縮檔（solid）；備用的編碼；圖片資訊的水平翻轉、垂直翻轉、循環一次的時間；錯誤清單的「位置」；動畫解碼速度不夠時的提示；錯誤與確認的訊息改得更清楚
+
+**下載**：
+
+- Windows 10（1809 以上）與 11，64 位元：`Tsuzuku-1.8.0-windows-x64-setup.exe`（安裝檔）、`Tsuzuku-1.8.0-windows-x64-portable.zip`（可攜版）。安裝在 1.7.0 或更早的版本上，設定、書籤與閱讀歷史都會保留
+- glibc 2.35 以上的 Linux（Ubuntu 22.04、Debian 12 以上）：`Tsuzuku-1.8.0-x86_64.AppImage`
+- `SHA256SUMS.txt` 是每個檔案的 SHA-256。`-symbols` 的檔案用於分析當機，執行 Tsuzuku 不需要
+
+安裝與使用的方式見[使用手冊](https://github.com/terry0174/tsuzuku/blob/main/docs/USER_GUIDE.zh-TW.md)。
+
+**已知的限制**：
+
+- 沒有程式碼簽章：Windows 可能顯示「Windows 已保護您的電腦」（按「其他資訊」，再按「仍要執行」）；開著「智慧型應用程式控制」的 Windows 11 會擋下
+- 不支援：HEIC 與 HEIF 圖片、有密碼的壓縮檔、分割的 RAR 壓縮檔；macOS
+- 可攜版解壓縮到舊版的資料夾時，不再需要的 Qt 外掛會留著：刪掉 `imageformats` 資料夾中 `qgif.dll`、`qtiff.dll` 以外的檔案
+- 從 1.6.1 或更早的版本升級可攜版（Windows）或 AppImage 時，1.8.0 看不到還開著的舊版，會開出第二個視窗（只有那一次）
+- 語言是依系統或簡體中文時降回 1.7.0 或更早的版本，那個版本顯示繁體中文
+- 降回 1.5.0 或更早的版本時，閱讀歷史只保留最新的 10 本
+
 ## 1.7.0
 
 Performance settings; the settings and the menus rearranged. / 效能設定；設定與選單重新整理。

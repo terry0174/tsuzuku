@@ -28,7 +28,7 @@
 
 ## 翻譯
 
-介面有英文與正體中文。想加上其他語言時，請先開 issue。
+介面有英文、正體中文與簡體中文。簡體中文由 AI 照介面的用詞對照表翻譯，負責人抽看過；發現錯誤時，請開 issue 告訴我們。翻譯檔是 Qt Linguist 的格式，在 [resources/translations](resources/translations)。想加上其他語言時，請先開 issue。
 
 ## 建置與程式碼
 

@@ -28,7 +28,7 @@ Please open an issue first and talk about what you want to change. The code is w
 
 ## Translations
 
-The interface is in English and Traditional Chinese. If you would like to add a language, open an issue first.
+The interface is in English, Traditional Chinese and Simplified Chinese. The Simplified Chinese translation was made with AI, following a glossary of the interface's terms, and checked in parts by the owner: if you find a mistake, please open an issue. The translations are Qt Linguist files in [resources/translations](resources/translations). If you would like to add a language, open an issue first.
 
 ## Building and the code
 
