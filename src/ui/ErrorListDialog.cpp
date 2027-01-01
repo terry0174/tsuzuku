@@ -154,7 +154,7 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
         row.reason = ListingErrorText(*error);
         row.message = ListingDetail(*error);  // not what the reason says already
         row.order = -1;
-        QStringList details{tr("Path: %1").arg(location.ToDisplayString()),
+        QStringList details{tr("Location: %1").arg(location.ToDisplayString()),
                             tr("Reason: %1").arg(row.reason)};
         if (!row.message.isEmpty()) {
             details << tr("Message: %1").arg(row.message);
@@ -173,7 +173,7 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
             row.message = tr("Listed by its place in the archive");
             row.order = order_.value(node.path);
             row.name_row = true;
-            row.details = QStringList{tr("Path: %1").arg(node.path.ToDisplayString()),
+            row.details = QStringList{tr("Location: %1").arg(node.path.ToDisplayString()),
                                       tr("Reason: %1").arg(row.reason), row.message}
                               .join(u'\n');
             AddRow(row);
@@ -190,7 +190,7 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
         row.message = QString::fromLatin1(node.undecoded_name.toHex(' ').toUpper());
         row.order = order_.value(node.path);
         row.name_row = true;
-        row.details = QStringList{tr("Path: %1").arg(node.path.ToDisplayString()),
+        row.details = QStringList{tr("Location: %1").arg(node.path.ToDisplayString()),
                                   tr("Reason: %1").arg(row.reason),
                                   tr("Bytes as stored: %1").arg(row.message)}
                           .join(u'\n');
@@ -206,9 +206,9 @@ void ErrorListDialog::SetLocation(const VfsPath& location, const QList<VfsNode>&
 
 QString ErrorListDialog::GetText(bool selected_only) const
 {
-    QStringList lines{
-        QStringList{tr("Name"), tr("Path"), tr("Reason"), tr("Format and decoder"), tr("Message")}
-            .join(u'\t')};
+    QStringList lines{QStringList{tr("Name"), tr("Location"), tr("Reason"),
+                                  tr("Format and decoder"), tr("Message")}
+                          .join(u'\t')};
     for (qsizetype i = 0; i < rows_.size(); ++i) {
         if (selected_only && !tree_->topLevelItem(static_cast<int>(i))->isSelected()) {
             continue;
@@ -254,7 +254,7 @@ ErrorListDialog::Row ErrorListDialog::RowOf(const LoadError& error) const
     row.format = FormatAndDecoder(error);
     row.message = Detail(error);
     row.order = order_.value(error.path, static_cast<int>(order_.size()));
-    QStringList details{tr("Path: %1").arg(error.path.ToDisplayString()),
+    QStringList details{tr("Location: %1").arg(error.path.ToDisplayString()),
                         tr("Reason: %1").arg(row.reason),
                         tr("Stage: %1").arg(StageText(error.stage))};
     if (!error.detected_format.isEmpty()) {

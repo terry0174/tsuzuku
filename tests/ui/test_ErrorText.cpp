@@ -81,7 +81,7 @@ void TestErrorText::reasonText_decodeFailure_namesTheReason_data()
     QTest::newRow("unsupported") << int(LoadError::Reason::UnsupportedFormat)
                                  << QStringLiteral("Format not supported");
     QTest::newRow("too large") << int(LoadError::Reason::TooLarge)
-                               << QStringLiteral("More pixels than the limit");
+                               << QStringLiteral("Larger than the image size limit");
     QTest::newRow("corrupt") << int(LoadError::Reason::Corrupt) << QStringLiteral("Corrupt file");
     QTest::newRow("memory") << int(LoadError::Reason::OutOfMemory)
                             << QStringLiteral("Out of memory");

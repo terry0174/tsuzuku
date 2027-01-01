@@ -416,7 +416,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::ToggleDoublePage)->setCheckable(true);
     GetAction(KeyAction::ShiftPagePairing)->setText(tr("Shift Pages: Blank Page &Before"));
     GetAction(KeyAction::ShiftPagePairingAfter)->setText(tr("Shift Pages: Blank Page &After"));
-    GetAction(KeyAction::ToggleFirstPageSingle)->setText(tr("&Cover Alone"));
+    GetAction(KeyAction::ToggleFirstPageSingle)->setText(tr("&Cover on Its Own"));
     GetAction(KeyAction::ToggleFirstPageSingle)->setCheckable(true);
     GetAction(KeyAction::ToggleWidePageSingle)->setText(tr("Wide Pages A&lone"));
     GetAction(KeyAction::ToggleWidePageSingle)->setCheckable(true);
@@ -426,7 +426,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::PreviousFrame)->setText(tr("P&revious Frame"));
     GetAction(KeyAction::SpeedUpAnimation)->setText(tr("&Faster"));
     GetAction(KeyAction::SlowDownAnimation)->setText(tr("S&lower"));
-    GetAction(KeyAction::ResetAnimationSpeed)->setText(tr("Rese&t Speed"));
+    GetAction(KeyAction::ResetAnimationSpeed)->setText(tr("Res&tore Speed"));
     display_modes_ = new QActionGroup(this);
     const auto mode = [this](DisplayMode display_mode, QAction* action, const QString& text) {
         action->setText(text);
@@ -743,11 +743,11 @@ void PreviewPanel::OnAnimationTooSlow(int slot, double needed_per_second, double
     if (players.size() < 2) {
         ShowNotice(key.isEmpty()
                        ? tr("Decoding cannot keep up with this animation (%1 frames a second "
-                            "needed, about %2 decoded), so it does not play by itself.")
+                            "needed, about %2 decoded), so autoplay is off.")
                              .arg(needed, decoded)
                        : tr("Decoding cannot keep up with this animation (%1 frames a second "
-                            "needed, about %2 decoded), so it does not play by itself. Press %3 "
-                            "to play it.")
+                            "needed, about %2 decoded), so autoplay is off. Press %3 to play "
+                            "it.")
                              .arg(needed, decoded, key));
         return;
     }
@@ -757,11 +757,10 @@ void PreviewPanel::OnAnimationTooSlow(int slot, double needed_per_second, double
     const QString second = QString::number(IndexOf(players.at(1)->GetPath()) + 1);
     if (too_slow_[0] && too_slow_[1]) {
         ShowNotice(key.isEmpty() ? tr("Decoding cannot keep up with the animations of pages %1 "
-                                      "and %2, so they do not play by themselves.")
+                                      "and %2, so autoplay is off.")
                                        .arg(first, second)
                                  : tr("Decoding cannot keep up with the animations of pages %1 "
-                                      "and %2, so they do not play by themselves. Press %3 to "
-                                      "play them.")
+                                      "and %2, so autoplay is off. Press %3 to play them.")
                                        .arg(first, second, key));
         return;
     }
@@ -769,11 +768,11 @@ void PreviewPanel::OnAnimationTooSlow(int slot, double needed_per_second, double
     const QString page = slot == 0 ? first : second;
     ShowNotice(key.isEmpty() || players_[1 - slot]->IsPlaying()
                    ? tr("Decoding cannot keep up with the animation of page %1 (%2 frames a "
-                        "second needed, about %3 decoded), so it does not play by itself.")
+                        "second needed, about %3 decoded), so autoplay is off.")
                          .arg(page, needed, decoded)
                    : tr("Decoding cannot keep up with the animation of page %1 (%2 frames a "
-                        "second needed, about %3 decoded), so it does not play by itself. "
-                        "Press %4 to play it.")
+                        "second needed, about %3 decoded), so autoplay is off. Press %4 "
+                        "to play it.")
                          .arg(page, needed, decoded, key));
 }
 

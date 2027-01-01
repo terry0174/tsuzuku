@@ -463,7 +463,7 @@ QString MemoryUsageView::PartDescription(MemoryEstimate::Part part)
                 "images being prepared.");
         case Part::Decompression:
             return tr(
-                "Reading a RAR or 7z archive: up to 256 MB, for the largest dictionaries. "
+                "Reading a RAR or 7z archive: up to 256 MB, only for the largest archives. "
                 "Not a setting.");
         case Part::LargeImages:
             return tr(

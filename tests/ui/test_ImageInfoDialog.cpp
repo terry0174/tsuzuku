@@ -262,7 +262,7 @@ void TestImageInfoDialog::setImage_jpegWithAProfile_listsWhatItIsLike()
                  QStringLiteral("Size: %1 × %2 pixels").arg(size.width()).arg(size.height()),
                  QStringLiteral("Bit depth: 8 bits per channel"),
              }));
-    QVERIFY2(lines.at(7).startsWith(QLatin1String("Colours: Display P3")) &&
+    QVERIFY2(lines.at(7).startsWith(QLatin1String("Colors: Display P3")) &&
                  lines.at(7).endsWith(QLatin1String("(ICC profile), converted to sRGB")),
              qPrintable(lines.at(7)));
     QCOMPARE(lines.at(8), QStringLiteral("Orientation: Normal"));
@@ -295,7 +295,7 @@ void TestImageInfoDialog::setImage_sixteenBitPng_saysSixteenBits()
 {
     const QString text = Describe(QStringLiteral("png/16bit.png"));
     QVERIFY2(text.contains(QLatin1String("Bit depth: 16 bits per channel")), qPrintable(text));
-    QVERIFY2(text.contains(QLatin1String("Colours: Not given: taken as sRGB")), qPrintable(text));
+    QVERIFY2(text.contains(QLatin1String("Colors: Not given: taken as sRGB")), qPrintable(text));
 }
 
 void TestImageInfoDialog::setImage_animation_countsItsFrames()
@@ -313,24 +313,24 @@ void TestImageInfoDialog::setImage_animation_saysHowItPlays()
     // plays as the file says, and how long it plays once at 1x: 100 + 100 +
     // 20 + 50 + 1000 ms, the frame of 0 ms shown for 0.1 s.
     const QString text = Describe(QStringLiteral("qt/animation.gif"));
-    QVERIFY2(text.contains(QStringLiteral("\nFrames: 5\nPlays: Forever\nLoop length: 1.27 "
+    QVERIFY2(text.contains(QStringLiteral("\nFrames: 5\nPlays: Forever\nLength of one loop: 1.27 "
                                           "seconds (frames of 10 ms or less are shown for "
                                           "0.1 s)\n")),
              qPrintable(text));
     const QString loops = Describe(QStringLiteral("qt/animation-loops.gif"));
-    QVERIFY2(
-        loops.contains(QStringLiteral("\nFrames: 2\nPlays: 3 times\nLoop length: 0.20 seconds\n")),
-        qPrintable(loops));
+    QVERIFY2(loops.contains(
+                 QStringLiteral("\nFrames: 2\nPlays: 3 times\nLength of one loop: 0.20 seconds\n")),
+             qPrintable(loops));
     const QString once = Describe(QStringLiteral("qt/animation-once.gif"));
     QVERIFY2(once.contains(QStringLiteral("\nPlays: Once\n")), qPrintable(once));
     // AVIF: the track's length (docs/milestones/M24-core-fixes.md), two
     // thirtieths of a second.
     const QString sequence = Describe(QStringLiteral("avif/sequence.avif"));
-    QVERIFY2(sequence.contains(QStringLiteral("\nLoop length: 0.07 seconds\n")),
+    QVERIFY2(sequence.contains(QStringLiteral("\nLength of one loop: 0.07 seconds\n")),
              qPrintable(sequence));
     const QString still = Describe(QStringLiteral("png/rgb.png"));
     QVERIFY2(!still.contains(QLatin1String("Plays:")), qPrintable(still));
-    QVERIFY2(!still.contains(QLatin1String("Loop length:")), qPrintable(still));
+    QVERIFY2(!still.contains(QLatin1String("Length of one loop:")), qPrintable(still));
 }
 
 void TestImageInfoDialog::setImage_extensionOfAnotherFormat_saysSo()

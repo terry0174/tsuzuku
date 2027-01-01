@@ -61,7 +61,7 @@ libarchive 3.8.9 的測試資料（[`libarchive/test/`](https://github.com/libar
 
 | 檔案 | 由 | 預期 |
 |------|----|------|
-| `rar4-solid-flag.rar` | `test_read_format_rar.rar` | 不支援 RAR 4 以前的 solid 壓縮檔 |
+| `rar4-solid-flag.rar` | `test_read_format_rar.rar` | 不支援 RAR 4 以前的結實壓縮檔 |
 | `rar4-solid-encrypted-names.rar` | `test_read_format_rar_encryption_header.rar`（連檔名也加密） | 已加密：先說明加密，不是 solid |
 
 ## 7z（M17）

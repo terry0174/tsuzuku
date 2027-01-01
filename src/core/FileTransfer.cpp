@@ -658,12 +658,13 @@ Runner::Outcome Runner::RunItem(ItemWork& work)
                 const bool folder = !work.entries.isEmpty() && work.entries.first().is_folder;
                 return Fail(item, folder ? QCoreApplication::translate(
                                                "FileTransfer",
-                                               "Copied; items were put in the original or "
-                                               "changed meanwhile, so it stays with them.")
+                                               "Copied. The original folder was not deleted "
+                                               "because items in it were added or changed in "
+                                               "the meantime.")
                                          : QCoreApplication::translate(
                                                "FileTransfer",
-                                               "Copied; the original changed meanwhile, so it "
-                                               "stays."));
+                                               "Copied. The original file was not deleted "
+                                               "because it changed in the meantime."));
             }
             return Fail(item, QCoreApplication::translate(
                                   "FileTransfer", "Copied, but the original cannot be deleted: %1")
@@ -720,7 +721,7 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
                 if (!entry.list_error.isEmpty()) {
                     // Copied as it looked, empty: not all of it (M22).
                     reason = QCoreApplication::translate("FileTransfer",
-                                                         "What it holds cannot be listed: %1")
+                                                         "Its contents cannot be listed: %1")
                                  .arg(entry.list_error);
                 } else if (entry.names_not_utf8 > 0) {
                     // The rest of it is copied; a move keeps all of it.

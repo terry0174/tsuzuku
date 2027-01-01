@@ -280,7 +280,7 @@ void BookmarkManagerDialog::Import()
         }
         return result.skipped == 0
                    ? QString()
-                   : u'\n' + tr("Left out, as they could not be read: %1 (see the log)")
+                   : u'\n' + tr("Skipped as they could not be read: %1 (see the log)")
                                  .arg(result.skipped);
     };
     const BookmarkStore::ImportResult readable = BookmarkStore::Preview(*bar);
@@ -326,7 +326,7 @@ void BookmarkManagerDialog::Import()
     SetCurrent(result.items.constFirst());
     const QString existing =
         result.existing > 0
-            ? u'\n' + tr("Left out, as they are bookmarked already: %1").arg(result.existing)
+            ? u'\n' + tr("Skipped as they are bookmarked already: %1").arg(result.existing)
             : QString();
     // In one arg(): a name with "%3" in it is not replaced.
     prompts_.ShowInformation(

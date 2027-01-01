@@ -575,7 +575,7 @@ void DialogFileActionsUi::ShowCannotUndo(const QString& reason)
 {
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Undo"), reason, QMessageBox::Ok,
                     parent_);
-    box.setInformativeText(FileActions::tr("It is taken off the list of what can be undone."));
+    box.setInformativeText(FileActions::tr("It has been removed from the undo history."));
     box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
@@ -615,7 +615,7 @@ void DialogFileActionsUi::ShowCannotRedo(const QString& reason)
 {
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Redo"), reason, QMessageBox::Ok,
                     parent_);
-    box.setInformativeText(FileActions::tr("It is taken off the list of what can be redone."));
+    box.setInformativeText(FileActions::tr("It has been removed from the redo history."));
     box.setTextFormat(Qt::PlainText);  // names as written
     box.exec();
 }
@@ -975,7 +975,7 @@ void FileActions::Undo()
     // it stays next, to be undone from elsewhere.
     if (ChangesLocation(*last)) {
         emit StatusMessage(
-            tr("Cannot undo: it would change the current location or a folder holding it"));
+            tr("Cannot undo: it would change the current location or one of its parent folders"));
         return;
     }
     if (preview_ && ChangesPages(*last)) {
@@ -1020,7 +1020,7 @@ void FileActions::Redo()
     // the modes of pages; why, and it stays next.
     if (ChangesLocation(*last)) {
         emit StatusMessage(
-            tr("Cannot redo: it would change the current location or a folder holding it"));
+            tr("Cannot redo: it would change the current location or one of its parent folders"));
         return;
     }
     if (preview_ && ChangesPages(*last)) {
@@ -1340,7 +1340,8 @@ void FileActions::MoveInto(const QList<VfsPath>& items, const VfsPath& folder)
     // Never the location or a folder holding it (M28.5-18, M28.5-19): the
     // location may have gone into one while it was dragged (code review).
     if (HoldsLocation(items)) {
-        emit StatusMessage(tr("Cannot move: this is the current location or a folder holding it"));
+        emit StatusMessage(
+            tr("Cannot move: this is the current location or one of its parent folders"));
         return;
     }
     QStringList sources;
@@ -1835,9 +1836,9 @@ void FileActions::Rename(const VfsPath& path, const QString& old_name, const QSt
             return;
         case RenameProblem::InvalidName:
 #ifdef Q_OS_WIN
-            ui_.ShowRenameFailure(
-                old_name, tr("A name cannot contain \\ / : * ? \" < > |, end with a dot, "
-                             "or be a name Windows keeps for devices, such as CON or NUL."));
+            ui_.ShowRenameFailure(old_name,
+                                  tr("A name cannot contain \\ / : * ? \" < > |, end with a dot, "
+                                     "or be a reserved device name such as CON or NUL."));
 #else
             ui_.ShowRenameFailure(old_name, tr("A name cannot contain /, or be . or .."));
 #endif
@@ -1899,7 +1900,7 @@ void FileActions::Delete(const QList<VfsNode>& given)
     }
     if (HoldsLocation(targets)) {
         emit StatusMessage(
-            tr("Cannot delete: this is the current location or a folder holding it"));
+            tr("Cannot delete: this is the current location or one of its parent folders"));
         return;
     }
     // In the background: a large folder takes a while to delete for good,

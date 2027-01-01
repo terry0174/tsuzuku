@@ -249,13 +249,13 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
                                                QKeyCombination(Qt::ShiftModifier, Qt::Key_Tab)});
         box.edit->setToolTip(
             tr("Press the keys for the action. Tab and Esc leave this box, so "
-               "they cannot be set here: Reset gives an action its default keys "
+               "they cannot be set here: Restore gives an action its default keys "
                "back, Tab too."));
         box.clear = new QPushButton(tr("Clear"), this);
         box.clear->setObjectName(QStringLiteral("shortcutClear%1").arg(i + 1));
         boxes_.append(box);
     }
-    reset_ = new QPushButton(tr("Re&set"), this);
+    reset_ = new QPushButton(tr("Re&store"), this);
     reset_->setObjectName(QStringLiteral("shortcutReset"));
     conflict_ = new QLabel(this);
     conflict_->setObjectName(QStringLiteral("shortcutConflict"));
@@ -267,7 +267,7 @@ ShortcutsPage::ShortcutsPage(KeyboardShortcutManager& shortcuts, QWidget* parent
     import_button->setObjectName(QStringLiteral("shortcutImport"));
     auto* export_button = new QPushButton(tr("&Export…"), this);
     export_button->setObjectName(QStringLiteral("shortcutExport"));
-    auto* reset_all = new QPushButton(tr("Reset &All"), this);
+    auto* reset_all = new QPushButton(tr("Restore &All"), this);
     reset_all->setObjectName(QStringLiteral("shortcutResetAll"));
 
     // Reset beside the last box, on the right as Replace and Reset All.
@@ -609,7 +609,7 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::GoUp:
             return tr("Up");
         case KeyAction::FocusLocation:
-            return tr("Go to the Location Field");
+            return tr("Go to the Address Bar");
         case KeyAction::Refresh:
             return tr("Refresh");
         case KeyAction::ShowImageInfo:
@@ -706,9 +706,9 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::ShiftPagePairingAfter:
             return tr("Shift Pages: Blank Page After");
         case KeyAction::ToggleFirstPageSingle:
-            return tr("Cover Alone");
+            return tr("Cover on Its Own");
         case KeyAction::ToggleWidePageSingle:
-            return tr("Wide Pages Alone");
+            return tr("Wide Pages on Their Own");
         case KeyAction::SwitchDisplayMode:
             return tr("Switch the Display Mode");
         case KeyAction::SwitchInterpolation:
@@ -728,7 +728,7 @@ QString ShortcutsPage::ActionText(KeyContext context, KeyAction action)
         case KeyAction::SlowDownAnimation:
             return tr("Play the Animation Slower");
         case KeyAction::ResetAnimationSpeed:
-            return tr("Reset the Playback Speed");
+            return tr("Restore the Playback Speed");
         case KeyAction::ToggleAnimationAutoplay:
             return tr("Autoplay Animations");
         case KeyAction::ToggleAnimationLoop:
@@ -798,25 +798,25 @@ QString ShortcutsPage::IssueText(const ShortcutLoadIssue& issue)
     switch (issue.kind) {
         case ShortcutLoadIssue::Kind::UnknownContext:
         case ShortcutLoadIssue::Kind::UnknownAction:
-            return tr("Not known, left out: %1").arg(issue.name);
+            return tr("Not recognized, skipped: %1").arg(issue.name);
         case ShortcutLoadIssue::Kind::NotAnObject:
         case ShortcutLoadIssue::Kind::NotAStringOrArray:
-            return tr("Not a shortcut, left out: %1").arg(issue.name);
+            return tr("Not a shortcut, skipped: %1").arg(issue.name);
         case ShortcutLoadIssue::Kind::NotAKeySequence:
-            return tr("Not a key, left out: %1 (%2)").arg(issue.name, issue.value);
+            return tr("Not a key, skipped: %1 (%2)").arg(issue.name, issue.value);
         case ShortcutLoadIssue::Kind::Repeated:
-            return tr("Listed twice, left out: %1 (%2)").arg(issue.name, key);
+            return tr("Listed twice, skipped: %1 (%2)").arg(issue.name, key);
         case ShortcutLoadIssue::Kind::MoreIssues:
             return tr("And %1 more (see the log)").arg(issue.more);
         case ShortcutLoadIssue::Kind::TooManyKeys:
             if (issue.more > 0) {  // more than kMaxKeysRead: the number of them
-                return tr("More than %1 keys, left out: %2 (%3 keys)")
+                return tr("More than %1 keys, skipped: %2 (%3 keys)")
                     .arg(QString::number(KeyboardShortcutManager::kMaxShortcuts), issue.name)
                     .arg(QKeySequence::listFromString(issue.value, QKeySequence::PortableText)
                              .size() +
                          issue.more);
             }
-            return tr("More than %1 keys, left out: %2 (%3)")
+            return tr("More than %1 keys, skipped: %2 (%3)")
                 .arg(QString::number(KeyboardShortcutManager::kMaxShortcuts), issue.name,
                      NativeList(issue.value, tr(", ")));
         case ShortcutLoadIssue::Kind::Conflict:
@@ -828,7 +828,7 @@ QString ShortcutsPage::IssueText(const ShortcutLoadIssue& issue)
                 .arg(key, named(issue.other_context, issue.other_action),
                      named(issue.context, issue.action));
         case ShortcutLoadIssue::Kind::NotAVersion:
-            return tr("Not a version, left out: %1 (%2)").arg(issue.name, issue.value);
+            return tr("Not a version, skipped: %1 (%2)").arg(issue.name, issue.value);
         case ShortcutLoadIssue::Kind::Converted:
         case ShortcutLoadIssue::Kind::NotTakenOver:
             return {};
@@ -1086,7 +1086,7 @@ void ShortcutsPage::OnResetAll()
     // default keys back at once): undone only by setting them again. None
     // changed, nothing is lost.
     if (!shortcuts_.SaveToSettings().isEmpty()) {
-        QMessageBox question(QMessageBox::Question, tr("Reset All"),
+        QMessageBox question(QMessageBox::Question, tr("Restore All"),
                              tr("Give every action its default keys back? The keys you set are "
                                 "lost."),
                              QMessageBox::Yes | QMessageBox::No, this);

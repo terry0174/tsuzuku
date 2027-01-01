@@ -2786,7 +2786,7 @@ void TestReadingPanel::animationTooSlow_noticeSaysSoWithTheKey()
     QCOMPARE(notices.count(), 1);
     QCOMPARE(notices.last().at(0).toString(),
              QStringLiteral("Decoding cannot keep up with this animation (60 frames a second "
-                            "needed, about 27 decoded), so it does not play by itself. Press P "
+                            "needed, about 27 decoded), so autoplay is off. Press P "
                             "to play it."));
 }
 

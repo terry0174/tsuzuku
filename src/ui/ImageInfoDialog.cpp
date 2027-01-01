@@ -35,17 +35,17 @@ QString OrientationText(Orientation orientation)
         case Orientation::Normal:
             return ImageInfoDialog::tr("Normal");
         case Orientation::FlipHorizontal:
-            return ImageInfoDialog::tr("Mirrored left to right");
+            return ImageInfoDialog::tr("Flipped horizontally");
         case Orientation::Rotate180:
             return ImageInfoDialog::tr("Turned 180°");
         case Orientation::FlipVertical:
-            return ImageInfoDialog::tr("Mirrored top to bottom");
+            return ImageInfoDialog::tr("Flipped vertically");
         case Orientation::Transpose:
-            return ImageInfoDialog::tr("Mirrored along the top-left to bottom-right diagonal");
+            return ImageInfoDialog::tr("Flipped along the top-left to bottom-right diagonal");
         case Orientation::Rotate90:
             return ImageInfoDialog::tr("Turned 90° clockwise");
         case Orientation::Transverse:
-            return ImageInfoDialog::tr("Mirrored along the top-right to bottom-left diagonal");
+            return ImageInfoDialog::tr("Flipped along the top-right to bottom-left diagonal");
         case Orientation::Rotate270:
             return ImageInfoDialog::tr("Turned 90° counterclockwise");
     }
@@ -263,11 +263,12 @@ void ImageInfoDialog::OnLoaded(const LoadedPage& page)
             facts_ << Row{tr("Frames"), QString::number(image.frame_count)};
             facts_ << Row{tr("Plays"), PlaysText(image.plays)};
             if (!image.delays_ms.isEmpty() || image.loop_ms > 0) {
-                facts_ << Row{tr("Loop length"), LoopLengthText(image.delays_ms, image.loop_ms)};
+                facts_ << Row{tr("Length of one loop"),
+                              LoopLengthText(image.delays_ms, image.loop_ms)};
             }
         }
         facts_ << Row{tr("Bit depth"), tr("%1 bits per channel").arg(image.bit_depth)};
-        facts_ << Row{tr("Colours"), ColoursText(image)};
+        facts_ << Row{tr("Colors"), ColoursText(image)};
         facts_ << Row{tr("Orientation"), OrientationText(image.orientation)};
         facts_ << Row{tr("Decoder"), image.decoder};
         facts_ << Row{tr("Time"), tr("Read %1 ms, decode %2 ms")

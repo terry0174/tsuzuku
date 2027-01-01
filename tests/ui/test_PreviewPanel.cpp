@@ -5951,7 +5951,7 @@ void TestPreviewPanel::keyBackslash_resetsTheSpeedAndSaysIt()
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);
     QAction* reset = panel->GetAction(KeyAction::ResetAnimationSpeed);
-    QCOMPARE(reset->text(), QStringLiteral("Rese&t Speed"));
+    QCOMPARE(reset->text(), QStringLiteral("Res&tore Speed"));
     QVERIFY(!reset->isEnabled());  // 1x
     panel->SetAnimationSpeed(2.25);
     QVERIFY(reset->isEnabled());
@@ -6037,14 +6037,14 @@ void TestPreviewPanel::animationTooSlow_saysSoInANotice()
     QCOMPARE(notices.count(), 1);
     QCOMPARE(notices.last().first().toString(),
              QStringLiteral("Decoding cannot keep up with this animation (10 frames a second "
-                            "needed, about 4 decoded), so it does not play by itself."));
+                            "needed, about 4 decoded), so autoplay is off."));
     KeyboardShortcutManager shortcuts;
     panel->SetShortcuts(shortcuts);  // P plays
     emit panel->GetAnimation().TooSlowToPlay(59.6, 27.1);
     QCOMPARE(notices.count(), 2);
     QCOMPARE(notices.last().first().toString(),
              QStringLiteral("Decoding cannot keep up with this animation (60 frames a second "
-                            "needed, about 27 decoded), so it does not play by itself. Press P "
+                            "needed, about 27 decoded), so autoplay is off. Press P "
                             "to play it."));
 }
 
@@ -6594,12 +6594,12 @@ void TestPreviewPanel::doublePageAnimations_tooSlow_saidOnceForTheTwo()
     QCOMPARE(notices.count(), 1);
     QCOMPARE(notices.last().first().toString(),
              QStringLiteral("Decoding cannot keep up with the animation of page 2 (10 frames a "
-                            "second needed, about 4 decoded), so it does not play by itself."));
+                            "second needed, about 4 decoded), so autoplay is off."));
     emit second.TooSlowToPlay(20.0, 5.0);
     QCOMPARE(notices.count(), 2);
     QCOMPARE(notices.last().first().toString(),
              QStringLiteral("Decoding cannot keep up with the animations of pages 2 and 3, so "
-                            "they do not play by themselves. Press P to play them."));
+                            "autoplay is off. Press P to play them."));
 }
 
 void TestPreviewPanel::doublePageAnimations_turnedAway_bothKeepTheirFrames()
@@ -6846,7 +6846,7 @@ void TestPreviewPanel::doublePageAnimations_inOrder_secondJudgedAtItsFirstTurn()
     QVERIFY(!notices.isEmpty());
     QCOMPARE(notices.last().first().toString(),
              QStringLiteral("Decoding cannot keep up with the animation of page 3 (10 frames a "
-                            "second needed, about 4 decoded), so it does not play by itself."));
+                            "second needed, about 4 decoded), so autoplay is off."));
 }
 
 void TestPreviewPanel::doublePageAnimations_modeChanged_theTwoShownPlayAsItSays()
@@ -7226,7 +7226,7 @@ void TestPreviewPanel::doublePage_coverAndWidePageActions_toggleTheRules()
     QVERIFY(wide->isCheckable());
     QVERIFY(cover->isChecked());
     QVERIFY(wide->isChecked());
-    QCOMPARE(cover->text(), QStringLiteral("&Cover Alone"));
+    QCOMPARE(cover->text(), QStringLiteral("&Cover on Its Own"));
     QCOMPARE(wide->text(), QStringLiteral("Wide Pages A&lone"));
     QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreads().size(), 4, kTimeoutMs);  // [1] [2 3] [4] [5 6]

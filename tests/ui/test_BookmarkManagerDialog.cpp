@@ -755,7 +755,7 @@ void TestBookmarkManagerDialog::import_itemsLeftOut_toldHowMany()
              QStringList{
                  QStringLiteral("Import Bookmarks: Imported from x.json into “Bookmarks Bar”.\n\n"
                                 "Bookmarks: 1\nFolders: 0\n"
-                                "Left out, as they could not be read: 1 (see the log)")});
+                                "Skipped as they could not be read: 1 (see the log)")});
     // None could be read: a warning, no folder asked (a new folder made
     // there would be left empty; review).
     const QString bad = dir_->filePath(QStringLiteral("bad.json"));
@@ -765,7 +765,7 @@ void TestBookmarkManagerDialog::import_itemsLeftOut_toldHowMany()
     QCOMPARE(prompts_->warned,
              QStringList{
                  QStringLiteral("Import Bookmarks: There are no bookmarks to import in bad.json.\n"
-                                "Left out, as they could not be read: 1 (see the log)")});
+                                "Skipped as they could not be read: 1 (see the log)")});
     QCOMPARE(prompts_->informed.size(), 1);
     QCOMPARE(prompts_->folder_titles.size(), 1);  // for x.json
     QCOMPARE(store_->GetBar().children.size(), qsizetype(4));
@@ -792,8 +792,8 @@ void TestBookmarkManagerDialog::import_skipExistingTicked_leavesThemOutAndToldHo
              QStringList{
                  QStringLiteral("Import Bookmarks: Imported from x.json into “Bookmarks Bar”.\n\n"
                                 "Bookmarks: 1\nFolders: 0\n"
-                                "Left out, as they are bookmarked already: 2\n"
-                                "Left out, as they could not be read: 1 (see the log)")});
+                                "Skipped as they are bookmarked already: 2\n"
+                                "Skipped as they could not be read: 1 (see the log)")});
     QVERIFY(prompts_->warned.isEmpty());
 }
 

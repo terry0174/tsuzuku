@@ -478,7 +478,7 @@ void ReadingPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     })->setText(tr("S&lower"));
     make(KeyAction::ResetAnimationSpeed, [this] {
         ChooseAnimationSpeed(1.0);
-    })->setText(tr("Rese&t Speed"));
+    })->setText(tr("Res&tore Speed"));
     QAction* autoplay = make(KeyAction::ToggleAnimationAutoplay, [this](bool checked) {
         SetAnimationAutoplay(checked);
         emit NoticeShown(checked ? tr("Autoplay: on") : tr("Autoplay: off"));
@@ -2562,11 +2562,11 @@ void ReadingPanel::OnAnimationTooSlow(double needed_per_second, double decoded_p
         play != nullptr ? play->shortcut().toString(QKeySequence::NativeText) : QString();
     emit NoticeShown(key.isEmpty()
                          ? tr("Decoding cannot keep up with this animation (%1 frames a second "
-                              "needed, about %2 decoded), so it does not play by itself.")
+                              "needed, about %2 decoded), so autoplay is off.")
                                .arg(needed, decoded)
                          : tr("Decoding cannot keep up with this animation (%1 frames a second "
-                              "needed, about %2 decoded), so it does not play by itself. Press "
-                              "%3 to play it.")
+                              "needed, about %2 decoded), so autoplay is off. Press %3 to "
+                              "play it.")
                                .arg(needed, decoded, key));
 }
 

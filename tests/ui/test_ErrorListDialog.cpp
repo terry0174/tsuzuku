@@ -352,7 +352,7 @@ void TestErrorListDialog::select_row_showsEverythingAboutIt()
 
     const QString text = details->toPlainText();
     for (const QString& part :
-         {QStringLiteral("Path: ") + Item(QStringLiteral("003.jpg")).path.ToDisplayString(),
+         {QStringLiteral("Location: ") + Item(QStringLiteral("003.jpg")).path.ToDisplayString(),
           QStringLiteral("Reason: Corrupt file"), QStringLiteral("Stage: Decoding"),
           QStringLiteral("Format: JPEG"), QStringLiteral("Decoder: libjpeg-turbo 3.2.1"),
           QStringLiteral("Message: Premature end of JPEG file")}) {
@@ -373,7 +373,7 @@ void TestErrorListDialog::copyAll_givesRowsWithTabs()
 
     const QStringList lines = QGuiApplication::clipboard()->text().split(u'\n');
     QCOMPARE(lines.size(), 3);
-    QCOMPARE(lines[0], QStringLiteral("Name\tPath\tReason\tFormat and decoder\tMessage"));
+    QCOMPARE(lines[0], QStringLiteral("Name\tLocation\tReason\tFormat and decoder\tMessage"));
     QCOMPARE(lines[1], QStringLiteral("第2卷.zip\t%1\tCorrupt archive\t\tsystem detail")
                            .arg(Item(QStringLiteral("第2卷.zip")).path.ToDisplayString()));
     QCOMPARE(lines[2], QStringLiteral("003.jpg\t%1\tCorrupt file\tJPEG · libjpeg-turbo 3.2.1\t"

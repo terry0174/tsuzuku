@@ -1569,7 +1569,7 @@ SettingsDialog::SettingsDialog(Settings& settings, const QString& running_langua
     // Restore All under the categories, on their sidebar (paintEvent()).
     buttons_ = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons_, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    restore_all_ = buttons_->addButton(tr("Restore All"), QDialogButtonBox::ResetRole);
+    restore_all_ = buttons_->addButton(tr("Restore All Defaults"), QDialogButtonBox::ResetRole);
     restore_all_->setObjectName(QStringLiteral("restoreAllDefaults"));
     connect(restore_all_, &QPushButton::clicked, this, &SettingsDialog::OnRestoreAll);
     auto* layout = new QVBoxLayout(this);
@@ -1676,8 +1676,8 @@ QWidget* SettingsDialog::CreateGeneralPage()
     const auto points = [](int size) {
         return tr("%1 pt").arg(size);
     };
-    auto* font = new NumberCombo(tr("System"), kUsualFontSizes, kSmallestFontSize, kLargestFontSize,
-                                 points, page);
+    auto* font = new NumberCombo(tr("Same as the System"), kUsualFontSizes, kSmallestFontSize,
+                                 kLargestFontSize, points, page);
     font->setObjectName(QStringLiteral("fontSizeCombo"));
     font->SetValue(settings_.GetFontSize());
     font->on_changed = [this](int size) {
@@ -2028,7 +2028,8 @@ QWidget* SettingsDialog::CreatePreviewPage()
                     static_cast<int>(ArrowKeyTurn::RightNext));
     arrows->addItem(tr("Right to Left", "the way the next page is turned"),
                     static_cast<int>(ArrowKeyTurn::LeftNext));
-    arrows->addItem(tr("By Reading Direction"), static_cast<int>(ArrowKeyTurn::ByReadingDirection));
+    arrows->addItem(tr("Same as the Reading Direction"),
+                    static_cast<int>(ArrowKeyTurn::ByReadingDirection));
     arrows->setCurrentIndex(arrows->findData(static_cast<int>(settings_.GetArrowKeyTurn())));
     connect(arrows, &QComboBox::currentIndexChanged, this, [this, arrows] {
         settings_.SetArrowKeyTurn(static_cast<ArrowKeyTurn>(arrows->currentData().toInt()));
@@ -2188,8 +2189,8 @@ QWidget* SettingsDialog::CreateViewingPage()
     background->addItem(tr("Custom…"), static_cast<int>(Kind::Custom));
     auto* swatch = new ColorSwatch(background_row);
     swatch->setObjectName(QStringLiteral("backgroundSwatch"));
-    swatch->setToolTip(tr("Choose a colour"));
-    swatch->setAccessibleName(tr("Choose a colour"));
+    swatch->setToolTip(tr("Choose a color"));
+    swatch->setAccessibleName(tr("Choose a color"));
     // The list (without applying it again) and the swatch as background is.
     const auto show_background = [background, swatch](const PageBackground& value) {
         const QSignalBlocker blocker(background);
@@ -2287,7 +2288,8 @@ QWidget* SettingsDialog::CreateViewingPage()
     };
     enable_previous_folder_page();
     connect(at_last_page, &QComboBox::currentIndexChanged, this, enable_previous_folder_page);
-    AddRow(form, tr("Ba&ck from the first page:"), previous_folder_page, previous_folder_page);
+    AddRow(form, tr("Paging ba&ck past the first page:"), previous_folder_page,
+           previous_folder_page);
 
     // The page slider's thumbnails, when it is dragged and when the keys
     // operate it (docs/milestones/M9.5-keyboard.md).
@@ -2326,7 +2328,7 @@ QWidget* SettingsDialog::CreateViewingPage()
     // 解碼跟不上時 (M12-08): what autoplay does then; greyed out without it.
     auto* too_slow = new QComboBox(page);
     too_slow->setObjectName(QStringLiteral("animationTooSlowCombo"));
-    too_slow->addItem(tr("Do Not Play by Itself, and Say So"), true);
+    too_slow->addItem(tr("Don't Autoplay (Show a Notice)"), true);
     too_slow->addItem(tr("Play as Usual"), false);
     too_slow->setCurrentIndex(too_slow->findData(settings_.GetPreviewAnimationStopWhenTooSlow()));
     connect(too_slow, &QComboBox::currentIndexChanged, this, [this, too_slow] {
@@ -2363,7 +2365,7 @@ QWidget* SettingsDialog::CreateViewingPage()
     double_page->addItem(tr("Play Both"), static_cast<int>(DoublePageAnimation::PlayBoth));
     double_page->addItem(tr("Play in Reading Order"),
                          static_cast<int>(DoublePageAnimation::InOrder));
-    double_page->addItem(tr("Show Each Alone"), static_cast<int>(DoublePageAnimation::Single));
+    double_page->addItem(tr("Show One at a Time"), static_cast<int>(DoublePageAnimation::Single));
     double_page->setCurrentIndex(
         double_page->findData(static_cast<int>(settings_.GetPreviewAnimationDoublePage())));
     connect(double_page, &QComboBox::currentIndexChanged, this, [this, double_page] {
@@ -2563,7 +2565,7 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
 #else
     delete_method->addItem(tr("Move to the Trash"), true);
 #endif
-    delete_method->addItem(tr("Delete for Good"), false);
+    delete_method->addItem(tr("Delete Permanently"), false);
     delete_method->setCurrentIndex(delete_method->findData(settings_.GetUseTrash()));
     connect(delete_method, &QComboBox::currentIndexChanged, this, [this, delete_method] {
         const bool use = delete_method->currentData().toBool();
@@ -2579,14 +2581,15 @@ QWidget* SettingsDialog::CreateFileOperationsPage()
     confirm_trash_->setObjectName(QStringLiteral("confirmTrashCheck"));
     confirm_trash_->setChecked(settings_.GetConfirmMoveToTrash());
     confirm_trash_->setEnabled(settings_.GetUseTrash());
-    confirm_trash_->setToolTip(tr("Deleting for good always asks."));
+    confirm_trash_->setToolTip(tr("Deleting permanently always asks."));
     connect(confirm_trash_, &QCheckBox::toggled, this, [this](bool confirm) {
         settings_.SetConfirmMoveToTrash(confirm);
         Changed("file_operations.confirm_move_to_trash");
     });
-    AddRow(form, tr("Delete meth&od:"), delete_method,
-           Stack({delete_method, Indented(confirm_trash_),
-                  Note(tr("Deleting for good cannot be undone; Tsuzuku asks every time."), page)}));
+    AddRow(
+        form, tr("Delete meth&od:"), delete_method,
+        Stack({delete_method, Indented(confirm_trash_),
+               Note(tr("Deleting permanently cannot be undone; Tsuzuku asks every time."), page)}));
 
     // The programs to open files with (docs/milestones/M30-startup-history.md,
     // 設計重點 4.1, 圖 3): each a name and a path, the first the one of Open
@@ -2857,8 +2860,10 @@ QWidget* SettingsDialog::CreateMousePage()
     // How a click turns pages (設計重點 4.1): its halves by the reading
     // direction (M26-05).
     QComboBox* click = new_list("clickLayoutCombo");
-    click->addItem(tr("By Reading Direction"), static_cast<int>(ClickLayout::ByReadingDirection));
-    click->addItem(tr("Anywhere Next"), static_cast<int>(ClickLayout::AnywhereNext));
+    click->addItem(tr("Same as the Reading Direction"),
+                   static_cast<int>(ClickLayout::ByReadingDirection));
+    click->addItem(tr("Click Anywhere for the Next Page"),
+                   static_cast<int>(ClickLayout::AnywhereNext));
     click->addItem(tr("Don't Turn Pages"), static_cast<int>(ClickLayout::None));
     click->setCurrentIndex(click->findData(static_cast<int>(settings_.GetPreviewClickLayout())));
     AddRow(form, tr("&Click:"), click, new Columns(click, nullptr));
@@ -3344,7 +3349,7 @@ QWidget* SettingsDialog::CreateDiagnosticsPage()
         },
         page);
     AddRow(form, tr("Log file&s kept:"), logs,
-           Stack({logs, Note(tr("Takes effect the next time Tsuzuku starts."), page)}));
+           Stack({logs, Note(tr("Takes effect after Tsuzuku is restarted."), page)}));
 
     // A minidump when the program crashes (docs/milestones/
     // M10-progress-diagnostics.md, 當機傾印): written on Windows only.
@@ -3563,7 +3568,7 @@ std::optional<QColor> SettingsDialog::PickBackgroundColor()
     if (color_picker_) {
         return color_picker_(now);
     }
-    const QColor color = QColorDialog::getColor(now, this, tr("Background Colour"));
+    const QColor color = QColorDialog::getColor(now, this, tr("Background Color"));
     if (!color.isValid()) {
         return std::nullopt;  // cancelled
     }

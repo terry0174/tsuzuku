@@ -1224,8 +1224,8 @@ void TestFileActions::undo_changesTheLocation_notUndoneAHintKeptForLater()
     NavigateAndWait();
     RenameAndWait(0, QStringLiteral("Volume 1"));  // Vol 1
     QAction* undo = Action("action_global_undo");
-    const QString why =
-        QStringLiteral("Cannot undo: it would change the current location or a folder holding it");
+    const QString why = QStringLiteral(
+        "Cannot undo: it would change the current location or one of its parent folders");
     for (const QString& location :
          {Data(QStringLiteral("Volume 1/extras")), Data(QStringLiteral("Volume 1"))}) {
         NavigateAndWait(VfsPath{location, QString()});
@@ -1400,8 +1400,8 @@ void TestFileActions::redo_changesTheLocation_notDoneAHintKeptForLater()
     RenameAndWait(0, QStringLiteral("Volume 1"));  // Vol 1
     UndoAndWait();
     QAction* redo = Action("action_global_redo");
-    const QString why =
-        QStringLiteral("Cannot redo: it would change the current location or a folder holding it");
+    const QString why = QStringLiteral(
+        "Cannot redo: it would change the current location or one of its parent folders");
     NavigateAndWait(VfsPath{Data(QStringLiteral("Vol 1/extras")), QString()});
     QVERIFY(redo->isEnabled());
     QSignalSpy told(actions_.get(), &FileActions::StatusMessage);
@@ -1511,9 +1511,9 @@ void TestFileActions::moveIntoOrDelete_theLocationOrAFolderHoldingIt_notDoneButT
     QVERIFY(!actions_->IsBusy());
     QCOMPARE(told.count(), 2);
     for (const QList<QVariant>& message : std::as_const(told)) {
-        QCOMPARE(
-            message.first().toString(),
-            QStringLiteral("Cannot move: this is the current location or a folder holding it"));
+        QCOMPARE(message.first().toString(),
+                 QStringLiteral(
+                     "Cannot move: this is the current location or one of its parent folders"));
     }
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
 
@@ -1529,8 +1529,9 @@ void TestFileActions::moveIntoOrDelete_theLocationOrAFolderHoldingIt_notDoneButT
     actions_->DeleteItem(item);
     QCOMPARE(ui_.confirmations.size(), 1);
     QCOMPARE(told.count(), 1);
-    QCOMPARE(told.first().first().toString(),
-             QStringLiteral("Cannot delete: this is the current location or a folder holding it"));
+    QCOMPARE(
+        told.first().first().toString(),
+        QStringLiteral("Cannot delete: this is the current location or one of its parent folders"));
     QVERIFY(!actions_->IsBusy());
     QVERIFY(QFileInfo::exists(Data(QStringLiteral("Vol 1"))));
 }

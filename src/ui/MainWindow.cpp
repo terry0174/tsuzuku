@@ -1613,8 +1613,8 @@ void MainWindow::CreateActions()
     connect(add_bookmark_, &QAction::triggered, this, &MainWindow::BookmarkCurrentLocation);
     // docs/milestones/M28-layout.md, 設計重點 8: to type a path. In no menu,
     // as in a browser.
-    connect(make(KeyAction::FocusLocation, tr("Go to the Location Field")), &QAction::triggered,
-            this, &MainWindow::FocusLocationField);
+    connect(make(KeyAction::FocusLocation, tr("Go to the Address Bar")), &QAction::triggered, this,
+            &MainWindow::FocusLocationField);
     refresh_ = make(KeyAction::Refresh, tr("Re&fresh"));
     refresh_->setIcon(ThemedIcon(QStringLiteral("refresh")));
     connect(refresh_, &QAction::triggered, this, [this] {
@@ -3327,8 +3327,8 @@ void MainWindow::MakeFolderTreeModel(QList<FolderTreeModel::Root> roots,
             [this](const VfsPath& path, const QString& old_name, const QString& name) {
                 if (HoldsLocation(path)) {
                     ShowToast(
-                        tr("Cannot rename: this is the current location or a folder "
-                           "holding it"));
+                        tr("Cannot rename: this is the current location or one of its "
+                           "parent folders"));
                     return;
                 }
                 file_actions_->Rename(path, old_name, name);
@@ -3494,7 +3494,7 @@ void MainWindow::DeleteFromTree(const QModelIndex& index)
     // Not the location or a folder holding it (M28.5-18; before it, the
     // location left first, 待確認問題 11 的 B): Delete pressed there, why.
     if (HoldsLocation(item->path)) {
-        ShowToast(tr("Cannot delete: this is the current location or a folder holding it"));
+        ShowToast(tr("Cannot delete: this is the current location or one of its parent folders"));
         return;
     }
     file_actions_->DeleteItem(*item);
@@ -3508,7 +3508,7 @@ void MainWindow::RenameInTree(const QModelIndex& index)
     }
     // As DeleteFromTree() (M28.5-18): F2 pressed there, why.
     if (HoldsLocation(item->path)) {
-        ShowToast(tr("Cannot rename: this is the current location or a folder holding it"));
+        ShowToast(tr("Cannot rename: this is the current location or one of its parent folders"));
         return;
     }
     folder_tree_->setCurrentIndex(index);
@@ -5096,7 +5096,7 @@ void MainWindow::OnMoveRefused(const QList<VfsPath>& items)
     // The other refusals are as the cursor showed them (M18.3-02).
     if (std::any_of(items.cbegin(), items.cend(),
                     [this](const VfsPath& item) { return HoldsLocation(item); })) {
-        ShowToast(tr("Cannot move: this is the current location or a folder holding it"));
+        ShowToast(tr("Cannot move: this is the current location or one of its parent folders"));
     }
 }
 
@@ -5432,10 +5432,10 @@ void MainWindow::AddNameEncodingMenu(QMenu* menu, const QString& host)
     add(known.automatic ? tr("Automatic (%1)").arg(FilenameDecoder::DisplayNameOf(*known.automatic))
                         : tr("Automatic"),
         std::nullopt);
-    add(tr("Shift-JIS (Japanese)"), Encoding::ShiftJis);
-    add(tr("Big5 (Traditional Chinese)"), Encoding::Big5);
-    add(tr("GBK (Simplified Chinese)"), Encoding::Gbk);
-    add(tr("EUC-KR (Korean)"), Encoding::EucKr);
+    add(tr("Japanese (Shift-JIS)"), Encoding::ShiftJis);
+    add(tr("Traditional Chinese (Big5)"), Encoding::Big5);
+    add(tr("Simplified Chinese (GBK)"), Encoding::Gbk);
+    add(tr("Korean (EUC-KR)"), Encoding::EucKr);
     add(QStringLiteral("UTF-8"), Encoding::Utf8);
 }
 

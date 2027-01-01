@@ -116,7 +116,7 @@ QString ReasonText(const LoadError& error)
         case LoadError::Reason::UnsupportedFormat:
             return QCoreApplication::translate("ErrorText", "Format not supported");
         case LoadError::Reason::TooLarge:
-            return QCoreApplication::translate("ErrorText", "More pixels than the limit");
+            return QCoreApplication::translate("ErrorText", "Larger than the image size limit");
         case LoadError::Reason::Corrupt:
             return QCoreApplication::translate("ErrorText", "Corrupt file");
         case LoadError::Reason::OutOfMemory:

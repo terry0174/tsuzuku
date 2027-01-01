@@ -2117,10 +2117,10 @@ void TestMainWindow::contextMenu_archive_hasTheEncodingsOfItsNames()
         texts << action->text();
     }
     QCOMPARE(texts, (QStringList{QStringLiteral("Automatic (Shift-JIS)"),
-                                 QStringLiteral("Shift-JIS (Japanese)"),
-                                 QStringLiteral("Big5 (Traditional Chinese)"),
-                                 QStringLiteral("GBK (Simplified Chinese)"),
-                                 QStringLiteral("EUC-KR (Korean)"), QStringLiteral("UTF-8")}));
+                                 QStringLiteral("Japanese (Shift-JIS)"),
+                                 QStringLiteral("Traditional Chinese (Big5)"),
+                                 QStringLiteral("Simplified Chinese (GBK)"),
+                                 QStringLiteral("Korean (EUC-KR)"), QStringLiteral("UTF-8")}));
     QVERIFY(encodings->actions().at(0)->isChecked());
     const QList<QAction*> actions = inside->actions();
     QCOMPARE(actions.indexOf(encodings->menuAction()) + 1,
@@ -9066,8 +9066,8 @@ void TestMainWindow::folderTree_locationAndFoldersHoldingIt_notRenamedOrDeletedA
     tree->setFocus();
     QTest::keyClick(tree, Qt::Key_F2);
     QVERIFY(tree->findChild<QLineEdit*>() == nullptr);
-    QVERIFY(Toasts(window).contains(
-        QStringLiteral("Cannot rename: this is the current location or a folder holding it")));
+    QVERIFY(Toasts(window).contains(QStringLiteral(
+        "Cannot rename: this is the current location or one of its parent folders")));
     bool asked = false;  // were it asked: answered no at once
     QTimer answer;
     answer.setInterval(10);
@@ -9081,8 +9081,8 @@ void TestMainWindow::folderTree_locationAndFoldersHoldingIt_notRenamedOrDeletedA
     QTest::keyClick(tree, Qt::Key_Delete);
     answer.stop();
     QVERIFY(!asked);
-    QVERIFY(Toasts(window).contains(
-        QStringLiteral("Cannot delete: this is the current location or a folder holding it")));
+    QVERIFY(Toasts(window).contains(QStringLiteral(
+        "Cannot delete: this is the current location or one of its parent folders")));
     QVERIFY(QFileInfo::exists(series + QStringLiteral("/Vol 1/002.png")));
     QVERIFY(window.IsPreviewMode());
     QCOMPARE(window.GetNavigator().GetLocation().host, series + QStringLiteral("/Vol 1"));
@@ -9100,14 +9100,14 @@ void TestMainWindow::folderTree_locationAndFoldersHoldingIt_notRenamedOrDeletedA
     // before, Alt+← meanwhile, say): not renamed, why told. The hints of the
     // location left are gone (ClearHints()): this one is new.
     NavigateAndWait(window, series + QStringLiteral("/Vol 2"));
-    QVERIFY(!Toasts(window).contains(
-        QStringLiteral("Cannot rename: this is the current location or a folder holding it")));
+    QVERIFY(!Toasts(window).contains(QStringLiteral(
+        "Cannot rename: this is the current location or one of its parent folders")));
     model.setData(model.IndexOf(VfsPath{series + QStringLiteral("/Vol 2"), QString()}),
                   QStringLiteral("Volume 2"));  // false always: as it is until renamed
     QVERIFY(QFileInfo::exists(series + QStringLiteral("/Vol 2")));
     QVERIFY(!QFileInfo::exists(series + QStringLiteral("/Volume 2")));
-    QVERIFY(Toasts(window).contains(
-        QStringLiteral("Cannot rename: this is the current location or a folder holding it")));
+    QVERIFY(Toasts(window).contains(QStringLiteral(
+        "Cannot rename: this is the current location or one of its parent folders")));
 }
 
 void TestMainWindow::undo_aModeOfPages_theTreesRenameUndoneThere()
@@ -12277,7 +12277,7 @@ void TestMainWindow::folderTreeDrag_theLocationOrAFolderHoldingIt_onlyBookmarked
     QCOMPARE(QGuiApplication::overrideCursor()->shape(), Qt::ForbiddenCursor);
     QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, onto);
     QVERIFY(Toasts(window).contains(
-        QStringLiteral("Cannot move: this is the current location or a folder holding it")));
+        QStringLiteral("Cannot move: this is the current location or one of its parent folders")));
     QVERIFY(QFileInfo::exists(series + QStringLiteral("/第1卷/001.png")));
     QVERIFY(!QFileInfo::exists(other + QStringLiteral("/系列")));
 

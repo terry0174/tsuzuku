@@ -507,7 +507,7 @@ private:
         return {
             {"fontSizeCombo",
              &Settings::GetFontSize,
-             QStringLiteral("System"),
+             QStringLiteral("Same as the System"),
              12,
              QStringLiteral("12 pt"),
              {QStringLiteral("99"), QStringLiteral("5"), QStringLiteral("a")}},
@@ -1985,8 +1985,8 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
                                    "Type In the Scale",  // M14
                                    "Switch the Display Mode",
                                    "Double Page",
-                                   "Cover Alone",
-                                   "Wide Pages Alone",
+                                   "Cover on Its Own",
+                                   "Wide Pages on Their Own",
                                    "Shift Pages: Blank Page Before",
                                    "Shift Pages: Blank Page After",
                                    "Switch the Scaling Quality",
@@ -2003,7 +2003,7 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
     }
     QCOMPARE(actions, (QStringList{"Play or Pause the Animation", "Next Frame of the Animation",
                                    "Previous Frame of the Animation", "Play the Animation Faster",
-                                   "Play the Animation Slower", "Reset the Playback Speed",
+                                   "Play the Animation Slower", "Restore the Playback Speed",
                                    "Autoplay Animations", "Loop Animations"}));
     // M26.5: the arrow keys on their own actions, the next page PageDown.
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Turn Page Left to Right"))->text(1),
@@ -2039,7 +2039,7 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::Key_BracketRight)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Play the Animation Slower"))->text(1),
              Native(QKeySequence(Qt::Key_BracketLeft)));
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Reset the Playback Speed"))->text(1),
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Restore the Playback Speed"))->text(1),
              Native(QKeySequence(Qt::Key_Backslash)));  // M12-01
     // M13 (docs/milestones/M13-double-page.md, 圖 5; M13-01).
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Double Page"))->text(1),
@@ -2048,9 +2048,9 @@ void TestSettingsDialog::shortcuts_list_hasTheActionsThatWorkNow()
              Native(QKeySequence(Qt::SHIFT | Qt::Key_D)));
     QCOMPARE(ShortcutItem(dialog, QStringLiteral("Shift Pages: Blank Page After"))->text(1),
              Native(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D)));
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Cover Alone"))->text(1),
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Cover on Its Own"))->text(1),
              Native(QKeySequence(Qt::Key_C)));  // M13-02
-    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Wide Pages Alone"))->text(1),
+    QCOMPARE(ShortcutItem(dialog, QStringLiteral("Wide Pages on Their Own"))->text(1),
              Native(QKeySequence(Qt::Key_W)));
 }
 
@@ -2113,7 +2113,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                          "Back",
                                          "Forward",
                                          "Up",
-                                         "Go to the Location Field",  // M28
+                                         "Go to the Address Bar",  // M28
                                          "Next Folder",
                                          "Previous Folder",
                                          "Reading History Manager",  // M30, M32.5-05
@@ -2133,7 +2133,7 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
         group(QStringLiteral("Animation"),
               {"Play or Pause the Animation", "Next Frame of the Animation",
                "Previous Frame of the Animation", "Play the Animation Faster",
-               "Play the Animation Slower", "Reset the Playback Speed", "Autoplay Animations",
+               "Play the Animation Slower", "Restore the Playback Speed", "Autoplay Animations",
                "Loop Animations"}),
         group(QStringLiteral("Thumbnail Mode"),
               {"Open", "Select All", "Search", "Expand All Groups", "Collapse All Groups",
@@ -2154,8 +2154,8 @@ void TestSettingsDialog::shortcuts_showAll_theBasicActionsOrAllInOrder()
                                                "Type In the Scale",
                                                "Switch the Display Mode",
                                                "Double Page",
-                                               "Cover Alone",
-                                               "Wide Pages Alone",
+                                               "Cover on Its Own",
+                                               "Wide Pages on Their Own",
                                                "Shift Pages: Blank Page Before",
                                                "Shift Pages: Blank Page After",
                                                "Switch the Scaling Quality",
@@ -2423,10 +2423,10 @@ void TestSettingsDialog::shortcuts_import_replacesAndSaysWhatWasLeftOut()
     const QString unknown = ShortcutsPage::IssueText(issues[0]);
     QVERIFY2(unknown.contains(QStringLiteral("global.no_such_action")), qPrintable(unknown));
     const QString taken = ShortcutsPage::IssueText(issues[1]);
-    QVERIFY2(taken.contains(QStringLiteral("Preview Mode: Cover Alone")) &&
+    QVERIFY2(taken.contains(QStringLiteral("Preview Mode: Cover on Its Own")) &&
                  taken.contains(QStringLiteral("Global: Refresh")),
              qPrintable(taken));
-    QVERIFY(ShortcutItem(dialog, QStringLiteral("Cover Alone"))->text(1).isEmpty());
+    QVERIFY(ShortcutItem(dialog, QStringLiteral("Cover on Its Own"))->text(1).isEmpty());
 }
 
 void TestSettingsDialog::shortcuts_importArrays_saysWhatWasLeftOut()
@@ -2844,7 +2844,7 @@ void TestSettingsDialog::shortcuts_keyBoxes_tellHowToLeave()
     for (int box = 1; box <= 3; ++box) {
         const QString tip = KeyBox(dialog, box)->toolTip();
         QVERIFY2(tip.contains(QLatin1String("Tab")) && tip.contains(QLatin1String("Esc")) &&
-                     tip.contains(QLatin1String("Reset")),
+                     tip.contains(QLatin1String("Restore")),
                  qPrintable(tip));
     }
 }
@@ -4099,7 +4099,7 @@ void TestSettingsDialog::general_background_underTheShrinkOnlyWithItsSwatch()
     }
     QCOMPARE(combo->currentData().toInt(), static_cast<int>(Kind::Theme));
     QCOMPARE(SwatchColour(*swatch), CurrentTheme().content.name());
-    QCOMPARE(swatch->toolTip(), QStringLiteral("Choose a colour"));
+    QCOMPARE(swatch->toolTip(), QStringLiteral("Choose a color"));
 }
 
 void TestSettingsDialog::general_background_aColourOfTheList_writtenAtOnce()
@@ -4225,7 +4225,7 @@ void TestSettingsDialog::general_previousFolderPage_underAfterTheLastPageWritten
     QSignalSpy changed(&dialog, &SettingsDialog::SettingsChanged);
     QComboBox* combo = Find<QComboBox>(dialog, "previousFolderPageCombo");
     QVERIFY(combo != nullptr);
-    QCOMPARE(LabelOf(combo), QStringLiteral("Ba&ck from the first page:"));
+    QCOMPARE(LabelOf(combo), QStringLiteral("Paging ba&ck past the first page:"));
     QCOMPARE(GroupOf(combo), QStringLiteral("Turning Pages"));
     const QFormLayout* form = FormOf(combo);
     QCOMPARE(FormRow(form, combo), FormRow(form, Find<QComboBox>(dialog, "atLastPageCombo")) + 1);
@@ -4282,7 +4282,7 @@ void TestSettingsDialog::general_previousFolderPage_onlyWhenGoingToTheNextFolder
 
 void TestSettingsDialog::general_previousFolderPage_chineseWords_asTheOwnerNamedThem()
 {
-    // M27-01: 往前翻過第一頁時：上一個資料夾的第一頁、上一個資料夾的最後一頁.
+    // M27-01: 往前翻過第一頁時：上一本的第一頁、上一本的最後一頁（M33，R2-U54）.
     QTranslator translator;
     QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
     QCoreApplication::installTranslator(&translator);
@@ -4292,8 +4292,8 @@ void TestSettingsDialog::general_previousFolderPage_chineseWords_asTheOwnerNamed
     QComboBox* combo = Find<QComboBox>(dialog, "previousFolderPageCombo");
     QVERIFY(combo != nullptr);
     QCOMPARE(LabelOf(combo), QStringLiteral("往前翻過第一頁時(&C)："));
-    QCOMPARE(combo->itemText(0), QStringLiteral("上一個資料夾的第一頁"));
-    QCOMPARE(combo->itemText(1), QStringLiteral("上一個資料夾的最後一頁"));
+    QCOMPARE(combo->itemText(0), QStringLiteral("上一本的第一頁"));
+    QCOMPARE(combo->itemText(1), QStringLiteral("上一本的最後一頁"));
 }
 
 void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
@@ -4320,7 +4320,7 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
     QCOMPARE(speed->currentData().toDouble(), 1.5);
     // Too slow to decode (M12-08): by default, not played by itself.
     QCOMPARE(too_slow->count(), 2);
-    QCOMPARE(too_slow->itemText(0), QStringLiteral("Do Not Play by Itself, and Say So"));
+    QCOMPARE(too_slow->itemText(0), QStringLiteral("Don't Autoplay (Show a Notice)"));
     QCOMPARE(too_slow->itemText(1), QStringLiteral("Play as Usual"));
     QCOMPARE(too_slow->currentData().toBool(), true);
     QVERIFY(too_slow->isEnabled());
@@ -4463,7 +4463,7 @@ void TestSettingsDialog::preview_arrowKeys_underTheReadingDirectionWrittenAndRes
     // The way the next page is turned, as the owner named them in the
     // acceptance (M26.5-01).
     QCOMPARE(items, (QStringList{QStringLiteral("Left to Right"), QStringLiteral("Right to Left"),
-                                 QStringLiteral("By Reading Direction")}));
+                                 QStringLiteral("Same as the Reading Direction")}));
     QCOMPARE(arrows->currentData().toInt(), static_cast<int>(ArrowKeyTurn::LeftNext));
 
     const QFormLayout* form = FormOf(arrows);
@@ -4701,7 +4701,7 @@ void TestSettingsDialog::preview_autoRotate_afterThePageTurnDirectionWrittenAndR
 void TestSettingsDialog::preview_autoRotate_chineseNames_asTheOwnerNamedThem()
 {
     // M27 (2026-12-10): in Chinese as the owner named the three, and the
-    // note of 圖 9.
+    // note of 圖 9 (橫向圖片 since M33, R2-U73).
     QTranslator translator;
     QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_zh_TW.qm")));
     QCoreApplication::installTranslator(&translator);
@@ -4719,7 +4719,7 @@ void TestSettingsDialog::preview_autoRotate_chineseNames_asTheOwnerNamedThem()
     QCOMPARE(LabelOf(rotate), QStringLiteral("自動旋轉(&W)："));
     const auto* note = qobject_cast<QLabel*>(rotate->parentWidget()->layout()->itemAt(1)->widget());
     QVERIFY(note != nullptr);
-    QCOMPARE(note->text(), QStringLiteral("直立的視窗中，單獨顯示的橫向頁面轉成直的"));
+    QCOMPARE(note->text(), QStringLiteral("直立的視窗中，單獨顯示的橫向圖片轉成直的"));
 }
 
 void TestSettingsDialog::preview_directionPictures_followTheReadingAndPageTurnDirections()
@@ -4818,7 +4818,7 @@ void TestSettingsDialog::animation_doublePage_choosesHowTwoAnimationsSideBySideP
     }
     QCOMPARE(items,
              (QStringList{QStringLiteral("Play Both"), QStringLiteral("Play in Reading Order"),
-                          QStringLiteral("Show Each Alone")}));
+                          QStringLiteral("Show One at a Time")}));
     QCOMPARE(combo->currentData().toInt(), static_cast<int>(DoublePageAnimation::PlayBoth));
     QStringList notes;
     for (const QLabel* label :
@@ -5893,7 +5893,7 @@ void TestSettingsDialog::restoreAll_button_besideCloseWithoutALetter()
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
     auto* restore_all = Find<QPushButton>(dialog, "restoreAllDefaults");
-    QCOMPARE(restore_all->text(), QStringLiteral("Restore All"));
+    QCOMPARE(restore_all->text(), QStringLiteral("Restore All Defaults"));
     auto* box = dialog.findChild<QDialogButtonBox*>();
     QVERIFY(box);
     QPushButton* close = box->button(QDialogButtonBox::Close);
@@ -6339,7 +6339,8 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     QCOMPARE(settings_->GetLanguage(), QStringLiteral("en"));  // kept (R2-U138, M31.5)
     QCOMPARE(settings_->GetTheme(), defaults.GetTheme());
     QCOMPARE(settings_->GetFontSize(), defaults.GetFontSize());
-    QCOMPARE(Find<QComboBox>(dialog, "fontSizeCombo")->currentText(), QStringLiteral("System"));
+    QCOMPARE(Find<QComboBox>(dialog, "fontSizeCombo")->currentText(),
+             QStringLiteral("Same as the System"));
     QCOMPARE(settings_->GetOpenImageMode(), defaults.GetOpenImageMode());              // M14-08
     QCOMPARE(settings_->GetOpenFolderMode(), defaults.GetOpenFolderMode());            // M14-07
     QCOMPARE(settings_->GetReadingHistoryLimit(), defaults.GetReadingHistoryLimit());  // M30
@@ -6565,7 +6566,7 @@ void TestSettingsDialog::fontSize_firstItem_isTheSystemSize()
     auto* combo = Find<QComboBox>(dialog, "fontSizeCombo");
     Choose(combo, 0);
     QCOMPARE(settings_->GetFontSize(), 0);
-    QCOMPARE(combo->currentText(), QStringLiteral("System"));
+    QCOMPARE(combo->currentText(), QStringLiteral("Same as the System"));
     Choose(combo, 9);
     QCOMPARE(settings_->GetFontSize(), 9);
 }
@@ -6717,7 +6718,7 @@ void TestSettingsDialog::numberBoxes_clicked_selectTheTextToTypeOver()
     QLineEdit* edit = Find<QComboBox>(dialog, "fontSizeCombo")->lineEdit();
     edit->setFocus(Qt::MouseFocusReason);  // as the press gives it
     QTest::mouseClick(edit, Qt::LeftButton, {}, QPoint(2, edit->height() / 2));
-    QTRY_COMPARE(edit->selectedText(), QStringLiteral("System"));
+    QTRY_COMPARE(edit->selectedText(), QStringLiteral("Same as the System"));
     QTest::keyClicks(edit, QStringLiteral("16"));
     QTest::keyClick(edit, Qt::Key_Return);
     QCOMPARE(settings_->GetFontSize(), 16);
@@ -6858,7 +6859,7 @@ void TestSettingsDialog::numberBoxes_draggedAcrossTheText_selectsWhatItWentOver(
     QVERIFY(QTest::qWaitForWindowActive(&dialog));
     QLineEdit* edit = Find<QComboBox>(dialog, "fontSizeCombo")->lineEdit();
     const QFontMetrics metrics(edit->font());
-    const QString text = edit->text();  // "System"
+    const QString text = edit->text();  // "Same as the System"
     // Just after the first character, and the fourth.
     const auto after = [&](int characters) {
         return QPoint(2 + metrics.horizontalAdvance(text.left(characters)) + 1, edit->height() / 2);
@@ -7118,9 +7119,9 @@ void TestSettingsDialog::mouse_changes_areWrittenAndSignalled()
     // The click (設計重點 4.1): its halves by the reading direction
     // (M26-05, the owner).
     QComboBox* click = Find<QComboBox>(dialog, "clickLayoutCombo");
-    QCOMPARE(texts(click),
-             (QStringList{QStringLiteral("By Reading Direction"), QStringLiteral("Anywhere Next"),
-                          QStringLiteral("Don't Turn Pages")}));
+    QCOMPARE(texts(click), (QStringList{QStringLiteral("Same as the Reading Direction"),
+                                        QStringLiteral("Click Anywhere for the Next Page"),
+                                        QStringLiteral("Don't Turn Pages")}));
     QCOMPARE(click->currentData(), QVariant(static_cast<int>(ClickLayout::ByReadingDirection)));
     for (const ClickLayout layout :
          {ClickLayout::AnywhereNext, ClickLayout::None, ClickLayout::ByReadingDirection}) {
