@@ -262,7 +262,7 @@ development_process「發布之後」，2027-01-01：
 
 | 編號 | 地方 | 現在 | 改為 |
 |------|------|------|------|
-| R4-U61 | 快速鍵頁的錄製框 | Qt 自己的提示「點擊快速鍵」（Press shortcut） | 自己的提示「按下快速鍵」（Press a shortcut；简体「按下快捷键」） |
+| R4-U61 | 快速鍵頁的錄製框 | Qt 自己的提示「點擊快速鍵」（Press shortcut） | 「按下快速鍵」（简体「按下快捷键」）；英文照舊是 Qt 的 Press shortcut（實作時的決定 13） |
 | R4-U63 | 重做、復原失敗的說明（英文） | Nothing could be done again. If it never can be, take it off the list, so that what was undone before it can be done again.（復原的那一則同樣的寫法） | Nothing could be redone. If this can never be redone, remove it from the list so that the actions undone before it can be redone.（復原的那一則照同樣的寫法；中文照舊） |
 | R4-U63 | 閱讀歷史的筆數的說明（英文） | The History menu lists the newest 10. Lowered, the oldest past it are forgotten when the settings close | The History menu shows the 10 most recent. If you lower this, older entries are removed when you close Settings（中文照舊） |
 | R4-U76 | 效能頁的標籤、用量圖的說明、使用手冊 | 同時處理圖片的記憶體 | 處理中圖片的記憶體（英文照舊） |
@@ -289,7 +289,7 @@ development_process「發布之後」，2027-01-01：
 - [x] 6. 簡體中文：程式的翻譯、Qt 的翻譯（打包）、安裝檔、Linux 的捷徑檔
 - [x] 7. 文件：`CHANGELOG.md` 的 1.8.0（英文與正體中文）、使用手冊（語言的選項；說明 → 使用手冊的對應，待確認問題 2）、README（介面的語言）、CONTRIBUTING（翻譯的參與方式）、project_plan
 
-- [ ] 8. 第四次分析的用詞（設計重點 7）：英文、正體中文與簡體中文
+- [x] 8. 第四次分析的用詞（設計重點 7）：英文、正體中文與簡體中文
 - [ ] 9. 第四次分析的文件（設計重點 7）
 
 分三次交付：第一次是工作項目 1～5（用詞、語言的選項、字型、測試與用詞對照表），第二次是 6、7，第三次是 8、9（負責人 2027-01-02 驗收第一、二次交付後加入）。
@@ -365,6 +365,12 @@ development_process「發布之後」，2027-01-01：
 10. **簡體中文的翻譯**（工作項目 6，設計重點 3、5）：1206 則照用詞對照表翻譯，表上沒有的照 Windows 在簡體中文的說法：檔案總管 → 文件资源管理器、Windows 安全性 → Windows 安全中心、說明（選單）→ 帮助、檢視 → 查看、前往 → 转到、返回 → 后退、版面 → 布局、通用（設定）→ 常规、釘選 → 固定、「- 複製」→「- 副本」、建議 → 推荐、點（字級）→ 磅、種類 → 类型、自訂 → 自定义、除錯 → 调试、開啟／關閉（提示）→ 开启／关闭；Linux 的垃圾桶也是回收站。逐則以英文原文與正體中文對照翻譯（不是逐字轉換），再檢查沒有留下正體字、台灣的用詞與「」
 11. **安裝檔與 Linux**（工作項目 6）：安裝檔加上簡體中文（Inno Setup 的 `ChineseSimplified.isl` 與自己的 11 則文字，測試檢查每一種語言都有全部的文字）；Linux 捷徑檔的名稱與說明加上 zh_CN；Qt 的簡體中文翻譯（`qt_zh_CN`）隨程式發布（windeployqt、安裝規則與兩個打包的腳本）
 12. **文件**（工作項目 7）：README、CONTRIBUTING 與 CHANGELOG 寫明簡體中文由 AI 照介面的用詞對照表翻譯、負責人抽看過，發現錯誤時開 issue（待確認問題 1 的 C 沒有寫到，用 A 的說明方式）。使用手冊照新的名稱（依系統、全部還原為預設值、顯示全部動作、結實壓縮檔、下一本等），語言的選項加上依系統與簡體中文；project_plan 的外觀加上「介面的語言」。CHANGELOG 的已知限制加上：語言是依系統或簡體中文時降回 1.7.0 以前，那個版本顯示繁體中文（它不認得這兩個值，用預設的繁體中文）
+13. **第四次分析的用詞**（工作項目 8，設計重點 7）：
+    - R4-U61：錄製框的提示是 Qt 自己的文字，Qt 每次清除或設定錄製框時都重新設定，只改一次會被蓋回去。所以照 M31.5 的方向鍵（R3-U02）的做法，在 Tsuzuku 的翻譯中翻譯 Qt 的這一則（Tsuzuku 的翻譯比 Qt 的先查）：正體中文「按下快速鍵」、簡體中文「按下快捷键」（Qt 的是「按快捷方式」）；英文照舊是 Qt 的 Press shortcut
+    - R4-U63：復原的那一則照同樣的寫法改英文；重做失敗的標題「This item could not be done again」也改為「could not be redone」，與說明一致。中文照舊
+    - R4-U47：路徑中有名稱的結尾是句點或空白時照舊的說明，其他（Windows 把名稱當成裝置）是新的說明；看名稱的樣子分辨，Windows 11 不把 `aux.jpg` 當成裝置時本來就不會擋下
+    - R4-U39：格式由翻譯決定（同閱讀歷史管理員的日期標題）：英文是月份的縮寫（Dec 22、Dec 22, 2025），中文照舊（12/22、2025/12/22）
+    - R4-U76：使用手冊中同樣的說法一起改（工作項目 9）；「預先讀取的頁數」的說明已經沒有「預載」（效能頁的說明在 M32 改寫過），除錯用的效能資訊照舊
 
 ## 驗收說明
 

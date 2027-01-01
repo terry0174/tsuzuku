@@ -36,6 +36,7 @@ private slots:
     void installTranslationsOnly_translatesWithoutWritingAnything();
     void installTranslationsOnly_invalidSettings_leavesThem();
     void installTranslations_arrowKeys_shownAsArrows();
+    void installTranslations_keyBoxHint_saysToPressTheKeys();
     void installTranslations_qtsOwnTexts_translated();
     void destructor_stopsLogging();
 
@@ -206,6 +207,9 @@ void TestApplication::start_simplifiedChineseSystem_installsItsTranslations()
     QCOMPARE(QCoreApplication::translate("QPlatformTheme", "OK"), QStringLiteral("确定"));
     // The arrows, as in Traditional Chinese (R3-U02).
     QCOMPARE(QKeySequence(Qt::Key_Left).toString(QKeySequence::NativeText), QStringLiteral("←"));
+    // The key boxes' hint, not Qt's 按快捷方式 (R4-U61).
+    QCOMPARE(QCoreApplication::translate("QKeySequenceEdit", "Press shortcut"),
+             QStringLiteral("按下快捷键"));
 }
 
 void TestApplication::installTranslationsOnly_translatesWithoutWritingAnything()
@@ -236,6 +240,18 @@ void TestApplication::installTranslations_arrowKeys_shownAsArrows()
     QCOMPARE(QKeySequence(Qt::Key_Right).toString(QKeySequence::NativeText), QStringLiteral("→"));
     QCOMPARE(QKeySequence(Qt::Key_Left).toString(QKeySequence::NativeText), QStringLiteral("←"));
     QCOMPARE(QKeySequence(Qt::Key_Up).toString(QKeySequence::NativeText), QStringLiteral("↑"));
+}
+
+void TestApplication::installTranslations_keyBoxHint_saysToPressTheKeys()
+{
+    // docs/milestones/M33-interface-languages.md, R4-U61: Qt's hint of the
+    // key boxes of the shortcuts (QKeySequenceEdit) is 點擊快速鍵 in Qt's
+    // Traditional Chinese, a click. Tsuzuku's, searched first, says to press
+    // the keys.
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.InstallTranslationsOnly();
+    QCOMPARE(QCoreApplication::translate("QKeySequenceEdit", "Press shortcut"),
+             QStringLiteral("按下快速鍵"));
 }
 
 void TestApplication::installTranslations_qtsOwnTexts_translated()

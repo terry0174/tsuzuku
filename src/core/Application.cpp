@@ -27,6 +27,13 @@ namespace {
     QT_TRANSLATE_NOOP("QShortcut", "Down"),
 };
 
+// Qt's hint of the key boxes (QKeySequenceEdit), which Qt sets again each
+// time a box is cleared or set, in Tsuzuku's translation: Qt's Traditional
+// Chinese says 點擊快速鍵, a click, its Simplified Chinese 按快捷方式
+// (docs/milestones/M33-interface-languages.md, R4-U61).
+[[maybe_unused]] constexpr const char* kKeyBoxHint =
+    QT_TRANSLATE_NOOP("QKeySequenceEdit", "Press shortcut");
+
 }  // namespace
 
 Application::Application(QStringList arguments, const QString& app_dir)

@@ -5,6 +5,20 @@
 
 namespace tsuzuku {
 
+namespace {
+
+// The locale of the interface's language, as its translation says which: the
+// names of the days and the months.
+QLocale InterfaceLocale()
+{
+    return QLocale(QCoreApplication::translate(
+        "ReadingHistoryText", "en",
+        "The locale of this language: the names of the days and the months of the reading "
+        "history's headings"));
+}
+
+}  // namespace
+
 QString HistoryTimeText(const QDateTime& updated, const QDateTime& now)
 {
     if (!updated.isValid()) {
@@ -20,10 +34,19 @@ QString HistoryTimeText(const QDateTime& updated, const QDateTime& now)
     if (day == today.addDays(-1)) {
         return QCoreApplication::translate("ReadingHistoryText", "Yesterday");
     }
-    // As the system writes a short date in Taiwan (2025/1/5), the year left
-    // out in this one.
-    return day.year() == today.year() ? day.toString(QStringLiteral("M/d"))
-                                      : day.toString(QStringLiteral("yyyy/M/d"));
+    // In the interface's language, as the manager's headings: Dec 22 in
+    // English, 12/22 as a short date is written in Chinese (2025/1/5), the
+    // year left out in this one (docs/milestones/M33-interface-languages.md,
+    // R4-U39).
+    return InterfaceLocale().toString(
+        day, day.year() == today.year()
+                 ? QCoreApplication::translate(
+                       "ReadingHistoryText", "MMM d",
+                       "QDate's format: the month and the day, short (the welcome screen)")
+                 : QCoreApplication::translate(
+                       "ReadingHistoryText", "MMM d, yyyy",
+                       "QDate's format: the month, the day and the year, short (the welcome "
+                       "screen)"));
 }
 
 QString HistoryDayText(const QDate& day, const QDate& today)
@@ -31,12 +54,8 @@ QString HistoryDayText(const QDate& day, const QDate& today)
     if (!day.isValid()) {
         return QCoreApplication::translate("ReadingHistoryText", "Earlier");
     }
-    // The names of the days and the months in the interface's language, as
-    // its translation says which.
-    const QLocale locale(QCoreApplication::translate(
-        "ReadingHistoryText", "en",
-        "The locale of this language: the names of the days and the months of the reading "
-        "history's headings"));
+    // The names of the days and the months in the interface's language.
+    const QLocale locale = InterfaceLocale();
     const QString weekday = locale.toString(day, QStringLiteral("dddd"));
     const QString date = locale.toString(
         day, day.year() == today.year()

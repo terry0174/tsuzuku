@@ -285,7 +285,7 @@ QString ListingErrorText(const VfsError& error)
             // The detail is the archive's format, or a solid RAR 4; or a folder
             // whose name Windows changes.
             if (error.detail == kNameChangedByWindowsDetail) {
-                return NameChangedByWindowsText();
+                return NameChangedByWindowsText(error.path.host);
             }
             if (error.detail == kRar4SolidDetail) {
                 return Rar4SolidText();

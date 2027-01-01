@@ -2,6 +2,7 @@
 
 #include "archive/ArchiveFactory.h"
 #include "ui/ErrorText.h"
+#include "utils/Paths.h"
 
 namespace tsuzuku {
 
@@ -39,6 +40,9 @@ class TestErrorText : public QObject {
 
 private slots:
     void listingErrorText_nameChangedByWindows_saysToRenameIt();
+    void nameChangedByWindowsText_eachName_saysWhy_data();
+    void nameChangedByWindowsText_eachName_saysWhy();
+    void listingErrorText_folderOfADevicesName_saysSo();
     void siblingNotFoundText_eachFailure_saysWhy();
     void siblingNotFoundText_inTheResults_saysTheirEnd();
     void reasonText_decodeFailure_namesTheReason_data();
@@ -486,6 +490,42 @@ void TestErrorText::listingErrorText_nameChangedByWindows_saysToRenameIt()
     const QString text =
         ListingErrorText(ListingFailure(VfsError::Kind::Unsupported, kNameChangedByWindowsDetail));
     QVERIFY2(text.contains(QStringLiteral("rename it")), qPrintable(text));
+}
+
+void TestErrorText::nameChangedByWindowsText_eachName_saysWhy_data()
+{
+    // docs/milestones/M33-interface-languages.md, R4-U47: Windows 10 takes
+    // aux.jpg for the device \\.\aux, and the check of M31 leaves it as it
+    // is; said as it is, not as a dot at the end.
+    QTest::addColumn<QString>("path");
+    QTest::addColumn<QString>("says");
+    const QString dot = QStringLiteral("ends with a dot or a space");
+    const QString device = QStringLiteral("reserved by Windows for a device");
+    QTest::newRow("a dot at the end") << QStringLiteral("D:/漫畫/第01卷.") << dot;
+    QTest::newRow("a space at the end") << QStringLiteral("D:/漫畫/第01卷 ") << dot;
+    QTest::newRow("in a folder ending with a dot") << QStringLiteral("D:/漫畫./001.jpg") << dot;
+    QTest::newRow("native separators") << QStringLiteral("D:\\漫畫.\\001.jpg") << dot;
+    QTest::newRow("a device's name") << QStringLiteral("D:/漫畫/aux.jpg") << device;
+    QTest::newRow("a device's name alone") << QStringLiteral("D:/漫畫/CON") << device;
+}
+
+void TestErrorText::nameChangedByWindowsText_eachName_saysWhy()
+{
+    QFETCH(QString, path);
+    QFETCH(QString, says);
+    const QString text = NameChangedByWindowsText(path);
+    QVERIFY2(text.contains(says), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("rename it first")), qPrintable(text));
+}
+
+void TestErrorText::listingErrorText_folderOfADevicesName_saysSo()
+{
+    // The folder listed is the one named (R4-U47).
+    const VfsError error{VfsError::Kind::Unsupported,
+                         VfsPath{QStringLiteral("D:/漫畫/aux"), QString()},
+                         kNameChangedByWindowsDetail};
+    const QString text = ListingErrorText(error);
+    QVERIFY2(text.contains(QStringLiteral("reserved by Windows for a device")), qPrintable(text));
 }
 
 }  // namespace tsuzuku

@@ -28,6 +28,7 @@ private slots:
     void timeText_anotherYear_hasTheYear();
     void timeText_utc_isShownInLocalTime();
     void timeText_notKnown_isEmpty();
+    void timeText_chinese_theMonthAndDayInFigures();
     void pageText_isThePageOfThePages();
     void pageText_readToTheEnd_saysSo();
     // docs/milestones/M30-startup-history.md, M30-02.
@@ -60,17 +61,20 @@ void TestReadingHistoryText::timeText_yesterday_saysSo()
 
 void TestReadingHistoryText::timeText_earlierThisYear_isTheMonthAndDay()
 {
+    // In the interface's language, as the reading history manager's headings:
+    // the month's name in English, not 12/22, which some read as the 12th of
+    // the 22nd month (docs/milestones/M33-interface-languages.md, R4-U39).
     const QDateTime now = At(2026, 12, 24);
-    QCOMPARE(HistoryTimeText(At(2026, 12, 22), now), QStringLiteral("12/22"));
-    QCOMPARE(HistoryTimeText(At(2026, 1, 5), now), QStringLiteral("1/5"));
+    QCOMPARE(HistoryTimeText(At(2026, 12, 22), now), QStringLiteral("Dec 22"));
+    QCOMPARE(HistoryTimeText(At(2026, 1, 5), now), QStringLiteral("Jan 5"));
     // Later than now (the clock set back): its day, not today's.
-    QCOMPARE(HistoryTimeText(At(2026, 12, 26), now), QStringLiteral("12/26"));
+    QCOMPARE(HistoryTimeText(At(2026, 12, 26), now), QStringLiteral("Dec 26"));
 }
 
 void TestReadingHistoryText::timeText_anotherYear_hasTheYear()
 {
-    QCOMPARE(HistoryTimeText(At(2025, 12, 22), At(2026, 12, 24)), QStringLiteral("2025/12/22"));
-    QCOMPARE(HistoryTimeText(At(2025, 1, 5), At(2026, 1, 20)), QStringLiteral("2025/1/5"));
+    QCOMPARE(HistoryTimeText(At(2025, 12, 22), At(2026, 12, 24)), QStringLiteral("Dec 22, 2025"));
+    QCOMPARE(HistoryTimeText(At(2025, 1, 5), At(2026, 1, 20)), QStringLiteral("Jan 5, 2025"));
 }
 
 void TestReadingHistoryText::timeText_utc_isShownInLocalTime()
@@ -84,6 +88,27 @@ void TestReadingHistoryText::timeText_utc_isShownInLocalTime()
 void TestReadingHistoryText::timeText_notKnown_isEmpty()
 {
     QVERIFY(HistoryTimeText(QDateTime(), At(2026, 12, 24)).isEmpty());
+}
+
+void TestReadingHistoryText::timeText_chinese_theMonthAndDayInFigures()
+{
+    // As the system writes a short date in Chinese (2025/1/5), the year left
+    // out in this one (R4-U39: each language its own way).
+    for (const QString& language : {QStringLiteral("zh_TW"), QStringLiteral("zh_CN")}) {
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_%1.qm").arg(language)));
+        QCoreApplication::installTranslator(&translator);
+        const QDateTime now = At(2026, 12, 24, 22, 0);
+        const QString this_year = HistoryTimeText(At(2026, 12, 22), now);
+        const QString january = HistoryTimeText(At(2026, 1, 5), now);
+        const QString last_year = HistoryTimeText(At(2025, 1, 5), now);
+        const QString today = HistoryTimeText(At(2026, 12, 24, 21, 5), now);
+        QCoreApplication::removeTranslator(&translator);
+        QCOMPARE(this_year, QStringLiteral("12/22"));
+        QCOMPARE(january, QStringLiteral("1/5"));
+        QCOMPARE(last_year, QStringLiteral("2025/1/5"));
+        QCOMPARE(today, QStringLiteral("今天 21:05"));
+    }
 }
 
 void TestReadingHistoryText::pageText_isThePageOfThePages()

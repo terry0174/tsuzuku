@@ -79,8 +79,8 @@ bool WindowsChangesPath(const QString& path);
 // space is the one Qt works on (M22).
 bool QtChangesPath(const QString& path);
 
-// Why such an item is left as it is: rename it first.
-QString NameChangedByWindowsText();
+// Why the item at path is left as it is: rename it first.
+QString NameChangedByWindowsText(const QString& path);
 
 // The items of a folder whose names are not UTF-8, which Qt leaves out of its
 // listings (QDirListing, QDir) on Unix: they are not shown, copied or deleted

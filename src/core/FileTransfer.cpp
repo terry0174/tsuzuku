@@ -583,7 +583,7 @@ Runner::Outcome Runner::RunItem(ItemWork& work)
         // The shell would trash the item of the name without the dot or space
         // at its end (docs/milestones/M31-bug-fixes.md).
         if (WindowsChangesPath(item.target)) {
-            return Fail(item, NameChangedByWindowsText());
+            return Fail(item, NameChangedByWindowsText(item.target));
         }
         QString trash_path;
         QString error;
@@ -696,7 +696,7 @@ bool Runner::CopyEntries(const TransferItem& item, const QList<Entry>& entries, 
         } else if (QtChangesPath(from)) {
             // Windows would write it as another, and a move delete another
             // (docs/milestones/M31-bug-fixes.md).
-            reason = NameChangedByWindowsText();
+            reason = NameChangedByWindowsText(from);
             if (entry.is_folder) {
                 failed_folders << entry.path + u'/';
             }

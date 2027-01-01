@@ -281,6 +281,8 @@ private slots:
     void shortcuts_shiftTabInAKeyBox_leavesWithoutRecording();
     void shortcuts_chordImported_keptWhenItsFieldIsLeftByTab();
     void shortcuts_keyBoxes_tellHowToLeave();
+    void shortcuts_keyBoxes_sayToPressAShortcut();
+    void notes_fourthAnalysis_asTheDesign();
     void shortcuts_importOfManyIssues_toldInAFewLines();
     void shortcuts_namesLikeHtml_shownAsWritten();
     void shortcuts_exportedWithoutASuffix_getsJson();
@@ -1230,7 +1232,8 @@ void TestSettingsDialog::groups_eachTab_theSettingsOfTable1InOrder()
             {QStringLiteral("&Reading Mode"),
              {{QStringLiteral("Page Width"),
                {"readingWidthModeCombo", "readingWidthPercentSpin", "readingMaxWidthCombo"}},
-              {QStringLiteral("Layout and Scrolling"),
+              // Spacing: Layout is the viewing page's (R4-U80, M33).
+              {QStringLiteral("Spacing and Scrolling"),
                {"readingPageGapSpin", "readingSmoothScrollingCheck"}}}},
             {QStringLiteral("&Files and Archives"),
              {{QStringLiteral("Deleting"), {"deleteMethodCombo", "confirmTrashCheck"}},
@@ -2854,6 +2857,57 @@ void TestSettingsDialog::shortcuts_keyBoxes_tellHowToLeave()
     }
 }
 
+void TestSettingsDialog::shortcuts_keyBoxes_sayToPressAShortcut()
+{
+    // docs/milestones/M33-interface-languages.md, R4-U61: Qt's own hint of
+    // the boxes, "Press shortcut", is 「點擊快速鍵」 in Qt's Traditional
+    // Chinese, a click. Tsuzuku's translations have it too, searched before
+    // Qt's (test_Application), and Qt asks for it each time a box is cleared
+    // or set: the boxes show Tsuzuku's.
+    const QList<std::pair<QString, QString>> languages{
+        {QStringLiteral("zh_TW"), QStringLiteral("按下快速鍵")},
+        {QStringLiteral("zh_CN"), QStringLiteral("按下快捷键")}};
+    for (const auto& [language, hint] : languages) {
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral(":/i18n/tsuzuku_%1.qm").arg(language)));
+        QCoreApplication::installTranslator(&translator);
+        QStringList shown;
+        {
+            SettingsDialog dialog(*settings_, QStringLiteral("en"), shortcuts_.get());
+            for (int box = 1; box <= 3; ++box) {
+                const auto* line = KeyBox(dialog, box)->findChild<QLineEdit*>();
+                shown << (line != nullptr ? line->placeholderText() : QString());
+            }
+            KeyBox(dialog, 1)->setKeySequence(QKeySequence(Qt::Key_F2));
+            KeyBox(dialog, 1)->clear();
+            const auto* line = KeyBox(dialog, 1)->findChild<QLineEdit*>();
+            shown << (line != nullptr ? line->placeholderText() : QString());
+        }
+        QCoreApplication::removeTranslator(&translator);
+        QCOMPARE(shown, QStringList(4, hint));
+    }
+}
+
+void TestSettingsDialog::notes_fourthAnalysis_asTheDesign()
+{
+    // docs/milestones/M33-interface-languages.md, 設計重點 7 (R4-U63,
+    // U76): the rows and notes rewritten, each on its page.
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    QCOMPARE(LabelOf(Find<QComboBox>(dialog, "animationTooSlowCombo")),
+             QStringLiteral("&When frames cannot be prepared in time:"));
+    QStringList texts;
+    for (const QLabel* label : dialog.findChildren<QLabel*>()) {
+        texts << label->text();
+    }
+    for (const QString& note :
+         {QStringLiteral("Animations whose frames do not all fit, when preparing them takes "
+                         "longer than playing them."),
+          QStringLiteral("The History menu shows the 10 most recent. If you lower this, older "
+                         "entries are removed when you close Settings")}) {
+        QVERIFY2(texts.contains(note), qPrintable(note));
+    }
+}
+
 void TestSettingsDialog::shortcuts_importOfManyIssues_toldInAFewLines()
 {
     // ST-10 (M31.5): what an import left out was said a line each, without
@@ -4034,8 +4088,9 @@ void TestSettingsDialog::general_interpolation_isListedWithSpeedAndQualityAndApp
     QCOMPARE(stack->indexOf(interpolation), 0);
     const auto* note = qobject_cast<QLabel*>(stack->itemAt(1)->widget());
     QVERIFY(note != nullptr);
-    QCOMPARE(note->text(),
-             QStringLiteral("Auto: area averaging when shrinking, bicubic when enlarging"));
+    // In the options' words, the ways' names in brackets (R4-U76, M33).
+    QCOMPARE(note->text(), QStringLiteral("Auto: smooth when shrinking (area averaging), high "
+                                          "quality when enlarging (bicubic)"));
 
     interpolation->setCurrentIndex(
         interpolation->findData(static_cast<int>(Interpolation::Lanczos)));
@@ -4351,10 +4406,10 @@ void TestSettingsDialog::animation_tab_hasTheAnimationSettingsAndAppliesThem()
          CategoryPage(dialog, QStringLiteral("&Viewing"))->findChildren<QLabel*>()) {
         notes << label->text();
     }
-    QVERIFY2(
-        notes.contains(QStringLiteral(
-            "Animations whose frames do not all fit, when they decode slower than they play.")),
-        qPrintable(notes.join(u'\n')));
+    // Preparing, as the Performance page says (R4-U76, M33).
+    QVERIFY2(notes.contains(QStringLiteral("Animations whose frames do not all fit, when "
+                                           "preparing them takes longer than playing them.")),
+             qPrintable(notes.join(u'\n')));
     // Nothing of them left on the preview's tab.
     const QWidget* preview = CategoryPage(dialog, QStringLiteral("&Preview Mode"));
     QVERIFY(!preview->isAncestorOf(speed));

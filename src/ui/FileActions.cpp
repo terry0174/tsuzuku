@@ -595,10 +595,11 @@ bool DialogFileActionsUi::ShowUndoFailures(const QList<FileOperationFailure>& fa
         // OK keeps it, as before (docs/milestones/M31-bug-fixes.md).
         informative += QStringLiteral("\n\n") +
                        FileActions::tr(
-                           "Nothing could be undone. If it never can be (for example, "
-                           "%1 cannot be used there), take it off the list, so that "
-                           "what was done before it can be undone. What it made stays "
-                           "where it is: delete it yourself if you do not need it.")
+                           "Nothing could be undone. If this can never be undone (for "
+                           "example, %1 cannot be used there), remove it from the list "
+                           "so that the actions done before it can be undone. What it "
+                           "made stays where it is: delete it yourself if you do not "
+                           "need it.")
                            .arg(TrashName());
         take_off =
             box.addButton(FileActions::tr("&Remove from Undo List"), QMessageBox::DestructiveRole);
@@ -625,8 +626,8 @@ bool DialogFileActionsUi::ShowRedoFailures(const QList<FileOperationFailure>& fa
 {
     const QString text =
         failures.size() == 1
-            ? FileActions::tr("This item could not be done again:")
-            : FileActions::tr("These %1 items could not be done again:").arg(failures.size());
+            ? FileActions::tr("This item could not be redone:")
+            : FileActions::tr("These %1 items could not be redone:").arg(failures.size());
     QMessageBox box(QMessageBox::Warning, FileActions::tr("Cannot Redo"), text, QMessageBox::Ok,
                     parent_);
     QString informative = FileActions::FailuresText(failures);
@@ -634,9 +635,9 @@ bool DialogFileActionsUi::ShowRedoFailures(const QList<FileOperationFailure>& fa
     if (nothing_redone) {
         informative += QStringLiteral("\n\n") +
                        FileActions::tr(
-                           "Nothing could be done again. If it never can be, take it off "
-                           "the list, so that what was undone before it can be done "
-                           "again.");
+                           "Nothing could be redone. If this can never be redone, remove "
+                           "it from the list so that the actions undone before it can be "
+                           "redone.");
         take_off =
             box.addButton(FileActions::tr("&Remove from Redo List"), QMessageBox::DestructiveRole);
         box.setDefaultButton(QMessageBox::Ok);
@@ -946,9 +947,9 @@ void FileActions::Paste()
         return;
     }
     if (plan.problem == TransferProblem::NameChangedByWindows) {
-        ui_.ShowCannotPaste(
-            tr("\"%1\": %2")
-                .arg(QFileInfo(plan.problem_path).fileName(), NameChangedByWindowsText()));
+        ui_.ShowCannotPaste(tr("\"%1\": %2")
+                                .arg(QFileInfo(plan.problem_path).fileName(),
+                                     NameChangedByWindowsText(plan.problem_path)));
         return;
     }
     if (!ResolveConflicts(plan, false) || plan.items.isEmpty()) {
@@ -1363,9 +1364,9 @@ void FileActions::MoveInto(const QList<VfsPath>& items, const VfsPath& folder)
         return;
     }
     if (plan.problem == TransferProblem::NameChangedByWindows) {
-        ui_.ShowCannotMove(
-            tr("\"%1\": %2")
-                .arg(QFileInfo(plan.problem_path).fileName(), NameChangedByWindowsText()));
+        ui_.ShowCannotMove(tr("\"%1\": %2")
+                               .arg(QFileInfo(plan.problem_path).fileName(),
+                                    NameChangedByWindowsText(plan.problem_path)));
         return;
     }
     if (!ResolveConflicts(plan, true) || plan.items.isEmpty()) {

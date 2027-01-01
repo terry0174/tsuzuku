@@ -1767,8 +1767,8 @@ QWidget* SettingsDialog::CreateGeneralPage()
     // X: the other letters of its words are the page's or the tabs'.
     AddRow(form, tr("Reading history ma&ximum:"), history_limit,
            Stack({history_limit,
-                  Note(tr("The History menu lists the newest 10. Lowered, the oldest past it are "
-                          "forgotten when the settings close"),
+                  Note(tr("The History menu shows the 10 most recent. If you lower this, "
+                          "older entries are removed when you close Settings"),
                        page)}));
 
     // Through the controls, which apply and log each change.
@@ -2170,7 +2170,9 @@ QWidget* SettingsDialog::CreateViewingPage()
     });
     AddRow(form, tr("Scaling &Quality:"), interpolation,
            Stack({interpolation,
-                  Note(tr("Auto: area averaging when shrinking, bicubic when enlarging"), page)}));
+                  Note(tr("Auto: smooth when shrinking (area averaging), high quality when "
+                          "enlarging (bicubic)"),
+                       page)}));
 
     // Only shrinking (docs/milestones/M27-display-and-switching.md, 設計重點
     // 1, 圖 8): the row says what, the box how. "Shrink Only" as the menus
@@ -2339,7 +2341,8 @@ QWidget* SettingsDialog::CreateViewingPage()
               &Settings::SetPreviewAnimationLoop, "viewer.preview_mode.animation_loop");
     AddRow(form, tr("Playing:"), autoplay, Stack({autoplay, loop}));
 
-    // 解碼跟不上時 (M12-08): what autoplay does then; greyed out without it.
+    // 來不及處理影格時 (M12-08; 解碼跟不上時 before M33, R4-U76): what
+    // autoplay does then; greyed out without it.
     auto* too_slow = new QComboBox(page);
     too_slow->setObjectName(QStringLiteral("animationTooSlowCombo"));
     too_slow->addItem(tr("Don't Autoplay (Show a Notice)"), true);
@@ -2352,10 +2355,10 @@ QWidget* SettingsDialog::CreateViewingPage()
     });
     too_slow->setEnabled(autoplay->isChecked());
     connect(autoplay, &QCheckBox::toggled, too_slow, &QWidget::setEnabled);
-    AddRow(form, tr("&When decoding cannot keep up:"), too_slow,
+    AddRow(form, tr("&When frames cannot be prepared in time:"), too_slow,
            Stack({too_slow,
-                  Note(tr("Animations whose frames do not all fit, when they decode slower than "
-                          "they play."),
+                  Note(tr("Animations whose frames do not all fit, when preparing them takes "
+                          "longer than playing them."),
                        page)}));
 
     auto* speed = new QComboBox(page);
@@ -2528,7 +2531,8 @@ QWidget* SettingsDialog::CreateReadingPage()
         Changed("viewer.reading_mode.width_mode");
     });
 
-    AddSection(form, tr("Layout and Scrolling"));
+    // Spacing: Layout is the viewing page's (R4-U80, M33).
+    AddSection(form, tr("Spacing and Scrolling"));
     QSpinBox* gap =
         spin("readingPageGapSpin", 0, kLargestReadingPageGap, settings_.GetReadingPageGap());
     gap->setSuffix(tr(" pixels"));

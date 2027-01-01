@@ -232,7 +232,7 @@ bool DeleteTree(const QString& path, const QString& top, QString* error)
     // Windows would delete the item of the name without the dot at its end
     // (docs/milestones/M31-bug-fixes.md).
     if (QtChangesPath(path)) {
-        return fail(NameChangedByWindowsText());
+        return fail(NameChangedByWindowsText(path));
     }
     const QFileInfo info(path);
     const bool link = info.isSymbolicLink() || info.isJunction();
@@ -639,7 +639,7 @@ DeleteResult FileOperations::Delete(const QStringList& paths, bool use_trash, IJ
         // milestones/M31-bug-fixes.md).
         const bool changed = use_trash ? WindowsChangesPath(path) : QtChangesPath(path);
         if (changed) {
-            error = NameChangedByWindowsText();
+            error = NameChangedByWindowsText(path);
         }
         const bool done = !changed && (use_trash ? shell_.MoveToTrash(path, &trash_path, &error)
                                                  : shell_.DeletePermanently(path, &error));

@@ -2,8 +2,12 @@
 
 #include <QByteArrayView>
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QStringDecoder>
+#include <QStringList>
+
+#include <algorithm>
 
 #ifdef Q_OS_WIN
 #include <string>
@@ -78,11 +82,24 @@ bool QtChangesPath(const QString& path)
 #endif
 }
 
-QString NameChangedByWindowsText()
+QString NameChangedByWindowsText(const QString& path)
 {
-    return QCoreApplication::translate("Paths",
-                                       "Its name ends with a dot or a space, which Windows takes "
-                                       "for another name: rename it first.");
+    // A name of the path ending with a dot or a space (M31); or else one
+    // Windows keeps for a device, as aux.jpg on Windows 10, taken for \\.\aux
+    // (docs/milestones/M33-interface-languages.md, R4-U47).
+    const QStringList names = QDir::fromNativeSeparators(path).split(u'/', Qt::SkipEmptyParts);
+    const bool dot_or_space = std::any_of(names.cbegin(), names.cend(), [](const QString& name) {
+        return name != u"." && name != u".." && (name.endsWith(u'.') || name.endsWith(u' '));
+    });
+    if (dot_or_space) {
+        return QCoreApplication::translate("Paths",
+                                           "Its name ends with a dot or a space, which Windows "
+                                           "takes for another name: rename it first.");
+    }
+    return QCoreApplication::translate(
+        "Paths",
+        "Its name is reserved by Windows for a device (such as CON or AUX): rename it "
+        "first.");
 }
 
 NamesNotUtf8 FindNamesNotUtf8(const QString& folder, bool hidden)
