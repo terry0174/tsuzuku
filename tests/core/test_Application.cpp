@@ -32,6 +32,7 @@ private slots:
     void start_unknownOption_isLoggedAndKept();
     void start_defaultLanguage_isTheSystemsLanguage();
     void start_englishLanguage_keepsEnglishTexts();
+    void start_simplifiedChineseSystem_installsItsTranslations();
     void installTranslationsOnly_translatesWithoutWritingAnything();
     void installTranslationsOnly_invalidSettings_leavesThem();
     void installTranslations_arrowKeys_shownAsArrows();
@@ -187,6 +188,24 @@ void TestApplication::start_englishLanguage_keepsEnglishTexts()
     app.Start();
     QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
              QStringLiteral("Image, folder or archive to open."));
+}
+
+void TestApplication::start_simplifiedChineseSystem_installsItsTranslations()
+{
+    // docs/milestones/M33-interface-languages.md: the system's Simplified
+    // Chinese, Tsuzuku's translation and Qt's.
+    SetSystemLanguagesForTesting(
+        QStringList{QStringLiteral("zh-Hans-CN"), QStringLiteral("zh-CN")});
+    const auto restore =
+        qScopeGuard([] { SetSystemLanguagesForTesting(QStringList{QStringLiteral("zh-TW")}); });
+    Application app({QStringLiteral("tsuzuku")}, AppDir());
+    app.Start();
+    QCOMPARE(app.GetUiLanguage(), QStringLiteral("zh-CN"));
+    QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
+             QStringLiteral("要打开的图片、文件夹或压缩包。"));
+    QCOMPARE(QCoreApplication::translate("QPlatformTheme", "OK"), QStringLiteral("确定"));
+    // The arrows, as in Traditional Chinese (R3-U02).
+    QCOMPARE(QKeySequence(Qt::Key_Left).toString(QKeySequence::NativeText), QStringLiteral("←"));
 }
 
 void TestApplication::installTranslationsOnly_translatesWithoutWritingAnything()

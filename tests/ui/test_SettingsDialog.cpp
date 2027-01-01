@@ -6564,7 +6564,8 @@ void TestSettingsDialog::language_items_theSystemsFirstThenEachInItsOwnWords()
                  (QList<std::pair<QString, QString>>{
                      {QStringLiteral("Same as the System (繁體中文)"), QStringLiteral("system")},
                      {QStringLiteral("English"), QStringLiteral("en")},
-                     {QStringLiteral("繁體中文"), QStringLiteral("zh-TW")}}));
+                     {QStringLiteral("繁體中文"), QStringLiteral("zh-TW")},
+                     {QStringLiteral("简体中文"), QStringLiteral("zh-CN")}}));
         QCOMPARE(combo->currentData().toString(), QStringLiteral("system"));
     }
     SetSystemLanguagesForTesting(QStringList{QStringLiteral("en-US")});

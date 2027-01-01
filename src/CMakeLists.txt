@@ -412,6 +412,7 @@ qt_add_resources(tsuzuku_ui "icons"
 qt_add_translations(tsuzuku_core
     SOURCE_TARGETS tsuzuku_core tsuzuku_ui
     TS_FILES "${PROJECT_SOURCE_DIR}/resources/translations/tsuzuku_zh_TW.ts"
+             "${PROJECT_SOURCE_DIR}/resources/translations/tsuzuku_zh_CN.ts"
     RESOURCE_PREFIX "/i18n"
     LUPDATE_OPTIONS -no-obsolete
 )
@@ -444,10 +445,10 @@ endif()
 tsuzuku_copy_runtime_dlls(tsuzuku)
 
 # Make the build tree runnable on Windows: copy the Qt DLLs, plugins and Qt's
-# own zh-TW translation next to the executable.
+# own zh-TW and zh-CN translations next to the executable.
 if(WIN32)
     add_custom_command(TARGET tsuzuku POST_BUILD
-        COMMAND Qt6::windeployqt --translations zh_TW --no-compiler-runtime
+        COMMAND Qt6::windeployqt --translations zh_TW,zh_CN --no-compiler-runtime
                 "$<TARGET_FILE:tsuzuku>"
         VERBATIM
     )

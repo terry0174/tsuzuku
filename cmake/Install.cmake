@@ -18,8 +18,8 @@ if(WIN32)
     set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE)
     include(InstallRequiredSystemLibraries)
 
-    # Qt: its libraries, the plugins the program uses and its zh-TW
-    # translation. Not what the program has no use for: TLS and network
+    # Qt: its libraries, the plugins the program uses and its zh-TW and
+    # zh-CN translations. Not what the program has no use for: TLS and network
     # information (M6-R3), touch input, and the software OpenGL and the
     # shader compilers (the widgets are drawn without the GPU); the image
     # formats besides GIF and TIFF, which the program decodes with libraries
@@ -28,7 +28,7 @@ if(WIN32)
     install(CODE [[
         execute_process(
             COMMAND "$<TARGET_FILE:Qt6::windeployqt>"
-                    --translations zh_TW --no-compiler-runtime
+                    --translations zh_TW,zh_CN --no-compiler-runtime
                     --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
                     --skip-plugin-types tls,networkinformation,generic
                     --exclude-plugins qicns,qico,qjpeg,qsvg,qtga,qwbmp,qwebp

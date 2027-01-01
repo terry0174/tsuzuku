@@ -12895,9 +12895,16 @@ void TestMainWindow::userGuide_systemsLanguage_itsGuide()
         MainWindow window(*settings_, paths_);
         Action(window, "action_global_user_guide")->trigger();
     }
+    // Simplified Chinese: the Chinese guide, which is not translated (待確認問題 2).
+    SetSystemLanguagesForTesting(QStringList{QStringLiteral("zh-CN")});
+    {
+        MainWindow window(*settings_, paths_);
+        Action(window, "action_global_user_guide")->trigger();
+    }
     const QString base = QStringLiteral("https://github.com/terry0174/tsuzuku/blob/v%1/docs/")
                              .arg(QStringLiteral(TSUZUKU_VERSION));
     QCOMPARE(opened, (QList<QUrl>{QUrl(base + QStringLiteral("USER_GUIDE.md")),
+                                  QUrl(base + QStringLiteral("USER_GUIDE.zh-TW.md")),
                                   QUrl(base + QStringLiteral("USER_GUIDE.zh-TW.md"))}));
 }
 

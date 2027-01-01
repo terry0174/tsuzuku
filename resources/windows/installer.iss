@@ -59,30 +59,42 @@ RestartApplications=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [CustomMessages]
 english.AppDescription=A viewer for manga and pictures, in folders and archives
 chinesetraditional.AppDescription=看漫畫與圖片的程式，資料夾與壓縮檔都可以
+chinesesimplified.AppDescription=看漫画和图片的程序，文件夹和压缩包都可以
 english.AssociationsGroup=Open these with Tsuzuku:
 chinesetraditional.AssociationsGroup=以 Tsuzuku 開啟：
+chinesesimplified.AssociationsGroup=用 Tsuzuku 打开：
 english.AssociateImages=Pictures (JPEG, PNG, GIF, WebP, AVIF, JPEG XL, TIFF, BMP)
 chinesetraditional.AssociateImages=圖片（JPEG、PNG、GIF、WebP、AVIF、JPEG XL、TIFF、BMP）
+chinesesimplified.AssociateImages=图片（JPEG、PNG、GIF、WebP、AVIF、JPEG XL、TIFF、BMP）
 english.AssociateComics=Comic archives (.cbz, .cbr, .cb7, .cbt)
 chinesetraditional.AssociateComics=漫畫的壓縮檔（.cbz、.cbr、.cb7、.cbt）
+chinesesimplified.AssociateComics=漫画压缩包（.cbz、.cbr、.cb7、.cbt）
 english.AssociateArchives=Other archives (.zip, .rar, .7z, .tar)
 chinesetraditional.AssociateArchives=其他壓縮檔（.zip、.rar、.7z、.tar）
+chinesesimplified.AssociateArchives=其他压缩包（.zip、.rar、.7z、.tar）
 english.FolderMenu=Open with Tsuzuku in the context menu of folders
 chinesetraditional.FolderMenu=資料夾的右鍵選單加上「以 Tsuzuku 開啟」
+chinesesimplified.FolderMenu=在文件夹的右键菜单中加入“用 Tsuzuku 打开”
 english.OpenWithTsuzuku=Open with Tsuzuku
 chinesetraditional.OpenWithTsuzuku=以 Tsuzuku 開啟
+chinesesimplified.OpenWithTsuzuku=用 Tsuzuku 打开
 english.ImageType=Picture
 chinesetraditional.ImageType=圖片
+chinesesimplified.ImageType=图片
 english.ComicType=Comic archive
 chinesetraditional.ComicType=漫畫的壓縮檔
+chinesesimplified.ComicType=漫画压缩包
 english.ArchiveType=Archive
 chinesetraditional.ArchiveType=壓縮檔
+chinesesimplified.ArchiveType=压缩包
 english.CloseFirst=Tsuzuku is running. Close it, then click Retry to remove it.
 chinesetraditional.CloseFirst=Tsuzuku 正在執行。請先關閉它，再按「重試」移除。
+chinesesimplified.CloseFirst=Tsuzuku 正在运行。请先关闭它，再点击“重试”移除。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

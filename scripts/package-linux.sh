@@ -119,19 +119,20 @@ done
 linuxdeploy-x86_64.AppImage --appdir "$APPDIR" "${wayland_added[@]}"
 # Not what the program has no use for (as on Windows): TLS and network
 # information (M6-R3), touch input, the image formats besides GIF and TIFF
-# (M31); Qt's translations other than zh-TW.
+# (M31); Qt's translations other than zh-TW and zh-CN.
 rm -rf "$APPDIR/usr/plugins/tls" "$APPDIR/usr/plugins/networkinformation" "$APPDIR/usr/plugins/generic"
 for plugin in icns ico jpeg svg tga wbmp webp; do
     rm -f "$APPDIR/usr/plugins/imageformats/libq$plugin.so"
 done
 if [ -d "$APPDIR/usr/translations" ]; then
-    find "$APPDIR/usr/translations" -type f ! -name '*_zh_TW.qm' -delete
+    find "$APPDIR/usr/translations" -type f ! -name '*_zh_TW.qm' ! -name '*_zh_CN.qm' -delete
 fi
-# Qt's own texts, which the program loads as qt_zh_TW (core/Application.cpp),
+# Qt's own texts, which the program loads as qt_zh_TW or qt_zh_CN (core/Application.cpp),
 # as windeployqt makes it on Windows: Qt Base's, the only module with texts
 # the program shows.
 mkdir -p "$APPDIR/usr/translations"
 cp "$QT_PREFIX/translations/qtbase_zh_TW.qm" "$APPDIR/usr/translations/qt_zh_TW.qm"
+cp "$QT_PREFIX/translations/qtbase_zh_CN.qm" "$APPDIR/usr/translations/qt_zh_CN.qm"
 # The Qt plugin's start hook sets QT_QPA_PLATFORMTHEME=gtk2 on GNOME and Xfce,
 # a theme Qt 6 does not have: without it Qt takes the desktop's own, with its
 # dark or light colours (M19). Emptied, as AppRun runs it by name.
@@ -206,7 +207,7 @@ for file in usr/bin/tsuzuku usr/lib/libQt6Core.so.6 usr/lib/libQt6WaylandClient.
     usr/plugins/platforminputcontexts/libcomposeplatforminputcontextplugin.so \
     usr/plugins/platforminputcontexts/libibusplatforminputcontextplugin.so \
     usr/lib/libxcb-cursor.so.0 usr/bin/qt.conf \
-    usr/translations/qt_zh_TW.qm \
+    usr/translations/qt_zh_TW.qm usr/translations/qt_zh_CN.qm \
     usr/share/doc/tsuzuku/LICENSE.txt usr/share/doc/tsuzuku/THIRD-PARTY-NOTICES.txt \
     "usr/share/applications/$APP_ID.desktop" "usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"; do
     [ -e "$APPDIR/$file" ] || fail "missing in the AppImage: $file"

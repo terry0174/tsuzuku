@@ -4,6 +4,7 @@
 // for it. Read as text, so it runs on every platform.
 
 #include <QFile>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
@@ -52,6 +53,20 @@ QString TaskLine(const QStringList& lines, const QString& task)
     return {};
 }
 
+// The lines of a section, such as "[Languages]", to the next one.
+QStringList Section(const QStringList& lines, const QString& name)
+{
+    const qsizetype start = lines.indexOf(name);
+    if (start < 0) {
+        return {};
+    }
+    QStringList found;
+    for (qsizetype i = start + 1; i < lines.size() && !lines[i].startsWith(u'['); ++i) {
+        found << lines[i];
+    }
+    return found;
+}
+
 // The [Code] section, to the end of the script; empty when there is none.
 QString CodeSection(const QStringList& lines)
 {
@@ -71,6 +86,7 @@ private slots:
     void script_untickedTasks_removeWhatTheyRegistered();
     void script_pluginFolders_clearedOnUpgrade();
     void script_uninstallWhileRunning_asksToCloseItFirst();
+    void script_languages_theProgramsEachWithEveryMessage();
 };
 
 void TestWindowsInstaller::script_eachType_isRegisteredInItsGroup()
@@ -242,6 +258,36 @@ void TestWindowsInstaller::script_uninstallWhileRunning_asksToCloseItFirst()
     QVERIFY(std::any_of(lines.begin(), lines.end(), [](const QString& line) {
         return line.startsWith(QStringLiteral("chinesetraditional.CloseFirst="));
     }));
+}
+
+void TestWindowsInstaller::script_languages_theProgramsEachWithEveryMessage()
+{
+    // The installer in the program's languages (docs/milestones/
+    // M33-interface-languages.md): English, Traditional and Simplified
+    // Chinese, each with every message of the script's own.
+    const QStringList lines = ScriptLines();
+    QStringList languages;
+    static const QRegularExpression language(
+        QStringLiteral(R"re(^Name: "(\w+)"; MessagesFile: )re"));
+    for (const QString& line : Section(lines, QStringLiteral("[Languages]"))) {
+        if (const QRegularExpressionMatch match = language.match(line); match.hasMatch()) {
+            languages << match.captured(1);
+        }
+    }
+    QCOMPARE(languages,
+             (QStringList{QStringLiteral("english"), QStringLiteral("chinesetraditional"),
+                          QStringLiteral("chinesesimplified")}));
+    QMap<QString, QSet<QString>> messages;
+    static const QRegularExpression message(QStringLiteral(R"re(^(\w+)\.(\w+)=.+)re"));
+    for (const QString& line : Section(lines, QStringLiteral("[CustomMessages]"))) {
+        if (const QRegularExpressionMatch match = message.match(line); match.hasMatch()) {
+            messages[match.captured(1)].insert(match.captured(2));
+        }
+    }
+    QVERIFY(messages.value(QStringLiteral("english")).contains(QStringLiteral("CloseFirst")));
+    for (const QString& name : languages) {
+        QCOMPARE(messages.value(name), messages.value(QStringLiteral("english")));
+    }
 }
 
 }  // namespace tsuzuku

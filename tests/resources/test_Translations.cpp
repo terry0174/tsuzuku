@@ -20,7 +20,7 @@ class TestTranslations : public QObject {
     Q_OBJECT
 
 private slots:
-    void translationFiles_traditionalChinese_isOne();
+    void translationFiles_traditionalAndSimplifiedChinese_areThere();
     void everyTranslation_everyMessageIsTranslated_data();
     void everyTranslation_everyMessageIsTranslated();
     void everyTranslation_isBuiltIn();
@@ -62,9 +62,11 @@ QStringList TranslationFiles()
 
 }  // namespace
 
-void TestTranslations::translationFiles_traditionalChinese_isOne()
+void TestTranslations::translationFiles_traditionalAndSimplifiedChinese_areThere()
 {
     QVERIFY2(TranslationFiles().contains(QStringLiteral("tsuzuku_zh_TW.ts")),
+             qPrintable(TranslationFiles().join(u' ')));
+    QVERIFY2(TranslationFiles().contains(QStringLiteral("tsuzuku_zh_CN.ts")),  // M33
              qPrintable(TranslationFiles().join(u' ')));
 }
 

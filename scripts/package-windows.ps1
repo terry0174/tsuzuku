@@ -139,7 +139,7 @@ $required = @(
     'tsuzuku.exe', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
     'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll', 'Qt6Svg.dll', 'Qt6Network.dll',
     'platforms\qwindows.dll', 'imageformats\qgif.dll', 'imageformats\qtiff.dll',
-    'translations\qt_zh_TW.qm',
+    'translations\qt_zh_TW.qm', 'translations\qt_zh_CN.qm',
     'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll',
     'archive.dll', 'avif.dll', 'dav1d.dll', 'jxl.dll', 'libwebp.dll', 'turbojpeg.dll', 'zip.dll'
 )

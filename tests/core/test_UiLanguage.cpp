@@ -125,6 +125,7 @@ void TestUiLanguage::availableUiLanguages_englishFirstThenTheTranslations()
     QVERIFY2(!available.isEmpty() && available.first() == QLatin1String("en"),
              qPrintable(available.join(u' ')));
     QVERIFY2(available.contains(QLatin1String("zh-TW")), qPrintable(available.join(u' ')));
+    QVERIFY2(available.contains(QLatin1String("zh-CN")), qPrintable(available.join(u' ')));
     QCOMPARE(available.count(QStringLiteral("en")), 1);
 }
 

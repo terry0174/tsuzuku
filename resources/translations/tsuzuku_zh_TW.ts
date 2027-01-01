@@ -3506,27 +3506,27 @@ Folders: %4</source>
         <translation>封面單頁：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1023"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1024"/>
         <source>Cover on its own: off</source>
         <translation>封面單頁：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1026"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1027"/>
         <source>Wide pages on their own: on</source>
         <translation>橫向圖片單獨顯示：開啟</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1027"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1028"/>
         <source>Wide pages on their own: off</source>
         <translation>橫向圖片單獨顯示：關閉</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1407"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1408"/>
         <source>Scaling quality: %1</source>
         <translation>縮放品質：%1</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="3637"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="3638"/>
         <source>C&amp;ustom Scale (%1%)</source>
         <translation>指定比例（%1%）(&amp;U)</translation>
     </message>
@@ -3667,27 +3667,27 @@ Folders: %4</source>
         <translation>這是第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1093"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1094"/>
         <source>No blank page before page %1 any more</source>
         <translation>已取消第 %1 頁前面的空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1094"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1095"/>
         <source>No blank page after page %1 any more</source>
         <translation>已取消第 %1 頁後面的空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1095"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1096"/>
         <source>A blank page before page %1</source>
         <translation>已在第 %1 頁前面插入空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1095"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1096"/>
         <source>A blank page after page %1</source>
         <translation>已在第 %1 頁後面插入空白頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="2328"/>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="2329"/>
         <source>Auto: %1</source>
         <translation>自動：%1</translation>
     </message>
