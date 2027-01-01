@@ -7227,7 +7227,7 @@ void TestPreviewPanel::doublePage_coverAndWidePageActions_toggleTheRules()
     QVERIFY(cover->isChecked());
     QVERIFY(wide->isChecked());
     QCOMPARE(cover->text(), QStringLiteral("&Cover on Its Own"));
-    QCOMPARE(wide->text(), QStringLiteral("Wide Pages A&lone"));
+    QCOMPARE(wide->text(), QStringLiteral("Wide &Pages on Their Own"));
     QVERIFY(ShowAndWait(*panel, DoublePagePath(0)));
     QTRY_COMPARE_WITH_TIMEOUT(panel->GetSpreads().size(), 4, kTimeoutMs);  // [1] [2 3] [4] [5 6]
     QSignalSpy notices(panel.get(), &PreviewPanel::NoticeShown);
@@ -7237,13 +7237,13 @@ void TestPreviewPanel::doublePage_coverAndWidePageActions_toggleTheRules()
     QVERIFY(!panel->GetPairingOptions().first_page_single);
     QVERIFY(!cover->isChecked());
     QCOMPARE(panel->GetSpreadPages(), (QList<int>{0, 1}));  // [1 2] [3] [4] [5 6]
-    QCOMPARE(notices.last().first().toString(), QStringLiteral("Cover alone: off"));
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Cover on its own: off"));
     QCOMPARE(chosen.count(), 1);
 
     wide->trigger();
     QVERIFY(!panel->GetPairingOptions().wide_page_single);
     QCOMPARE(panel->GetSpreads().size(), 3);  // [1 2] [3 4] [5 6]
-    QCOMPARE(notices.last().first().toString(), QStringLiteral("Wide pages alone: off"));
+    QCOMPARE(notices.last().first().toString(), QStringLiteral("Wide pages on their own: off"));
     QCOMPARE(chosen.count(), 2);
 
     // From the settings: checked as they say, nothing said or told.

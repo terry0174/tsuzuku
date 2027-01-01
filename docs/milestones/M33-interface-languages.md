@@ -354,6 +354,7 @@ development_process「發布之後」，2027-01-01：
 - 工作項目 3 字型（實作時的決定 8）：先以小程式確認做法（只設程式的字型就能讓選單、提示、訊息框都換掉；再加中文字的備用字型），再寫測試與實作。建置時又遇到兩次 LNK1235（CLAUDE.md 記的連結損毀）：刪掉連結失敗的執行檔的 `.exe`、`.ilk`、`.pdb`，以 `-j 2` 重新建置後都連結成功
 - 工作項目 4 翻譯的測試與流程（實作時的決定 9）；CLAUDE.md 與 development_process（v1.16）的介面文字改為每一種語言都要翻譯（待確認問題 8）
 - 工作項目 5 用詞對照表：照目前的正體中文介面與 Windows 在簡體中文的用詞整理成 69 項與簡體中文的寫法（設計重點 5），第一次交付時請負責人確認，同意之後才翻譯
+- 程式碼審查（high，`f572c58...2f62b1a`）：1 項，成立並修正：預覽模式顯示方式選單的「Wide Pages Alone」與切換時的提示「Cover alone」「Wide pages alone」沒有跟著 R2-U73 改名。改為「Wide Pages on Their Own」（字母 P：W 是同一個選單的 Fit Width）與「Cover on its own」「Wide pages on their own」，中文照舊（字母改 P）；先改測試、確認修改前會失敗。設定頁的兩個勾選框（Show wide pages alone 等）是句子、不是名稱，照舊
 
 ## 驗收紀錄
 

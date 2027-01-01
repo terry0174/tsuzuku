@@ -418,7 +418,7 @@ void PreviewPanel::SetShortcuts(KeyboardShortcutManager& shortcuts)
     GetAction(KeyAction::ShiftPagePairingAfter)->setText(tr("Shift Pages: Blank Page &After"));
     GetAction(KeyAction::ToggleFirstPageSingle)->setText(tr("&Cover on Its Own"));
     GetAction(KeyAction::ToggleFirstPageSingle)->setCheckable(true);
-    GetAction(KeyAction::ToggleWidePageSingle)->setText(tr("Wide Pages A&lone"));
+    GetAction(KeyAction::ToggleWidePageSingle)->setText(tr("Wide &Pages on Their Own"));
     GetAction(KeyAction::ToggleWidePageSingle)->setCheckable(true);
     UpdateDoublePageActions();
     GetAction(KeyAction::SwitchInterpolation)->setText(tr("&Switch Scaling Quality"));
@@ -1020,11 +1020,12 @@ void PreviewPanel::ChoosePairingOptions(const PairingOptions& options)
     const bool wide = options.wide_page_single != pairing_options_.wide_page_single;
     SetPairingOptions(options);
     if (cover) {
-        ShowNotice(options.first_page_single ? tr("Cover alone: on") : tr("Cover alone: off"));
+        ShowNotice(options.first_page_single ? tr("Cover on its own: on")
+                                             : tr("Cover on its own: off"));
     }
     if (wide) {
-        ShowNotice(options.wide_page_single ? tr("Wide pages alone: on")
-                                            : tr("Wide pages alone: off"));
+        ShowNotice(options.wide_page_single ? tr("Wide pages on their own: on")
+                                            : tr("Wide pages on their own: off"));
     }
     emit PairingOptionsChosen();
 }

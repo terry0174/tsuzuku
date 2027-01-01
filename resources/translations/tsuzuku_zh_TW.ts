@@ -3501,6 +3501,26 @@ Folders: %4</source>
         <translation>播放</translation>
     </message>
     <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1023"/>
+        <source>Cover on its own: on</source>
+        <translation>封面單頁：開啟</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1023"/>
+        <source>Cover on its own: off</source>
+        <translation>封面單頁：關閉</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1026"/>
+        <source>Wide pages on their own: on</source>
+        <translation>橫向圖片單獨顯示：開啟</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="1027"/>
+        <source>Wide pages on their own: off</source>
+        <translation>橫向圖片單獨顯示：關閉</translation>
+    </message>
+    <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="1407"/>
         <source>Scaling quality: %1</source>
         <translation>縮放品質：%1</translation>
@@ -3560,6 +3580,11 @@ Folders: %4</source>
         <location filename="../../src/ui/PreviewPanel.cpp" line="419"/>
         <source>&amp;Cover on Its Own</source>
         <translation>封面單頁(&amp;C)</translation>
+    </message>
+    <message>
+        <location filename="../../src/ui/PreviewPanel.cpp" line="421"/>
+        <source>Wide &amp;Pages on Their Own</source>
+        <translation>橫向圖片單獨顯示(&amp;P)</translation>
     </message>
     <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="424"/>
@@ -3642,26 +3667,6 @@ Folders: %4</source>
         <translation>這是第一頁</translation>
     </message>
     <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1023"/>
-        <source>Cover alone: on</source>
-        <translation>封面單頁：開啟</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1023"/>
-        <source>Cover alone: off</source>
-        <translation>封面單頁：關閉</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1026"/>
-        <source>Wide pages alone: on</source>
-        <translation>橫向圖片單獨顯示：開啟</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="1027"/>
-        <source>Wide pages alone: off</source>
-        <translation>橫向圖片單獨顯示：關閉</translation>
-    </message>
-    <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="1093"/>
         <source>No blank page before page %1 any more</source>
         <translation>已取消第 %1 頁前面的空白頁</translation>
@@ -3700,11 +3705,6 @@ Folders: %4</source>
         <location filename="../../src/ui/PreviewPanel.cpp" line="418"/>
         <source>Shift Pages: Blank Page &amp;After</source>
         <translation>位移一頁：後面插入空白頁(&amp;A)</translation>
-    </message>
-    <message>
-        <location filename="../../src/ui/PreviewPanel.cpp" line="421"/>
-        <source>Wide Pages A&amp;lone</source>
-        <translation>橫向圖片單獨顯示(&amp;L)</translation>
     </message>
     <message>
         <location filename="../../src/ui/PreviewPanel.cpp" line="398"/>
