@@ -2,6 +2,7 @@
 
 #include "core/AnimationSpeed.h"
 #include "core/KeyboardShortcutManager.h"
+#include "core/UiLanguage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,7 @@
 #include <QJsonParseError>
 #include <QJsonValue>
 #include <QList>
+#include <QLocale>
 #include <QSaveFile>
 
 namespace tsuzuku {
@@ -296,9 +298,11 @@ bool IsOneOf(const QJsonValue& value, std::initializer_list<const char*> allowed
     return false;
 }
 
+// "system" for the system's language (docs/milestones/M33-interface-
+// languages.md, 設計重點 1).
 bool IsLanguage(const QJsonValue& value)
 {
-    return IsOneOf(value, {"zh-TW", "en"});
+    return IsOneOf(value, {"system", "en", "zh-TW", "zh-CN"});
 }
 
 bool IsBase64(const QJsonValue& value)
@@ -664,7 +668,8 @@ struct KnownKey {
 QList<KnownKey> MakeKnownKeys()
 {
     QList<KnownKey> keys{
-        {kLanguage, QStringLiteral("zh-TW"), IsLanguage},
+        // A new file's: the system's language and encoding (M33, 設計重點 2).
+        {kLanguage, QStringLiteral("system"), IsLanguage},
         {kWindowGeometry, QString(), IsBase64},
         {kLogLevel, QStringLiteral("info"), IsLogLevel},
         {kMaxLogFiles, kDefaultMaxLogFiles, IsMaxLogFiles},
@@ -741,7 +746,9 @@ QList<KnownKey> MakeKnownKeys()
         {kArchiveMemoryLimit, kDefaultArchiveMemoryLimit, IsMemoryLimit},
         {kPreloadPages, kDefaultPreloadPages, IsPreloadPages},
         {kDetectFilenameEncoding, true, IsBool},
-        {kFallbackFilenameEncoding, QStringLiteral("cp932"), IsFilenameEncoding},
+        {kFallbackFilenameEncoding,
+         FilenameDecoder::NameOf(FallbackEncodingForSystem(QLocale::system().uiLanguages())),
+         IsFilenameEncoding},
         {kConfirmMoveToTrash, true, IsBool},
         {kUseTrash, true, IsBool},
         {kExternalProgram, QString(), IsString},

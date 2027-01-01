@@ -55,6 +55,7 @@
 #include "core/QtPlatform.h"
 #include "core/Settings.h"
 #include "core/ShortcutFile.h"
+#include "core/UiLanguage.h"
 #include "core/WindowLayout.h"
 #include "image/AnimationPlayer.h"
 #include "ui/Appearance.h"
@@ -187,6 +188,7 @@ private slots:
     void useTrash_off_disablesTheConfirmation();
     void deleteMethod_isALabelledRowAboveTheConfirmation();
     void language_other_showsTheRestartNote();
+    void language_items_theSystemsFirstThenEachInItsOwnWords();
     void fontSize_firstItem_isTheSystemSize();
     void numberBoxes_numberTyped_appliedOnEnter();
     void typedFields_thenEscape_droppedAndLeftWithTheDialogOpen();
@@ -768,6 +770,9 @@ void TestSettingsDialog::init()
     settings_ = std::make_unique<Settings>(dir_->filePath(QStringLiteral("settings.json")));
     settings_->Load();
     shortcuts_ = std::make_unique<KeyboardShortcutManager>();
+    // The tests' system speaks Traditional Chinese, whatever the machine's
+    // (a new settings file's language is the system's, M33).
+    SetSystemLanguagesForTesting(QStringList{QStringLiteral("zh-TW")});
 }
 
 void TestSettingsDialog::construct_withShortcuts_hasTheShortcutsCategoryBeforeTheMouse()
@@ -6326,7 +6331,11 @@ void TestSettingsDialog::restoreDefaults_eachTab_resetsOnlyItsSettings()
     settings_->SetReadingHistoryLimit(50);  // M30
     settings_->SetStartupOpen(StartupOpen::Welcome);
     settings_->SetDetectFilenameEncoding(false);
-    settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::Big5);
+    // Not the default, which is the system's (M33).
+    settings_->SetFallbackFilenameEncoding(Settings(QString()).GetFallbackFilenameEncoding() ==
+                                                   FilenameDecoder::Encoding::Big5
+                                               ? FilenameDecoder::Encoding::Gbk
+                                               : FilenameDecoder::Encoding::Big5);
     settings_->SetShowHiddenItems(true);  // M29
     settings_->SetSearchLevels(20);       // M29
     QVERIFY(shortcuts_->SetShortcuts(KeyContext::ThumbnailMode, KeyAction::SelectAll,
@@ -6529,6 +6538,38 @@ void TestSettingsDialog::language_other_showsTheRestartNote()
     QVERIFY(!note->isHidden());
     Choose(Find<QComboBox>(dialog, "languageCombo"), QStringLiteral("zh-TW"));
     QVERIFY(note->isHidden());
+    // The system's is the one running: nothing to restart for (M33).
+    Choose(Find<QComboBox>(dialog, "languageCombo"), QStringLiteral("system"));
+    QVERIFY(note->isHidden());
+    QCOMPARE(settings_->GetLanguage(), QStringLiteral("system"));
+}
+
+void TestSettingsDialog::language_items_theSystemsFirstThenEachInItsOwnWords()
+{
+    // docs/milestones/M33-interface-languages.md, 設計重點 1: the system's
+    // (a new settings file's), saying which language it is; then each
+    // language with a translation, in its own words.
+    const auto items = [](const QComboBox* combo) {
+        QList<std::pair<QString, QString>> found;
+        for (int i = 0; i < combo->count(); ++i) {
+            found.append({combo->itemText(i), combo->itemData(i).toString()});
+        }
+        return found;
+    };
+    {
+        SettingsDialog dialog(*settings_, QStringLiteral("zh-TW"));
+        const auto* combo = Find<QComboBox>(dialog, "languageCombo");
+        QCOMPARE(items(combo),
+                 (QList<std::pair<QString, QString>>{
+                     {QStringLiteral("Same as the System (繁體中文)"), QStringLiteral("system")},
+                     {QStringLiteral("English"), QStringLiteral("en")},
+                     {QStringLiteral("繁體中文"), QStringLiteral("zh-TW")}}));
+        QCOMPARE(combo->currentData().toString(), QStringLiteral("system"));
+    }
+    SetSystemLanguagesForTesting(QStringList{QStringLiteral("en-US")});
+    SettingsDialog dialog(*settings_, QStringLiteral("en"));
+    QCOMPARE(Find<QComboBox>(dialog, "languageCombo")->itemText(0),
+             QStringLiteral("Same as the System (English)"));
 }
 
 void TestSettingsDialog::fontSize_note_saysItAppliesWhenClosed()

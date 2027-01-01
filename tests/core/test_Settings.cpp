@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -15,6 +16,7 @@
 #include "core/KeyAction.h"
 #include "core/MouseInput.h"
 #include "core/Settings.h"
+#include "core/UiLanguage.h"
 #include "core/WindowLayout.h"
 
 namespace tsuzuku {
@@ -26,6 +28,9 @@ private slots:
     void load_fileIsAFolder_saveRefusedIsTold();
     void init();
     void load_missingFile_usesDefaults();
+    void load_missingFile_languageAndFallbackEncodingByTheSystem();
+    void load_existingFile_keepsItsLanguageAndFallbackEncoding();
+    void load_languages_systemAndSimplifiedChineseAccepted();
     void showBookmarksBar_default_isHiddenAndWrittenBack();
     void setBarMode_eachBar_isSavedByItsName();
     void load_barModeInvalid_usesShown();
@@ -185,6 +190,60 @@ QJsonObject TestSettings::ReadSettingsFile() const
         return {};
     }
     return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+void TestSettings::load_missingFile_languageAndFallbackEncodingByTheSystem()
+{
+    // docs/milestones/M33-interface-languages.md, 設計重點 2: a new settings
+    // file is in the system's language, and its archives' names fall back
+    // to the system's encoding; written down, they stay.
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("system"));
+    const FilenameDecoder::Encoding encoding =
+        FallbackEncodingForSystem(QLocale::system().uiLanguages());
+    QCOMPARE(settings.GetFallbackFilenameEncoding(), encoding);
+    QVERIFY(settings.Save());
+    const QJsonObject root = ReadSettingsFile();
+    QCOMPARE(root.value(QStringLiteral("ui")).toObject().value(QStringLiteral("language")),
+             QJsonValue(QStringLiteral("system")));
+    QCOMPARE(root.value(QStringLiteral("archive"))
+                 .toObject()
+                 .value(QStringLiteral("fallback_filename_encoding")),
+             QJsonValue(FilenameDecoder::NameOf(encoding)));
+}
+
+void TestSettings::load_existingFile_keepsItsLanguageAndFallbackEncoding()
+{
+    // A file saved before (1.7.0 wrote every key): as it was, whatever the
+    // system's language.
+    WriteSettingsFile(R"({
+        "ui": { "language": "zh-TW" },
+        "archive": { "fallback_filename_encoding": "cp932" }
+    })");
+    Settings settings(SettingsPath());
+    settings.Load();
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("zh-TW"));
+    QCOMPARE(settings.GetFallbackFilenameEncoding(), FilenameDecoder::Encoding::ShiftJis);
+}
+
+void TestSettings::load_languages_systemAndSimplifiedChineseAccepted()
+{
+    for (const QString& language : {QStringLiteral("system"), QStringLiteral("zh-CN"),
+                                    QStringLiteral("zh-TW"), QStringLiteral("en")}) {
+        WriteSettingsFile(
+            QStringLiteral(R"({ "ui": { "language": "%1" } })").arg(language).toUtf8());
+        Settings settings(SettingsPath());
+        const Settings::LoadResult result = settings.Load();
+        QVERIFY2(result.warnings.isEmpty(), qPrintable(language));
+        QCOMPARE(settings.GetLanguage(), language);
+    }
+    // Japanese is not one (另行規劃): the default, told.
+    WriteSettingsFile(R"({ "ui": { "language": "ja" } })");
+    Settings settings(SettingsPath());
+    const Settings::LoadResult result = settings.Load();
+    QCOMPARE(result.warnings.size(), 1);
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("system"));
 }
 
 void TestSettings::showBookmarksBar_default_isHiddenAndWrittenBack()
@@ -430,7 +489,7 @@ void TestSettings::load_missingFile_usesDefaults()
     QVERIFY(!result.file_existed);
     QVERIFY(result.backup_file.isEmpty());
     QVERIFY(result.warnings.isEmpty());
-    QCOMPARE(settings.GetLanguage(), QStringLiteral("zh-TW"));
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("system"));
     QVERIFY(settings.GetWindowGeometry().isEmpty());
     QCOMPARE(settings.GetLogLevel(), LogLevel::Info);
     QCOMPARE(settings.GetMaxLogFiles(), 10);
@@ -1074,7 +1133,7 @@ void TestSettings::save_writesEveryKnownKey()
     const QJsonObject root = ReadSettingsFile();
     const QJsonObject ui = root.value(QStringLiteral("ui")).toObject();
     const QJsonObject diagnostics = root.value(QStringLiteral("diagnostics")).toObject();
-    QCOMPARE(ui.value(QStringLiteral("language")).toString(), QStringLiteral("zh-TW"));
+    QCOMPARE(ui.value(QStringLiteral("language")).toString(), QStringLiteral("system"));
     QVERIFY(ui.contains(QStringLiteral("window_geometry")));
     QCOMPARE(diagnostics.value(QStringLiteral("log_level")).toString(), QStringLiteral("info"));
     QCOMPARE(diagnostics.value(QStringLiteral("max_log_files")).toInt(), 10);
@@ -1139,7 +1198,7 @@ void TestSettings::save_writesEveryKnownKey()
     const QJsonObject archive = root.value(QStringLiteral("archive")).toObject();
     QCOMPARE(archive.value(QStringLiteral("detect_filename_encoding")), QJsonValue(true));
     QCOMPARE(archive.value(QStringLiteral("fallback_filename_encoding")).toString(),
-             QStringLiteral("cp932"));
+             FilenameDecoder::NameOf(FallbackEncodingForSystem(QLocale::system().uiLanguages())));
 }
 
 void TestSettings::load_archiveInvalidValues_useDefaults()
@@ -1150,7 +1209,8 @@ void TestSettings::load_archiveInvalidValues_useDefaults()
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
     QVERIFY(settings.GetDetectFilenameEncoding());
-    QCOMPARE(settings.GetFallbackFilenameEncoding(), FilenameDecoder::Encoding::ShiftJis);
+    QCOMPARE(settings.GetFallbackFilenameEncoding(),
+             FallbackEncodingForSystem(QLocale::system().uiLanguages()));
     QCOMPARE(result.warnings.size(), 2);
 }
 
@@ -1193,7 +1253,7 @@ void TestSettings::load_invalidValues_useDefaults()
     const Settings::LoadResult result = settings.Load();
 
     QVERIFY(result.backup_file.isEmpty());
-    QCOMPARE(settings.GetLanguage(), QStringLiteral("zh-TW"));
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("system"));
     QVERIFY(settings.GetWindowGeometry().isEmpty());
     QCOMPARE(settings.GetLogLevel(), LogLevel::Info);
     QCOMPARE(settings.GetMaxLogFiles(), 10);
@@ -1481,7 +1541,7 @@ void TestSettings::load_corruptFile_backsUpAndUsesDefaults()
     QFile backup(result.backup_file);
     QVERIFY(backup.open(QIODevice::ReadOnly));
     QCOMPARE(backup.readAll(), QByteArray("{"));
-    QCOMPARE(settings.GetLanguage(), QStringLiteral("zh-TW"));
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("system"));
 
     // The defaults can be saved again.
     QVERIFY(settings.Save());
@@ -1499,7 +1559,7 @@ void TestSettings::load_corruptFileKept_staysAndIsNotReplaced()
     QVERIFY(result.file_existed);
     QVERIFY(result.backup_file.isEmpty());
     QVERIFY(!result.warnings.isEmpty());
-    QCOMPARE(settings.GetLanguage(), QStringLiteral("zh-TW"));
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("system"));
     QVERIFY(!settings.Save());
     QFile file(SettingsPath());
     QVERIFY(file.open(QIODevice::ReadOnly));
@@ -1523,7 +1583,7 @@ void TestSettings::load_unreadableFile_refusesToSave()
     Settings settings(SettingsPath());
     const Settings::LoadResult result = settings.Load();
     QVERIFY(!result.warnings.isEmpty());
-    QCOMPARE(settings.GetLanguage(), QStringLiteral("zh-TW"));
+    QCOMPARE(settings.GetLanguage(), QStringLiteral("system"));
 
     QString error;
     QVERIFY(!settings.Save(&error));

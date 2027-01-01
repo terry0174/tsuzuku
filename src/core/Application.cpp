@@ -7,6 +7,7 @@
 #include <QLibraryInfo>
 #include <QTranslator>
 
+#include "core/UiLanguage.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
 #include "diagnostics/Logger.h"
@@ -107,8 +108,12 @@ void Application::InstallTranslationsOnly()
 
 void Application::InstallTranslators()
 {
-    const QString language = settings_.GetLanguage();
-    qCInfo(lcApp).noquote() << "Interface language:" << language;
+    // "system" resolved, a language without its translation English (docs/
+    // milestones/M33-interface-languages.md, 設計重點 1).
+    const QString setting = settings_.GetLanguage();
+    const QString language = EffectiveUiLanguage(setting);
+    qCInfo(lcApp).noquote() << "Interface language:" << language
+                            << QStringLiteral("(setting: %1)").arg(setting);
     if (language == QLatin1String("en")) {
         return;  // the texts are written in English
     }

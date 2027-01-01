@@ -81,6 +81,8 @@ qt_add_library(tsuzuku_core STATIC
     core/TerminationWatch.cpp
     core/TerminationWatch.h
     core/ThemePreference.h
+    core/UiLanguage.cpp
+    core/UiLanguage.h
     core/UndoHistory.cpp
     core/UndoHistory.h
     core/ViewMode.h

@@ -1,15 +1,18 @@
 #include <memory>
+#include <optional>
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QKeySequence>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include "core/Application.h"
+#include "core/UiLanguage.h"
 #include "diagnostics/Logger.h"
 
 namespace tsuzuku {
@@ -19,6 +22,7 @@ class TestApplication : public QObject {
 
 private slots:
     void initTestCase();
+    void cleanupTestCase();
     void init();
     void start_portable_writesSettingsAndLogInDataFolder();
     void start_logStartsWithEnvironment();
@@ -26,7 +30,7 @@ private slots:
     void start_verbose_writesDebugMessages();
     void start_withoutVerbose_skipsDebugMessages();
     void start_unknownOption_isLoggedAndKept();
-    void start_defaultLanguage_installsChineseTranslation();
+    void start_defaultLanguage_isTheSystemsLanguage();
     void start_englishLanguage_keepsEnglishTexts();
     void installTranslationsOnly_translatesWithoutWritingAnything();
     void installTranslationsOnly_invalidSettings_leavesThem();
@@ -50,6 +54,14 @@ private:
 void TestApplication::initTestCase()
 {
     QStandardPaths::setTestModeEnabled(true);
+    // The default language is the system's (M33): the tests' system speaks
+    // Traditional Chinese, whatever the machine's.
+    SetSystemLanguagesForTesting(QStringList{QStringLiteral("zh-TW")});
+}
+
+void TestApplication::cleanupTestCase()
+{
+    SetSystemLanguagesForTesting(std::nullopt);
 }
 
 void TestApplication::init()
@@ -140,12 +152,25 @@ void TestApplication::start_unknownOption_isLoggedAndKept()
     QVERIFY(ReadFile(app.GetLogFile()).contains(QStringLiteral("bogus")));
 }
 
-void TestApplication::start_defaultLanguage_installsChineseTranslation()
+void TestApplication::start_defaultLanguage_isTheSystemsLanguage()
 {
+    // docs/milestones/M33-interface-languages.md, 設計重點 1: without a
+    // settings file, the system's language.
+    {
+        Application app({QStringLiteral("tsuzuku")}, AppDir());
+        app.Start();
+        QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
+                 QStringLiteral("要開啟的圖片、資料夾或壓縮檔。"));
+        QVERIFY(ReadFile(app.GetLogFile()).contains(QStringLiteral("Interface language: zh-TW")));
+    }
+    SetSystemLanguagesForTesting(QStringList{QStringLiteral("en-US"), QStringLiteral("zh-TW")});
+    const auto restore =
+        qScopeGuard([] { SetSystemLanguagesForTesting(QStringList{QStringLiteral("zh-TW")}); });
+    QVERIFY(QFile::remove(DataFile(QStringLiteral("settings.json"))));
     Application app({QStringLiteral("tsuzuku")}, AppDir());
     app.Start();
     QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
-             QStringLiteral("要開啟的圖片、資料夾或壓縮檔。"));
+             QStringLiteral("Image, folder or archive to open."));
 }
 
 void TestApplication::start_englishLanguage_keepsEnglishTexts()

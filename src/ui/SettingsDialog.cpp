@@ -76,6 +76,7 @@
 #include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
+#include "core/UiLanguage.h"
 #include "diagnostics/LogCategories.h"
 #include "image/AnimationPlayer.h"
 #include "ui/AnimationText.h"
@@ -1644,17 +1645,30 @@ QWidget* SettingsDialog::CreateGeneralPage()
     AddSection(form, tr("Interface"));
     auto* language = new QComboBox(page);
     language->setObjectName(QStringLiteral("languageCombo"));
-    // Each language in its own words.
-    language->addItem(QStringLiteral("繁體中文"), QStringLiteral("zh-TW"));
-    language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+    // The system's first, saying which it is; then each language with a
+    // translation, in its own words (docs/milestones/
+    // M33-interface-languages.md, 設計重點 1).
+    const QStringList available = AvailableUiLanguages();
+    language->addItem(
+        tr("Same as the System (%1)")
+            .arg(UiLanguageName(SystemUiLanguage(SystemPreferredLanguages(), available))),
+        QStringLiteral("system"));
+    for (const QString& code :
+         {QStringLiteral("en"), QStringLiteral("zh-TW"), QStringLiteral("zh-CN")}) {
+        if (available.contains(code)) {
+            language->addItem(UiLanguageName(code), code);
+        }
+    }
     language->setCurrentIndex(std::max(language->findData(settings_.GetLanguage()), 0));
     language_note_ = Note(tr("Takes effect after Tsuzuku is restarted."), page);
     language_note_->setObjectName(QStringLiteral("languageNote"));
-    language_note_->setVisible(settings_.GetLanguage() != running_language_);
+    // Only when the language in use would change: not from Traditional
+    // Chinese to the system's Traditional Chinese.
+    language_note_->setVisible(EffectiveUiLanguage(settings_.GetLanguage()) != running_language_);
     connect(language, &QComboBox::currentIndexChanged, this, [this, language] {
         const QString code = language->currentData().toString();
         settings_.SetLanguage(code);
-        language_note_->setVisible(code != running_language_);
+        language_note_->setVisible(EffectiveUiLanguage(code) != running_language_);
         Changed("ui.language");
     });
     AddRow(form, tr("&Language:"), language, Stack({language, language_note_}));

@@ -65,6 +65,7 @@
 #include "core/MemoryWatch.h"
 #include "core/MouseInput.h"
 #include "core/Settings.h"
+#include "core/UiLanguage.h"
 #include "diagnostics/CrashHandler.h"
 #include "diagnostics/ErrorCenter.h"
 #include "image/ImageLoader.h"
@@ -328,6 +329,7 @@ private slots:
     void settingsDialog_fontSize_appliesWhenItCloses();
     void settingsDialog_languageChanged_asksToRestart();
     void settingsDialog_restartLater_isNotAskedAgainWithoutAChange();
+    void settingsDialog_languageToTheSystemsRunning_isNotAskedToRestart();
     void settingsDialog_changedAndBack_doesNotAsk();
     void settingsDialog_logFilesToo_areNamedWithTheLanguage();
     void applySettings_advanced_reachTheSchedulerServiceAndLoader();
@@ -683,6 +685,7 @@ private slots:
     void welcome_book_opensItsPageInItsMode();
     void welcome_allHistoryLink_opensTheWindowWithItsKey();
     void welcome_userGuide_opensThisVersionsGuideInItsLanguage();
+    void userGuide_systemsLanguage_itsGuide();
     void helpMenu_userGuide_firstWithF1OpensTheGuide();
     void welcome_shortcutsLink_opensTheSettingsOnTheKeys();
     void welcome_enterOnABookOrALink_opensIt();
@@ -1331,6 +1334,9 @@ void TestMainWindow::init()
     paths_ = AppPaths::Resolve(dir_->path());
     settings_ = std::make_unique<Settings>(paths_.GetSettingsFile());
     settings_->Load();
+    // The tests' system speaks Traditional Chinese, whatever the machine's
+    // (a new settings file's language is the system's, M33).
+    SetSystemLanguagesForTesting(QStringList{QStringLiteral("zh-TW")});
     // Folders opened in the thumbnails, as the tests of the thumbnail mode
     // take them; those of opening folders set the mode (M14-07).
     settings_->SetOpenFolderMode(ViewMode::Thumbnail);
@@ -3090,6 +3096,24 @@ void TestMainWindow::settingsDialog_languageChanged_asksToRestart()
     ChangeSettings(window, SwitchLanguage);
     QCOMPARE(window.asked, (QList<QStringList>{{QStringLiteral("Language")}}));
     QCOMPARE(restart.count(), 1);
+}
+
+void TestMainWindow::settingsDialog_languageToTheSystemsRunning_isNotAskedToRestart()
+{
+    // M33: from Traditional Chinese to the system's, which is Traditional
+    // Chinese: the interface stays, nothing to restart for.
+    settings_->SetLanguage(QStringLiteral("zh-TW"));
+    RestartAnswering window(*settings_, paths_);
+    window.answer = true;
+    QSignalSpy restart(&window, &MainWindow::RestartRequested);
+    ChangeSettings(window, [](QWidget& dialog) {
+        auto* language = dialog.findChild<QComboBox*>(QStringLiteral("languageCombo"));
+        QVERIFY(language != nullptr);
+        language->setCurrentIndex(language->findData(QStringLiteral("system")));
+    });
+    QCOMPARE(settings_->GetLanguage(), QStringLiteral("system"));
+    QVERIFY(window.asked.isEmpty());
+    QCOMPARE(restart.count(), 0);
 }
 
 void TestMainWindow::settingsDialog_restartLater_isNotAskedAgainWithoutAChange()
@@ -11408,6 +11432,9 @@ void TestMainWindow::applySettings_filenameEncodingChanged_pageInArchive_showsIt
     file.write(test::WriteZip({test::ZipEntry{.name = "001.jpg", .data = "1"},
                                test::ZipEntry{.name = "第1話/002.jpg", .data = "2"}}));
     file.close();
+    // From Shift-JIS: a new settings file's is the system's (M33), which may
+    // be Big5 already.
+    settings_->SetFallbackFilenameEncoding(FilenameDecoder::Encoding::ShiftJis);
     MainWindow window(*settings_, paths_);
     OpenAndWait(window, {zip + QStringLiteral("/第1話/002.jpg")});
     QVERIFY(window.IsPreviewMode());
@@ -12846,6 +12873,32 @@ void TestMainWindow::welcome_userGuide_opensThisVersionsGuideInItsLanguage()
                              .arg(QStringLiteral(TSUZUKU_VERSION));
     QCOMPARE(opened, (QList<QUrl>{QUrl(base + QStringLiteral("USER_GUIDE.zh-TW.md")),
                                   QUrl(base + QStringLiteral("USER_GUIDE.md"))}));
+}
+
+void TestMainWindow::userGuide_systemsLanguage_itsGuide()
+{
+    // M33: the language the system's setting stands for.
+    QList<QUrl> opened;
+    SystemOpen::SetOpenerForTesting([&opened](const QUrl& url) {
+        opened << url;
+        return true;
+    });
+    const auto restore = qScopeGuard([] { SystemOpen::SetOpenerForTesting({}); });
+    settings_->SetLanguage(QStringLiteral("system"));
+    SetSystemLanguagesForTesting(QStringList{QStringLiteral("en-US")});
+    {
+        MainWindow window(*settings_, paths_);
+        Action(window, "action_global_user_guide")->trigger();
+    }
+    SetSystemLanguagesForTesting(QStringList{QStringLiteral("zh-Hant-TW")});
+    {
+        MainWindow window(*settings_, paths_);
+        Action(window, "action_global_user_guide")->trigger();
+    }
+    const QString base = QStringLiteral("https://github.com/terry0174/tsuzuku/blob/v%1/docs/")
+                             .arg(QStringLiteral(TSUZUKU_VERSION));
+    QCOMPARE(opened, (QList<QUrl>{QUrl(base + QStringLiteral("USER_GUIDE.md")),
+                                  QUrl(base + QStringLiteral("USER_GUIDE.zh-TW.md"))}));
 }
 
 void TestMainWindow::helpMenu_userGuide_firstWithF1OpensTheGuide()

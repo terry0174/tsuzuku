@@ -70,7 +70,8 @@ public:
 
     QString GetFilePath() const { return file_path_; }
 
-    // ui.language: "zh-TW" (default) or "en"
+    // ui.language: "system" (the default: the system's language, resolved
+    // by EffectiveUiLanguage()), "en", "zh-TW" or "zh-CN"
     QString GetLanguage() const;
     void SetLanguage(const QString& language);
 
@@ -415,9 +416,11 @@ public:
     bool GetDetectFilenameEncoding() const;
     void SetDetectFilenameEncoding(bool detect);
 
-    // archive.fallback_filename_encoding: "cp932" (Shift-JIS, the default),
-    // "cp950" (Big5) or "cp936" (GBK). Preferred when detection cannot tell,
-    // always used without it. Utf8 is not a choice: set as Shift-JIS.
+    // archive.fallback_filename_encoding: "cp932" (Shift-JIS), "cp950"
+    // (Big5), "cp936" (GBK) or "cp949" (EUC-KR); a new file's by the
+    // system's language (FallbackEncodingForSystem(), M33). Preferred when
+    // detection cannot tell, always used without it. Utf8 is not a choice:
+    // set as Shift-JIS.
     FilenameDecoder::Encoding GetFallbackFilenameEncoding() const;
     void SetFallbackFilenameEncoding(FilenameDecoder::Encoding encoding);
 

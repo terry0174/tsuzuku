@@ -38,9 +38,9 @@ class SettingsDialog : public QDialog {
 
 public:
     // running_language: the language of the interface now (ui.language when
-    // the program started); choosing another one says it applies after a
-    // restart. With shortcuts, the shortcuts tab edits them and writes the
-    // changed ones to the settings (keyboard_shortcuts).
+    // the program started, "system" resolved: EffectiveUiLanguage()); choosing
+    // another one says it applies after a restart. With shortcuts, the shortcuts tab edits them and
+    // writes the changed ones to the settings (keyboard_shortcuts).
     SettingsDialog(Settings& settings, const QString& running_language,
                    KeyboardShortcutManager* shortcuts = nullptr, QWidget* parent = nullptr);
 

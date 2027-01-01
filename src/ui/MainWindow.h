@@ -1011,7 +1011,7 @@ private:
     // The pages that failed at this location, reported from either mode.
     QSet<VfsPath> reported_pages_;
     // What ApplySettings() compares with, to apply only what changed.
-    QString startup_language_;
+    QString startup_language_;       // the language in use: "system" resolved (M33)
     int startup_max_log_files_ = 0;  // the log rotation of this run
     ThemePreference applied_theme_ = ThemePreference::Dark;
     int applied_font_size_ = 0;

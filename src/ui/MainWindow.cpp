@@ -62,6 +62,7 @@
 #include "core/ReadingLayout.h"
 #include "core/SettingSteps.h"
 #include "core/Settings.h"
+#include "core/UiLanguage.h"
 #include "diagnostics/CrashHandler.h"
 #include "diagnostics/EnvironmentInfo.h"
 #include "diagnostics/LogCategories.h"
@@ -189,10 +190,13 @@ QStringList LocalPaths(const QMimeData* data)
 // The user guide on GitHub (docs/milestones/M30-startup-history.md, 待確認
 // 問題 5): of this version, its tag's, so that it tells what this one does;
 // in Chinese with the Chinese interface.
+// The Chinese guide for either Chinese interface: the Simplified one's is
+// not translated (docs/milestones/M33-interface-languages.md, 待確認問題 2).
 QUrl UserGuideUrl(const QString& language)
 {
-    const QString file = language == QLatin1String("zh-TW") ? QStringLiteral("USER_GUIDE.zh-TW.md")
-                                                            : QStringLiteral("USER_GUIDE.md");
+    const QString file = language.startsWith(QLatin1String("zh"))
+                             ? QStringLiteral("USER_GUIDE.zh-TW.md")
+                             : QStringLiteral("USER_GUIDE.md");
     return QUrl(QStringLiteral("https://github.com/terry0174/tsuzuku/blob/v%1/docs/%2")
                     .arg(QStringLiteral(TSUZUKU_VERSION), file));
 }
@@ -280,7 +284,7 @@ MainWindow::MainWindow(Settings& settings, const AppPaths& paths, QWidget* paren
         settings_.SetKeyboardShortcuts(shortcuts_.SaveToSettings(shortcuts));
     }
     // As main() applied them before the window.
-    startup_language_ = settings_.GetLanguage();
+    startup_language_ = EffectiveUiLanguage(settings_.GetLanguage());
     startup_max_log_files_ = settings_.GetMaxLogFiles();
     applied_theme_ = settings_.GetTheme();
     applied_font_size_ = settings_.GetFontSize();
@@ -5878,7 +5882,7 @@ void MainWindow::OpenSettings(bool shortcuts_tab)
     const bool changed_now = settings_.GetLanguage() != language_before ||
                              settings_.GetMaxLogFiles() != log_files_before;
     QStringList waiting;
-    if (settings_.GetLanguage() != startup_language_) {
+    if (EffectiveUiLanguage(settings_.GetLanguage()) != startup_language_) {
         waiting << tr("Language");
     }
     if (settings_.GetMaxLogFiles() != startup_max_log_files_) {

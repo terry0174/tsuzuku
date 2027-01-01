@@ -78,6 +78,10 @@ tsuzuku_add_test(test_FileTransfer
     SOURCES core/test_FileTransfer.cpp core/FakeJobControl.h core/FakeShell.h core/RawNames.h
     LIBRARIES tsuzuku_core
 )
+tsuzuku_add_test(test_UiLanguage
+    SOURCES core/test_UiLanguage.cpp
+    LIBRARIES tsuzuku_core
+)
 tsuzuku_add_test(test_UndoHistory
     SOURCES core/test_UndoHistory.cpp core/FakeJobControl.h core/FakeShell.h
     LIBRARIES tsuzuku_core
