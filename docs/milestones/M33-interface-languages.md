@@ -92,9 +92,11 @@ development_process「發布之後」，2027-01-01：
 - 縮圖名稱自訂的字型照舊用使用者選的
 - Linux 以 WSL 的截圖確認（Noto Sans CJK 的 SC、TC）；macOS 沒有機器，以 CI 的建置與測試確認
 
-### 5. 用詞對照表（草稿，翻譯之前定案）
+### 5. 用詞對照表（工作項目 5 定案，翻譯之前給負責人看）
 
-主要的詞，其他照 Windows 的用詞；工作項目 5 定案後給負責人看，同意之後才翻譯（待確認問題 6）：
+簡體中文照這份翻譯，表中沒有的照 Windows 在簡體中文的用詞；正體中文欄是目前介面的用詞。負責人看過同意之後才翻譯（待確認問題 6）。
+
+**一般**
 
 | 英文 | 正體中文 | 簡體中文 |
 |------|----------|----------|
@@ -102,27 +104,100 @@ development_process「發布之後」，2027-01-01：
 | File | 檔案 | 文件 |
 | Archive | 壓縮檔 | 压缩包 |
 | Solid archive | 結實壓縮檔 | 固实压缩包 |
-| Thumbnail mode | 縮圖模式 | 缩略图模式 |
+| Image／Page | 圖片／頁 | 图片／页 |
+| Item | 項目 | 项目 |
+| Location | 位置 | 位置 |
+| Name／Size／Modified | 名稱／大小／修改日期 | 名称／大小／修改日期 |
+| Program | 程式 | 程序 |
+| Window／Screen | 視窗／螢幕 | 窗口／屏幕 |
+| Memory／Cache | 記憶體／快取 | 内存／缓存 |
+| Performance | 效能 | 性能 |
+| Default | 預設 | 默认 |
+| Log file | 記錄檔 | 日志文件 |
+| Crash | 當機 | 崩溃 |
+| User guide | 使用手冊 | 用户手册 |
+
+**畫面與元件**
+
+| 英文 | 正體中文 | 簡體中文 |
+|------|----------|----------|
+| Menu／Context menu | 選單／右鍵選單 | 菜单／右键菜单 |
+| Toolbar／Status bar | 工具列／狀態列 | 工具栏／状态栏 |
+| Top bar／Bottom bar／Left bar | 上方列／下方列／左側列 | 顶部栏／底部栏／左侧栏 |
+| Address bar（Location field） | 路徑欄 | 地址栏 |
+| Bookmarks bar | 書籤列 | 书签栏 |
+| Folder tree | 資料夾樹 | 文件夹树 |
+| Full screen | 全螢幕 | 全屏 |
+| Immersive mode | 沉浸模式 | 沉浸模式 |
+| Keyboard shortcuts | 快速鍵 | 快捷键 |
+| Mouse／Wheel／Touchpad | 滑鼠／滾輪／觸控板 | 鼠标／滚轮／触摸板 |
+| Theme：Dark／Light | 主題：深色／淺色 | 主题：深色／浅色 |
+| Same as the System（Theme、Interface、Reading Direction） | 依系統（依主題、依介面、依閱讀方向） | 跟随系统（跟随主题、跟随界面、跟随阅读方向） |
+| Font size（pt） | 字體大小（點） | 字体大小（磅） |
+
+**模式與閱讀**
+
+| 英文 | 正體中文 | 簡體中文 |
+|------|----------|----------|
+| Thumbnail mode／Thumbnail | 縮圖模式／縮圖 | 缩略图模式／缩略图 |
 | Preview mode | 預覽模式 | 预览模式 |
 | Reading mode | 閱讀模式 | 阅读模式 |
-| Double page | 雙頁 | 双页 |
-| Cover | 封面 | 封面 |
-| Settings | 設定 | 设置 |
-| Bookmark | 書籤 | 书签 |
-| Reading history | 閱讀歷史 | 阅读历史 |
-| Recycle Bin | 資源回收筒 | 回收站 |
-| Undo／Redo | 復原／重做 | 撤销／重做 |
+| Single page／Double page | 單頁／雙頁 | 单页／双页 |
+| Spread（two pages） | 一組 | 一组 |
+| Cover on Its Own | 封面單頁 | 封面单页 |
+| Wide Pages on Their Own | 橫向圖片單獨顯示 | 横向图片单独显示 |
+| Reading direction：Right to Left | 閱讀方向：由右至左 | 阅读方向：从右到左 |
+| Page turn direction | 翻頁方向 | 翻页方向 |
+| Next／Previous page | 下一頁／上一頁 | 下一页／上一页 |
+| Next／Previous folder | 下一本／上一本 | 下一本／上一本 |
+| Go up | 上一層 | 上一级 |
+| Go to page | 跳頁 | 跳页 |
+| Original size／Fit window width | 原始大小／符合視窗寬度 | 原始大小／适合窗口宽度 |
+| Rotate／Flip horizontally | 旋轉／水平翻轉 | 旋转／水平翻转 |
+| Scaling quality | 縮放品質 | 缩放质量 |
+| Animation／Frame／Autoplay | 動畫／影格／自動播放 | 动画／帧／自动播放 |
+| Playback speed | 播放速度 | 播放速度 |
+
+**檔案與操作**
+
+| 英文 | 正體中文 | 簡體中文 |
+|------|----------|----------|
+| Open／Open with | 開啟／開啟方式 | 打开／打开方式 |
+| External program | 外部程式 | 外部程序 |
+| Recycle Bin（Linux：Trash） | 資源回收筒（Linux：垃圾桶） | 回收站 |
+| Delete permanently | 永久刪除 | 永久删除 |
+| Undo／Redo | 復原／重做 | 撤消／重做 |
 | Cut／Copy／Paste | 剪下／複製／貼上 | 剪切／复制／粘贴 |
 | Rename | 重新命名 | 重命名 |
-| Full screen | 全螢幕 | 全屏 |
-| Toolbar／Status bar | 工具列／狀態列 | 工具栏／状态栏 |
-| Folder tree | 資料夾樹 | 文件夹树 |
-| Keyboard shortcuts | 快速鍵 | 快捷键 |
-| Default | 預設 | 默认 |
-| Scaling quality | 縮放品質 | 缩放质量 |
-| Frame（動畫） | 影格 | 帧 |
-| Immersive mode | 沉浸模式 | 沉浸模式 |
+| New folder | 新增資料夾 | 新建文件夹 |
+| Refresh | 重新整理 | 刷新 |
+| Sort by／Natural sort／Reverse | 排序方式／自然排序／反向排序 | 排序方式／自然排序／反向排序 |
+| Group by：Path | 分組方式：路徑 | 分组依据：路径 |
+| Search／Find | 搜尋／尋找 | 搜索／查找 |
 | Hidden items | 隱藏的項目 | 隐藏的项目 |
+| Filename encoding／Fallback encoding | 檔名編碼／備用的編碼 | 文件名编码／备用编码 |
+
+**設定與視窗**
+
+| 英文 | 正體中文 | 簡體中文 |
+|------|----------|----------|
+| Settings | 設定 | 设置 |
+| Restore Defaults／Restore All Defaults | 還原預設值／全部還原為預設值 | 还原默认值／全部还原为默认值 |
+| Bookmark／Bookmark Manager | 書籤／書籤管理員 | 书签／书签管理器 |
+| Reading history／Reading History Manager | 閱讀歷史／閱讀歷史管理員 | 阅读历史／阅读历史管理器 |
+| Error List | 錯誤清單 | 错误列表 |
+| Image Information | 圖片資訊 | 图片信息 |
+| Preset（效能） | 效能配置 | 性能配置 |
+| Takes effect after Tsuzuku is restarted. | 重新啟動 Tsuzuku 後生效。 | 重新启动 Tsuzuku 后生效。 |
+
+**簡體中文的寫法**
+
+- 標點用全形；引號用“”（正體中文用「」），例如“%1”已不存在。
+- 中文與英文、數字之間空一格，同正體中文（「最多 256 MB」）
+- 選單的字母放在括號中，與英文的字母相同：「文件(&F)」
+- 打開視窗的項目照英文加上「…」
+- 語氣同正體中文：短、直接；提示寫原因與做法
+- 不是正體中文的逐字轉換：用簡體中文的說法（例如檔案 → 文件、預設 → 默认、依系統 → 跟随系统）
 
 ### 6. 用詞的整理（各項的新文字）
 
@@ -184,7 +259,7 @@ development_process「發布之後」，2027-01-01：
 - [x] 2. 語言的選項、照系統與新的設定檔的預設（設計重點 1、2）
 - [x] 3. 字型（設計重點 4）
 - [x] 4. 翻譯的測試與流程：`test_Translations` 與選單字母的測試涵蓋正體中文與簡體中文；CMake 加入簡體中文的翻譯檔；CLAUDE.md、development_process 的翻譯規則（待確認問題 8）
-- [ ] 5. 用詞對照表定案（設計重點 5，待確認問題 6）
+- [x] 5. 用詞對照表定案（設計重點 5，待確認問題 6）
 - [ ] 6. 簡體中文：程式的翻譯、Qt 的翻譯（打包）、安裝檔、Linux 的捷徑檔
 - [ ] 7. 文件：`CHANGELOG.md` 的 1.8.0（英文與正體中文）、使用手冊（語言的選項；說明 → 使用手冊的對應，待確認問題 2）、README（介面的語言）、CONTRIBUTING（翻譯的參與方式）、project_plan
 
@@ -278,6 +353,7 @@ development_process「發布之後」，2027-01-01：
 - 工作項目 2 語言的選項：依系統與新的設定檔的預設（實作時的決定 4～7）。測試的系統語言固定為繁體中文（`SetSystemLanguagesForTesting()`），不依賴執行測試的電腦；改了的既有測試是預設的語言（zh-TW → system）、檔名編碼的預設與語言的選項，交付時列出
 - 工作項目 3 字型（實作時的決定 8）：先以小程式確認做法（只設程式的字型就能讓選單、提示、訊息框都換掉；再加中文字的備用字型），再寫測試與實作。建置時又遇到兩次 LNK1235（CLAUDE.md 記的連結損毀）：刪掉連結失敗的執行檔的 `.exe`、`.ilk`、`.pdb`，以 `-j 2` 重新建置後都連結成功
 - 工作項目 4 翻譯的測試與流程（實作時的決定 9）；CLAUDE.md 與 development_process（v1.16）的介面文字改為每一種語言都要翻譯（待確認問題 8）
+- 工作項目 5 用詞對照表：照目前的正體中文介面與 Windows 在簡體中文的用詞整理成 69 項與簡體中文的寫法（設計重點 5），第一次交付時請負責人確認，同意之後才翻譯
 
 ## 驗收紀錄
 
