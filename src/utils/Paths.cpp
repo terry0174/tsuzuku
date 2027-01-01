@@ -82,24 +82,52 @@ bool QtChangesPath(const QString& path)
 #endif
 }
 
+namespace {
+
+// Whether name is one Windows keeps for a device, with an extension too:
+// Windows 10 takes aux.jpg for \\.\aux (docs/milestones/
+// M33-interface-languages.md, R4-U47). The names of Microsoft's "Naming
+// Files, Paths, and Namespaces", and the console's.
+bool IsWindowsDeviceName(const QString& name)
+{
+    QString base = name.section(u'.', 0, 0);
+    while (base.endsWith(u' ')) {
+        base.chop(1);  // "aux .jpg" too
+    }
+    base = base.toUpper();
+    static const QStringList kDevices = [] {
+        QStringList devices{QStringLiteral("CON"),    QStringLiteral("PRN"),
+                            QStringLiteral("AUX"),    QStringLiteral("NUL"),
+                            QStringLiteral("CONIN$"), QStringLiteral("CONOUT$")};
+        for (const QString& port : {QStringLiteral("COM"), QStringLiteral("LPT")}) {
+            for (const QChar digit : QStringLiteral("0123456789\u00B9\u00B2\u00B3")) {
+                devices << port + digit;
+            }
+        }
+        return devices;
+    }();
+    return kDevices.contains(base);
+}
+
+}  // namespace
+
 QString NameChangedByWindowsText(const QString& path)
 {
-    // A name of the path ending with a dot or a space (M31); or else one
-    // Windows keeps for a device, as aux.jpg on Windows 10, taken for \\.\aux
-    // (docs/milestones/M33-interface-languages.md, R4-U47).
-    const QStringList names = QDir::fromNativeSeparators(path).split(u'/', Qt::SkipEmptyParts);
-    const bool dot_or_space = std::any_of(names.cbegin(), names.cend(), [](const QString& name) {
-        return name != u"." && name != u".." && (name.endsWith(u'.') || name.endsWith(u' '));
-    });
-    if (dot_or_space) {
-        return QCoreApplication::translate("Paths",
-                                           "Its name ends with a dot or a space, which Windows "
-                                           "takes for another name: rename it first.");
+    // A name of the path that Windows keeps for a device; or else, as M31
+    // found, a name ending with a dot or a space. Told by the names, with
+    // either separator: Windows keeps a space at the end of a folder's name
+    // inside a path, and its check (QtChangesPath()) does not say which name
+    // it changed (code review).
+    const QStringList names = QString(path).replace(u'\\', u'/').split(u'/', Qt::SkipEmptyParts);
+    if (std::any_of(names.cbegin(), names.cend(), IsWindowsDeviceName)) {
+        return QCoreApplication::translate(
+            "Paths",
+            "Its name is reserved by Windows for a device (such as CON or AUX): rename "
+            "it first.");
     }
-    return QCoreApplication::translate(
-        "Paths",
-        "Its name is reserved by Windows for a device (such as CON or AUX): rename it "
-        "first.");
+    return QCoreApplication::translate("Paths",
+                                       "Its name ends with a dot or a space, which Windows takes "
+                                       "for another name: rename it first.");
 }
 
 NamesNotUtf8 FindNamesNotUtf8(const QString& folder, bool hidden)

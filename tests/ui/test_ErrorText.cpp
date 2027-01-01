@@ -507,6 +507,16 @@ void TestErrorText::nameChangedByWindowsText_eachName_saysWhy_data()
     QTest::newRow("native separators") << QStringLiteral("D:\\漫畫.\\001.jpg") << dot;
     QTest::newRow("a device's name") << QStringLiteral("D:/漫畫/aux.jpg") << device;
     QTest::newRow("a device's name alone") << QStringLiteral("D:/漫畫/CON") << device;
+    QTest::newRow("a device's name in small letters")
+        << QStringLiteral("D:/漫畫/com1.png") << device;
+    QTest::newRow("a device's name, native separators")
+        << QStringLiteral("D:\\漫畫\\lpt9.webp") << device;
+    // Windows keeps a space at the end of a folder's name inside the path: the
+    // device's name is why (code review).
+    QTest::newRow("a device's name in a folder ending with a space")
+        << QStringLiteral("D:/漫畫 /aux.jpg") << device;
+    QTest::newRow("a device's name with a space at the end")
+        << QStringLiteral("D:/漫畫/aux.jpg ") << device;
 }
 
 void TestErrorText::nameChangedByWindowsText_eachName_saysWhy()
