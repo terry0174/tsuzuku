@@ -36,7 +36,7 @@ Windows 與 Linux 上看漫畫與圖片的程式，以 MangaMeeyaCE 為藍本重
 
 ## 建置
 
-需要 CMake 3.22 以上與 Ninja、支援 C++20 的編譯器（Windows 為 MSVC，Linux 為 GCC 或 Clang，macOS 為 Xcode）、Qt 6.8 以上（建議 6.12）與 [vcpkg](https://github.com/microsoft/vcpkg)；圖片與壓縮檔的函式庫由 vcpkg 自動編譯。各平台的步驟見 [docs/BUILD.md](docs/BUILD.md)。Windows 上依說明建立 `CMakeUserPresets.json` 後：
+需要 CMake 3.22 以上與 Ninja、支援 C++20 的編譯器（Windows 為 MSVC，Linux 為 GCC 或 Clang，macOS 為 Xcode）、Qt 6.12與 [vcpkg](https://github.com/microsoft/vcpkg)；圖片與壓縮檔的函式庫由 vcpkg 自動編譯。各平台的步驟見 [docs/BUILD.md](docs/BUILD.md)。Windows 上依說明建立 `CMakeUserPresets.json` 後：
 
 ```powershell
 scripts\build.cmd test    # 建置並執行單元測試

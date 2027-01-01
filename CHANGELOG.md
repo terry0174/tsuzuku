@@ -16,7 +16,8 @@ Simplified Chinese; the interface's wording revised. / 簡體中文的介面；�
 - **Names in archives**: Tsuzuku started for the first time sets the fallback encoding by the system's language: Big5 for Traditional Chinese, GBK for Simplified Chinese, EUC-KR for Korean, Shift-JIS for Japanese and the others (as before); earlier settings keep theirs
 - **File sizes**: in KB, MB and GB of 1,024 bytes, as the file managers write them (they were KiB and MiB)
 - **Going to a page**: the hint starts with how to go there (Click a thumbnail, Enter: Go), which stays when the bar is too narrow for all of it
-- **Wording**: many texts rewritten, for example Delete Permanently, Restore All Defaults, Restore and Restore All on the Keyboard Shortcuts page (they said Reset), Same as the System, the Theme, the Interface and the Reading Direction, Go to the Address Bar, Cover on Its Own and Wide Pages on Their Own, Flipped horizontally and vertically and Length of one loop in the image information, Location in the error list, and the notice when an animation decodes too slowly
+- **Welcome screen**: the dates of the books in the interface's language: Dec 22 in English (it was 12/22 in each language)
+- **Wording**: many texts rewritten, for example Delete Permanently, Restore All Defaults, Restore and Restore All on the Keyboard Shortcuts page (they said Reset), Same as the System, the Theme, the Interface and the Reading Direction, Go to the Address Bar, Cover on Its Own and Wide Pages on Their Own, Flipped horizontally and vertically and Length of one loop in the image information, Location in the error list, the notice when an animation decodes too slowly, When frames cannot be prepared in time (the animations) and Spacing and Scrolling (the reading mode) in the settings, the note on the automatic scaling quality, and why an item whose name Windows reserves for a device (such as aux.jpg) is left as it is
 
 **Downloads**:
 
@@ -43,7 +44,8 @@ How to install and use it: the [User Guide](https://github.com/terry0174/tsuzuku
 - **壓縮檔中的檔名**：第一次執行時，備用的編碼照系統的語言：繁體中文 Big5、簡體中文 GBK、韓文 EUC-KR、日文與其他照舊 Shift-JIS；之前的版本的設定照它記的
 - **檔案大小**：以 KB、MB、GB 顯示，1,024 位元組為 1 KB，同檔案總管（原本是 KiB、MiB）
 - **跳頁**：提示的最前面是「按縮圖、Enter：前往」，列太窄放不下全部時也看得到
-- **用詞**：許多文字重新整理，例如上一本、下一本（原本是上一個、下一個資料夾）；依系統、依主題、依介面、依閱讀方向；還原預設值、全部還原為預設值，快速鍵頁的「還原」「全部還原」（原本是「重設」）；「此動作無法復原」；結實壓縮檔（solid）；備用的編碼；圖片資訊的水平翻轉、垂直翻轉、循環一次的時間；錯誤清單的「位置」；動畫解碼速度不夠時的提示；錯誤與確認的訊息改得更清楚
+- **歡迎畫面**：書的日期照介面的語言：英文是 Dec 22（原本每種語言都是 12/22）
+- **用詞**：許多文字重新整理，例如上一本、下一本（原本是上一個、下一個資料夾）；依系統、依主題、依介面、依閱讀方向；還原預設值、全部還原為預設值，快速鍵頁的「還原」「全部還原」（原本是「重設」）；「此動作無法復原」；結實壓縮檔（solid）；備用的編碼；圖片資訊的水平翻轉、垂直翻轉、循環一次的時間；錯誤清單的「位置」；動畫解碼速度不夠時的提示；設定的「來不及處理影格時」（動畫）、「間距與捲動」（閱讀模式）、「處理中圖片的記憶體」與自動的縮放品質的說明；快速鍵頁的提示「按下快速鍵」（原本是「點擊快速鍵」）；名稱是 Windows 保留給裝置的名稱（例如 aux.jpg）時的說明；錯誤與確認的訊息改得更清楚
 
 **下載**：
 

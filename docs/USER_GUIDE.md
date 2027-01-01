@@ -108,7 +108,7 @@ Browse as in a file manager: folders and archives show their covers (a picture n
 - Going through the search results: once a folder or archive is opened from the results, Alt+↓ and Alt+↑ (and turning past the last page) go to the next and previous result, in their order; the tag at the left of the location field says which (for example "特典 2 / 15"). Click the tag, or press Backspace, to return to the results; its × goes back to the folders beside. A search of the folder alone works too
 - Hidden files and folders: listed, drawn faint with a mark, when Settings → Thumbnail Mode → Hidden items says so
 - Alt+↓ and Alt+↑ go to the next and previous folder or archive beside this one
-- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right), redo (Ctrl+Y or Ctrl+Shift+Z, Edit → Redo: does again what was undone, as undoing does, if the item is still as it was undone; a new file operation takes it away). When nothing of an operation can be undone (no Recycle Bin on some network and USB drives), the dialog can remove it from the undo list, so that the ones before it can be undone; what it made stays, to delete yourself. Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
+- Files: copy (Ctrl+C), cut (Ctrl+X), paste (Ctrl+V), move to the Recycle Bin (Delete), rename (F2), new folder (Ctrl+Shift+N), undo (Ctrl+Z; in the preview and the reading mode too, but not what would change the pages you are viewing; what it undid shows at the bottom right), redo (Ctrl+Y or Ctrl+Shift+Z, Edit → Redo: does again what was undone, as undoing does; pages deleted in the preview or the reading mode can be put back there, but deleting them again (redo) needs the thumbnail mode. The item must still be as it was undone, or it is removed from the redo list; a new file operation takes it away). When nothing of an operation can be undone (no Recycle Bin on some network and USB drives), the dialog can remove it from the undo list, so that the ones before it can be undone; what it made stays, to delete yourself. Drag thumbnails onto a folder among them to move them, or onto the bookmarks bar to bookmark them; onto a folder of the folder tree to move them there (see [The folder tree](#the-folder-tree))
 
 ### Preview mode
 
@@ -124,7 +124,7 @@ One page, or two side by side, at a time.
 - **Auto-rotate** (the display mode menu, or Settings → Preview Mode): when the window is taller than wide, a page wider than tall is turned 90° to the right or left (as you choose), as on a screen turned upright; with two pages, only a page shown alone
 - **Full screen**: F11, Alt+Enter or the middle button; Esc leaves it. The bars stay as the layout has them (see [The bars](#the-bars)); Tab shows or hides those that hide automatically
 - **Immersive mode**: Shift+F11 (View → Immersive Mode): full screen with every bar of the preview and the reading mode hidden, whatever the layout; they show at the edges of the window or with Tab. The thumbnail mode shows its bars as always, so there it is full screen, and switching modes keeps it. Shift+F11, Esc or F11 leaves it, back to the window as it was
-- **Scaling quality**: View → Scaling Quality: Auto (Recommended), No Smoothing: Pixels Kept (Nearest Neighbor), Fast (Bilinear), High Quality (Bicubic), Highest Quality (Lanczos); I goes through them. Auto shrinks by averaging areas and enlarges bicubically
+- **Scaling quality**: View → Scaling Quality: Auto (Recommended), No Smoothing: Pixels Kept (Nearest Neighbor), Fast (Bilinear), High Quality (Bicubic), Highest Quality (Lanczos); I goes through them. Auto is smooth when shrinking (area averaging) and high quality when enlarging (bicubic)
 - **Animation**: P plays or pauses, `.` and `,` the next and previous frame, `]` and `[` faster and slower, `\` back to normal speed
 
 ### Reading mode
@@ -159,7 +159,7 @@ The folder icon of the left bar opens the folder tree (View → Folder Tree, in 
 
 ## Bookmarks and reading history
 
-- **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page, in the mode it was read in. The Reading History Manager (Ctrl+H, also in the History menu) lists every volume kept under the day it was read, each with the time, its folder and page; the field above it searches their names and folders. Open one (double-click or Enter), delete those selected (Delete) or clear them all; those no longer there are drawn faint. How many are kept is in Settings → General (10 to 1,000; 200 at first). The page shown as you open a volume is not where you read to until you turn a page or stay on it for a tenth of a second, so a volume read halfway, opened again, keeps its page. Read to its last page, Finished takes the page's place, and it opens again from its first page
+- **Reading history**: the History menu lists the last 10 volumes you read and the page you reached; click one to go back to that page, in the mode it was read in. The Reading History Manager (Ctrl+H, also in the History menu) lists every volume kept under the day it was read, each with the time, its folder and page; the field above it searches their names and folders. Open one (double-click or Enter), delete those selected (Delete) or clear them all; those no longer there are drawn faint. How many are kept is in Settings → General (10 to 1,000; 200 at first). The page shown as you open a volume is not where you read to until you turn a page or stay on it for a tenth of a second. The last volume you read, opened from the thumbnails, goes on at the page you reached (see [Thumbnail mode](#thumbnail-mode)); another volume read halfway, opened in another way (the thumbnails, File Explorer, the path bar, the previous or next volume and so on), starts at its first page, which becomes its page a tenth of a second later: to go back to the page you reached, open it from the History menu, the welcome screen or the Reading History Manager. Read to its last page, Finished takes the page's place, and it opens again from its first page
 - **Bookmarks**: Ctrl+D or the star at the end of the location field bookmarks the folder, archive or page you are at. The bookmarks are on the bookmarks bar (Ctrl+Shift+B shows it), in the Bookmarks menu and in the Bookmark Manager, in folders you arrange by dragging; they can be exported and imported (10,000 at most at a time)
 
 ## Keyboard shortcuts
@@ -193,7 +193,7 @@ The usual ones; all can be changed in Settings → Keyboard Shortcuts, up to thr
 | Ctrl+Z; Ctrl+Y, Ctrl+Shift+Z | Undo; redo |
 | Ctrl+D | Bookmark |
 | Ctrl+O, Ctrl+Shift+O | Open a file, a folder |
-| Ctrl+I, Ctrl+E | Image information, error list |
+| Ctrl+I, Ctrl+E | Image information, error list (press again to close) |
 | Ctrl+H | Reading history manager |
 | F1 | User Guide (the Help menu) |
 | Ctrl+, | Settings |
@@ -218,7 +218,7 @@ File → Settings (Ctrl+,): the categories are at the left; click one, or press 
 
 - **General**: language (Same as the System, the default when Tsuzuku starts the first time; English, Traditional Chinese, Simplified Chinese; after a restart), theme (dark, light, same as the system), font size, what opens at startup, the mode folders and pictures open in, how many volumes the reading history keeps
 - **Thumbnail Mode**: the thumbnail size, the names and their font size, whether hidden files and folders are listed, how far down a search of the subfolders goes, clearing the search history
-- **Viewing**: what the preview and the reading mode share: which bars hide (Layout: above, below, at the left), the scaling quality, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, where turning back past the first page opens the previous folder, the thumbnails while going to a page; the animations (autoplay, looping, when decoding cannot keep up, playback speed, in the double page)
+- **Viewing**: what the preview and the reading mode share: which bars hide (Layout: above, below, at the left), the scaling quality, the image size (shrink only, never enlarge), the background (the colour around the pages: the theme's, black, white, gray or your own), what turning past the last page does, where turning back past the first page opens the previous folder, the thumbnails while going to a page; the animations (autoplay, looping, when frames cannot be prepared in time, playback speed, in the double page)
 - **Preview Mode**, **Reading Mode**: each mode's options, such as the display mode, the double page, the reading direction, the page turn direction, auto-rotate, the page width, the gap between pages
 - **Files and Archives**: how to delete and whether to ask first; the external programs: several, each with a name (F2 or a double-click in the list changes it), the first is Open with External Program's, and File → Open With (and the thumbnails' context menu) lists them all, with the system's default program; with none, the system's default program opens it; the names in archives (their encoding)
 - **Keyboard Shortcuts**: the keys of each action, up to three; Show All lists every action
@@ -249,7 +249,7 @@ Report it in the [Issues on GitHub](https://github.com/terry0174/tsuzuku/issues)
 - The log: Help → Open Log Folder, the newest `tsuzuku-<date>-<time>.log`
 - On Windows, after a crash, the `.dmp` file in the same folder; Tsuzuku tells you about it when it starts next
 
-A picture that cannot be read says why on the page; this session's failures are listed in the Error List (Ctrl+E).
+A picture that cannot be read says why on the page; the items of the current location that cannot be read (while they are still there) are listed in the Error List (Ctrl+E; press again to close), with those of the results when searching subfolders; double-click a row or press Enter to go to its item.
 
 ## Questions
 
