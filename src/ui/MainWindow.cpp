@@ -2787,25 +2787,24 @@ void MainWindow::StartGoingToPage()
     ShowSliderThumbnails(position);
     // The thumbnails shown can be clicked meanwhile (docs/milestones/
     // M29.5-tree-jump-redo.md, 設計重點 1); the hint says so, and that a
-    // touchpad swipes sideways (R3-U56, M31.5: down and up do nothing).
+    // touchpad swipes sideways (R3-U56, M31.5: down and up do nothing). How
+    // to go there first: too long for the bar, the hint is elided in its
+    // middle (R3-U06, U25, M33).
     const bool thumbnails = slider_thumbnails_->isVisible();
     slider_thumbnails_->SetClickable(thumbnails);
     QString hint;
     if (slider_spreads_.isEmpty()) {
-        hint = thumbnails
-                   ? tr("← →, wheel, touchpad sideways: One page   PageUp/PageDown: Ten pages   "
-                        "Digits: Page number   Drag the thumbnails: Move   Enter: Go   "
-                        "Click a thumbnail: Go   Esc: Cancel")
-                   : tr("← →, wheel, touchpad sideways: One page   PageUp/PageDown: Ten pages   "
-                        "Digits: Page number   Enter: Go   Esc: Cancel");
+        hint = thumbnails ? tr("Click a thumbnail, Enter: Go   ← →, wheel, touchpad sideways: "
+                               "One page   PageUp/PageDown: Ten pages   Digits: Page number   "
+                               "Drag the thumbnails: Move   Esc: Cancel")
+                          : tr("Enter: Go   ← →, wheel, touchpad sideways: One page   "
+                               "PageUp/PageDown: Ten pages   Digits: Page number   Esc: Cancel");
     } else {
-        hint =
-            thumbnails
-                ? tr("← →, wheel, touchpad sideways: One spread   PageUp/PageDown: Ten spreads   "
-                     "Digits: Page number   Drag the thumbnails: Move   Enter: Go   "
-                     "Click a thumbnail: Go   Esc: Cancel")
-                : tr("← →, wheel, touchpad sideways: One spread   PageUp/PageDown: Ten spreads   "
-                     "Digits: Page number   Enter: Go   Esc: Cancel");
+        hint = thumbnails ? tr("Click a thumbnail, Enter: Go   ← →, wheel, touchpad sideways: "
+                               "One spread   PageUp/PageDown: Ten spreads   Digits: Page number   "
+                               "Drag the thumbnails: Move   Esc: Cancel")
+                          : tr("Enter: Go   ← →, wheel, touchpad sideways: One spread   "
+                               "PageUp/PageDown: Ten spreads   Digits: Page number   Esc: Cancel");
     }
     page_name_->SetFullText(hint);
     statusBar()->layout()->activate();

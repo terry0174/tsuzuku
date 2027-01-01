@@ -556,6 +556,7 @@ private slots:
     void menus_closedByAPressOnThePage_givenAgainOnlyWhereItDoesNothing();
     void goToPage_topBarFloats_thumbnailsStayAgainstTheSlider();
     void goToPage_hint_saysATouchpadSwipesSideways();
+    void goToPage_hint_startsWithHowToGo();
     void controlBars_menuOpenedAndClosedWithTheMouseStill_topBarStays();
     void controlBars_windowLeftAfterAMoveWhileMenuOpen_topBarHidesAfterTheMenu();
     void controlBars_mouseOverAMenuOverThePage_topBarHidesAfterTheMenu();
@@ -4561,7 +4562,7 @@ void TestMainWindow::previewMode_goToPage_thumbnailClicked_goesThere()
     const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
     QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
     QVERIFY(strip->isVisible());
-    QVERIFY2(page_name->GetFullText().contains(QLatin1String("Click a thumbnail: Go")),
+    QVERIFY2(page_name->GetFullText().startsWith(QLatin1String("Click a thumbnail, Enter: Go   ")),
              qPrintable(page_name->GetFullText()));
     const int place = int(strip->GetPlaces().indexOf(2));  // the third page
     QVERIFY(place >= 0);
@@ -9673,6 +9674,37 @@ void TestMainWindow::goToPage_hint_saysATouchpadSwipesSideways()
              qPrintable(hint->GetFullText()));
 }
 
+void TestMainWindow::goToPage_hint_startsWithHowToGo()
+{
+    // R3-U06, U25 (M33, 待確認問題 4 的 (5)): a hint too long for the bar
+    // is elided in its middle; how to go there comes first, so it stays.
+    const QString album = Data(QStringLiteral("畫冊"));
+    CreateImages(album,
+                 {QStringLiteral("001.png"), QStringLiteral("002.png"), QStringLiteral("003.png")});
+    {
+        MainWindow window(*settings_, paths_);
+        EnterPreviewIn(window, album, 0);
+        QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+        const auto* hint = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+        QTRY_VERIFY(hint->GetFullText().contains(QStringLiteral("Esc")));
+        QVERIFY2(hint->GetFullText().startsWith(QStringLiteral("Click a thumbnail, Enter: Go   ")),
+                 qPrintable(hint->GetFullText()));
+        QVERIFY2(hint->GetFullText().endsWith(QStringLiteral("   Esc: Cancel")),
+                 qPrintable(hint->GetFullText()));
+    }
+    // Without the thumbnails, Enter alone.
+    settings_->SetSliderThumbnails(false);
+    MainWindow window(*settings_, paths_);
+    EnterPreviewIn(window, album, 0);
+    QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
+    const auto* hint = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
+    QTRY_VERIFY(hint->GetFullText().contains(QStringLiteral("Esc")));
+    QVERIFY2(hint->GetFullText().startsWith(QStringLiteral("Enter: Go   ")),
+             qPrintable(hint->GetFullText()));
+    QVERIFY2(!hint->GetFullText().contains(QStringLiteral("thumbnail")),
+             qPrintable(hint->GetFullText()));
+}
+
 void TestMainWindow::goToPage_topBarFloats_thumbnailsStayAgainstTheSlider()
 {
     // R3-U59 (M31.5): going to a page (Ctrl+G) with the bars auto-hidden,
@@ -14605,7 +14637,7 @@ void TestMainWindow::doublePage_goToPage_thumbnailClicked_goesToItsSpread()
     PageSliderPreview* strip = SliderThumbnails(window);
     const auto* page_name = window.findChild<ElidedLabel*>(QStringLiteral("pageNameLabel"));
     QTest::keyClick(Preview(window), Qt::Key_G, Qt::ControlModifier);
-    QVERIFY2(page_name->GetFullText().contains(QLatin1String("Click a thumbnail: Go")),
+    QVERIFY2(page_name->GetFullText().startsWith(QLatin1String("Click a thumbnail, Enter: Go   ")),
              qPrintable(page_name->GetFullText()));
     const int middle = int(strip->GetPlaces().size() / 2);
     QCOMPARE(strip->GetPlaceText(middle + 2), QString::fromUtf8("4–5"));
