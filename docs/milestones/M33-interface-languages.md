@@ -335,7 +335,32 @@ development_process「發布之後」，2027-01-01：
 
 ## 驗收說明
 
-（交付時記下）
+**第一次交付（2027-01-01）**：
+
+- **完成**：工作項目 1～5 與程式碼審查的 1 項；交付前的本機檢查（CI 與發布流程的試跑在介面定稿之後）。工作項目 6（簡體中文）等負責人確認用詞對照表之後才翻譯，工作項目 7（文件）在第二次交付
+- **要驗收的檔案**：本機的 `build\dev-release\tsuzuku.exe`（`cbd5397` 的程式）；測試資料 `build\scratch\m33-acceptance`：
+  - `1 用詞`：不到 1 KB、1 KB 以上與 1.72 MB 的圖片，水平翻轉、垂直翻轉的 JPEG，動畫，一個損毀的檔案
+  - `2 可攜版`：沒有設定檔的可攜版
+- **要驗收的**（驗收清單第 1～3、5 項）：
+  1. 用詞（設計重點 6 的表；實作時的決定 1～3）：
+     - 開 `1 用詞`，選取檔案時狀態列的大小是位元組、KB、MB；按 I 的圖片資訊：檔案大小、水平翻轉、垂直翻轉（方向）、色彩、循環一次的時間（動畫）
+     - 上一本、下一本：前往選單、右鍵選單、設定的快速鍵頁、看圖頁的「往前翻過第一頁時」；最後一本時的提示「這是最後一本」
+     - 預覽模式按 Ctrl+G：提示的最前面是「按縮圖、Enter：前往」
+     - 設定：依系統、依主題、依介面、依閱讀方向；還原預設值、全部還原為預設值；快速鍵頁的還原、全部還原、顯示全部動作；效能頁的結實壓縮檔快取；檔案與壓縮檔頁的備用的編碼（繁體中文（Big5）等）與「永久刪除無法復原」；雙頁時的動畫（同時播放、依閱讀順序輪流播放）
+     - 錯誤清單（說明 → 錯誤清單）：「位置」欄與詳細內容的「位置：」
+     - 英文介面（設定 → 通用 → 語言 → English，重新啟動）：改了的英文，例如 Delete Permanently、Restore All Defaults、Go to the Address Bar；看完再改回來
+  2. 第一次執行：執行 `2 可攜版\tsuzuku.exe`：介面是繁體中文；設定 → 通用 → 語言是「依系統（繁體中文）」，檔案與壓縮檔 → 備用的編碼是「繁體中文（Big5）」。平常用的設定照它記的（`build\dev-release`：語言照舊是繁體中文，備用的編碼照舊，之前的預設是日文（Shift-JIS））
+  3. 語言的選項：依系統（繁體中文）、English、繁體中文（简体中文在第二次交付）。從繁體中文改成依系統時不顯示「重新啟動 Tsuzuku 後生效」，關閉設定也不問要不要重新啟動；改成 English 才會
+  5. 字型：繁體中文照舊（Microsoft JhengHei UI）。簡體中文的字型第二次交付才看得到：已經以小程式在這台電腦確認，每一種元件（選單、提示、訊息框等）都改用 Microsoft YaHei UI（實作時的決定 8）
+- **測試與檢查**（`cbd5397`）：Windows 全部 132 個測試通過，Debug、Release 建置沒有警告，格式與 clang-check（298 個檔案）通過；WSL 的 Debug、Release 建置沒有警告，各 131 個測試通過；README 的截圖重新產生，沒有改變
+- **設定對話框的大小**（系統的字體）：中文 832×646（之前 820×646），英文 964×661（之前 963×661）：左下的「全部還原為預設值」比「全部還原」長；每一頁都不用捲動
+- **改了的既有測試**（照新的文字與預設改，不放寬）：
+  - 工作項目 1：約 50 處的英文與中文文字（`test_SettingsDialog`、`test_PreviewPanel`、`test_MainWindow`、`test_FileActions`、`test_BookmarkManagerDialog`、`test_ImageInfoDialog`、`test_ErrorListDialog`、`test_ErrorText`、`test_ReadingPanel`）；狀態列的大小改為與 `FileSizeText()` 比較（之前與 Qt 的 KiB 比較）
+  - 工作項目 2：預設的語言 zh-TW 改為 system、檔名編碼的預設照系統（`test_Settings`）；`test_Application` 的預設語言的測試改名，加上英文的系統；測試的系統語言固定為繁體中文（`test_MainWindow`、`test_SettingsDialog`、`test_Application`）；兩個檔名編碼的測試改從不是預設的編碼開始（這台電腦的新預設已經是 Big5）
+  - 工作項目 4：`test_Translations` 改為檢查每一個翻譯檔；設定的字母不重複的測試改為每一種語言
+  - 程式碼審查：`test_PreviewPanel` 的橫向圖片、封面單頁的名稱
+- **請負責人確認**：
+  1. 用詞對照表（設計重點 5，69 項與簡體中文的寫法）：可以照這份翻譯簡體中文嗎？要改的請指出。其中 Undo 用 Microsoft 的「撤消」（一般也寫「撤销」），「依系統」等用簡體中文常用的「跟随系统」
 
 ## 結果
 
@@ -355,6 +380,7 @@ development_process「發布之後」，2027-01-01：
 - 工作項目 4 翻譯的測試與流程（實作時的決定 9）；CLAUDE.md 與 development_process（v1.16）的介面文字改為每一種語言都要翻譯（待確認問題 8）
 - 工作項目 5 用詞對照表：照目前的正體中文介面與 Windows 在簡體中文的用詞整理成 69 項與簡體中文的寫法（設計重點 5），第一次交付時請負責人確認，同意之後才翻譯
 - 程式碼審查（high，`f572c58...2f62b1a`）：1 項，成立並修正：預覽模式顯示方式選單的「Wide Pages Alone」與切換時的提示「Cover alone」「Wide pages alone」沒有跟著 R2-U73 改名。改為「Wide Pages on Their Own」（字母 P：W 是同一個選單的 Fit Width）與「Cover on its own」「Wide pages on their own」，中文照舊（字母改 P）；先改測試、確認修改前會失敗。設定頁的兩個勾選框（Show wide pages alone 等）是句子、不是名稱，照舊
+- 交付前的檢查（`cbd5397`）：Windows 全部 132 個測試、建置沒有警告、格式、clang-check；WSL 的 Debug、Release；設定對話框的大小；重建 `build\dev-release`，準備測試資料與沒有設定檔的可攜版（`build\scratch\m33-acceptance`，可攜版第一次執行是繁體中文、依系統、Big5，確認後刪掉它的資料）。第一次交付
 
 ## 驗收紀錄
 
