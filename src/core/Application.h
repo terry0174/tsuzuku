@@ -45,6 +45,10 @@ public:
     // The log file of this run; empty when it could not be created.
     QString GetLogFile() const { return log_file_; }
 
+    // The interface's language since Start() or InstallTranslationsOnly():
+    // ui.language with "system" resolved (EffectiveUiLanguage()).
+    QString GetUiLanguage() const { return ui_language_; }
+
 private:
     // Loads the translation for ui.language: ours, embedded under :/i18n, and
     // Qt's own (standard buttons, command line help) when it can be found.
@@ -56,6 +60,7 @@ private:
     Settings settings_;
     QString settings_backup_file_;
     QString log_file_;
+    QString ui_language_ = QStringLiteral("en");
     std::unique_ptr<QTranslator> app_translator_;
     std::unique_ptr<QTranslator> qt_translator_;
 };

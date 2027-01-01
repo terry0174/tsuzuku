@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QSize>
+#include <QString>
 #include <Qt>
 
 #include "core/ThemePreference.h"
@@ -33,6 +34,29 @@ void ApplyTheme(ThemePreference preference);
 // software that draws names badly at small sizes. Call it before showing
 // text; again, it changes nothing.
 void ApplyFontFallbacks();
+
+// The font Chinese characters are drawn with in the interface's language
+// (docs/milestones/M33-interface-languages.md, 設計重點 4): the system's
+// font for it on Windows and macOS, the Noto CJK font on Linux; none for the
+// other languages.
+QString LanguageFontFamily(const QString& language);
+
+// What ApplyLanguageFont() does: family, the language's font when it is
+// installed, draws the Chinese characters the interface's fonts lack (the
+// fallback for them); replace_system, the system's font draws them itself,
+// in another language's shapes (Simplified Chinese on a Traditional Chinese
+// Windows): the interface's font becomes the language's.
+struct LanguageFont {
+    QString family;
+    bool replace_system = false;
+};
+LanguageFont ChooseLanguageFont(const QString& language, bool installed,
+                                const QString& system_family, bool system_draws_chinese);
+
+// Sets the fonts for the interface's language as ChooseLanguageFont() says,
+// once: after ApplyTheme() (setting the style gives the classes the
+// system's fonts again), before text is shown.
+void ApplyLanguageFont(const QString& language);
 
 // The colours in use, for widgets that draw with them directly (the thumbnail
 // cells). The dark theme until ApplyTheme() is called.

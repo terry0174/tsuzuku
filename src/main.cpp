@@ -149,6 +149,9 @@ int main(int argc, char* argv[])
         QLoggingCategory::setFilterRules(QStringLiteral("tsuzuku.*=false"));  // only the reply
 #endif
         application.InstallTranslationsOnly();
+#ifdef Q_OS_WIN
+        tsuzuku::ApplyLanguageFont(application.GetUiLanguage());  // for the message boxes
+#endif
         // Parsed again now that the translations are loaded, for a
         // translated message.
         const tsuzuku::CommandLineResult translated =
@@ -190,6 +193,7 @@ int main(int argc, char* argv[])
                 // A second window would save over what the running one saves
                 // (M24): said, and this start ends, with no log file either.
                 application.InstallTranslationsOnly();
+                tsuzuku::ApplyLanguageFont(application.GetUiLanguage());
                 ShowBusy();
                 return 1;
             case tsuzuku::SingleInstance::Role::Alone:
@@ -239,6 +243,10 @@ int main(int argc, char* argv[])
     // Before any window, the message boxes for --help and the like included.
     // The theme first: setting the style resets the fonts of some classes.
     tsuzuku::ApplyTheme(application.GetSettings().GetTheme());
+    // The language's font (docs/milestones/M33-interface-languages.md,
+    // 設計重點 4): after the theme, whose style gives the classes the system's
+    // fonts.
+    tsuzuku::ApplyLanguageFont(application.GetUiLanguage());
     tsuzuku::ApplyFontSize(application.GetSettings().GetFontSize());
     tsuzuku::ApplyFontFallbacks();
     tsuzuku::StartupTimeline::Mark(QStringLiteral("theme and fonts"));

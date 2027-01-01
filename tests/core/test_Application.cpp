@@ -162,6 +162,7 @@ void TestApplication::start_defaultLanguage_isTheSystemsLanguage()
         QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
                  QStringLiteral("要開啟的圖片、資料夾或壓縮檔。"));
         QVERIFY(ReadFile(app.GetLogFile()).contains(QStringLiteral("Interface language: zh-TW")));
+        QCOMPARE(app.GetUiLanguage(), QStringLiteral("zh-TW"));  // for the fonts
     }
     SetSystemLanguagesForTesting(QStringList{QStringLiteral("en-US"), QStringLiteral("zh-TW")});
     const auto restore =
@@ -171,6 +172,7 @@ void TestApplication::start_defaultLanguage_isTheSystemsLanguage()
     app.Start();
     QCOMPARE(QCoreApplication::translate("CommandLine", "Image, folder or archive to open."),
              QStringLiteral("Image, folder or archive to open."));
+    QCOMPARE(app.GetUiLanguage(), QStringLiteral("en"));
 }
 
 void TestApplication::start_englishLanguage_keepsEnglishTexts()

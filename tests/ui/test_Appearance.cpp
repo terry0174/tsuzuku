@@ -160,6 +160,12 @@ private slots:
     void applyTheme_light_primaryButtonLightBlue();
     void applyTheme_light_sliderFilledWithTheAccent();
     void applyFontFallbacks_hangul_malgunGothicOnWindows();
+    // docs/milestones/M33-interface-languages.md, 設計重點 4.
+    void languageFontFamily_chinese_theSystemsFontOfEach();
+    void chooseLanguageFont_traditionalShapesForSimplified_replacesTheSystemsFont();
+    void chooseLanguageFont_systemsFontIsTheLanguages_onlyTheFallback();
+    void chooseLanguageFont_systemsFontWithoutChinese_onlyTheFallback();
+    void chooseLanguageFont_englishOrNotInstalled_nothing();
 };
 
 void TestAppearance::applyFontSize_zeroWithoutChange_keepsTheFontsOfClasses()
@@ -578,6 +584,61 @@ void TestAppearance::applyFontFallbacks_hangul_malgunGothicOnWindows()
 #else
     QVERIFY(fallbacks.isEmpty());  // the system's fallback draws Hangul well
 #endif
+}
+
+void TestAppearance::languageFontFamily_chinese_theSystemsFontOfEach()
+{
+#if defined(Q_OS_WIN)
+    QCOMPARE(LanguageFontFamily(QStringLiteral("zh-TW")), QStringLiteral("Microsoft JhengHei UI"));
+    QCOMPARE(LanguageFontFamily(QStringLiteral("zh-CN")), QStringLiteral("Microsoft YaHei UI"));
+#elif defined(Q_OS_MACOS)
+    QCOMPARE(LanguageFontFamily(QStringLiteral("zh-TW")), QStringLiteral("PingFang TC"));
+    QCOMPARE(LanguageFontFamily(QStringLiteral("zh-CN")), QStringLiteral("PingFang SC"));
+#else
+    QCOMPARE(LanguageFontFamily(QStringLiteral("zh-TW")), QStringLiteral("Noto Sans CJK TC"));
+    QCOMPARE(LanguageFontFamily(QStringLiteral("zh-CN")), QStringLiteral("Noto Sans CJK SC"));
+#endif
+    QVERIFY(LanguageFontFamily(QStringLiteral("en")).isEmpty());
+}
+
+void TestAppearance::chooseLanguageFont_traditionalShapesForSimplified_replacesTheSystemsFont()
+{
+    // On a Traditional Chinese Windows its font draws Simplified Chinese in
+    // Traditional Chinese shapes itself (現況 2): the interface's font is the
+    // language's.
+    const LanguageFont chosen = ChooseLanguageFont(QStringLiteral("zh-CN"), true,
+                                                   QStringLiteral("Microsoft JhengHei UI"), true);
+    QCOMPARE(chosen.family, LanguageFontFamily(QStringLiteral("zh-CN")));
+    QVERIFY(chosen.replace_system);
+}
+
+void TestAppearance::chooseLanguageFont_systemsFontIsTheLanguages_onlyTheFallback()
+{
+    // Traditional Chinese on a Traditional Chinese Windows: as before.
+    const QString family = LanguageFontFamily(QStringLiteral("zh-TW"));
+    const LanguageFont chosen = ChooseLanguageFont(QStringLiteral("zh-TW"), true, family, true);
+    QCOMPARE(chosen.family, family);
+    QVERIFY(!chosen.replace_system);
+}
+
+void TestAppearance::chooseLanguageFont_systemsFontWithoutChinese_onlyTheFallback()
+{
+    // An English system's font: the characters it lacks in the language's.
+    const LanguageFont chosen =
+        ChooseLanguageFont(QStringLiteral("zh-TW"), true, QStringLiteral("Segoe UI"), false);
+    QCOMPARE(chosen.family, LanguageFontFamily(QStringLiteral("zh-TW")));
+    QVERIFY(!chosen.replace_system);
+}
+
+void TestAppearance::chooseLanguageFont_englishOrNotInstalled_nothing()
+{
+    QVERIFY(ChooseLanguageFont(QStringLiteral("en"), true, QStringLiteral("Microsoft JhengHei UI"),
+                               true)
+                .family.isEmpty());
+    const LanguageFont missing = ChooseLanguageFont(QStringLiteral("zh-CN"), false,
+                                                    QStringLiteral("Microsoft JhengHei UI"), true);
+    QVERIFY(missing.family.isEmpty());
+    QVERIFY(!missing.replace_system);
 }
 
 void TestAppearance::applyTheme_light_listSelectionLightGrayFramedWhereTheKeysAre()

@@ -112,6 +112,7 @@ void Application::InstallTranslators()
     // milestones/M33-interface-languages.md, 設計重點 1).
     const QString setting = settings_.GetLanguage();
     const QString language = EffectiveUiLanguage(setting);
+    ui_language_ = language;
     qCInfo(lcApp).noquote() << "Interface language:" << language
                             << QStringLiteral("(setting: %1)").arg(setting);
     if (language == QLatin1String("en")) {

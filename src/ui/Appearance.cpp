@@ -4,6 +4,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QPointer>
+#include <QRawFont>
 #include <QScreen>
 #include <QStyle>
 #include <QStyleHints>
@@ -20,6 +21,7 @@
 #include <windows.h>
 #endif
 
+#include "diagnostics/LogCategories.h"
 #include "ui/InterfaceStyle.h"
 #include "ui/Theme.h"
 
@@ -241,6 +243,65 @@ void ApplyFontFallbacks()
         QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Hangul, korean);
     }
 #endif
+}
+
+QString LanguageFontFamily(const QString& language)
+{
+    const bool traditional = language == u"zh-TW";
+    if (!traditional && language != u"zh-CN") {
+        return {};
+    }
+#if defined(Q_OS_WIN)
+    return traditional ? QStringLiteral("Microsoft JhengHei UI")
+                       : QStringLiteral("Microsoft YaHei UI");
+#elif defined(Q_OS_MACOS)
+    return traditional ? QStringLiteral("PingFang TC") : QStringLiteral("PingFang SC");
+#else
+    return traditional ? QStringLiteral("Noto Sans CJK TC") : QStringLiteral("Noto Sans CJK SC");
+#endif
+}
+
+LanguageFont ChooseLanguageFont(const QString& language, bool installed,
+                                const QString& system_family, bool system_draws_chinese)
+{
+    const QString family = LanguageFontFamily(language);
+    if (family.isEmpty() || !installed) {
+        return {};
+    }
+    return {family,
+            system_draws_chinese && system_family.compare(family, Qt::CaseInsensitive) != 0};
+}
+
+void ApplyLanguageFont(const QString& language)
+{
+    const QString family = LanguageFontFamily(language);
+    if (family.isEmpty()) {
+        return;
+    }
+    // The font the system's draws with (not a fallback): does it have 中?
+    const QFont system = QApplication::font();
+    const QRawFont raw = QRawFont::fromFont(system);
+    const LanguageFont chosen =
+        ChooseLanguageFont(language, QFontDatabase::hasFamily(family), raw.familyName(),
+                           raw.isValid() && raw.supportsCharacter(QChar(0x4E2D)));
+    if (chosen.family.isEmpty()) {
+        qCInfo(lcUi).noquote() << "The font for" << language << "is not installed:" << family;
+        return;
+    }
+    if (!QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han)
+             .contains(chosen.family)) {
+        QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Han, chosen.family);
+    }
+    if (chosen.replace_system) {
+        // Every class's font too: setting the application's font clears
+        // theirs (the platform's), and they are not set again after the
+        // style was (ApplyTheme()).
+        QFont font = system;
+        font.setFamilies({chosen.family});
+        QApplication::setFont(font);
+        qCInfo(lcUi).noquote() << "Interface font:" << chosen.family << "in place of"
+                               << raw.familyName();
+    }
 }
 
 QSize SizeInLines(QWidget& dialog, int width, int height)
