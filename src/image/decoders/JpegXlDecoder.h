@@ -22,6 +22,10 @@ public:
     // Animations, composed and turned upright by libjxl (M12).
     std::unique_ptr<FrameReader> OpenFrames(QByteArrayView data, const DecodeOptions& options,
                                             DecodeError* error) const override;
+
+    // For tests: what libjxl may hold to decode an image, instead of what is
+    // worked out from its size (0: that).
+    static void SetMemoryLimitForTesting(qint64 bytes);
 };
 
 }  // namespace tsuzuku

@@ -1,8 +1,12 @@
 #include <QColorSpace>
+#include <QScopeGuard>
 #include <QTest>
 
+#include <algorithm>
 #include <vector>
 
+#include <jxl/decode.h>
+#include <jxl/decode_cxx.h>
 #include <jxl/encode.h>
 #include <jxl/encode_cxx.h>
 
@@ -150,6 +154,108 @@ QByteArray LayeredJxl(QSize canvas, QSize layer, int extra)
                       static_cast<qsizetype>(written));
 }
 
+// A lossless image of 64 x 64 of two frames: the first a layer of first_layer
+// at 0, 0 (cut by the canvas), not the last; the second the canvas, grey.
+// Written quickly (effort 1).
+QByteArray TwoFrameJxl(QSize first_layer)
+{
+    const JxlEncoderPtr encoder = JxlEncoderMake(nullptr);
+    JxlBasicInfo info;
+    JxlEncoderInitBasicInfo(&info);
+    info.xsize = 64;
+    info.ysize = 64;
+    info.bits_per_sample = 8;
+    info.num_color_channels = 3;
+    info.uses_original_profile = JXL_TRUE;
+    if (JxlEncoderSetBasicInfo(encoder.get(), &info) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    JxlColorEncoding color{};
+    color.color_space = JXL_COLOR_SPACE_RGB;
+    color.white_point = JXL_WHITE_POINT_D65;
+    color.primaries = JXL_PRIMARIES_SRGB;
+    color.transfer_function = JXL_TRANSFER_FUNCTION_SRGB;
+    color.rendering_intent = JXL_RENDERING_INTENT_RELATIVE;
+    if (JxlEncoderSetColorEncoding(encoder.get(), &color) != JXL_ENC_SUCCESS) {
+        return {};
+    }
+    JxlEncoderFrameSettings* settings = JxlEncoderFrameSettingsCreate(encoder.get(), nullptr);
+    if (JxlEncoderSetFrameLossless(settings, JXL_TRUE) != JXL_ENC_SUCCESS ||
+        JxlEncoderFrameSettingsSetOption(settings, JXL_ENC_FRAME_SETTING_EFFORT, 1) !=
+            JXL_ENC_SUCCESS) {
+        return {};
+    }
+    const JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+    for (const QSize layer : {first_layer, QSize(64, 64)}) {
+        JxlFrameHeader header;
+        JxlEncoderInitFrameHeader(&header);
+        header.layer_info.have_crop = JXL_TRUE;
+        header.layer_info.xsize = static_cast<uint32_t>(layer.width());
+        header.layer_info.ysize = static_cast<uint32_t>(layer.height());
+        const std::vector<uint8_t> samples(
+            static_cast<size_t>(layer.width()) * static_cast<size_t>(layer.height()) * 3, 128);
+        if (JxlEncoderSetFrameHeader(settings, &header) != JXL_ENC_SUCCESS ||
+            JxlEncoderAddImageFrame(settings, &format, samples.data(), samples.size()) !=
+                JXL_ENC_SUCCESS) {
+            return {};
+        }
+    }
+    JxlEncoderCloseInput(encoder.get());
+    std::vector<uint8_t> output(64 * 1024);
+    size_t written = 0;
+    for (;;) {
+        uint8_t* next = output.data() + written;
+        size_t available = output.size() - written;
+        const JxlEncoderStatus status = JxlEncoderProcessOutput(encoder.get(), &next, &available);
+        written = static_cast<size_t>(next - output.data());
+        if (status == JXL_ENC_SUCCESS) {
+            break;
+        }
+        if (status != JXL_ENC_NEED_MORE_OUTPUT) {
+            return {};
+        }
+        output.resize(output.size() * 2);
+    }
+    return QByteArray(reinterpret_cast<const char*>(output.data()),
+                      static_cast<qsizetype>(written));
+}
+
+// The sizes of the frames a decoder reports (coalescing off).
+QList<QSize> ReportedLayers(const QByteArray& file)
+{
+    const JxlDecoderPtr decoder = JxlDecoderMake(nullptr);
+    QList<QSize> layers;
+    if (JxlDecoderSubscribeEvents(decoder.get(), JXL_DEC_FRAME) != JXL_DEC_SUCCESS ||
+        JxlDecoderSetCoalescing(decoder.get(), JXL_FALSE) != JXL_DEC_SUCCESS ||
+        JxlDecoderSetInput(decoder.get(), reinterpret_cast<const uint8_t*>(file.constData()),
+                           static_cast<size_t>(file.size())) != JXL_DEC_SUCCESS) {
+        return layers;
+    }
+    while (JxlDecoderProcessInput(decoder.get()) == JXL_DEC_FRAME) {
+        JxlFrameHeader header{};
+        JxlDecoderGetFrameHeader(decoder.get(), &header);
+        layers << QSize(static_cast<int>(header.layer_info.xsize),
+                        static_cast<int>(header.layer_info.ysize));
+    }
+    return layers;
+}
+
+// file with its first frame's type made skip-progressive, which a decoder
+// reports only when it is the last or shown for a while (not here); empty
+// when not found. The encoder has the first frame's header start at a byte,
+// after the image's header; its bits 1 and 2 (from the lowest) are the type.
+QByteArray WithFirstFrameNotReported(const QByteArray& file)
+{
+    for (qsizetype at = 2; at < std::min<qsizetype>(file.size(), 256); ++at) {
+        QByteArray changed = file;
+        changed[at] = char(changed.at(at) | 0x06);
+        if (ReportedLayers(changed) == QList<QSize>{QSize(64, 64)}) {
+            return changed;
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 class TestJpegXlDecoder : public QObject {
@@ -175,6 +281,8 @@ private slots:
     void decode_severalThreads_givesTheSameImage();
     void decode_layerLargerThanThePixelLimit_isTooLarge_data();
     void decode_layerLargerThanThePixelLimit_isTooLarge();
+    void decode_frameNotReportedLargerThanTheLimit_isTooLarge();
+    void decode_memoryLimitTooSmall_isTooLarge();
     void decode_manyExtraChannels_isRefused_data();
     void decode_manyExtraChannels_isRefused();
 };
@@ -396,6 +504,43 @@ void TestJpegXlDecoder::decode_layerLargerThanThePixelLimit_isTooLarge()
         QVERIFY2(decoded.has_value(), qPrintable(error.message));
         QCOMPARE(decoded->image.size(), QSize(64, 64));
     }
+}
+
+void TestJpegXlDecoder::decode_frameNotReportedLargerThanTheLimit_isTooLarge()
+{
+    // The layers' check sees the frames a decoder reports; libjxl allocates
+    // for those it does not too. What it holds to decode an image is limited
+    // (docs/milestones/M33.5-bug-fixes.md): here 4 MiB, a layer of 1024 x 1024
+    // taking about 12.
+    JpegXlDecoder::SetMemoryLimitForTesting(4 * 1024 * 1024);
+    const auto restore = qScopeGuard([] { JpegXlDecoder::SetMemoryLimitForTesting(0); });
+    const QByteArray file = TwoFrameJxl(QSize(1024, 1024));
+    QVERIFY(!file.isEmpty());
+    QCOMPARE(ReportedLayers(file), (QList<QSize>{QSize(1024, 1024), QSize(64, 64)}));
+    const QByteArray hidden = WithFirstFrameNotReported(file);
+    QVERIFY(!hidden.isEmpty());
+    const DecodeOptions options{10'000, std::nullopt, 1};  // over the image's 4,096
+    DecodeError error;
+    QVERIFY(!JpegXlDecoder().Decode(hidden, options, &error).has_value());
+    QCOMPARE(error.reason, LoadError::Reason::TooLarge);
+    // The image itself within the limit: decoded.
+    const std::optional<DecodedImage> decoded =
+        JpegXlDecoder().Decode(TwoFrameJxl(QSize(64, 64)), options, &error);
+    QVERIFY2(decoded.has_value(), qPrintable(error.message));
+    QCOMPARE(decoded->image.size(), QSize(64, 64));
+}
+
+void TestJpegXlDecoder::decode_memoryLimitTooSmall_isTooLarge()
+{
+    // libjxl's allocations failing over the limit are an error it reports,
+    // too large, not a crash (docs/milestones/M33.5-bug-fixes.md).
+    JpegXlDecoder::SetMemoryLimitForTesting(64 * 1024);
+    const auto restore = qScopeGuard([] { JpegXlDecoder::SetMemoryLimitForTesting(0); });
+    DecodeError error;
+    QVERIFY(!JpegXlDecoder()
+                 .Decode(ReadTestImage(QStringLiteral("jxl/lossy.jxl")), DecodeOptions{}, &error)
+                 .has_value());
+    QCOMPARE(error.reason, LoadError::Reason::TooLarge);
 }
 
 void TestJpegXlDecoder::decode_manyExtraChannels_isRefused_data()

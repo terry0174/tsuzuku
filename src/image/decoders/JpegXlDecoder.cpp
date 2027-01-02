@@ -3,12 +3,17 @@
 #include <QColor>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
+#include <memory>
 #include <utility>
 
 #include <jxl/decode.h>
 #include <jxl/decode_cxx.h>
+#include <jxl/memory_manager.h>
 #include <jxl/thread_parallel_runner.h>
 #include <jxl/thread_parallel_runner_cxx.h>
 
@@ -18,13 +23,109 @@ namespace tsuzuku {
 
 namespace {
 
+// JpegXlDecoder::SetMemoryLimitForTesting(); 0: not set.
+std::atomic<qint64> memory_limit_for_testing{0};
+
+// libjxl's allocations to decode an image, counted: over the limit they fail,
+// which libjxl reports as an error (docs/milestones/M33.5-bug-fixes.md). So
+// the frames a decoder does not report (IsRefused() checks those it does)
+// are limited too. libjxl allocates on the parallel runner's threads as well.
+class JxlBudget {
+public:
+    JxlBudget() : manager_{this, &Alloc, &Free} {}
+    JxlBudget(const JxlBudget&) = delete;
+    JxlBudget& operator=(const JxlBudget&) = delete;
+
+    // For JxlDecoderMake(), which copies it: this outlives the decoder.
+    const JxlMemoryManager* GetManager() const { return &manager_; }
+    // The most libjxl may hold at a time; 0: no limit.
+    void SetLimit(qint64 bytes) { limit_.store(bytes); }
+    qint64 GetLimit() const { return limit_.load(); }
+    bool IsExceeded() const { return exceeded_.load(); }
+
+private:
+    // Before what libjxl gets: its size, which free() is not given. libjxl
+    // aligns what it needs itself.
+    static constexpr std::size_t kHeader = 16;
+
+    static void* Alloc(void* opaque, std::size_t size)
+    {
+        auto* budget = static_cast<JxlBudget*>(opaque);
+        const qint64 limit = budget->limit_.load();
+        const qint64 used = budget->used_.fetch_add(qint64(size)) + qint64(size);
+        if (limit > 0 && used > limit) {
+            budget->used_.fetch_sub(qint64(size));
+            budget->exceeded_.store(true);
+            return nullptr;
+        }
+        auto* block = static_cast<unsigned char*>(std::malloc(size + kHeader));
+        if (block == nullptr) {
+            budget->used_.fetch_sub(qint64(size));
+            return nullptr;
+        }
+        std::memcpy(block, &size, sizeof(size));
+        return block + kHeader;
+    }
+
+    static void Free(void* opaque, void* address)
+    {
+        if (address == nullptr) {
+            return;
+        }
+        auto* budget = static_cast<JxlBudget*>(opaque);
+        unsigned char* block = static_cast<unsigned char*>(address) - kHeader;
+        std::size_t size = 0;
+        std::memcpy(&size, block, sizeof(size));
+        budget->used_.fetch_sub(qint64(size));
+        std::free(block);
+    }
+
+    JxlMemoryManager manager_;
+    std::atomic<qint64> used_{0};
+    std::atomic<qint64> limit_{0};
+    std::atomic<bool> exceeded_{false};
+};
+
+// What libjxl may hold to decode an image of pixels (the canvas or its largest
+// layer, the larger) on threads, when there is a pixel limit. Measured with
+// libjxl 0.13 (docs/milestones/M33.5-bug-fixes.md): 3 (lossy) to 17 (lossless,
+// 16-bit, alpha) bytes a pixel, 4 MiB for a small image, about 1 MiB more a
+// thread; about four times as much.
+qint64 JxlMemoryLimit(qint64 pixels, int threads, qint64 max_pixels)
+{
+    if (const qint64 testing = memory_limit_for_testing.load(); testing > 0) {
+        return testing;
+    }
+    if (max_pixels <= 0) {
+        return 0;  // no limit, as for the layers
+    }
+    constexpr qint64 kMinBytes = qint64(64) << 20;
+    constexpr qint64 kBytesPerPixel = 64;
+    constexpr qint64 kBytesPerThread = qint64(4) << 20;
+    return std::max(kMinBytes, kBytesPerPixel * pixels) + kBytesPerThread * std::max(threads, 1);
+}
+
+// libjxl's failure: too large when it asked for more than budget allows.
+void SetFailure(const JxlBudget& budget, const QString& what, DecodeError* error)
+{
+    if (budget.IsExceeded()) {
+        SetDecodeError(error, LoadError::Reason::TooLarge,
+                       QStringLiteral("needs more than %1 MiB to decode")
+                           .arg(QString::number(budget.GetLimit() >> 20)));
+        return;
+    }
+    SetDecodeError(error, LoadError::Reason::Corrupt, what);
+}
+
 // A decoder with the whole file as its input. The input is not closed, so a
 // truncated file stops with JXL_DEC_NEED_MORE_INPUT, after which what was
 // decoded can still be flushed. Without a parallel runner, on the thread
-// that decodes (Decode() adds one for several threads).
-JxlDecoderPtr MakeDecoder(QByteArrayView data, int events, bool keep_orientation)
+// that decodes (Decode() adds one for several threads). Allocating through
+// manager when given (JxlBudget).
+JxlDecoderPtr MakeDecoder(QByteArrayView data, int events, bool keep_orientation,
+                          const JxlMemoryManager* manager = nullptr)
 {
-    JxlDecoderPtr decoder = JxlDecoderMake(nullptr);
+    JxlDecoderPtr decoder = JxlDecoderMake(manager);
     if (!decoder || JxlDecoderSubscribeEvents(decoder.get(), events) != JXL_DEC_SUCCESS ||
         JxlDecoderSetKeepOrientation(decoder.get(), keep_orientation ? JXL_TRUE : JXL_FALSE) !=
             JXL_DEC_SUCCESS ||
@@ -74,10 +175,12 @@ int Milliseconds(const JxlAnimationHeader& animation, uint32_t ticks)
 // Refused besides the image's size: more extra channels than
 // kMaxExtraChannels, or a frame (a layer, which can be larger than the image
 // and is allocated whole) over the pixel limit (docs/milestones/
-// M31-bug-fixes.md). The layers are read from the frames' headers.
-bool IsRefused(QByteArrayView data, const JxlBasicInfo& basic, qint64 max_pixels,
+// M31-bug-fixes.md). The layers are read from the frames' headers; *largest:
+// the pixels of the largest (0 without a pixel limit).
+bool IsRefused(QByteArrayView data, const JxlBasicInfo& basic, qint64 max_pixels, qint64* largest,
                DecodeError* error)
 {
+    *largest = 0;
     if (basic.num_extra_channels > kMaxExtraChannels) {
         SetDecodeError(error, LoadError::Reason::UnsupportedFormat,
                        QStringLiteral("%1 extra channels").arg(basic.num_extra_channels));
@@ -92,8 +195,11 @@ bool IsRefused(QByteArrayView data, const JxlBasicInfo& basic, qint64 max_pixels
     }
     while (JxlDecoderProcessInput(decoder.get()) == JXL_DEC_FRAME) {
         JxlFrameHeader header{};
-        if (JxlDecoderGetFrameHeader(decoder.get(), &header) == JXL_DEC_SUCCESS &&
-            qint64(header.layer_info.xsize) * header.layer_info.ysize > max_pixels) {
+        if (JxlDecoderGetFrameHeader(decoder.get(), &header) != JXL_DEC_SUCCESS) {
+            continue;
+        }
+        *largest = std::max(*largest, qint64(header.layer_info.xsize) * header.layer_info.ysize);
+        if (qint64(header.layer_info.xsize) * header.layer_info.ysize > max_pixels) {
             SetDecodeError(error, LoadError::Reason::TooLarge,
                            QStringLiteral("a layer of %1 x %2 pixels")
                                .arg(header.layer_info.xsize)
@@ -219,9 +325,11 @@ bool SetOutputBuffer(JxlDecoder* decoder, const JxlBasicInfo& basic, QImage* ima
 // information and the colours; the frames follow.
 class JxlFrames : public FrameReader {
 public:
-    JxlFrames(QByteArrayView data, JxlDecoderPtr decoder, JxlThreadParallelRunnerPtr runner,
-              const JxlBasicInfo& basic, const DecodedImage& colors, int frames)
+    JxlFrames(QByteArrayView data, std::unique_ptr<JxlBudget> budget, JxlDecoderPtr decoder,
+              JxlThreadParallelRunnerPtr runner, const JxlBasicInfo& basic,
+              const DecodedImage& colors, int frames)
         : data_(data),
+          budget_(std::move(budget)),
           decoder_(std::move(decoder)),
           runner_(std::move(runner)),
           basic_(basic),
@@ -279,9 +387,10 @@ public:
                                    QStringLiteral("the file ends in frame %1").arg(index_ + 1));
                     return std::nullopt;
                 default:
-                    SetDecodeError(error, LoadError::Reason::Corrupt,
-                                   QStringLiteral("frame %1: invalid or unsupported JPEG XL data")
-                                       .arg(index_ + 1));
+                    SetFailure(*budget_,
+                               QStringLiteral("frame %1: invalid or unsupported JPEG XL data")
+                                   .arg(index_ + 1),
+                               error);
                     return std::nullopt;
             }
         }
@@ -302,6 +411,7 @@ public:
 
 private:
     QByteArrayView data_;
+    std::unique_ptr<JxlBudget> budget_;  // before the decoder, which uses it until it goes
     JxlDecoderPtr decoder_;
     // After the decoder, so that it goes first, once the decoder no longer
     // uses it (as in Decode()).
@@ -313,6 +423,11 @@ private:
 };
 
 }  // namespace
+
+void JpegXlDecoder::SetMemoryLimitForTesting(qint64 bytes)
+{
+    memory_limit_for_testing.store(bytes);
+}
 
 QString JpegXlDecoder::GetName() const
 {
@@ -352,9 +467,12 @@ qint64 JpegXlDecoder::DecodeMemory(QByteArrayView data, const ImageInfo& info,
 std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const DecodeOptions& options,
                                                   DecodeError* error) const
 {
-    // libjxl turns the image upright: the basic information has the upright size.
+    // libjxl turns the image upright: the basic information has the upright
+    // size. The budget before the decoder, which uses it until it goes.
+    JxlBudget budget;
     const JxlDecoderPtr decoder =
-        MakeDecoder(data, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FULL_IMAGE, false);
+        MakeDecoder(data, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FULL_IMAGE, false,
+                    budget.GetManager());
     // Several threads for a page of the preview; declared after the decoder,
     // the runner goes first, once the decoder no longer uses it.
     JxlThreadParallelRunnerPtr runner;
@@ -379,9 +497,12 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
                        QStringLiteral("%1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
         return std::nullopt;
     }
-    if (IsRefused(data, basic, options.max_pixels, error)) {
+    qint64 largest = 0;
+    if (IsRefused(data, basic, options.max_pixels, &largest, error)) {
         return std::nullopt;
     }
+    budget.SetLimit(JxlMemoryLimit(std::max(qint64(basic.xsize) * basic.ysize, largest),
+                                   options.threads, options.max_pixels));
 
     DecodedImage decoded;
     decoded.bit_depth = static_cast<int>(basic.bits_per_sample);
@@ -409,8 +530,7 @@ std::optional<DecodedImage> JpegXlDecoder::Decode(QByteArrayView data, const Dec
                 done = true;
                 break;
             default:  // JXL_DEC_ERROR, or the end of the file without an image
-                SetDecodeError(error, LoadError::Reason::Corrupt,
-                               QStringLiteral("invalid or unsupported JPEG XL data"));
+                SetFailure(budget, QStringLiteral("invalid or unsupported JPEG XL data"), error);
                 return std::nullopt;
         }
     }
@@ -439,9 +559,10 @@ std::unique_ptr<FrameReader> JpegXlDecoder::OpenFrames(QByteArrayView data,
                                                        DecodeError* error) const
 {
     // libjxl turns the frames upright, and composes them (coalescing).
+    auto budget = std::make_unique<JxlBudget>();
     JxlDecoderPtr decoder = MakeDecoder(
         data, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FRAME | JXL_DEC_FULL_IMAGE,
-        false);
+        false, budget->GetManager());
     if (!decoder) {
         SetDecodeError(error, LoadError::Reason::OutOfMemory,
                        QStringLiteral("cannot create the decoder"));
@@ -469,9 +590,12 @@ std::unique_ptr<FrameReader> JpegXlDecoder::OpenFrames(QByteArrayView data,
                        QStringLiteral("%1 x %2 pixels").arg(basic.xsize).arg(basic.ysize));
         return nullptr;
     }
-    if (IsRefused(data, basic, options.max_pixels, error)) {
+    qint64 largest = 0;
+    if (IsRefused(data, basic, options.max_pixels, &largest, error)) {
         return nullptr;
     }
+    budget->SetLimit(JxlMemoryLimit(std::max(qint64(basic.xsize) * basic.ysize, largest),
+                                    options.threads, options.max_pixels));
     DecodedImage colors;
     if (JxlDecoderProcessInput(decoder.get()) != JXL_DEC_COLOR_ENCODING) {
         SetDecodeError(error, LoadError::Reason::Corrupt,
@@ -479,7 +603,8 @@ std::unique_ptr<FrameReader> JpegXlDecoder::OpenFrames(QByteArrayView data,
         return nullptr;
     }
     ReadColors(decoder.get(), basic, &colors);
-    return std::make_unique<JxlFrames>(data, std::move(decoder), std::move(runner), basic, colors,
+    return std::make_unique<JxlFrames>(data, std::move(budget), std::move(decoder),
+                                       std::move(runner), basic, colors,
                                        CountFrames(data, basic.animation));
 }
 
