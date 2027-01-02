@@ -472,6 +472,7 @@ development_process「發布之後」，2027-01-01：
 - 截圖的小程式（設定對話框）改為先裝 Qt 的翻譯、再裝 Tsuzuku 的（同程式）：之前順序相反，方向鍵與錄製框的提示顯示的是 Qt 的翻譯
 - 交付前的檢查（`ed6e4d2`）：Windows 全部 132 個測試、建置沒有警告、格式、clang-check；WSL 的 Debug、Release；設定對話框的大小；重建 `build\dev-release`；準備 `4 歡迎畫面（英文）`，`3 簡體中文` 換成這次的程式。第三次交付
 - 第三次交付的驗收（負責人）：通過（驗收清單第 8 項）。介面定稿，接著跑 GitHub 的 CI 與發布流程的試跑；第 6、7 項以試跑做出的安裝檔驗收
+- CI（53273035410，`0fb7cf9`）：7 個工作都通過（含 macOS）。跑 CI 之前，WSL 的 Clang（`dev-asan`，同 CI 的 Sanitizers）建置沒有警告，131 個測試通過；clang-check（298 個檔案）沒有問題。發布流程的試跑（53273044542，tag `test-release-m33-1`，之後刪掉）：4 個工作都通過；檔案下載到 `build\scratch\m33-dryrun`，與 `SHA256SUMS.txt` 相符，安裝檔、可攜版與 AppImage 的來源證明驗證通過，說明和 `CHANGELOG.md` 的 1.8.0 相同；可攜版與 AppImage 都有 Qt 的簡體中文翻譯（`qt_zh_CN.qm`），AppImage 的捷徑檔有簡體中文的名稱與說明（在 WSL 解開確認，驗收清單第 6 項的 Linux 部分）
 
 ## 驗收紀錄
 
