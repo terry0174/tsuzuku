@@ -11,9 +11,14 @@
 # - limit-items.patch (docs/milestones/M31-bug-fixes.md, work item 2): at most
 #   8192 items in a meta box (AVIF_RESULT_NOT_IMPLEMENTED past them), as
 #   finding an item goes through all those before it.
-# - limit-tile-size.patch (docs/milestones/M31-bug-fixes.md, work item 2): a
-#   tile of a grid decoded at most as large as its item declares (dav1d's
-#   frame size limit); single images and sequences keep imageSizeLimit.
+# - limit-tile-size.patch (docs/milestones/M31-bug-fixes.md, work item 2;
+#   docs/milestones/M33.5-bug-fixes.md, work item 2): a tile decoded at most
+#   as large as its item declares (dav1d's frame size limit), single images
+#   and sequences as well as a grid's tiles; a tile of a grid no larger than
+#   the grid, its edges rounded up to a multiple of 64.
+# - limit-extents.patch (docs/milestones/M33.5-bug-fixes.md, work item 2): at
+#   most one extent of no bytes for an item and 65536 extents in an item
+#   location box (AVIF_RESULT_NOT_IMPLEMENTED past them).
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO AOMediaCodec/libavif
@@ -26,6 +31,7 @@ vcpkg_from_github(
         image-timing-cursor.patch
         limit-items.patch
         limit-tile-size.patch
+        limit-extents.patch
 )
 file(REMOVE_RECURSE "${SOURCE_PATH}/third_party")
 

@@ -1,0 +1,33 @@
+Tsuzuku (docs/milestones/M33.5-bug-fixes.md, work item 2): at most one
+extent that takes no bytes of the item location box for an item, and at most
+65536 extents in the box; more is AVIF_RESULT_NOT_IMPLEMENTED.
+
+diff --git a/src/read.c b/src/read.c
+--- a/src/read.c
++++ b/src/read.c
+@@ -2048,6 +2048,7 @@
+ 
+     uint16_t tmp16;
+     uint32_t itemCount;
++    uint32_t totalExtentCount = 0; // Tsuzuku
+     if (version < 2) {
+         AVIF_CHECKERR(avifROStreamReadU16(&s, &tmp16), AVIF_RESULT_BMFF_PARSE_FAILED); // unsigned int(16) item_count;
+         itemCount = tmp16;
+@@ -2097,6 +2098,17 @@
+         AVIF_CHECKERR(avifROStreamReadUX8(&s, &baseOffset, baseOffsetSize), AVIF_RESULT_BMFF_PARSE_FAILED); // unsigned int(base_offset_size*8) base_offset;
+         uint16_t extentCount;
+         AVIF_CHECKERR(avifROStreamReadU16(&s, &extentCount), AVIF_RESULT_BMFF_PARSE_FAILED); // unsigned int(16) extent_count;
++        // Tsuzuku: at most one extent that takes no bytes of the box, and at
++        // most 65536 extents in all.
++        if (offsetSize == 0 && lengthSize == 0 && indexSize == 0 && extentCount > 1) {
++            avifDiagnosticsPrintf(diag, "Item ID [%u] has %u extents of no bytes", itemID, extentCount);
++            return AVIF_RESULT_NOT_IMPLEMENTED;
++        }
++        totalExtentCount += extentCount;
++        if (totalExtentCount > 65536) {
++            avifDiagnosticsPrintf(diag, "Box[iloc] has more than 65536 extents");
++            return AVIF_RESULT_NOT_IMPLEMENTED;
++        }
+         for (int extentIter = 0; extentIter < extentCount; ++extentIter) {
+             if ((version == 1 || version == 2) && indexSize > 0) {
+                 // Section 8.11.3.1 of ISO/IEC 14496-12:

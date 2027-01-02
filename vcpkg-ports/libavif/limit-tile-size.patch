@@ -1,21 +1,39 @@
-Tsuzuku (docs/milestones/M31-bug-fixes.md, work item 2): a tile of a grid
-decoded at most as large as its item declares (ispe), through dav1d's
-frame size limit; a tile without a declared size, single images and
-sequences keep decoder->imageSizeLimit.
+Tsuzuku (docs/milestones/M31-bug-fixes.md, work item 2;
+docs/milestones/M33.5-bug-fixes.md, work item 2): a tile decoded at most as
+large as its item declares (ispe), through dav1d's frame size limit, single
+images and sequences as well as the tiles of a grid; a tile of a grid no
+larger than the grid, its edges rounded up to a multiple of 64
+(AVIF_RESULT_INVALID_IMAGE_GRID). A tile without a declared size keeps
+decoder->imageSizeLimit.
 
 diff --git a/src/read.c b/src/read.c
-index 5c8cede..27701f8 100644
 --- a/src/read.c
 +++ b/src/read.c
-@@ -6781,6 +6781,13 @@ static avifResult avifDecoderDecodeTiles(avifDecoder * decoder, uint32_t nextIma
+@@ -6781,6 +6781,29 @@
          avifBool isLimitedRangeAlpha = AVIF_FALSE;
          tile->codec->maxThreads = decoder->maxThreads;
          tile->codec->imageSizeLimit = decoder->imageSizeLimit;
-+        // Tsuzuku: a tile of a grid at most as large as declared.
-+        if (info->tileCount > 1) {
++        // Tsuzuku: a tile decoded at most as large as declared, a single
++        // image or a sequence's as well as a grid's.
++        {
 +            const uint64_t declared = (uint64_t)tile->width * tile->height;
 +            if (declared != 0 && declared < tile->codec->imageSizeLimit) {
 +                tile->codec->imageSizeLimit = (uint32_t)declared;
++            }
++        }
++        // Tsuzuku: a tile of a grid no larger than the grid, its edges
++        // rounded up to a multiple of 64 (MIAF's tiles).
++        if (info->grid.rows > 0 && info->grid.columns > 0) {
++            const uint64_t maxWidth = ((uint64_t)AVIF_MAX(info->grid.outputWidth, 64) + 63) / 64 * 64;
++            const uint64_t maxHeight = ((uint64_t)AVIF_MAX(info->grid.outputHeight, 64) + 63) / 64 * 64;
++            if (tile->width > maxWidth || tile->height > maxHeight) {
++                avifDiagnosticsPrintf(&decoder->diag,
++                                      "Grid tile [%ux%u] larger than its grid [%ux%u]",
++                                      tile->width,
++                                      tile->height,
++                                      info->grid.outputWidth,
++                                      info->grid.outputHeight);
++                return AVIF_RESULT_INVALID_IMAGE_GRID;
 +            }
 +        }
          tile->codec->imageDimensionLimit = decoder->imageDimensionLimit;
