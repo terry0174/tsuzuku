@@ -146,6 +146,8 @@ private slots:
     void openExternally_withProgram_startsItWithTheNativePath();
     void openExternally_folder_opensItWithTheFileManager();
     void openExternally_failure_isReported();
+    void parseExternalProgram_setting_programAndArguments_data();
+    void parseExternalProgram_setting_programAndArguments();
 #ifdef Q_OS_WIN
     void openExternally_programIsAShortcut_startsItsTarget();
     void canBeExternalProgram_batchFiles_areNot_data();
@@ -154,6 +156,9 @@ private slots:
     void canBeExternalProgram_quotedPath_asWithout_data();
     void canBeExternalProgram_quotedPath_asWithout();
     void openExternally_quotedProgram_startedWithoutTheQuotes();
+    void canBeExternalProgram_quotedPathWithArguments_checksTheProgram_data();
+    void canBeExternalProgram_quotedPathWithArguments_checksTheProgram();
+    void openExternally_quotedProgramWithArguments_startedWithThem();
 #endif
     void showInFileManager_givesTheFolderAndTheFiles();
     void showInFileManager_noFiles_opensTheFolder();
@@ -393,6 +398,48 @@ void TestFileOperations::openExternally_failure_isReported()
              QStringList{Path(QStringLiteral("a.jpg"))});
 }
 
+void TestFileOperations::parseExternalProgram_setting_programAndArguments_data()
+{
+    // A path, or a path in quotes which arguments can follow (1.5.0's setting
+    // could be typed so; docs/milestones/M33.5-bug-fixes.md).
+    QTest::addColumn<QString>("setting");
+    QTest::addColumn<bool>("read");
+    QTest::addColumn<QString>("program");
+    QTest::addColumn<QStringList>("arguments");
+    const QString viewer = QStringLiteral("C:/Program Files/viewer.exe");
+    QTest::newRow("a path") << viewer << true << viewer << QStringList();
+    QTest::newRow("in quotes") << QStringLiteral("\"%1\"").arg(viewer) << true << viewer
+                               << QStringList();
+    QTest::newRow("spaces around")
+        << QStringLiteral("  \"%1\"  ").arg(viewer) << true << viewer << QStringList();
+    QTest::newRow("arguments") << QStringLiteral("\"%1\" --flag \"two words\"").arg(viewer) << true
+                               << viewer
+                               << QStringList{QStringLiteral("--flag"),
+                                              QStringLiteral("two words")};
+    QTest::newRow("a quote not closed")
+        << QStringLiteral("\"%1").arg(viewer) << false << QString() << QStringList();
+#ifdef Q_OS_WIN
+    // No name on Windows has a quote.
+    QTest::newRow("a quote in the program")
+        << QStringLiteral("%1\"").arg(viewer) << false << QString() << QStringList();
+#endif
+}
+
+void TestFileOperations::parseExternalProgram_setting_programAndArguments()
+{
+    QFETCH(QString, setting);
+    QFETCH(bool, read);
+    QFETCH(QString, program);
+    QFETCH(QStringList, arguments);
+    const std::optional<FileOperations::ExternalProgram> parsed =
+        FileOperations::ParseExternalProgram(setting);
+    QCOMPARE(parsed.has_value(), read);
+    if (parsed) {
+        QCOMPARE(parsed->program, program);
+        QCOMPARE(parsed->arguments, arguments);
+    }
+}
+
 #ifdef Q_OS_WIN
 void TestFileOperations::openExternally_programIsAShortcut_startsItsTarget()
 {
@@ -495,6 +542,68 @@ void TestFileOperations::openExternally_quotedProgram_startedWithoutTheQuotes()
                 .isEmpty());
     QCOMPARE(shell.started.size(), 1);
     QCOMPARE(shell.started[0].first, Path(QStringLiteral("viewer.exe")));
+}
+
+void TestFileOperations::canBeExternalProgram_quotedPathWithArguments_checksTheProgram_data()
+{
+    // A path in quotes with arguments after it (1.5.0's setting could be
+    // typed): the program in the quotes is the one checked (docs/milestones/
+    // M33.5-bug-fixes.md). %1: the file's native path.
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("setting");
+    QTest::addColumn<bool>("can");
+    QTest::newRow("program") << QStringLiteral("viewer.exe") << QStringLiteral("\"%1\" --flag")
+                             << true;
+    QTest::newRow(".bat") << QStringLiteral("run.bat") << QStringLiteral("\"%1\" -x") << false;
+    QTest::newRow(".cmd, a switch")
+        << QStringLiteral("run.cmd") << QStringLiteral("\"%1\" /x") << false;
+    QTest::newRow("shortcut to a batch file")
+        << QStringLiteral("run.lnk") << QStringLiteral("\"%1\" -x") << false;
+    QTest::newRow("a quote at the end only")
+        << QStringLiteral("run.bat") << QStringLiteral("%1\"") << false;
+    QTest::newRow("a quote not closed")
+        << QStringLiteral("run.bat") << QStringLiteral("\"%1") << false;
+}
+
+void TestFileOperations::canBeExternalProgram_quotedPathWithArguments_checksTheProgram()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, setting);
+    QFETCH(bool, can);
+    CreateFile(Path(QStringLiteral("viewer.exe")));
+    CreateFile(Path(QStringLiteral("run.bat")));
+    CreateFile(Path(QStringLiteral("run.cmd")));
+    QVERIFY(QFile::link(Path(QStringLiteral("run.bat")), Path(QStringLiteral("run.lnk"))));
+    QCOMPARE(
+        FileOperations::CanBeExternalProgram(setting.arg(QDir::toNativeSeparators(Path(file)))),
+        can);
+}
+
+void TestFileOperations::openExternally_quotedProgramWithArguments_startedWithThem()
+{
+    // A batch file with arguments starts nothing; a program with arguments
+    // is started with them, then the file (docs/milestones/M33.5-bug-fixes.md).
+    CreateFile(Path(QStringLiteral("a.jpg")));
+    CreateFile(Path(QStringLiteral("run.bat")));
+    CreateFile(Path(QStringLiteral("viewer.exe")));
+    FakeShell shell;
+    FileOperations operations(shell);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("run\\.bat")));
+    QCOMPARE(
+        operations.OpenExternally({Path(QStringLiteral("a.jpg"))},
+                                  QStringLiteral("\"%1\" -x").arg(Path(QStringLiteral("run.bat")))),
+        QStringList{Path(QStringLiteral("a.jpg"))});
+    QVERIFY(shell.started.isEmpty());
+    QVERIFY(operations
+                .OpenExternally({Path(QStringLiteral("a.jpg"))},
+                                QStringLiteral("\"%1\" --flag \"two words\"")
+                                    .arg(Path(QStringLiteral("viewer.exe"))))
+                .isEmpty());
+    QCOMPARE(shell.started.size(), 1);
+    QCOMPARE(shell.started[0].first, Path(QStringLiteral("viewer.exe")));
+    QCOMPARE(shell.started[0].second,
+             (QStringList{QStringLiteral("--flag"), QStringLiteral("two words"),
+                          QDir::toNativeSeparators(Path(QStringLiteral("a.jpg")))}));
 }
 #endif
 

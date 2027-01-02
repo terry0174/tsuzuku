@@ -5,6 +5,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <optional>
 
 namespace tsuzuku {
 
@@ -190,8 +191,19 @@ public:
     // Whether program can be the external program (OpenExternally()): none
     // can, for the associated program; on Windows a batch file (.bat, .cmd),
     // or a shortcut to one, cannot (docs/milestones/M24-core-fixes.md,
-    // 安全性的修正 2), with quotes around its path or not (M30-07).
+    // 安全性的修正 2), with quotes around its path or not (M30-07), nor what
+    // ParseExternalProgram() cannot read (M33.5-bug-fixes.md).
     static bool CanBeExternalProgram(const QString& program);
+    // The external program a setting holds (docs/milestones/
+    // M33.5-bug-fixes.md): a path, or a path in quotes, which arguments can
+    // follow (1.5.0's setting could be typed so). Nothing when its quote is
+    // not closed, or on Windows when the program still has one, which no
+    // name has.
+    struct ExternalProgram {
+        QString program;
+        QStringList arguments;
+    };
+    static std::optional<ExternalProgram> ParseExternalProgram(const QString& setting);
     // Renames the file or folder at path to new_name, a name in the same
     // folder; spaces at both ends are dropped, and the same name does
     // nothing. Refused: no name, a name the file system does not take (on

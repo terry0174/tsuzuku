@@ -680,34 +680,47 @@ bool FileOperations::ShowInFileManager(const QString& folder, const QStringList&
 
 namespace {
 
-// program without the quotes around it (Explorer's "Copy as path" gives
-// them, and the setting took them as they were): not part of its name
-// (docs/milestones/M30-startup-history.md, M30-07).
-QString Unquoted(const QString& program)
-{
-    const QString trimmed = program.trimmed();
-    if (trimmed.size() >= 2 && trimmed.startsWith(u'"') && trimmed.endsWith(u'"')) {
-        return trimmed.mid(1, trimmed.size() - 2);
-    }
-    return program;
-}
-
 // The program a shortcut to it points to: Windows starts programs, not
-// shortcuts (docs/milestones/M24-core-fixes.md). program otherwise; either
-// without the quotes around it.
+// shortcuts (docs/milestones/M24-core-fixes.md); program otherwise.
 QString ProgramOf(const QString& program)
 {
-    const QString unquoted = Unquoted(program);
 #ifdef Q_OS_WIN
-    const QFileInfo info(unquoted);
+    const QFileInfo info(program);
     if (info.isShortcut()) {
         return info.symLinkTarget();
     }
 #endif
-    return unquoted;
+    return program;
 }
 
 }  // namespace
+
+std::optional<FileOperations::ExternalProgram> FileOperations::ParseExternalProgram(
+    const QString& setting)
+{
+    // The quotes around a path (Explorer's "Copy as path" gives them) are not
+    // part of its name (docs/milestones/M30-startup-history.md, M30-07).
+    const QString trimmed = setting.trimmed();
+    ExternalProgram parsed;
+    if (trimmed.startsWith(u'"')) {
+        const qsizetype end = trimmed.indexOf(u'"', 1);
+        if (end < 0) {
+            return std::nullopt;
+        }
+        parsed.program = trimmed.mid(1, end - 1);
+        parsed.arguments = QProcess::splitCommand(QStringView(trimmed).mid(end + 1));
+    } else {
+        parsed.program = trimmed;
+    }
+#ifdef Q_OS_WIN
+    // Qt puts a program that starts or ends with a quote on the command line
+    // as it is.
+    if (parsed.program.contains(u'"')) {
+        return std::nullopt;
+    }
+#endif
+    return parsed;
+}
 
 bool FileOperations::CanBeExternalProgram(const QString& program)
 {
@@ -715,7 +728,11 @@ bool FileOperations::CanBeExternalProgram(const QString& program)
     if (program.isEmpty()) {
         return true;
     }
-    QString name = QFileInfo(ProgramOf(program)).fileName();
+    const std::optional<ExternalProgram> parsed = ParseExternalProgram(program);
+    if (!parsed) {
+        return false;
+    }
+    QString name = QFileInfo(ProgramOf(parsed->program)).fileName();
     // Windows drops the dots and spaces at the end of a name.
     while (name.endsWith(u'.') || name.endsWith(u' ')) {
         name.chop(1);
@@ -731,15 +748,20 @@ bool FileOperations::CanBeExternalProgram(const QString& program)
 
 QStringList FileOperations::OpenExternally(const QStringList& paths, const QString& program)
 {
-    const bool can_start = CanBeExternalProgram(program);
-    const QString to_start = ProgramOf(program);
+    // The program started by itself, its arguments (if any) before the file.
+    const std::optional<ExternalProgram> parsed =
+        program.isEmpty() ? std::nullopt : ParseExternalProgram(program);
+    const bool can_start = parsed && CanBeExternalProgram(program);
+    const QString to_start = parsed ? ProgramOf(parsed->program) : QString();
     QStringList failed;
     for (const QString& path : paths) {
         const bool with_system = program.isEmpty() || QFileInfo(path).isDir();
         const bool opened =
             with_system
                 ? shell_.OpenWithAssociatedProgram(path)
-                : can_start && shell_.StartProgram(to_start, {QDir::toNativeSeparators(path)});
+                : can_start && shell_.StartProgram(
+                                   to_start,
+                                   parsed->arguments + QStringList{QDir::toNativeSeparators(path)});
         if (!opened) {
             failed << path;
             qCWarning(lcVfs).noquote()

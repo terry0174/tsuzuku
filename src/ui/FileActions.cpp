@@ -1557,7 +1557,9 @@ void FileActions::OpenWith(const QString& program)
     if (preview_ || items.isEmpty() || AnyInArchive(items)) {
         return;
     }
-    if (!FileOperations::CanBeExternalProgram(program)) {
+    const std::optional<FileOperations::ExternalProgram> parsed =
+        FileOperations::ParseExternalProgram(program);
+    if (!program.isEmpty() && parsed && !FileOperations::CanBeExternalProgram(program)) {
         emit StatusMessage(
             tr("A batch file (.bat, .cmd) cannot be the external program: choose "
                "the program itself in the settings."));
@@ -1568,13 +1570,11 @@ void FileActions::OpenWith(const QString& program)
     }
     const QStringList failed = operations_.OpenExternally(HostsOf(items), program);
     if (!program.isEmpty() && !failed.isEmpty() && failed.size() == items.size()) {
-        // The program, not the files (M31.5, ST-08): moved, its path mistyped.
-        QString name = program.trimmed();
-        if (name.size() >= 2 && name.startsWith(u'"') && name.endsWith(u'"')) {
-            name = name.mid(1, name.size() - 2);
-        }
-        emit StatusMessage(
-            tr("Cannot start the external program \"%1\"").arg(QFileInfo(name).fileName()));
+        // The program, not the files (M31.5, ST-08): moved, its path
+        // mistyped; a setting that cannot be read (docs/milestones/
+        // M33.5-bug-fixes.md) as it is.
+        const QString name = parsed ? QFileInfo(parsed->program).fileName() : program.trimmed();
+        emit StatusMessage(tr("Cannot start the external program \"%1\"").arg(name));
         return;
     }
     if (failed.size() == 1) {
