@@ -60,12 +60,15 @@ private slots:
     void decode_invalidUtf8_isIncomplete();
     void decode_big5Kana_isTheKana_data();
     void decode_big5Kana_isTheKana();
+    void decode_big5EtenSymbols_areTheCharacters_data();
+    void decode_big5EtenSymbols_areTheCharacters();
     void decode_userDefinedCharacter_isOneReplacementPerByte_data();
     void decode_userDefinedCharacter_isOneReplacementPerByte();
     void decode_gbkCharacterOfThePrivateUseArea_itsRealCharacter_data();
     void decode_gbkCharacterOfThePrivateUseArea_itsRealCharacter();
     void separatorPositions_undecodablePairWith5C_isNoSeparator();
     void detect_big5NamesWithKanaAmongHanzi_areBig5();
+    void detect_big5NameWithTheLongVowelMark_isBig5();
     void separatorPositions_charactersOfTheirOwn_data();
     void separatorPositions_charactersOfTheirOwn();
     void detect_namesInOneEncoding_findsIt_data();
@@ -422,6 +425,33 @@ void TestFilenameDecoder::decode_big5Kana_isTheKana()
     QVERIFY(complete);
 }
 
+void TestFilenameDecoder::decode_big5EtenSymbols_areTheCharacters_data()
+{
+    // The rest of ETen's extension before the kana (C6A1-C6E6), the long
+    // vowel mark of katakana among them: as the WHATWG Encoding Standard's
+    // index of Big5 gives them, on every system (docs/milestones/
+    // M33.5-bug-fixes.md).
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("the first, a circled 1") << QByteArray("\xC6\xA1") << QStringLiteral("\u2460");
+    QTest::newRow("a radical") << QByteArray("\xC6\xCF") << QStringLiteral("\u5EF4");
+    QTest::newRow("an iteration mark") << QByteArray("\xC6\xE0") << QStringLiteral("\u3005");
+    QTest::newRow("the long vowel mark") << QByteArray("\xC6\xE3") << QStringLiteral("\u30FC");
+    QTest::newRow("the last") << QByteArray("\xC6\xE6") << QStringLiteral("\u273D");
+    QTest::newRow("among katakana") << QByteArray("\xC7\xEB\xC7\xEF\xC7\xD0\xC6\xE3\xC7\xB5")
+                                    << QStringLiteral("\u30EF\u30F3\u30D4\u30FC\u30B9");
+}
+
+void TestFilenameDecoder::decode_big5EtenSymbols_areTheCharacters()
+{
+    QFETCH(QByteArray, bytes);
+    QFETCH(QString, expected);
+    const FilenameDecoder decoder(Encoding::Big5);
+    bool complete = false;
+    QCOMPARE(decoder.Decode(bytes, &complete), expected);
+    QVERIFY(complete);
+}
+
 void TestFilenameDecoder::decode_userDefinedCharacter_isOneReplacementPerByte_data()
 {
     // A character of a user-defined area (EUDC): nothing to show, on every
@@ -525,6 +555,16 @@ void TestFilenameDecoder::detect_big5NamesWithKanaAmongHanzi_areBig5()
     // kana count as rare ones (docs/milestones/M31-bug-fixes.md); GBK
     // preferred too.
     const QList<QByteArray> names{QByteArray("\xA7\xDA\xC7\x55\xBA\xA9\xB5\x65.jpg")};
+    QCOMPARE(FilenameDecoder::Detect(names, Encoding::Gbk), Encoding::Big5);
+}
+
+void TestFilenameDecoder::detect_big5NameWithTheLongVowelMark_isBig5()
+{
+    // Katakana with the long vowel mark among hanzi: the mark is a character,
+    // rare as the kana, no longer two that are not (docs/milestones/
+    // M33.5-bug-fixes.md). 我的ヒーロー學院; GBK preferred.
+    const QList<QByteArray> names{
+        QByteArray("\xA7\xDA\xAA\xBA\xC7\xCE\xC6\xE3\xC7\xE9\xC6\xE3\xBE\xC7\xB0\x7C")};
     QCOMPARE(FilenameDecoder::Detect(names, Encoding::Gbk), Encoding::Big5);
 }
 

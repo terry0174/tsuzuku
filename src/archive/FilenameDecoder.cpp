@@ -151,11 +151,24 @@ int CountRare(QByteArrayView raw, FilenameDecoder::Encoding encoding)
     return rare;
 }
 
-// The kana of Big5 (ETen's extension, C6E7-C7F2: hiragana, then katakana from
-// C77B), which Windows' code page 950 gives as characters of the private use
-// area and glibc not at all: the kana on every system (docs/milestones/
-// M31-bug-fixes.md).
-std::optional<char16_t> Big5Kana(uchar lead, uchar trail)
+// ETen's extension of Big5 before the kana (C6A1-C6E6): circled and
+// parenthesized numbers, small Roman numerals, radicals and Japanese marks,
+// the long vowel mark of katakana (C6E3) among them, as the WHATWG Encoding
+// Standard's index of Big5 gives them (docs/milestones/M33.5-bug-fixes.md).
+constexpr std::array<char16_t, 70> kBig5EtenSymbols{
+    0x2460, 0x2461, 0x2462, 0x2463, 0x2464, 0x2465, 0x2466, 0x2467, 0x2468, 0x2469, 0x2474, 0x2475,
+    0x2476, 0x2477, 0x2478, 0x2479, 0x247A, 0x247B, 0x247C, 0x247D, 0x2170, 0x2171, 0x2172, 0x2173,
+    0x2174, 0x2175, 0x2176, 0x2177, 0x2178, 0x2179, 0x4E36, 0x4E3F, 0x4E85, 0x4EA0, 0x5182, 0x5196,
+    0x51AB, 0x52F9, 0x5338, 0x5369, 0x53B6, 0x590A, 0x5B80, 0x5DDB, 0x2F33, 0x5E7F, 0x5EF4, 0x5F50,
+    0x5F61, 0x6534, 0x65E0, 0x7592, 0x7676, 0x8FB5, 0x96B6, 0x00A8, 0x02C6, 0x30FD, 0x30FE, 0x309D,
+    0x309E, 0x3003, 0x4EDD, 0x3005, 0x3006, 0x3007, 0x30FC, 0xFF3B, 0xFF3D, 0x273D,
+};
+
+// ETen's extension of Big5 up to the kana (C6A1-C7F2: the symbols above,
+// then hiragana, then katakana from C77B), which Windows' code page 950 gives
+// as characters of the private use area and glibc not at all: the characters
+// on every system (docs/milestones/M31-bug-fixes.md, M33.5-bug-fixes.md).
+std::optional<char16_t> Big5EtenCharacter(uchar lead, uchar trail)
 {
     const bool low = trail >= 0x40 && trail <= 0x7E;
     const bool high = trail >= 0xA1 && trail <= 0xFE;
@@ -164,8 +177,12 @@ std::optional<char16_t> Big5Kana(uchar lead, uchar trail)
     }
     // Its place in the code space, 157 codes a lead byte.
     const int index = (lead - 0xA1) * 157 + (low ? trail - 0x40 : trail - 0xA1 + 63);
-    constexpr int kHiragana = (0xC6 - 0xA1) * 157 + (0xE7 - 0xA1 + 63);  // C6E7
-    constexpr int kKatakana = kHiragana + 83;                            // C77B
+    constexpr int kSymbols = (0xC6 - 0xA1) * 157 + (0xA1 - 0xA1 + 63);  // C6A1
+    constexpr int kHiragana = kSymbols + int(kBig5EtenSymbols.size());  // C6E7
+    constexpr int kKatakana = kHiragana + 83;                           // C77B
+    if (index >= kSymbols && index < kHiragana) {
+        return kBig5EtenSymbols[static_cast<std::size_t>(index - kSymbols)];
+    }
     if (index >= kHiragana && index < kKatakana) {
         return static_cast<char16_t>(0x3041 + index - kHiragana);
     }
@@ -313,9 +330,9 @@ QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
     for (qsizetype i = 0; i < raw.size();) {
         const qsizetype length = CharacterLength(encoding_, raw, i);
         if (length == 2 && encoding_ == Encoding::Big5) {
-            if (const std::optional<char16_t> kana =
-                    Big5Kana(static_cast<uchar>(raw[i]), static_cast<uchar>(raw[i + 1]))) {
-                text += QChar(*kana);
+            if (const std::optional<char16_t> eten =
+                    Big5EtenCharacter(static_cast<uchar>(raw[i]), static_cast<uchar>(raw[i + 1]))) {
+                text += QChar(*eten);
                 i += 2;
                 continue;
             }
@@ -504,9 +521,9 @@ QString FilenameDecoder::Decode(QByteArrayView raw, bool* complete) const
         }
         const qsizetype length = CharacterLength(encoding_, raw, i);
         if (length == 2 && encoding_ == Encoding::Big5) {
-            if (const std::optional<char16_t> kana =
-                    Big5Kana(static_cast<uchar>(raw[i]), static_cast<uchar>(raw[i + 1]))) {
-                utf8 += QString(QChar(*kana)).toUtf8();
+            if (const std::optional<char16_t> eten =
+                    Big5EtenCharacter(static_cast<uchar>(raw[i]), static_cast<uchar>(raw[i + 1]))) {
+                utf8 += QString(QChar(*eten)).toUtf8();
                 i += 2;
                 continue;
             }
