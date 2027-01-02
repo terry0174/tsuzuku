@@ -103,4 +103,34 @@ inline QByteArray WriteLibarchive(LibarchiveFormat format, const QList<Libarchiv
     return buffer;
 }
 
+// bytes compressed with gzip as one stream (libarchive's raw format): a TAR
+// written by hand, as a .tar.gz.
+inline QByteArray Gzip(const QByteArray& bytes)
+{
+    QByteArray buffer(bytes.size() + (1 << 20), Qt::Uninitialized);
+    std::size_t used = 0;
+    archive* a = archive_write_new();
+    archive_write_set_format_raw(a);
+    archive_write_add_filter_gzip(a);
+    archive_write_open_memory(a, buffer.data(), std::size_t(buffer.size()), &used);
+    archive_entry* entry = archive_entry_new();
+    archive_entry_copy_pathname(entry, "data");
+    archive_entry_set_filetype(entry, AE_IFREG);
+    archive_entry_set_size(entry, bytes.size());
+    archive_write_header(a, entry);
+    for (qsizetype written = 0; written < bytes.size();) {
+        const la_ssize_t wrote =
+            archive_write_data(a, bytes.constData() + written, std::size_t(bytes.size() - written));
+        if (wrote <= 0) {
+            break;
+        }
+        written += qsizetype(wrote);
+    }
+    archive_entry_free(entry);
+    archive_write_close(a);
+    archive_write_free(a);
+    buffer.truncate(qsizetype(used));
+    return buffer;
+}
+
 }  // namespace tsuzuku::test

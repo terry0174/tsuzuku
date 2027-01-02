@@ -69,6 +69,59 @@ QByteArray SevenZip(const QByteArray& packed, const QByteArray& header, qint64 h
            packed + header;
 }
 
+// A ustar header written by hand: the name, the size it declares and the
+// type; the checksum worked out.
+QByteArray TarHeader(const QByteArray& name, qint64 size, char type)
+{
+    QByteArray header(512, '\0');  // the fields not written are zeros
+    const auto put = [&header](qsizetype at, const QByteArray& text) {
+        header.replace(at, text.size(), text);
+    };
+    put(0, name);
+    put(100, "0000644");                                            // mode
+    put(108, "0000000");                                            // owner
+    put(116, "0000000");                                            // group
+    put(124, QByteArray::number(size, 8).rightJustified(11, '0'));  // size
+    put(136, "00000000000");                                        // time
+    put(148, "        ");  // the checksum, as spaces to work it out
+    header[156] = type;
+    put(257, "ustar");
+    put(263, "00");
+    int sum = 0;
+    for (const char c : std::as_const(header)) {
+        sum += static_cast<uchar>(c);
+    }
+    put(148, QByteArray::number(sum, 8).rightJustified(6, '0'));
+    header[154] = '\0';
+    return header;
+}
+
+// A RAR 4 header: the low 16 bits of the CRC-32 of the rest, its type,
+// flags and size, then the fields.
+QByteArray Rar4Header(char type, quint16 flags, const QByteArray& fields)
+{
+    const QByteArray rest =
+        QByteArray(1, type) + LittleEndian(flags, 2) + LittleEndian(7 + fields.size(), 2) + fields;
+    return LittleEndian(Crc32(rest) & 0xFFFF, 2) + rest;
+}
+
+// A RAR 4 of stored files, not solid (as scripts/make-test-folders.ps1
+// writes them): libarchive reads each header, then seeks to the next.
+QByteArray Rar4(const QList<QPair<QByteArray, QByteArray>>& files)
+{
+    QByteArray rar = QByteArray("Rar!\x1A\x07\x00", 7) + Rar4Header('\x73', 0, QByteArray(6, '\0'));
+    for (const auto& [name, data] : files) {
+        const QByteArray fields =
+            LittleEndian(data.size(), 4) + LittleEndian(data.size(), 4) +  // packed, unpacked
+            QByteArray(1, '\x02') +                                        // made on Windows
+            LittleEndian(Crc32(data), 4) + LittleEndian(0x5A216000, 4) +   // a date and a time
+            QByteArray("\x1D\x30", 2) +  // the version to extract it (2.9), stored
+            LittleEndian(name.size(), 2) + LittleEndian(0x20, 4) + name;  // attributes: archive
+        rar += Rar4Header('\x74', 0x8000, fields) + data;
+    }
+    return rar + Rar4Header('\x7B', 0x4000, QByteArray());
+}
+
 }  // namespace
 
 // RAR, 7z and TAR with libarchive (docs/milestones/M17-rar-7z.md). RAR files
@@ -106,9 +159,13 @@ private slots:
     void read_dictionaryOverTheLimit_isTooLarge_data();
     void read_dictionaryOverTheLimit_isTooLarge();
     void read_bcj2StreamOverTheLimit_isTooLarge();
+    void open_stopRequestedWhileSkippingALargeEntry_notOpened_data();
     void open_stopRequestedWhileSkippingALargeEntry_notOpened();
+    void open_compressedTarDecompressingFarMoreThanItsSize_isTooLarge_data();
     void open_compressedTarDecompressingFarMoreThanItsSize_isTooLarge();
     void open_moreHeadersThanTheLimit_isTooLarge();
+    void open_tarWithADamagedHeader_listsTheEntriesAfterIt_data();
+    void open_tarWithADamagedHeader_listsTheEntriesAfterIt();
     void kindOfMemoryError_message_limitOrNoMemory_data();
     void kindOfMemoryError_message_limitOrNoMemory();
     void open_7zOfMoreEntriesThanTheLimit_isTooLarge();
@@ -143,7 +200,9 @@ private slots:
     void read_tarCompressions_giveThePages();
     void open_compressedTarCutShort_listsWhatIsBefore();
     void open_readFailsWhileListingACompressedTar_failsAndListsAllOnceReadable();
+    void open_readFailsWhileListingARar_failsAndListsAllOnceReadable();
     void read_readFailsInASolidArchive_isTriedAgain();
+    void read_readFailsWithinACompressedRar5Page_isTriedAgain();
     void read_largerThanTheLimit_isTooLarge();
     void open_namesBeyondTheLimit_isTooLarge();
     void readHead_entry_givesTheStart();
@@ -194,6 +253,25 @@ private:
                 .name = QStringLiteral("%1.jpg").arg(i, 2, 10, QLatin1Char('0')), .data = data});
         }
         return pages;
+    }
+    // The rows of a TAR with 4 MiB to go past before its next entry, as each
+    // kind of header has it; not compressed yet (docs/milestones/
+    // M33.5-bug-fixes.md).
+    static void SkippedEntries()
+    {
+        QTest::addColumn<QByteArray>("tar");
+        constexpr qint64 kSize = 4 * 1024 * 1024;
+        const QByteArray skipped(kSize, '\0');
+        const QByteArray after = TarHeader("02.jpg", 1, '0') + QByteArray(1, '2') +
+                                 QByteArray(511, '\0') + QByteArray(1024, '\0');
+        QTest::newRow("file") << TarHeader("01.jpg", kSize, '0') + skipped + after;
+        QTest::newRow("name ending in a slash") << TarHeader("01/", kSize, '0') + skipped + after;
+        QTest::newRow("GNU's incremental folder") << TarHeader("01", kSize, 'D') + skipped + after;
+        QTest::newRow("GNU's long name")
+            << TarHeader("././@LongLink", kSize, 'L') + skipped + after;
+        // Said to be larger than libarchive takes (1 GiB): it skips as much.
+        QTest::newRow("pax header")
+            << TarHeader("PaxHeaders/01.jpg", (qint64(1) << 30) + 1, 'x') + skipped + after;
     }
     // The archive at path in the ArchiveDataCache, as LibarchiveReader keys it.
     static QString KeyOf(const QString& path)
@@ -666,47 +744,53 @@ void TestLibarchiveReader::read_bcj2StreamOverTheLimit_isTooLarge()
     QVERIFY2(data.error->kind == VfsError::Kind::TooLarge, qPrintable(data.error->ToLogString()));
 }
 
+void TestLibarchiveReader::open_stopRequestedWhileSkippingALargeEntry_notOpened_data()
+{
+    SkippedEntries();
+}
+
 void TestLibarchiveReader::open_stopRequestedWhileSkippingALargeEntry_notOpened()
 {
     // An entry too large for the cache is not kept, but decompressed to go on:
     // in blocks, asked to stop after each, instead of in one go that cannot
-    // be stopped (docs/milestones/M31-bug-fixes.md).
+    // be stopped (docs/milestones/M31-bug-fixes.md); and so is what libarchive
+    // goes past by itself (docs/milestones/M33.5-bug-fixes.md).
+    QFETCH(QByteArray, tar);
     ArchiveDataCache& cache = ArchiveDataCache::Instance();
     const qint64 max_bytes = cache.GetMaxBytes();
     const auto restore = qScopeGuard([&cache, max_bytes] { cache.SetMaxBytes(max_bytes); });
     cache.Clear();
     cache.SetMaxBytes(1024 * 1024);  // entries of more than 256 KiB not kept
-    const QString tar = WriteFile(
-        QStringLiteral("large.tar.gz"),
-        WriteLibarchive(
-            LibarchiveFormat::TarGzip,
-            {LibarchiveEntry{.raw_name = "01.jpg", .data = QByteArray(4 * 1024 * 1024, '\0')}}));
+    const QString path = WriteFile(QStringLiteral("large.tar.gz"), test::Gzip(tar));
     int asked = 0;
     ListingTurn turn;
     turn.stop = [&asked] {
         return ++asked >= 10;
     };
     VfsError error;
-    QVERIFY(!LibarchiveReader::Open(QFileInfo(tar), ArchiveFormat::Tar, {}, &error, turn));
+    QVERIFY(!LibarchiveReader::Open(QFileInfo(path), ArchiveFormat::Tar, {}, &error, turn));
     QCOMPARE(asked, 10);
+}
+
+void TestLibarchiveReader::open_compressedTarDecompressingFarMoreThanItsSize_isTooLarge_data()
+{
+    SkippedEntries();
 }
 
 void TestLibarchiveReader::open_compressedTarDecompressingFarMoreThanItsSize_isTooLarge()
 {
     // A small file can decompress to terabytes: listing one decompressed to be
     // listed decompresses at most 1 GiB or 100 times its size, the larger
-    // (docs/milestones/M31-bug-fixes.md); here at most 1 MiB.
+    // (docs/milestones/M31-bug-fixes.md); here at most 1 MiB. What libarchive
+    // goes past by itself counts too (docs/milestones/M33.5-bug-fixes.md).
+    QFETCH(QByteArray, tar);
     LibarchiveReader::SetListingBudgetForTesting(1024 * 1024);
     const auto restore = qScopeGuard([] { LibarchiveReader::SetListingBudgetForTesting(0); });
     ArchiveDataCache::Instance().Clear();
-    const QString tar = WriteFile(
-        QStringLiteral("zeros.tar.gz"),
-        WriteLibarchive(
-            LibarchiveFormat::TarGzip,
-            {LibarchiveEntry{.raw_name = "01.jpg", .data = QByteArray(4 * 1024 * 1024, '\0')}}));
+    const QString path = WriteFile(QStringLiteral("zeros.tar.gz"), test::Gzip(tar));
     VfsError error;
-    QVERIFY(!LibarchiveReader::Open(QFileInfo(tar), ArchiveFormat::Tar, {}, &error));
-    QCOMPARE(error.kind, VfsError::Kind::TooLarge);
+    QVERIFY(!LibarchiveReader::Open(QFileInfo(path), ArchiveFormat::Tar, {}, &error));
+    QVERIFY2(error.kind == VfsError::Kind::TooLarge, qPrintable(error.ToLogString()));
 }
 
 void TestLibarchiveReader::open_moreHeadersThanTheLimit_isTooLarge()
@@ -740,6 +824,33 @@ void TestLibarchiveReader::open_moreHeadersThanTheLimit_isTooLarge()
     VfsError error;
     QVERIFY(!OpenBytes(tar, ArchiveFormat::Tar, &error));
     QCOMPARE(error.kind, VfsError::Kind::TooLarge);
+}
+
+void TestLibarchiveReader::open_tarWithADamagedHeader_listsTheEntriesAfterIt_data()
+{
+    QTest::addColumn<bool>("compressed");
+    QTest::newRow("not compressed") << false;
+    QTest::newRow("gzip") << true;
+}
+
+void TestLibarchiveReader::open_tarWithADamagedHeader_listsTheEntriesAfterIt()
+{
+    // A header whose checksum is wrong: libarchive looks for the next one
+    // block by block, and the entries after it are listed, as they were in
+    // 1.5.0 (docs/milestones/M33.5-bug-fixes.md).
+    QFETCH(bool, compressed);
+    QByteArray tar = WriteLibarchive(LibarchiveFormat::Tar, Pages(4, 5000));
+    const qsizetype second = 512 + 5120;  // after the first header and its data, in blocks
+    QCOMPARE(tar.mid(second, 6), QByteArray("02.jpg"));
+    tar[second + 148] = char(tar.at(second + 148) ^ 1);  // its checksum
+    const QString path =
+        WriteFile(compressed ? QStringLiteral("damaged.tar.gz") : QStringLiteral("damaged.tar"),
+                  compressed ? test::Gzip(tar) : tar);
+    VfsError error;
+    const auto reader = OpenFile(path, ArchiveFormat::Tar, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    QCOMPARE(Names(*reader), (QStringList{QStringLiteral("01.jpg"), QStringLiteral("03.jpg"),
+                                          QStringLiteral("04.jpg")}));
 }
 
 void TestLibarchiveReader::kindOfMemoryError_message_limitOrNoMemory_data()
@@ -1379,6 +1490,34 @@ void TestLibarchiveReader::open_readFailsWhileListingACompressedTar_failsAndList
     QCOMPARE(reader->GetEntries().size(), qsizetype(5));
 }
 
+void TestLibarchiveReader::open_readFailsWhileListingARar_failsAndListsAllOnceReadable()
+{
+    // As a compressed TAR's (above): libarchive's RAR readers tell the end
+    // where a read fails (docs/milestones/M33.5-bug-fixes.md). A RAR 4 of
+    // stored files, not solid: each header read, then a seek to the next,
+    // beyond the first block.
+    QList<QPair<QByteArray, QByteArray>> files;
+    for (int page = 1; page <= 3; ++page) {
+        QByteArray data(100'000, Qt::Uninitialized);
+        for (qsizetype i = 0; i < data.size(); ++i) {
+            data[i] = char((i * 31 + page * 7) & 0xFF);
+        }
+        files.append({QByteArray("0") + QByteArray::number(page) + ".jpg", data});
+    }
+    const QString path = WriteFile(QStringLiteral("failing.cbr"), Rar4(files));
+    VfsError error;
+    QCOMPARE(OpenFile(path, ArchiveFormat::Rar, &error)->GetEntries().size(), qsizetype(3));
+    ArchiveDataCache::Instance().Clear();
+    LibarchiveReader::FailReadsForTesting(64 * 1024, 2 * 64 * 1024);
+    const auto restore = qScopeGuard([] { LibarchiveReader::FailReadsForTesting(-1, -1); });
+    QVERIFY(!OpenFile(path, ArchiveFormat::Rar, &error));
+    QCOMPARE(error.kind, VfsError::Kind::Other);
+    LibarchiveReader::FailReadsForTesting(-1, -1);
+    const auto reader = OpenFile(path, ArchiveFormat::Rar, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    QCOMPARE(reader->GetEntries().size(), qsizetype(3));
+}
+
 void TestLibarchiveReader::read_readFailsInASolidArchive_isTriedAgain()
 {
     // A page whose read failed is not damaged: read again, it is read
@@ -1400,6 +1539,30 @@ void TestLibarchiveReader::read_readFailsInASolidArchive_isTriedAgain()
     const VfsData again = reader->Read(0, 1 << 20);
     QVERIFY2(!again.error, again.error ? qPrintable(again.error->ToLogString()) : "");
     QCOMPARE(again.bytes, pages[0].data);
+}
+
+void TestLibarchiveReader::read_readFailsWithinACompressedRar5Page_isTriedAgain()
+{
+    // A read that fails within a page's compressed data: libarchive's RAR 5
+    // reader tells the end of the data there, as if the page were damaged
+    // (docs/milestones/M33.5-bug-fixes.md). test1.bin's 356 bytes start at
+    // 68: the reads fail from 100 on.
+    VfsError error;
+    const auto reader =
+        OpenFile(Data(QStringLiteral("libarchive/test_read_format_rar5_multiple_files.rar")),
+                 ArchiveFormat::Rar, &error);
+    QVERIFY2(reader, qPrintable(error.ToLogString()));
+    const qsizetype index = IndexOf(*reader, QStringLiteral("test1.bin"));
+    QVERIFY(index >= 0);
+    LibarchiveReader::FailReadsForTesting(100, 1 << 20);
+    const auto restore = qScopeGuard([] { LibarchiveReader::FailReadsForTesting(-1, -1); });
+    const VfsData failed = reader->Read(index, 1 << 20);
+    QVERIFY(failed.error);
+    QVERIFY2(failed.error->kind == VfsError::Kind::Other, qPrintable(failed.error->ToLogString()));
+    LibarchiveReader::FailReadsForTesting(-1, -1);
+    const VfsData again = reader->Read(index, 1 << 20);
+    QVERIFY2(!again.error, again.error ? qPrintable(again.error->ToLogString()) : "");
+    QCOMPARE(again.bytes.size(), qsizetype(4096));
 }
 
 void TestLibarchiveReader::read_largerThanTheLimit_isTooLarge()

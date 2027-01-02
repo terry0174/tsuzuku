@@ -21,6 +21,7 @@
 #include <atomic>
 #include <cerrno>
 #include <clocale>
+#include <functional>
 #include <utility>
 
 #include "archive/ArchiveDataCache.h"
@@ -73,6 +74,63 @@ int NextHeader(archive* a, archive_entry** entry)
     errno = 0;
     return archive_read_next_header(a, entry);
 }
+
+// The compressions of a TAR, those built in, not those that run other
+// programs.
+void SupportTarFilters(archive* a)
+{
+    archive_read_support_filter_gzip(a);
+    archive_read_support_filter_bzip2(a);
+    archive_read_support_filter_xz(a);
+    archive_read_support_filter_lzma(a);
+    archive_read_support_filter_zstd(a);
+}
+
+// A compressed TAR's stream for libarchive's TAR reader, decompressed by a
+// raw reader of its own (docs/milestones/M33.5-bug-fixes.md): all that is
+// decompressed comes through Read(), asked to stop and counted, what the
+// TAR reader goes past by itself too. The raw reader's block stays as it is
+// until the next read, by when the TAR reader is done with it.
+struct TarFeed {
+    archive* outer = nullptr;                     // the raw reader
+    const std::function<bool()>* stop = nullptr;  // while listing
+    qint64 budget = 0;                            // while listing; 0: none
+    qint64 given = 0;                             // the bytes decompressed
+    bool stopped = false;
+    bool over_budget = false;
+
+    static la_ssize_t Read(archive* inner, void* data, const void** buffer)
+    {
+        auto* feed = static_cast<TarFeed*>(data);
+        if (feed->stop != nullptr && *feed->stop && (*feed->stop)()) {
+            feed->stopped = true;
+            archive_set_error(inner, kOtherError, "listing stopped");
+            return ARCHIVE_FATAL;
+        }
+        const void* block = nullptr;
+        std::size_t size = 0;
+        la_int64_t offset = 0;
+        const int result = archive_read_data_block(feed->outer, &block, &size, &offset);
+        if (result == ARCHIVE_EOF || (result >= ARCHIVE_WARN && size == 0)) {
+            return 0;
+        }
+        if (result < ARCHIVE_WARN) {
+            // As the decompressor tells it: a read that failed, a damaged
+            // stream, a dictionary over the limit (ENOMEM).
+            archive_set_error(inner, archive_errno(feed->outer), "%s",
+                              ErrorString(feed->outer).toUtf8().constData());
+            return ARCHIVE_FATAL;
+        }
+        feed->given += qint64(size);
+        if (feed->budget > 0 && feed->given > feed->budget) {
+            feed->over_budget = true;
+            archive_set_error(inner, kOtherError, "decompresses beyond the limit");
+            return ARCHIVE_FATAL;
+        }
+        *buffer = block;
+        return la_ssize_t(size);
+    }
+};
 
 // While it lasts (on), libarchive converts names on this thread in UTF-8:
 // on Windows it converts in the thread's locale, and it started in the C
@@ -295,11 +353,15 @@ private:
         }
         cursor->block.resize(kBlockSize);
         const qint64 fail_from = fail_reads_from_for_testing.load();
+        const bool failing = fail_from >= 0 && cursor->position < fail_reads_to_for_testing.load();
+        // A read that gets to where reads fail reads up to there.
+        const qint64 size = failing && cursor->position < fail_from
+                                ? std::min<qint64>(kBlockSize, fail_from - cursor->position)
+                                : kBlockSize;
         const qint64 read =
-            fail_from >= 0 && cursor->position >= fail_from &&
-                    cursor->position < fail_reads_to_for_testing.load()
+            failing && cursor->position >= fail_from
                 ? -1
-                : cursor->source->ReadAt(cursor->position, cursor->block.data(), kBlockSize);
+                : cursor->source->ReadAt(cursor->position, cursor->block.data(), size);
         if (read < 0) {
             cursor->read_failed = true;
             archive_set_error(a, kOtherError, "Cannot read the file");
@@ -354,6 +416,8 @@ private:
 struct LibarchiveReader::Pass {
     archive* handle = nullptr;
     Source::Cursor input;
+    // A compressed TAR: handle reads what feed's raw reader decompresses.
+    TarFeed feed;
     int cursor = -1;
     bool read_data = false;                      // a 7z decodes its blocks on in order since
     std::chrono::steady_clock::time_point used;  // when it read last
@@ -440,9 +504,7 @@ LibarchiveReader::LibarchiveReader(std::unique_ptr<Source> source, QString path,
 LibarchiveReader::~LibarchiveReader()
 {
     for (const std::unique_ptr<Pass>& pass : passes_) {
-        if (pass->handle != nullptr) {
-            archive_read_free(pass->handle);
-        }
+        End(*pass);
     }
 }
 
@@ -508,13 +570,8 @@ archive* LibarchiveReader::NewArchive() const
             archive_read_support_format_7zip(a);
             break;
         case ArchiveFormat::Tar:
-            // The compressions built in, not those that run other programs.
             archive_read_support_format_tar(a);
-            archive_read_support_filter_gzip(a);
-            archive_read_support_filter_bzip2(a);
-            archive_read_support_filter_xz(a);
-            archive_read_support_filter_lzma(a);
-            archive_read_support_filter_zstd(a);
+            SupportTarFilters(a);
             break;
         case ArchiveFormat::Zip:
         case ArchiveFormat::Unknown:
@@ -527,8 +584,9 @@ bool LibarchiveReader::StartPass(VfsError* error)
 {
     EndPass();
     Pass& pass = Current();
-    archive* a = NewArchive();
-    if (source_->Open(a, &pass.input) != ARCHIVE_OK) {
+    pass.feed = TarFeed{};
+    // What libarchive tells, a read that failed told so.
+    const auto fail = [error, &pass](archive* a) {
         error->kind = FailureOf(a, VfsError::Kind::Corrupt);
         error->detail = ErrorString(a);
         if (pass.input.read_failed) {
@@ -536,6 +594,40 @@ bool LibarchiveReader::StartPass(VfsError* error)
         }
         archive_read_free(a);
         return false;
+    };
+    if (format_ == ArchiveFormat::Tar && compressed_tar_.value_or(true)) {
+        // Decompressed by a raw reader, read by a TAR reader through it
+        // (TarFeed). Not compressed: read as it is (below), seeking past
+        // the data.
+        archive* outer = archive_read_new();
+        archive_read_support_format_raw(outer);
+        SupportTarFilters(outer);
+        archive_entry* entry = nullptr;
+        if (source_->Open(outer, &pass.input) != ARCHIVE_OK ||
+            NextHeader(outer, &entry) < ARCHIVE_WARN) {
+            return fail(outer);
+        }
+        compressed_tar_ = archive_filter_code(outer, 0) != ARCHIVE_FILTER_NONE;
+        if (*compressed_tar_) {
+            archive* inner = archive_read_new();
+            archive_read_support_format_tar(inner);
+            pass.feed.outer = outer;
+            archive_read_set_read_callback(inner, &TarFeed::Read);
+            archive_read_set_callback_data(inner, &pass.feed);
+            if (archive_read_open1(inner) != ARCHIVE_OK) {
+                fail(inner);
+                End(pass);  // the raw reader
+                return false;
+            }
+            pass.handle = inner;
+            ++pass_count_;
+            return true;
+        }
+        archive_read_free(outer);
+    }
+    archive* a = NewArchive();
+    if (source_->Open(a, &pass.input) != ARCHIVE_OK) {
+        return fail(a);
     }
     pass.handle = a;
     ++pass_count_;
@@ -547,6 +639,12 @@ void LibarchiveReader::End(Pass& pass)
     if (pass.handle != nullptr) {
         archive_read_free(pass.handle);
         pass.handle = nullptr;
+    }
+    // After the TAR reader, which reads through it. Whether it stopped or
+    // went over the budget stays, to tell why the pass ended.
+    if (pass.feed.outer != nullptr) {
+        archive_read_free(pass.feed.outer);
+        pass.feed.outer = nullptr;
     }
     pass.cursor = -1;
     pass.read_data = false;
@@ -616,7 +714,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             listing_reads = solid_;
             break;
         case ArchiveFormat::Tar:
-            solid_ = archive_filter_code(pass.handle, 0) != ARCHIVE_FILTER_NONE;
+            solid_ = pass.feed.outer != nullptr;
             listing_reads = solid_;
             break;
         case ArchiveFormat::Zip:
@@ -636,6 +734,29 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
         error->kind = VfsError::Kind::TooLarge;
         error->detail = QStringLiteral("decompresses to more than %1 bytes").arg(budget);
         return true;
+    };
+    // A compressed TAR counts all it decompresses, and is asked to stop in
+    // it (TarFeed); a solid RAR 5 its entries, below (drain).
+    const bool fed = pass.feed.outer != nullptr;
+    pass.feed.stop = turn.stop ? &turn.stop : nullptr;
+    pass.feed.budget = budget;
+    const auto unfeed = qScopeGuard([&pass] {
+        pass.feed.stop = nullptr;
+        pass.feed.budget = 0;
+    });
+    // The compressed TAR's pass ended asked to stop, or over the budget.
+    const auto fed_failure = [&pass, budget, error] {
+        if (pass.feed.stopped) {
+            error->kind = VfsError::Kind::Other;
+            error->detail = QStringLiteral("listing stopped");
+            return true;
+        }
+        if (pass.feed.over_budget) {
+            error->kind = VfsError::Kind::TooLarge;
+            error->detail = QStringLiteral("decompresses to more than %1 bytes").arg(budget);
+            return true;
+        }
+        return false;
     };
     // Not listed after all: what the listing kept is of no use.
     const auto fail = [this, &cache] {
@@ -674,8 +795,17 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             return fail();
         }
         const int result = NextHeader(pass.handle, &entry);
+        if (result == ARCHIVE_EOF && pass.input.read_failed) {
+            // A RAR's readers tell the end where a read failed
+            // (docs/milestones/M33.5-bug-fixes.md): as below.
+            SetReadFailed(error);
+            return fail();
+        }
         if (result == ARCHIVE_EOF) {
             break;
+        }
+        if (result < ARCHIVE_WARN && fed_failure()) {
+            return fail();
         }
         if (result < ARCHIVE_WARN && pass.input.read_failed) {
             // Not where it ends: not listed in part, and listed again when
@@ -710,10 +840,15 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             error->detail = QStringLiteral("more than %1 entries").arg(kMaxEntries);
             return fail();
         }
+        if (result == ARCHIVE_RETRY) {
+            // A damaged header (a TAR's checksum): libarchive looks for the
+            // next one block by block (docs/milestones/M33.5-bug-fixes.md).
+            continue;
+        }
         const auto type = archive_entry_filetype(entry);
         const bool folder = type == AE_IFDIR;
         if (!folder && (type != AE_IFREG || archive_entry_hardlink(entry) != nullptr)) {
-            if (listing_reads && !drain()) {
+            if (listing_reads && !fed && !drain()) {
                 return fail();
             }
             continue;  // links and devices: no pages
@@ -792,8 +927,13 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
             entries_.append(item);
             positions_.append(position);
             const VfsData data = ReadCurrent(entries_.size() - 1, item.size, -1);
-            decompressed += data.bytes.size();
-            if (over_budget()) {
+            if (!fed) {
+                decompressed += data.bytes.size();
+                if (over_budget()) {
+                    return fail();
+                }
+            }
+            if (pass.handle == nullptr && fed_failure()) {
                 return fail();
             }
             if (pass.handle == nullptr && pass.input.read_failed) {
@@ -837,7 +977,7 @@ bool LibarchiveReader::ReadIndex(const ArchiveOptions& options, VfsError* error,
         }
         entries_.append(item);
         positions_.append(position);
-        if (listing_reads && !folder && !drain()) {
+        if (listing_reads && !fed && !folder && !drain()) {
             return fail();
         }
     }
@@ -912,8 +1052,8 @@ bool LibarchiveReader::MoveTo(int position, int reading, VfsError* error)
                                                 : FailureOf(pass.handle, VfsError::Kind::Corrupt);
             error->detail = result == ARCHIVE_EOF ? QStringLiteral("the archive ends early")
                                                   : ErrorString(pass.handle);
-            if (result != ARCHIVE_EOF && pass.input.read_failed) {
-                SetReadFailed(error);
+            if (pass.input.read_failed) {
+                SetReadFailed(error);  // a RAR's readers tell the end where it failed
             }
             EndPass();
             return false;
@@ -1045,12 +1185,20 @@ VfsData LibarchiveReader::ReadCurrent(qsizetype index, qint64 max_size, qint64 h
             if (pass.input.read_failed) {
                 SetReadFailed(&error);  // not damaged: not kept as such
             }
-            if (read == ARCHIVE_FATAL) {
-                EndPass();  // the pass cannot go on
+            if (read == ARCHIVE_FATAL || pass.input.read_failed) {
+                EndPass();  // the pass cannot go on, or read what failed
             }
             return VfsData{{}, error};
         }
         bytes.append(block.constData(), read);
+    }
+    if (pass.input.read_failed) {
+        // A RAR 5's compressed data ends where a read failed
+        // (docs/milestones/M33.5-bug-fixes.md): not damaged, tried again.
+        VfsError error = ErrorOf(VfsError::Kind::Other, index);
+        SetReadFailed(&error);
+        EndPass();
+        return VfsData{{}, error};
     }
     if (head < 0) {
         if (bytes.size() > max_size) {

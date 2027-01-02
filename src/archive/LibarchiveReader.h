@@ -79,7 +79,8 @@ public:
     // For tests: that limit, instead of the one above (0: the one above).
     static void SetListingBudgetForTesting(qint64 bytes);
     // For tests: reads of a file from position from up to to fail, as those
-    // of a failing disk would; from below 0: none.
+    // of a failing disk would, and a read that gets to from reads up to it;
+    // from below 0: none.
     static void FailReadsForTesting(qint64 from, qint64 to);
 
     // The archive at file, of format (Rar, SevenZip or Tar); nothing, with
@@ -185,6 +186,8 @@ private:
     bool legacy_names_ = false;
     bool solid_ = false;
     bool solid_known_ = true;  // false for a 7z until ProbeSolid()
+    // A TAR: whether it is compressed, once a pass found out (StartPass()).
+    std::optional<bool> compressed_tar_;
     std::array<std::unique_ptr<Pass>, 2> passes_;
     int current_ = 0;  // passes_'s, used last
     // passes_'s that read the page read last (Read(), not ReadHead()): kept
