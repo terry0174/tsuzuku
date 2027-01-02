@@ -109,6 +109,8 @@ class TestBookmarkStore : public QObject {
 private slots:
     void load_laterMajorVersion_readButNotWrittenBack();
     void save_firstOfTheSession_keepsTheFileBeforeAsBak();
+    void save_fileUnreadableAtTheStart_theBakOfTheRunBeforeKept_data();
+    void save_fileUnreadableAtTheStart_theBakOfTheRunBeforeKept();
     void save_cannotWrite_toldOnceUntilWritten();
     void renamePaths_folderRenamed_bookmarksInItFollowNamesKept();
     void renamePaths_pageMovedToAnotherFolder_leftAsItWas();
@@ -1358,6 +1360,40 @@ void TestBookmarkStore::save_firstOfTheSession_keepsTheFileBeforeAsBak()
                       BookmarkStore::kBar);
     QVERIFY(store.Save());
     QCOMPARE(ReadFile(FilePath() + QStringLiteral(".bak")), before);  // still the one before
+}
+
+void TestBookmarkStore::save_fileUnreadableAtTheStart_theBakOfTheRunBeforeKept_data()
+{
+    QTest::addColumn<bool>("damaged");
+    QTest::newRow("damaged") << true;  // moved away when loaded
+    QTest::newRow("gone") << false;
+}
+
+void TestBookmarkStore::save_fileUnreadableAtTheStart_theBakOfTheRunBeforeKept()
+{
+    // The file could not be read as this run started: the .bak the run
+    // before left is the only good copy, kept through this run's saves
+    // (docs/milestones/M33.5-bug-fixes.md).
+    QFETCH(bool, damaged);
+    const QByteArray good =
+        QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")},
+                                  {QStringLiteral("bar"), QJsonArray{}},
+                                  {QStringLiteral("note"), QStringLiteral("the good copy")}})
+            .toJson();
+    WriteFile(FilePath() + QStringLiteral(".bak"), good);
+    if (damaged) {
+        WriteFile(FilePath(), "{ not json");
+    }
+    BookmarkStore store(FilePath());
+    store.Load();
+    store.AddBookmark(QStringLiteral("作品A"), Book(QStringLiteral("作品A")), std::nullopt,
+                      BookmarkStore::kBar);
+    QVERIFY(store.Save());
+    QCOMPARE(ReadFile(FilePath() + QStringLiteral(".bak")), good);
+    store.AddBookmark(QStringLiteral("作品B"), Book(QStringLiteral("作品B")), std::nullopt,
+                      BookmarkStore::kBar);
+    QVERIFY(store.Save());
+    QCOMPARE(ReadFile(FilePath() + QStringLiteral(".bak")), good);
 }
 
 void TestBookmarkStore::save_cannotWrite_toldOnceUntilWritten()

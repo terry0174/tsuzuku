@@ -64,6 +64,8 @@ class TestReadingHistory : public QObject {
 private slots:
     void load_laterMajorVersion_readButNotWrittenBack();
     void save_firstOfTheSession_keepsTheFileBeforeAsBak();
+    void save_fileUnreadableAtTheStart_theBakOfTheRunBeforeKept_data();
+    void save_fileUnreadableAtTheStart_theBakOfTheRunBeforeKept();
     void load_moreThanTheLimit_keptUntilTheLimitChanges();
     void clearAndRemove_afterLoadingPastTheLimit_theLimitAgain();
     void save_cannotWrite_toldOnceUntilWritten();
@@ -758,6 +760,37 @@ void TestReadingHistory::save_firstOfTheSession_keepsTheFileBeforeAsBak()
     history.Update(VfsPath{QStringLiteral("D:/c"), QString()}, QStringLiteral("1.jpg"), 0, 10);
     QVERIFY(history.Save());
     QCOMPARE(ReadFile(HistoryFile() + QStringLiteral(".bak")), before);  // still the one before
+}
+
+void TestReadingHistory::save_fileUnreadableAtTheStart_theBakOfTheRunBeforeKept_data()
+{
+    QTest::addColumn<bool>("damaged");
+    QTest::newRow("damaged") << true;  // moved away when loaded
+    QTest::newRow("gone") << false;
+}
+
+void TestReadingHistory::save_fileUnreadableAtTheStart_theBakOfTheRunBeforeKept()
+{
+    // The file could not be read as this run started: the .bak the run
+    // before left is the only good copy, kept through this run's saves
+    // (docs/milestones/M33.5-bug-fixes.md).
+    QFETCH(bool, damaged);
+    QVERIFY(QDir().mkpath(QFileInfo(HistoryFile()).absolutePath()));
+    const QByteArray good =
+        HistoryJson(QJsonArray{EntryJson(QStringLiteral("D:/a"), QStringLiteral("5.jpg"), 4, 10),
+                               EntryJson(QStringLiteral("D:/b"), QStringLiteral("8.jpg"), 7, 10)});
+    WriteFile(HistoryFile() + QStringLiteral(".bak"), good);
+    if (damaged) {
+        WriteFile(HistoryFile(), "{ not json");
+    }
+    ReadingHistory history(HistoryFile());
+    history.Load();
+    history.Update(VfsPath{QStringLiteral("D:/c"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QVERIFY(history.Save());
+    QCOMPARE(ReadFile(HistoryFile() + QStringLiteral(".bak")), good);
+    history.Update(VfsPath{QStringLiteral("D:/d"), QString()}, QStringLiteral("1.jpg"), 0, 10);
+    QVERIFY(history.Save());
+    QCOMPARE(ReadFile(HistoryFile() + QStringLiteral(".bak")), good);
 }
 
 void TestReadingHistory::load_moreThanTheLimit_keptUntilTheLimitChanges()

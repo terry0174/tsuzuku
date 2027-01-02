@@ -657,10 +657,11 @@ bool BookmarkStore::Save(QString* error)
                         .arg(QDir::toNativeSeparators(file_path_)));
     }
     // The file as it was before this run wrote it, once (docs/milestones/
-    // M31-bug-fixes.md).
-    if (!kept_as_bak_ && QFileInfo::exists(file_path_)) {
+    // M31-bug-fixes.md); a file that could not be read as the run started
+    // leaves the .bak of the run before as it is (M33.5-bug-fixes.md).
+    if (!kept_as_bak_) {
         kept_as_bak_ = true;
-        if (!KeepAsBak(file_path_)) {
+        if (QFileInfo::exists(file_path_) && !KeepAsBak(file_path_)) {
             qCWarning(lcLibrary).noquote()
                 << "Cannot keep a copy of" << QDir::toNativeSeparators(file_path_);
         }
