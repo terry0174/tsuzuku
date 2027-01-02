@@ -170,10 +170,12 @@ public:
     // (docs/milestones/M25-fixes-and-release.md).
     void ForgetOnlyInTheCloud();
     // Drops the thumbnails that failed because their files could not be read
-    // then (not found, access denied), the view told, to be made again when
+    // then (not found, access denied, a read that failed, as a network drive
+    // that did not answer for a moment), the view told, to be made again when
     // asked for: a file put back from the Recycle Bin has its size and date,
-    // the same key (docs/milestones/M29-search-covers-sort.md, M29-13). The
-    // thumbnails view drops them as the location changes: kept for a visit.
+    // the same key (docs/milestones/M29-search-covers-sort.md, M29-13;
+    // M33.5-bug-fixes.md). The thumbnails view drops them as the location
+    // changes: kept for a visit.
     void ForgetUnreadable();
     // Drops the failure kept for path, for every box, the view told: its
     // page was shown since (M29-13). Nothing when none is kept.

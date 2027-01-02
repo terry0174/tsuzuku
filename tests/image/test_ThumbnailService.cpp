@@ -99,6 +99,7 @@ private slots:
     void forgetFailures_tooLarge_madeAgainWhenAsked();
     void forgetFailures_others_keepTheirOrderInTheCache();
     void forgetUnreadable_notFoundOrDenied_madeAgainWhenAsked();
+    void forgetUnreadable_archiveThatCouldNotBeRead_madeAgainWhenAsked();
     void forgetFailure_path_madeAgainWhenAsked();
     void request_containerOutOfMemory_madeAgainOnceShownAgain();
     void request_truncatedImage_keepsTheWarnings();
@@ -717,6 +718,37 @@ void TestThumbnailService::forgetUnreadable_notFoundOrDenied_madeAgainWhenAsked(
         const Thumbnail* made = service.Find(node, kBox);
         QVERIFY(made != nullptr && !made->image.isNull());
     }
+}
+
+void TestThumbnailService::forgetUnreadable_archiveThatCouldNotBeRead_madeAgainWhenAsked()
+{
+    // An archive whose file could not be read then (a network drive that
+    // did not answer for a moment): forgotten as the location changes, made
+    // again when asked for; the archives no longer keep such failures either
+    // (docs/milestones/M33.5-bug-fixes.md). One that cannot be opened is kept.
+    ThumbnailService service(*vfs_, *loader_, *scheduler_);
+    const QString volume3 = JoinPath(kFolder, QStringLiteral("Vol 3.zip"));
+    archives_->AddArchiveFolder(VfsPath{volume3, QString()}, {{QStringLiteral("001.webp")}});
+    archives_->AddFile(VfsPath{volume3, QStringLiteral("001.webp")},
+                       ReadTestImage(QStringLiteral("webp/lossy.webp")));
+    archives_->SetError(VfsPath{volume3, QString()}, VfsError::Kind::Other);
+    const VfsNode archive = Node(QStringLiteral("Vol 3.zip"), NodeKind::Archive);
+    const VfsNode broken = Node(QStringLiteral("Broken.zip"), NodeKind::Archive);
+    service.Request({archive, broken}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* failed = service.Find(archive, kBox);
+    QVERIFY(failed != nullptr && failed->error && failed->error->read_error);
+    QCOMPARE(failed->error->read_error->kind, VfsError::Kind::Other);
+    archives_->ClearError(volume3);
+    QSignalSpy changed(&service, &ThumbnailService::ThumbnailChanged);
+    service.ForgetUnreadable();
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(service.Find(archive, kBox) == nullptr);
+    QVERIFY(service.Find(broken, kBox) != nullptr);  // cannot be opened: kept
+    service.Request({archive}, kBox);
+    QVERIFY(WaitForJobs(service));
+    const Thumbnail* made = service.Find(archive, kBox);
+    QVERIFY(made != nullptr && !made->image.isNull());
 }
 
 void TestThumbnailService::forgetFailure_path_madeAgainWhenAsked()

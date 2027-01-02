@@ -353,7 +353,8 @@ void ThumbnailService::ForgetUnreadable()
     ForgetFailuresIf([](const LoadError& error) {
         return error.stage == LoadError::Stage::Read && error.read_error &&
                (error.read_error->kind == VfsError::Kind::NotFound ||
-                error.read_error->kind == VfsError::Kind::AccessDenied);
+                error.read_error->kind == VfsError::Kind::AccessDenied ||
+                error.read_error->kind == VfsError::Kind::Other);
     });
 }
 
